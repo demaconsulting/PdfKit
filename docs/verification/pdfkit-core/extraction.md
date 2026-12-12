@@ -40,6 +40,13 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   text pass.
 - A cancelled token stops the text and the image extraction with `OperationCanceledException`, and one cancelled during
   the run of a long page ends it within the polling interval, leaving the extractor with only what was shown before.
+- Annotation text is extracted only on request: the default result of a page with filled form fields is its own text;
+  with widgets selected the appearance text is tagged by annotation and field, a field without an appearance reports its
+  value, and a hidden field is skipped and counted.
+- Letters under a region are selected by the overlap rule exactly for tilted text and rotated pages, and hidden letters
+  stay selectable with their reasons.
+- An image gives its decode array as stored, its component count, and its intent, and an image whose decode array has
+  the wrong length is listed without it and reported once as an image defect.
 
 ### Test Scenarios
 
@@ -62,7 +69,8 @@ glyph box through the page's transformation; the image placed at (300, 200) with
 **ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw**: a hand-written page that draws a form with text
 and an image twice, then invisible text and an inline image, with an undrawn image in its resources, extracts as "ffi"
 (two form letters 100 points apart in form scopes, then an invisible page letter) and lists the form's image twice,
-the inline image, and the undrawn image last. This scenario is tested by
+the inline image, and the undrawn image last; each image carries the resources of the content it came from (the form's
+own, the page's for the inline and undrawn images). This scenario is tested by
 `ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw`.
 
 **ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound** (boundary): a hand-written page draws three levels of
@@ -90,3 +98,35 @@ text and the image extraction both throw `OperationCanceledException`; a page of
 into a text extractor through a device that cancels the token after 200 operations throws, the device having been shown
 between 200 and 200 plus the polling interval of operations and the extractor holding between 198 and 200 plus the
 polling interval of letters. This scenario is tested by `ExtractionSubsystem_Cancellation_TextAndImages`.
+
+**ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded**: a page with visible text, an invisible glyph, a
+glyph clipped out, a glyph in the off layer, and a glyph outside the crop box has each hidden glyph flagged with its own
+reason and four hidden glyphs counted, with the full text and no issue by default; marking keeps the text and adds one
+`HiddenText` issue with the count 4; excluding keeps only the two visible letters, still counts four, and reports the
+issue. This scenario is tested by `ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded`.
+
+**ExtractionSubsystem_HiddenImages_FlaggedByReason**: five images drawn by a page (visible, in the off layer, clipped
+out, outside the crop box, and flattened to a line) have the reasons none, optional content, clipped out, outside the
+crop box, and zero size. This scenario is tested by `ExtractionSubsystem_HiddenImages_FlaggedByReason`.
+
+**ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters**: a page with the text "Form", a text field whose
+appearance shows "AnnLee", a text field with a value and no appearance, and a hidden text field extracts as "Form" with
+no annotation text by default; with widgets selected it extracts as "Form", "AnnLee", and "Oslo" on separate lines, ten
+letters of which six are tagged with the field "name", two entries with the sources Appearance and FormValue, and one
+information issue counting the hidden field. This scenario is tested by
+`ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters`.
+
+**ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule**: two letters on a 45 degree baseline are selected by
+their own quadrilaterals alone by every rule, their axis-aligned bounds also reach the second letter by Any and Center
+but not by Contained; on a page rotated 90 degrees the display bounds of a letter select it and two quadrilaterals give
+both. This scenario is tested by `ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule`.
+
+**ExtractionSubsystem_RegionText_HiddenLetters_StillSelected**: a visible letter and an invisible one beside it are both
+selected by a region over the page, the second still reporting the invisible render mode as its reason. This scenario is
+tested by `ExtractionSubsystem_RegionText_HiddenLetters_StillSelected`.
+
+**ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported**: a hand-written page draws a
+CMYK image with the inverted decode array `[1 0 1 0 1 0 1 0]` and the intent `Saturation`, and an RGB image whose decode
+array has two values; the first gives the array as stored, four components, and the intent, the second is listed with
+three components and no decode array, and the extractor reports one `ImageDefect` issue for page 0. This scenario is
+tested by `ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported`.

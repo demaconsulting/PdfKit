@@ -134,6 +134,81 @@ public sealed record PdfLayoutOptions
     public PdfHeaderFooterOptions HeadersFooters { get; init; } = PdfHeaderFooterOptions.Default;
 
     /// <summary>
+    ///     Gets how text that a reader cannot see (invisible render mode, zero opacity, clipped away, outside the crop
+    ///     box, in hidden optional content, or zero size; see <see cref="PdfHiddenReason"/>) is handled. Default
+    ///     <see cref="PdfHiddenTextHandling.Include"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         <see cref="PdfHiddenTextHandling.Include"/> (the default) lays out every letter as beta.1 did and adds no
+    ///         issue; the hidden letters carry their reasons (<see cref="PdfLetter.HiddenReasons"/>) and the pages
+    ///         count them (<see cref="PdfLayoutPage.HiddenGlyphCount"/>). <see cref="PdfHiddenTextHandling.Mark"/>
+    ///         keeps the hidden letters but never joins a hidden and a visible letter into one word, so that
+    ///         <see cref="PdfLayoutWord.IsHidden"/> is true for a whole word or not at all, and adds one
+    ///         <see cref="PdfExtractionIssueKind.HiddenText"/> issue to each page with hidden letters. Hidden and
+    ///         visible words on one baseline can still share a line and a block (see
+    ///         <see cref="PdfLayoutBlock.IsEntirelyHidden"/>). <see cref="PdfHiddenTextHandling.Exclude"/> leaves
+    ///         the hidden letters out of the layout (they are still counted and reported with the same issue).
+    ///     </para>
+    ///     <para>
+    ///         A value other than <see cref="PdfHiddenTextHandling.Include"/> overrides
+    ///         <see cref="PdfTextExtractionOptions.HiddenText"/> of <see cref="Text"/>, and of the content options of
+    ///         <see cref="Reading"/>, on both analysis paths. Images are not removed by this option: they carry
+    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: text of the
+    ///         color of its background or covered by other content is not detected.
+    ///     </para>
+    /// </remarks>
+    public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
+
+    /// <summary>
+    ///     Gets the optional content context that decides which layers are on (see
+    ///     <see cref="PdfOptionalContentContext"/>), or null for the document's default configuration. Default null.
+    /// </summary>
+    /// <remarks>
+    ///     Applied to the text extraction (unless <see cref="PdfTextExtractionOptions.OptionalContent"/> of
+    ///     <see cref="Text"/> sets one) and to the image extraction of both analysis paths, so that text and images in
+    ///     a layer that is off are hidden (<see cref="PdfHiddenReason.OptionalContentHidden"/>).
+    /// </remarks>
+    public PdfOptionalContentContext? OptionalContent { get; init; }
+
+    /// <summary>
+    ///     Gets the kinds of annotation whose text is extracted from their appearance streams and reported apart from
+    ///     the body in <see cref="PdfLayoutPage.AnnotationTexts"/>. Default
+    ///     <see cref="PdfAnnotationAppearanceKinds.None"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         With the default, no annotation is read and the result is exactly what 0.1.0-beta.1 produced. A value
+    ///         other than <see cref="PdfAnnotationAppearanceKinds.None"/> overrides
+    ///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> of <see cref="Text"/>; when this is
+    ///         <see cref="PdfAnnotationAppearanceKinds.None"/>, the kinds of <see cref="Text"/> apply. Either way the
+    ///         annotations never enter the body: <see cref="PdfLayoutPage.Items"/>, the structure coverage of a tagged
+    ///         page (<see cref="PdfLayoutPage.Coverage"/>), the decorations, the glyph counts, and the reading order
+    ///         are the same as without them, and the page's text extraction (on both analysis paths) is run with no
+    ///         annotation selected. The annotations are extracted by a second, separate pass
+    ///         (<see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>) that
+    ///         honors <see cref="HiddenText"/>, <see cref="OptionalContent"/>, and the other options of
+    ///         <see cref="Text"/>; its issues join <see cref="PdfLayoutPage.Issues"/>.
+    ///     </para>
+    ///     <para>
+    ///         An undefined flag bit is reported by the analysis as <see cref="ArgumentOutOfRangeException"/>.
+    ///     </para>
+    /// </remarks>
+    public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
+
+    /// <summary>
+    ///     Gets a value indicating whether the tables and lists of a page laid out from the tagged structure are
+    ///     reported in <see cref="PdfLayoutPage.Regions"/>. Default <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
+    ///     the default is on; set it to <see langword="false"/> to skip building them (their cost is linear in the
+    ///     elements of the tables and lists on the page). It has no effect on pages laid out by geometry, which have
+    ///     no regions.
+    /// </remarks>
+    public bool StructuredRegions { get; init; } = true;
+
+    /// <summary>
     ///     Checks every value and resolves the settings of the analysis.
     /// </summary>
     /// <returns>The settings of the analysis.</returns>
@@ -149,7 +224,21 @@ public sealed record PdfLayoutOptions
         RequireNotNull(ReadingOrder, nameof(ReadingOrder)).Validate();
         RequireNotNull(HeadersFooters, nameof(HeadersFooters)).Validate();
         LayoutGeometry.RequireOption(Enum.IsDefined(Mode), Mode, nameof(Mode), "The layout mode is not defined.");
+        LayoutGeometry.RequireOption(Enum.IsDefined(HiddenText), HiddenText, nameof(HiddenText), "The hidden text handling is not defined.");
         LayoutGeometry.RequireOption(MaxLettersPerPage >= 1, MaxLettersPerPage, nameof(MaxLettersPerPage), "The letter limit must be at least 1.");
+        LayoutGeometry.RequireOption(
+            ((int)AnnotationAppearances & ~(int)PdfAnnotationAppearanceKinds.All) == 0,
+            AnnotationAppearances,
+            nameof(AnnotationAppearances),
+            "The annotation kinds contain an undefined flag.");
+
+        // The handling the letters get: the layout's when it asks for one, else the text options' (an undefined value
+        // there is reported by the extraction, which is the only one to read it)
+        var handling = HiddenText;
+        if (handling == PdfHiddenTextHandling.Include && Text is { } text && Enum.IsDefined(text.HiddenText))
+        {
+            handling = text.HiddenText;
+        }
 
         // The settings both analysis paths share
         return new LayoutSettings
@@ -162,7 +251,58 @@ public sealed record PdfLayoutOptions
             IncludeImages = IncludeImages,
             HonorArtifacts = HonorArtifacts,
             MaxLetters = MaxLettersPerPage,
+            HiddenText = handling,
+            StructuredRegions = StructuredRegions,
+            AnnotationAppearances = AnnotationAppearances != PdfAnnotationAppearanceKinds.None
+                ? AnnotationAppearances
+                : Text?.AnnotationAppearances ?? PdfAnnotationAppearanceKinds.None,
         };
+    }
+
+    /// <summary>
+    ///     Returns the text extraction options the analysis uses for the page's own content: the given options with
+    ///     this record's <see cref="HiddenText"/> (when it is not <see cref="PdfHiddenTextHandling.Include"/>) and
+    ///     <see cref="OptionalContent"/> (when the options set none) applied, and with no annotation selected (the
+    ///     annotations are extracted apart from the body; see <see cref="AnnotationAppearances"/>).
+    /// </summary>
+    /// <param name="text">The text options of the caller, or null.</param>
+    /// <returns>The same options when nothing is to be applied; otherwise the effective options.</returns>
+    internal PdfTextExtractionOptions? EffectiveText(PdfTextExtractionOptions? text)
+    {
+        // Annotations never enter the body or the structure coverage: they are read by a pass of their own
+        if (text is { AnnotationAppearances: not PdfAnnotationAppearanceKinds.None })
+        {
+            text = text with { AnnotationAppearances = PdfAnnotationAppearanceKinds.None };
+        }
+
+        if (HiddenText == PdfHiddenTextHandling.Include && OptionalContent is null)
+        {
+            return text;
+        }
+
+        var effective = text ?? PdfTextExtractionOptions.Default;
+        return effective with
+        {
+            HiddenText = HiddenText != PdfHiddenTextHandling.Include ? HiddenText : effective.HiddenText,
+            OptionalContent = effective.OptionalContent ?? OptionalContent,
+        };
+    }
+
+    /// <summary>
+    ///     Returns the image extraction options the analysis uses: the given options with this record's
+    ///     <see cref="OptionalContent"/> applied when the options set none.
+    /// </summary>
+    /// <param name="images">The image options of the caller, or null.</param>
+    /// <returns>The same options when nothing is to be applied; otherwise the effective options.</returns>
+    internal PdfImageExtractionOptions? EffectiveImages(PdfImageExtractionOptions? images)
+    {
+        if (OptionalContent is null)
+        {
+            return images;
+        }
+
+        var effective = images ?? PdfImageExtractionOptions.Default;
+        return effective.OptionalContent is null ? effective with { OptionalContent = OptionalContent } : effective;
     }
 
     /// <summary>

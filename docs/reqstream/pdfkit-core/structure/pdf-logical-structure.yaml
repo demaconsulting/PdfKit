@@ -112,3 +112,14 @@ sections:
                   it.
                 tests:
                   - PdfLogicalStructure_Read_PreCancelledToken_Throws
+                  - PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws
+
+              - id: PdfKitCore-PdfLogicalStructure-HiddenGlyphCounts
+                title: >-
+                  The PdfLogicalStructure unit shall give each logical page the number of hidden glyphs its text
+                  extraction saw and the number for each single reason, 0 and empty for a page without hidden text.
+                justification: |
+                  Callers that read a document through its structure must be able to tell, per page, whether its text
+                  holds text a reader cannot see.
+                tests:
+                  - PdfLogicalPage_HiddenGlyphs_CountedWithReasons

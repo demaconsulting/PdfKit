@@ -25,6 +25,13 @@ public class PdfLayoutAnalyzerTests
     private const double Leading = 12.0;
 
     /// <summary>
+    ///     The content of a scanned-document look-alike: a visible line and, far below, a line drawn in the invisible
+    ///     render mode (the text layer of an OCR scan, or an injected instruction).
+    /// </summary>
+    private const string InvisibleLayerContent =
+        "BT /F1 10 Tf 72 700 Td (Visible words) Tj 3 Tr 0 -80 Td (Secret instructions) Tj ET";
+
+    /// <summary>
     ///     The texts of the pages of the page selection test, different enough not to repeat as headers.
     /// </summary>
     private static readonly string[] Texts = ["Alpha section text", "Beta paragraph here", "Gamma closing words"];
@@ -328,6 +335,36 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that caller-extracted letters get the baseline shift and monospace classification too, and that the
+    ///     line options of the layout options set the script thresholds.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_ScriptsAndMonospace_ClassifiedFromLetters()
+    {
+        // Arrange: a line with a raised digit, and a Courier line below it, extracted by the caller
+        using var document = LayoutTestDocuments.Build(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("x")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .EndText()
+            .TextLines(PdfStandardFont.Courier, 10, 72, 600, 12, "int x = 2;"));
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze the letters with the defaults and with the detection off
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var off = PdfLayoutAnalyzer.AnalyzeLetters(
+            page, letters, null, new PdfLayoutOptions { Lines = new PdfLineOptions { DetectBaselineShift = false } }, TestContext.Current.CancellationToken);
+
+        // Assert: the digit is a superscript and the Courier block is monospace; the switch removes the shift only
+        var words = layout.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).ToList();
+        Assert.Equal(PdfBaselineShift.Superscript, Assert.Single(words, word => word.Text == "2").BaselineShift);
+        Assert.Equal([false, true], layout.Blocks.Select(block => block.Font.IsMonospace));
+        Assert.Equal(1.0, layout.Blocks[1].Font.MonospaceRatio);
+        Assert.All(off.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words), word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
     ///     Proves that the default options are the documented ones.
     /// </summary>
     [Fact]
@@ -346,6 +383,265 @@ public class PdfLayoutAnalyzerTests
         Assert.Same(PdfFigureOptions.Default, options.Figures);
         Assert.Same(PdfReadingOrderOptions.Default, options.ReadingOrder);
         Assert.Same(PdfHeaderFooterOptions.Default, options.HeadersFooters);
+        Assert.Equal(PdfHiddenTextHandling.Include, options.HiddenText);
+        Assert.Null(options.OptionalContent);
+        Assert.Equal(PdfAnnotationAppearanceKinds.None, options.AnnotationAppearances);
+    }
+
+    /// <summary>
+    ///     Proves that by default hidden text is laid out exactly as before (no new issue, no marks that change the
+    ///     result) while the page and the document count the hidden glyphs with their reason, and that the hidden
+    ///     block reports itself as hidden.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+
+        // Act: analyze with the default options and with Include given explicitly
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var explicitInclude = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Include }, TestContext.Current.CancellationToken);
+
+        // Assert: both lines are in the text, as in 0.1.0-beta.1, and there is no hidden-text issue
+        var page = Assert.Single(layout.Pages);
+        Assert.Equal("Visible words\n\nSecret instructions", page.GetText());
+        Assert.DoesNotContain(layout.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal(page.GetText(), explicitInclude.Pages[0].GetText());
+        Assert.Equal(page.Issues, explicitInclude.Pages[0].Issues);
+
+        // Assert: the glyphs are counted on the page and the document with their reason, and the blocks say which is hidden
+        Assert.Equal((19, 19), (page.HiddenGlyphCount, layout.HiddenGlyphCount));
+        Assert.Equal(19, page.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Single(page.HiddenGlyphReasonCounts);
+        Assert.Equal([false, true], page.Blocks.Select(block => block.IsHidden));
+        Assert.Equal([false, true], page.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal([0, 19], page.Blocks.Select(block => block.HiddenLetterCount));
+        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], page.Blocks.Select(block => block.HiddenReasons));
+        Assert.Equal([false, true], page.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden).Distinct());
+    }
+
+    /// <summary>
+    ///     Proves that Mark keeps the hidden text, flags its words, and adds one issue worded for an OCR layer with
+    ///     the glyph count, and that Exclude removes the text from the layout while still counting it and saying so.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+
+        // Act: analyze with Mark and with Exclude
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: Mark keeps both blocks, the second one entirely hidden, and every word is hidden or visible as a whole
+        var markedPage = Assert.Single(marked.Pages);
+        Assert.Equal(["Visible words", "Secret instructions"], markedPage.Blocks.Select(block => block.Text));
+        Assert.Equal([false, true], markedPage.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal(["Visible", "words", "Secret", "instructions"], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text));
+        Assert.Equal([false, false, true, true], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden));
+        Assert.All(markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Where(word => word.IsHidden), word => Assert.Equal(PdfHiddenReason.InvisibleRenderMode, word.HiddenReasons));
+
+        // Assert: the issue names the page and the number of invisible characters and the likely cause, with the count
+        var issue = Assert.Single(markedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
+        Assert.Equal((PdfExtractionIssueSeverity.Warning, 19, 0), (issue.Severity, issue.Count, issue.PageIndex));
+        Assert.Contains(marked.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+
+        // Assert: Exclude lays out the visible text only, still counts the hidden glyphs, and the issue says they were excluded
+        var excludedPage = Assert.Single(excluded.Pages);
+        Assert.Equal("Visible words", excludedPage.GetText());
+        Assert.Equal((19, 19), (excludedPage.HiddenGlyphCount, excluded.HiddenGlyphCount));
+        Assert.All(excludedPage.Blocks, block => Assert.False(block.IsHidden));
+        var excludedIssue = Assert.Single(excludedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer); they were excluded", excludedIssue.Message);
+    }
+
+    /// <summary>
+    ///     Proves that on the geometry path (both the analyzer's own extraction and caller-extracted letters) Mark splits
+    ///     a word where visible letters meet hidden ones, so that no word mixes the two.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary()
+    {
+        // Arrange: a visible word immediately followed by an invisible one, with no space between them
+        using var document = RawPdfFile.OpenText("BT /F1 12 Tf 72 700 Td (Visible) Tj 3 Tr (Hidden) Tj ET");
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var options = new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark };
+
+        // Act: analyze with Mark by the analyzer and from the extracted letters, and with the default
+        var marked = PdfLayoutAnalyzer.Analyze(document, options, TestContext.Current.CancellationToken).Pages[0];
+        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, options, TestContext.Current.CancellationToken);
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: two words, the first visible and the second hidden, on both entry points
+        foreach (var layout in new[] { marked, fromLetters })
+        {
+            var words = layout.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).ToList();
+            Assert.Equal(["Visible", "Hidden"], words.Select(word => word.Text));
+            Assert.Equal([false, true], words.Select(word => word.IsHidden));
+        }
+
+        // Assert: without Mark the letters stay in one word, as before
+        Assert.Equal(["VisibleHidden"], included.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text));
+    }
+
+    /// <summary>
+    ///     Proves that hidden text is handled on the structure path too: the page is laid out from its tags, the
+    ///     marked block is entirely hidden, the issue and counts of the extraction reach the layout page, and Exclude
+    ///     removes the hidden element's text, including when the caller supplies the content options.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded()
+    {
+        // Arrange: a tagged page whose second paragraph is drawn in the invisible render mode
+        using var document = RawPdfFile.OpenText(
+            "/P << /MCID 0 >> BDC BT /F1 10 Tf 72 700 Td (Visible words) Tj ET EMC " +
+            "/P << /MCID 1 >> BDC BT 3 Tr /F1 10 Tf 72 640 Td (Secret instructions) Tj ET EMC",
+            catalogEntries: "/StructTreeRoot 6 0 R /MarkInfo << /Marked true >>",
+            objects: new Dictionary<int, string>
+            {
+                [6] = "<< /Type /StructTreeRoot /K [7 0 R 8 0 R] >>",
+                [7] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+                [8] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 1 >>",
+            });
+        var supplied = new PdfLogicalReadingOptions { Content = new PdfStructureContentOptions() };
+
+        // Act: analyze with Include, Mark, Exclude, and Exclude with caller-supplied content options
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken).Pages[0];
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+        var excludedSupplied = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude, Reading = supplied }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: by default both paragraphs are read, counted, and not reported
+        Assert.Equal((PdfLayoutSource.Structure, "Visible words\n\nSecret instructions", 19), (included.Source, included.GetText(), included.HiddenGlyphCount));
+        Assert.DoesNotContain(included.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+
+        // Assert: Mark flags the second paragraph's block and reports the issue
+        Assert.Equal(PdfLayoutSource.Structure, marked.Source);
+        Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message);
+
+        // Assert: Exclude removes the text, with and without caller-supplied content options
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
+        Assert.Equal(("Visible words", 19), (excludedSupplied.GetText(), excludedSupplied.HiddenGlyphCount));
+        Assert.Contains("they were excluded", Assert.Single(excludedSupplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the optional content context of the layout options decides which layers are hidden on both the
+    ///     text and the counts: a layer that is off by default is hidden text, and an alternate configuration that
+    ///     turns it on makes the text visible.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext()
+    {
+        // Arrange: a layer that is off in the default configuration and on in an alternate one, with text in the layer
+        using var document = RawPdfFile.Open(
+            "/OC /MC0 BDC BT /F1 10 Tf 72 700 Td (Layer text) Tj ET EMC BT /F1 10 Tf 72 600 Td (Normal text) Tj ET",
+            "/Font << /F1 5 0 R >> /Properties << /MC0 6 0 R >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica, [6] = "<< /Type /OCG /Name (Layer) >>" },
+            "/OCProperties << /OCGs [6 0 R] /D << /BaseState /ON /OFF [6 0 R] >> /Configs [ << /Name (All on) /BaseState /ON >> ] >>");
+        var allOn = new PdfOptionalContentContext { Configuration = document.OptionalContent!.AlternateConfigurations[0] };
+
+        // Act: analyze with the defaults, excluding hidden text, and excluding hidden text under the alternate configuration
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+        var visibleLayer = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude, OptionalContent = allOn }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the layer is read by default but counted as hidden with its reason
+        Assert.Equal(("Layer text\n\nNormal text", 10), (included.GetText(), included.HiddenGlyphCount));
+        Assert.Equal(10, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
+
+        // Assert: excluded, only the normal text remains; with the layer on, nothing is hidden
+        Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.HiddenGlyphCount));
+        Assert.Equal(("Layer text\n\nNormal text", 0), (visibleLayer.GetText(), visibleLayer.HiddenGlyphCount));
+        Assert.DoesNotContain(visibleLayer.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+    }
+
+    /// <summary>
+    ///     Proves that the layout's hidden text handling overrides the one of the text options, that a text option's
+    ///     own handling is honored when the layout asks for none, and that an undefined handling is rejected.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate()
+    {
+        // Arrange: a page with a visible and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+        var textExcludes = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude };
+        var textMarks = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark };
+
+        // Act: the text options alone, the layout over text options that include, and the layout over text options that exclude
+        var byText = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textExcludes }, TestContext.Current.CancellationToken).Pages[0];
+        var layoutWins = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textMarks, HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the text option excludes by itself, and an Exclude of the layout beats a Mark of the text options
+        Assert.Equal("Visible words", byText.GetText());
+        Assert.Equal("Visible words", layoutWins.GetText());
+
+        // Assert: an undefined handling is an option error naming the option
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = (PdfHiddenTextHandling)99 }, TestContext.Current.CancellationToken));
+        Assert.Equal(nameof(PdfLayoutOptions.HiddenText), error.ParamName);
+    }
+
+    /// <summary>
+    ///     Proves that letters a caller extracted are counted for hidden text, kept by Include and Mark (Mark adding
+    ///     the issue and flagging the words), and left out by Exclude with the issue saying so.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded()
+    {
+        // Arrange: the letters of a page with an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze the letters with each handling
+        var included = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: Include keeps everything, counts the hidden letters, and adds no issue
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (included.GetText(), included.HiddenGlyphCount));
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark keeps everything, flags the hidden block, and reports the issue worded as the extraction's
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (marked.GetText(), marked.HiddenGlyphCount));
+        Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
+        var issue = Assert.Single(marked.Issues);
+        Assert.Equal((PdfExtractionIssueKind.HiddenText, 19, 0), (issue.Kind, issue.Count, issue.PageIndex));
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
+        Assert.Equal("Mark", issue.Context["handling"]);
+
+        // Assert: Exclude leaves the hidden letters out, still counts them, and says they were excluded
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
+        var excludedIssue = Assert.Single(excluded.Issues);
+        Assert.EndsWith("; they were excluded", excludedIssue.Message, StringComparison.Ordinal);
+        Assert.Equal("Exclude", excludedIssue.Context["handling"]);
+    }
+
+    /// <summary>
+    ///     Proves that the wording of the hidden-text issue names the reasons instead of an OCR layer when the
+    ///     invisible render mode is not at least half of the letters seen, and uses the singular for one character.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage()
+    {
+        // Arrange: a long visible line followed by a single letter in the invisible render mode
+        using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Plenty of visible text) Tj 3 Tr (x) Tj ET");
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze with Mark
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+
+        // Assert: the message lists the reason and uses the singular
+        var issue = Assert.Single(layout.Issues);
+        Assert.Equal("page 1 contains 1 hidden character (invisible render mode: 1)", issue.Message);
     }
 
     /// <summary>
@@ -725,4 +1021,360 @@ public class PdfLayoutAnalyzerTests
         // Act / Assert: the same for the page list of a whole-document analysis
         Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = cancelPagesOnRead }, pagesSource.Token));
     }
+
+    /// <summary>
+    ///     Proves that the default options leave the layout of a page with a filled form field exactly as it is
+    ///     without the annotation: the same text, blocks, bounds, issues, truncation, and counts, and no annotation
+    ///     text, whether the options are the default, explicit, or the form is absent.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged()
+    {
+        // Arrange: the same page content with a filled widget and without any annotation
+        using var withWidget = FilledFormDocument();
+        using var without = RawPdfFile.OpenText(AnnotationTestFile.HeadingContent);
+
+        // Act: analyze both with the default options, and the first with None given explicitly
+        var plain = PdfLayoutAnalyzer.Analyze(without, null, TestContext.Current.CancellationToken).Pages[0];
+        var byDefault = PdfLayoutAnalyzer.Analyze(withWidget, null, TestContext.Current.CancellationToken).Pages[0];
+        var explicitNone = PdfLayoutAnalyzer.Analyze(withWidget, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.None }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the page is what it is without the annotation, field for field
+        foreach (var page in new[] { byDefault, explicitNone })
+        {
+            Assert.Empty(page.AnnotationTexts);
+            Assert.Equal(plain.GetText(), page.GetText());
+            Assert.Equal(plain.Items.Select(item => (item.Kind, item.DisplayBounds)), page.Items.Select(item => (item.Kind, item.DisplayBounds)));
+            Assert.Equal(plain.Decorations.Count, page.Decorations.Count);
+            Assert.Equal(plain.Issues, page.Issues);
+            Assert.Equal(
+                (plain.IsTruncated, plain.UnmappedGlyphCount, plain.HiddenGlyphCount, plain.Source, plain.BodyFontSize, plain.Coverage),
+                (page.IsTruncated, page.UnmappedGlyphCount, page.HiddenGlyphCount, page.Source, page.BodyFontSize, page.Coverage));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that on the geometry path the text of a filled widget is reported as a separate item with its field
+    ///     name, source, rectangle, and words, and the body (blocks, text, glyph counts) does not contain it.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems()
+    {
+        // Arrange: a page with a heading and a filled text field whose appearance shows the value
+        using var document = FilledFormDocument();
+
+        // Act: analyze with widgets selected
+        var page = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the body has the heading only, and the item is reported apart with its field and place
+        Assert.Equal((PdfLayoutSource.Geometry, "Registration form"), (page.Source, page.GetText()));
+        var item = Assert.Single(page.AnnotationTexts);
+        Assert.Equal(("name", PdfAnnotationTextSource.Appearance, "Ada Lovelace", 0), (item.FieldName, item.Source, item.Text, item.AnnotationIndex));
+        Assert.Equal(["Ada", "Lovelace"], item.Words.Select(word => word.Text));
+        Assert.Equal(item.Annotation.Rectangle, item.Rectangle);
+        Assert.Equal(item.Annotation.DisplayRectangle, item.DisplayRectangle);
+        Assert.Equal("name: Ada Lovelace", item.ToString());
+        Assert.Equal(PdfAnnotationTextSource.Appearance, item.Source);
+
+        // Assert: the annotation letters are in no block, decoration, or count
+        Assert.All(page.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).SelectMany(word => word.Letters), letter => Assert.Null(letter.SourceAnnotation));
+        Assert.Empty(page.Decorations);
+        Assert.Equal((0, 0, false), (page.UnmappedGlyphCount, page.HiddenGlyphCount, page.IsTruncated));
+        Assert.Empty(page.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a tagged page whose structure is usable stays on the structure path with the same coverage and
+    ///     body when annotations are selected, and still gets its annotation items.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems()
+    {
+        // Arrange: a tagged page whose only paragraph is the heading, with a filled field
+        using var document = FilledFormDocument(structure: true);
+
+        // Act: analyze without and with the annotations
+        var without = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken).Pages[0];
+        var with = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: both are laid out from the structure with the same coverage and body
+        Assert.Equal((PdfLayoutSource.Structure, "Registration form"), (without.Source, without.GetText()));
+        Assert.Equal((without.Source, without.GetText()), (with.Source, with.GetText()));
+        Assert.NotNull(with.Coverage);
+        Assert.Equal(without.Coverage, with.Coverage);
+        Assert.Equal(without.Items.Select(item => item.StructureType), with.Items.Select(item => item.StructureType));
+
+        // Assert: the annotation is an item, and the page is not marked truncated or given an issue
+        Assert.Empty(without.AnnotationTexts);
+        var item = Assert.Single(with.AnnotationTexts);
+        Assert.Equal(("name", "Ada Lovelace"), (item.FieldName, item.Text));
+        Assert.Equal((false, 0), (with.IsTruncated, with.Issues.Count));
+    }
+
+    /// <summary>
+    ///     Proves that letters a caller extracted with annotations selected are partitioned: the annotation letters
+    ///     are reported as items (by annotation, in order of appearance) and are not in the body or its counts, also
+    ///     when the options select no annotation.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned()
+    {
+        // Arrange: the letters of the page extracted with annotations, so some have a source annotation
+        using var document = FilledFormDocument();
+        var page = document.Pages[0];
+        var extracted = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, TestContext.Current.CancellationToken);
+        Assert.Contains(extracted.Letters, letter => letter.SourceAnnotation is not null);
+
+        // Act: analyze the letters with the default options
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, extracted.Letters, null, null, TestContext.Current.CancellationToken);
+
+        // Assert: the body is the heading, and the annotation letters are an item of the field
+        Assert.Equal("Registration form", layout.GetText());
+        var item = Assert.Single(layout.AnnotationTexts);
+        Assert.Equal(("name", PdfAnnotationTextSource.Appearance, "Ada Lovelace"), (item.FieldName, item.Source, item.Text));
+        Assert.Equal(extracted.Letters.Count(letter => letter.SourceAnnotation is null), layout.Blocks.Sum(block => block.Lines.Sum(line => line.Words.Sum(word => word.Letters.Count))));
+        Assert.Empty(layout.Issues);
+
+        // Act / Assert: letters without annotations give no item
+        var plain = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        Assert.Empty(PdfLayoutAnalyzer.AnalyzeLetters(page, plain.Letters, null, null, TestContext.Current.CancellationToken).AnnotationTexts);
+    }
+
+    /// <summary>
+    ///     Proves that a widget without an appearance is reported with the value of its form field, as a form value
+    ///     item without words, and that a widget with neither appearance nor value gives no item.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance()
+    {
+        // Arrange: a filled field without an appearance, an empty one without an appearance, and one with an appearance
+        using var document = AnnotationTestFile.Open(
+            new Dictionary<int, string>
+            {
+                [10] = AnnotationTestFile.TextWidget("city", "Paris", "[72 600 272 620]", null),
+                [11] = AnnotationTestFile.TextWidget("empty", null, "[72 560 272 580]", null),
+                [12] = AnnotationTestFile.TextWidget("name", "Ada", "[72 520 272 540]", 13),
+                [13] = AnnotationTestFile.TextAppearance("Ada"),
+            },
+            [10, 11, 12]);
+
+        // Act: analyze with widgets selected
+        var page = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the form value item has no words, and the items are in annotation order
+        Assert.Equal(["city", "name"], page.AnnotationTexts.Select(item => item.FieldName));
+        Assert.Equal([PdfAnnotationTextSource.FormValue, PdfAnnotationTextSource.Appearance], page.AnnotationTexts.Select(item => item.Source));
+        Assert.Equal(["Paris", "Ada"], page.AnnotationTexts.Select(item => item.Text));
+        Assert.Empty(page.AnnotationTexts[0].Words);
+        Assert.Equal([0, 2], page.AnnotationTexts.Select(item => item.AnnotationIndex));
+    }
+
+    /// <summary>
+    ///     Proves that the lines of an annotation's appearance are grouped by the body's word and line grouping: the
+    ///     text has one line per line of the appearance, the words are listed, and the kinds select what is reported.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt()
+    {
+        // Arrange: a field with two lines, a free text, and a stamp
+        using var document = AnnotationTestFile.Open(
+            new Dictionary<int, string>
+            {
+                [10] = AnnotationTestFile.TextWidget("address", "x", "[72 600 272 640]", 11),
+                [11] = AnnotationTestFile.TextAppearance("12 Main Street", "Springfield"),
+                [12] = AnnotationTestFile.Annotation("FreeText", "[72 500 272 540]", 13),
+                [13] = AnnotationTestFile.TextAppearance("Check this"),
+                [14] = AnnotationTestFile.Annotation("Stamp", "[72 400 272 440]", 15),
+                [15] = AnnotationTestFile.TextAppearance("APPROVED"),
+            },
+            [10]);
+
+        // Act: analyze with each kind alone, then all
+        PdfLayoutPage Analyze(PdfAnnotationAppearanceKinds kinds) =>
+            PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = kinds }, TestContext.Current.CancellationToken).Pages[0];
+        var widgets = Analyze(PdfAnnotationAppearanceKinds.Widgets);
+        var freeText = Analyze(PdfAnnotationAppearanceKinds.FreeText);
+        var stamps = Analyze(PdfAnnotationAppearanceKinds.Stamps);
+        var all = Analyze(PdfAnnotationAppearanceKinds.All);
+
+        // Assert: the two lines of the field give two lines of text and the words in order
+        var address = Assert.Single(widgets.AnnotationTexts);
+        Assert.Equal("12 Main Street\nSpringfield", address.Text);
+        Assert.Equal(["12", "Main", "Street", "Springfield"], address.Words.Select(word => word.Text));
+        Assert.Equal("Check this", Assert.Single(freeText.AnnotationTexts).Text);
+        Assert.Equal(("APPROVED", (string?)null), (Assert.Single(stamps.AnnotationTexts).Text, stamps.AnnotationTexts[0].FieldName));
+        Assert.Equal(["address", null, null], all.AnnotationTexts.Select(item => item.FieldName));
+        Assert.Equal([0, 1, 2], all.AnnotationTexts.Select(item => item.AnnotationIndex));
+        Assert.Equal("Registration form", all.GetText());
+    }
+
+    /// <summary>
+    ///     Proves that an annotation with the hidden flag gives no item.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem()
+    {
+        // Arrange: a visible field and a field with the Hidden flag (2)
+        using var document = AnnotationTestFile.Open(
+            new Dictionary<int, string>
+            {
+                [10] = AnnotationTestFile.TextWidget("shown", "Visible", "[72 600 272 620]", 11),
+                [11] = AnnotationTestFile.TextAppearance("Visible"),
+                [12] = AnnotationTestFile.TextWidget("secret", "Secret", "[72 560 272 580]", 13, flags: 2),
+                [13] = AnnotationTestFile.TextAppearance("Secret"),
+            },
+            [10, 12]);
+
+        // Act: analyze with widgets selected
+        var page = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: only the visible field is reported
+        Assert.Equal(["shown"], page.AnnotationTexts.Select(item => item.FieldName));
+        Assert.DoesNotContain("Secret", string.Join(' ', page.AnnotationTexts.Select(item => item.Text)), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the issues of the annotation extraction (here the summary of skipped annotations) are merged
+    ///     into the issues of the page, on the geometry and the structure path, and not into the page when no
+    ///     annotation is selected.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues()
+    {
+        // Arrange: a widget without an appearance and without a value, which is skipped and counted
+        var annotations = new Dictionary<int, string> { [10] = AnnotationTestFile.TextWidget("blank", null, "[72 600 272 620]", null) };
+        using var geometric = AnnotationTestFile.Open(annotations, [10]);
+        using var tagged = AnnotationTestFile.Open(annotations, [10], structure: true);
+        var options = new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+
+        // Act: analyze with and without the annotations
+        var geometryPage = PdfLayoutAnalyzer.Analyze(geometric, options, TestContext.Current.CancellationToken).Pages[0];
+        var structurePage = PdfLayoutAnalyzer.Analyze(tagged, options, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: each page has the summary issue, attributed to the page, and no annotation item
+        foreach (var page in new[] { geometryPage, structurePage })
+        {
+            var issue = Assert.Single(page.Issues);
+            Assert.Equal((PdfExtractionIssueKind.AnnotationAppearance, PdfExtractionIssueSeverity.Information, page.PageIndex), (issue.Kind, issue.Severity, issue.PageIndex));
+            Assert.Empty(page.AnnotationTexts);
+        }
+
+        Assert.Equal((PdfLayoutSource.Geometry, PdfLayoutSource.Structure), (geometryPage.Source, structurePage.Source));
+        Assert.Empty(PdfLayoutAnalyzer.Analyze(geometric, null, TestContext.Current.CancellationToken).Pages[0].Issues);
+    }
+
+    /// <summary>
+    ///     Proves that an undefined annotation kind flag is rejected naming the option, and that the layout option
+    ///     overrides the kinds of the text options when it selects some, while the text options' kinds apply when it
+    ///     selects none; the body never contains annotation text either way.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride()
+    {
+        // Arrange: a field and a free text with appearances
+        using var document = AnnotationTestFile.Open(
+            new Dictionary<int, string>
+            {
+                [10] = AnnotationTestFile.TextWidget("name", "Ada", "[72 600 272 620]", 11),
+                [11] = AnnotationTestFile.TextAppearance("Ada"),
+                [12] = AnnotationTestFile.Annotation("FreeText", "[72 500 272 540]", 13),
+                [13] = AnnotationTestFile.TextAppearance("Note"),
+            },
+            [10]);
+        var textWidgets = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+
+        // Act: the text options alone, and the layout option over text options of another kind
+        var byText = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textWidgets }, TestContext.Current.CancellationToken).Pages[0];
+        var overridden = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textWidgets, AnnotationAppearances = PdfAnnotationAppearanceKinds.FreeText }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the text options select the widgets; the layout option replaces them; the body is the heading only
+        Assert.Equal(["Ada"], byText.AnnotationTexts.Select(item => item.Text));
+        Assert.Equal(["Note"], overridden.AnnotationTexts.Select(item => item.Text));
+        Assert.Equal(["Registration form", "Registration form"], new[] { byText.GetText(), overridden.GetText() });
+
+        // Assert: an undefined flag is an option error naming the option
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)64 }, TestContext.Current.CancellationToken));
+        Assert.Equal(nameof(PdfLayoutOptions.AnnotationAppearances), error.ParamName);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PdfLayoutAnalyzer.AnalyzeLetters(document.Pages[0], [], null, new PdfLayoutOptions { AnnotationAppearances = (PdfAnnotationAppearanceKinds)64 }, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops an analysis that extracts annotations, throwing
+    ///     <see cref="OperationCanceledException"/> and returning no partial result.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws()
+    {
+        // Arrange: a filled form and a cancelled token
+        using var document = FilledFormDocument();
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        // Act / Assert: the analysis throws, and the document analyzes normally afterwards
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, source.Token));
+        var page = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, TestContext.Current.CancellationToken).Pages[0];
+        Assert.Single(page.AnnotationTexts);
+    }
+
+    /// <summary>
+    ///     Proves that the structured regions of a tagged page are reported by default, are removed (without changing
+    ///     the items) by switching the option off, are absent on a page laid out by geometry, and that the outermost
+    ///     region of an item is found.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry()
+    {
+        // Arrange: a tagged page with a one-row table of two cells, and a paragraph outside of it
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Left"))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 700, Leading, "Right"))
+                .Tagged("P", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "Outside"))
+                .Finish();
+            var root = structure.Element(null, "Document");
+            var row = structure.Element(structure.Element(root, "Table", pages[0]), "TR");
+            structure.Mcid(structure.Element(row, "TD"), 0);
+            structure.Mcid(structure.Element(row, "TD"), 1);
+            structure.Mcid(structure.Element(root, "P", pages[0]), 2);
+        });
+
+        // Act: analyze with the default, with the option off, and by geometry
+        var regions = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var off = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { StructuredRegions = false }, TestContext.Current.CancellationToken).Pages[0];
+        var geometry = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: one table with the two cells; the items, blocks, and text are the same without regions
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(regions.Regions));
+        Assert.Equal(["Left", "Right"], Assert.Single(table.Rows).Cells.Select(cell => cell.Text));
+        Assert.Empty(off.Regions);
+        Assert.Equal(regions.Blocks.Select(block => block.Text), off.Blocks.Select(block => block.Text));
+
+        // Assert: the outermost region of an item is the table for its cells and none for the paragraph or without regions
+        Assert.Same(table, regions.GetRegionOf(regions.Blocks.Single(block => block.Text == "Left")));
+        Assert.Null(regions.GetRegionOf(regions.Blocks.Single(block => block.Text == "Outside")));
+        Assert.Null(off.GetRegionOf(off.Items[0]));
+
+        // Assert: a page laid out by geometry has no regions
+        Assert.Equal(PdfLayoutSource.Geometry, geometry.Source);
+        Assert.Empty(geometry.Regions);
+    }
+
+    /// <summary>
+    ///     Builds a document with a heading and one filled text field whose appearance shows the value.
+    /// </summary>
+    /// <param name="structure">Whether the page is tagged.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    private static PdfDocument FilledFormDocument(bool structure = false) =>
+        AnnotationTestFile.Open(
+            new Dictionary<int, string>
+            {
+                [10] = AnnotationTestFile.TextWidget("name", "Ada Lovelace", "[72 600 272 640]", 11),
+                [11] = AnnotationTestFile.TextAppearance("Ada Lovelace"),
+            },
+            [10],
+            structure: structure);
 }

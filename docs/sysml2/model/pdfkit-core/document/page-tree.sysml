@@ -8,7 +8,7 @@ package PdfKitCore_PageTree {
     private import PdfKitCore_PdfPage::*;
 
     part def PageTree {
-        doc /* Walks the page tree in document order, applying the inherited resources, media box, crop box, and rotation, recording each page's ancestry, skipping invalid kids and revisited nodes, and limiting the depth and the stack it uses. */
+        doc /* Walks the page tree in document order, applying the inherited resources, media box, crop box, and rotation, recording each page's ancestry, skipping invalid kids and revisited nodes, and limiting the depth and the stack it uses; the strict walk throws for a missing root or a tree that is too deep, and the tolerant walk never throws for a damaged tree and records revisited nodes, skipped kids, pruned branches, and a missing root or one that cannot be loaded as extraction issues, capped in number. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/PageTree.cs");
@@ -30,4 +30,7 @@ package PdfKitCore_PageTree {
 
     // Reports a missing root or a tree nested too deeply
     dependency PageTree to PdfException;
+
+    // Records the issues of the tolerant walk as extraction issues (the unit owning the issue type; the qualified name avoids a cyclic import)
+    dependency PageTree to PdfKitCore_PdfTextExtractor::PdfTextExtractor;
 }

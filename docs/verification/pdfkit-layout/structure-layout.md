@@ -27,6 +27,9 @@ N/A - standard test environment; the tagged pages are built in memory.
 - Missed content is appended in geometric order; artifacts become decorations or missed content; the letter limit
   keeps the first letters in content order and flags the page.
 - Results are deterministic, and invalid arguments are rejected.
+- Tables and lists become regions that group the page's items by their structure elements, with the setting off none
+  are built, and tables nested deeper than the limit stay plain content (the system tests of the library verify rows,
+  spans, headers, pages, and nesting through the analyzer).
 
 ### Test Scenarios
 
@@ -99,3 +102,31 @@ a token that is not cancelled lays the page out. This scenario is tested by
 page, an element without content and an unknown object report none, and a letter limit of 5 marks the first page as
 truncated with `IsLetterLimitReached`. This scenario is tested by
 `StructureLayout_PagesOf_ElementObjects_PagesWithContent`.
+
+**StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting**: a table of one row with two cells and a list of
+one item with a label and a body give a table region (one row of the cells "Left" and "Right") and a list region (one
+item with label "1." and body "Item") whose first items are 0 and 2; with the setting off no region is built and the
+items are the same. This scenario is tested by `StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting`.
+
+**StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit**: tables nested twelve levels deep in table cells give
+regions nested exactly the documented eight levels, below which the text is plain content, and the text is still one
+item. This scenario is tested by `StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit`.
+
+**StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExclude** (boundary): a table of three rows whose
+middle row has a cell without any content reports two rows with the indexes 0 and 1 and a row count of 2. This scenario
+is tested by `StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExclude`.
+
+**StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags**: a table with a head row of two header
+cells, a body cell that spans two rows by its attributes, and a cell that spans two columns gives four rows of two
+columns in their sections with the head row flagged, the next row's cell pushed to column 1 by the tall cell, and the
+spans reported. This scenario is tested by `StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags`.
+
+**StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable**: a table with two rows on the first page and
+one on the second is reported on each page with that page's rows numbered 0 and 1 and 2, a row count of 3 on both, the
+same structure element, and the page range 0 to 1. This scenario is tested by
+`StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable`.
+
+**StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion**: a list of two items with labels and bodies,
+the second holding a nested list of one item in its body, gives the two items with their label and body texts and the
+nested list as a region of the second item, whose text is not part of that item's body. This scenario is tested by
+`StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion`.

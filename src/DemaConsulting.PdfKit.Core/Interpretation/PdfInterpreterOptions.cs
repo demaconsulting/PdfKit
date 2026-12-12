@@ -53,6 +53,61 @@ public sealed record PdfInterpreterOptions
     public bool ReportOperations { get; init; } = true;
 
     /// <summary>
+    ///     Gets a value indicating whether the content of a transparency group form XObject (a form with a
+    ///     <c>/Group</c> entry whose <c>/S</c> is <c>/Transparency</c>) starts with the transparency parameters reset:
+    ///     fill and stroke alpha 1, blend mode <c>/Normal</c>, and no soft mask; true by default.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         ISO 32000-2 §11.6.6 initializes these parameters when a group begins, because the group is composited
+    ///         as a whole with the invoking state's alpha, blend mode, and soft mask; a device that applied the
+    ///         inherited values to the group's objects again would apply them twice. The state before the reset is
+    ///         <see cref="PdfContentScopeEvent.InvokingState"/>. The other parameters, including
+    ///         <see cref="PdfGraphicsState.AlphaIsShape"/> and <see cref="PdfGraphicsState.TextKnockout"/> (§11.6.6
+    ///         does not list them), are inherited. The state is restored when the group ends.
+    ///     </para>
+    ///     <para>
+    ///         Set it to false to receive the invoking state unchanged inside groups, as <c>0.1.0-beta.1</c> reported
+    ///         it; <see cref="PdfContentScope.IsTransparencyGroup"/> still identifies the groups. Page and
+    ///         directly run forms start from the initial state and are not affected.
+    ///     </para>
+    /// </remarks>
+    public bool ResetGroupTransparency { get; init; } = true;
+
+    /// <summary>
+    ///     Gets the context optional content (<c>/OC</c>) is evaluated in, or null for
+    ///     <see cref="PdfOptionalContentContext.Default"/> (how a viewer opens the document). Use
+    ///     <see cref="PdfOptionalContentContext.ForPrint"/> to see what printing shows.
+    /// </summary>
+    /// <remarks>
+    ///     Optional content is evaluated against the optional content of the document the run's resolver is (a page of
+    ///     a <see cref="PdfDocument"/>, or a form or operation list run with the document as resolver); a run with
+    ///     another resolver has no optional content and nothing is hidden. The result is carried by
+    ///     <see cref="PdfMarkedContent.IsOptionalContentHidden"/>, <see cref="PdfContentScope.IsOptionalContentHidden"/>,
+    ///     and the <c>IsOptionalContentHidden</c> member of the events.
+    /// </remarks>
+    public PdfOptionalContentContext? OptionalContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether content in optional content that is off is skipped instead of reported;
+    ///     false by default, which reports everything as <c>0.1.0-beta.1</c> did, with the hidden flag set.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         When true, glyph (also inside Type 3 glyph procedures), path painting, image, and shading events inside
+    ///         hidden optional content are not delivered, and a form XObject that is hidden is not run (no
+    ///         <see cref="PdfContentDevice.BeginContent"/> and <see cref="PdfContentDevice.EndContent"/>). A renderer
+    ///         that sets this draws only what a viewer shows.
+    ///     </para>
+    ///     <para>
+    ///         Always still delivered, so the state stays exact: operations, marked-content events, clip events and
+    ///         their effect on the graphics state (a clip set inside hidden content still clips what follows after the
+    ///         sequence ends), the glyphs of a text clip, and the advance of the text matrix.
+    ///     </para>
+    /// </remarks>
+    public bool SkipHiddenOptionalContent { get; init; }
+
+    /// <summary>
     ///     Gets the largest number of graphics states saved by <c>q</c> at once, and of open marked-content sequences;
     ///     256 by default. Deeper saves are counted, so that their <c>Q</c> stays balanced, but not stored.
     /// </summary>

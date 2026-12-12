@@ -9,7 +9,8 @@ producers separate words with space letters, with positioning gaps and no space 
 kern, and overprint letters. The unit finds the words a reader sees and gives each its text, bounds, direction, and
 font, placing every letter in exactly one word.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, and `PdfWordOptions.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, `PdfBaselineShift.cs`, and
+`PdfWordOptions.cs`.
 
 ### Data Model
 
@@ -21,14 +22,24 @@ larger for duplicates and combining marks).
 
 `PdfLayoutWord` (public sealed class, immutable): `Letters` (in the order the text is written: each letter followed by
 its combining marks and duplicates, row-leading spaces first and trailing spaces last), `Text`, `DisplayBounds`,
-`Rotation` (the frame angle), `FontName`, `FontSize`, `IsBold`, `IsItalic` (from its `PdfFontStatistics`), and
-`ContentIndex` (the smallest letter index). Internal members carry the glyphs, the frame, the frame box `U0`, `U1`,
-`V0`, `V1`, the median `Baseline`, the `Size` used for thresholds (the dominant font size, at least 0.1), the font
-statistics, and `IsBlank` (only spaces). The box, baseline, and display bounds come from the visible (non-space) glyphs,
-or from the spaces of a blank word.
+`Rotation` (the frame angle), `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace` (from its
+`PdfFontStatistics`; monospace when more than half of its visible letters are in monospace fonts, see
+LayoutGeometry), `BaselineShift` (a `PdfBaselineShift`; `None` until `LineGrouper` places the word in a line and
+classifies it, see LineGrouper; an internal setter, so callers see it as read-only), and
+`ContentIndex` (the smallest letter index), `IsHidden` (some non-space letter is hidden; a blank word looks at its
+spaces), and `HiddenReasons` (the union of those letters' `PdfHiddenReason`). Internal members carry the glyphs, the
+frame, the frame box `U0`, `U1`, `V0`, `V1`, the median `Baseline`, the `Size` used for thresholds (the dominant font
+size, at least 0.1), the font statistics, and `IsBlank` (only spaces). The box, baseline, and display bounds come from
+the visible (non-space) glyphs, or from the spaces of a blank word.
 
-The unit is a static class; the per-run `RowContext` record holds the options and the first content index of each
-replacement span.
+The unit is a static class; the per-run `RowContext` record holds the options, the first content index of each
+replacement span, and `SplitHidden`.
+
+**Hidden split.** `Group` has an optional last parameter `splitHidden` (default false, so beta.1 grouping is unchanged).
+When true, `SplitAtGaps` ends the current word when a visible glyph's `IsHidden` differs from the word's first glyph's
+(spaces, which attach to the current word, never decide the state), `FindOriginal` does not take a candidate of the
+other hidden state as the original of a duplicate, and `FindBase` skips a base of the other hidden state, so a hidden
+duplicate or mark stays a hidden glyph of its own instead of vanishing into a visible word.
 
 ### Key Methods
 

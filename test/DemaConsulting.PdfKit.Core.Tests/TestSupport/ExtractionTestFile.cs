@@ -18,11 +18,12 @@ internal static class ExtractionTestFile
     /// <param name="resources">The entries of the page's resource dictionary in PDF syntax.</param>
     /// <param name="pageEntries">Further entries of the page dictionary, such as <c>/Rotate 90</c>.</param>
     /// <param name="objects">Adds objects from number 5 on, or null.</param>
+    /// <param name="catalogEntries">Further entries of the catalog dictionary, such as <c>/OCProperties 10 0 R</c>.</param>
     /// <returns>The opened document; the caller disposes it.</returns>
-    public static PdfDocument Open(byte[] content, string resources = "", string pageEntries = "", Action<PdfTestFileBuilder>? objects = null)
+    public static PdfDocument Open(byte[] content, string resources = "", string pageEntries = "", Action<PdfTestFileBuilder>? objects = null, string catalogEntries = "")
     {
         var builder = new PdfTestFileBuilder()
-            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R {catalogEntries} >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
             .Object(3, $"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << {resources} >> {pageEntries} >>")
             .Stream(4, string.Empty, content);
@@ -37,9 +38,10 @@ internal static class ExtractionTestFile
     /// <param name="resources">The entries of the page's resource dictionary in PDF syntax.</param>
     /// <param name="pageEntries">Further entries of the page dictionary.</param>
     /// <param name="objects">Adds objects from number 5 on, or null.</param>
+    /// <param name="catalogEntries">Further entries of the catalog dictionary.</param>
     /// <returns>The opened document; the caller disposes it.</returns>
-    public static PdfDocument Open(string content, string resources = "", string pageEntries = "", Action<PdfTestFileBuilder>? objects = null) =>
-        Open(PdfTestFileBuilder.Latin1(content), resources, pageEntries, objects);
+    public static PdfDocument Open(string content, string resources = "", string pageEntries = "", Action<PdfTestFileBuilder>? objects = null, string catalogEntries = "") =>
+        Open(PdfTestFileBuilder.Latin1(content), resources, pageEntries, objects, catalogEntries);
 
     /// <summary>
     ///     Gets a simple test font in PDF syntax: a Type 1 font named <c>TestFont</c> with WinAnsiEncoding, every code

@@ -23,6 +23,9 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Hostile values are bounded, and grid queries return intersecting items in insertion order within the candidate
   limit.
 - Statistics and font statistics give the specified values and ignore unusable values.
+- A glyph is monospace by the descriptor flag, a Courier standard font, or a name mark (and not for a Monotype name);
+  another font is promoted only by enough varied letters of one width; the monospace fraction of a group counts the
+  glyphs the way the bold fraction does.
 
 ### Test Scenarios
 
@@ -114,6 +117,22 @@ scenario is tested by `LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles`.
 **PdfFontStatistics_From_MixedGlyphs_DominantValues**: three 10-point Helvetica glyphs (one bold), a 14-point italic
 Times glyph, and a Courier space give Helvetica, 10, mean 11, ratios 0.25, and four letters; a space alone is counted;
 no glyph gives the empty statistics. This scenario is tested by `PdfFontStatistics_From_MixedGlyphs_DominantValues`.
+
+**PdfFontStatistics_From_MonospaceGlyphs_RatioAndFlag**: three monospace glyphs, a proportional glyph, and a monospace
+space give a ratio of 0.75 and a monospace group; the proportional glyph alone gives 0; a record built with the
+published positional constructor has a ratio of 0 and differs from one with another ratio. This scenario is tested by
+`PdfFontStatistics_From_MonospaceGlyphs_RatioAndFlag`.
+
+**LayoutGlyph_IsMonospaceFont_DescriptorStandardAndName_DecidesMonospace**: a font under a plain name is monospace with
+the FixedPitch descriptor flag and not without; Courier-BoldOblique, a tagged Consolas-Bold, a name with a space
+(Lucida Console), and DejaVuSansMono are monospace; MonotypeSorts, Helvetica, and a plain name are not; a null font
+throws. This scenario is tested by `LayoutGlyph_IsMonospaceFont_DescriptorStandardAndName_DecidesMonospace`.
+
+**LayoutGlyph_Project_UniformWidthFont_PromotedOnlyWithEvidence**: a font whose characters all advance 600 units is
+monospace for a text of 27 letters with narrow and wide characters, including its spaces; Helvetica with the same text,
+the font with a letter 8 percent wider, the font with a short text of 6 letters, a text without a narrow character, and
+a text without a wide character are not. This scenario is tested by
+`LayoutGlyph_Project_UniformWidthFont_PromotedOnlyWithEvidence`.
 
 **LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled**: 3,000 letters are projected with a cancelled token
 (throws), and with a list that cancels a source at its 1,500th read (throws at the next check, so at most 2,048 letters

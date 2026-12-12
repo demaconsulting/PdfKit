@@ -20,20 +20,21 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the four PdfKit systems and their constituent software items.
+This document covers the verification design for the five PdfKit systems and their constituent software items.
 PdfKitCore reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType
 and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
 fonts of existing documents, interprets content for application devices, extracts the text and images of pages, reads
 and writes XMP metadata, reads annotations and links, and reads and writes the logical structure of tagged documents,
-and these
-capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks, detects
-columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading, from the
-tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs documents
-by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field locks,
-sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
-timestamps, and is verified here as well. The planned capabilities (long-term validation data)
-and the planned PDF commands of PdfKitTool are not yet verified.
+and these capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks,
+detects columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading,
+from the tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs
+documents by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field
+locks, sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
+timestamps, and is verified here as well. PdfKitCjk, the optional CJK data package, is verified here for the decoding of
+the predefined CMaps it serves (text of CJK fonts without a ToUnicode map is extracted), the registration of its
+provider with the PdfKitCore registry, and the behavior of PdfKitCore when the package or a map is unavailable. The
+planned capabilities (long-term validation data) and the planned PDF commands of PdfKitTool are not yet verified.
 
 Test projects and test fixtures are outside the scope of this document: they are the means of verification,
 not software items, and have no verification design here.
@@ -58,6 +59,14 @@ not software items, and have no verification design here.
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
+      evaluation of whether content in a layer is visible
+    - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
+    - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
+      files, and the portfolio description
+    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
+      of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -187,6 +196,9 @@ not software items, and have no verification design here.
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
   - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
+- **PdfKitCjk (System)** — the `DemaConsulting.PdfKit.CJK` package, the optional CJK CMap data of PdfKitCore
+  - **CjkCMapData (Unit)** — the unmodified Adobe CMap files, embedded compressed and served by name
+  - **CjkRegistration (Unit)** — `PdfKitCjk`, the registration of the provider with the PdfKitCore registry
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -239,11 +251,11 @@ Each software item covered by this document has corresponding artifacts in paral
 trees. In-house items have artifacts in these parallel locations:
 
 - Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
-  `pdfkit-signing`, or `pdfkit-tool`)
+  `pdfkit-signing`, `pdfkit-cjk`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
 Runtime OTS items have parallel artifacts in:
 

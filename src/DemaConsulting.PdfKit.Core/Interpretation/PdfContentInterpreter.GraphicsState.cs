@@ -91,10 +91,12 @@ public sealed partial class PdfContentInterpreter
                 Report(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.");
             }
 
+            RaiseStateEvent(_state, restore: false, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         _savedStates.Push(_state);
+        RaiseStateEvent(_state, restore: false, stored: true, applied: false, PdfStateEventCause.Operator);
     }
 
     /// <summary>
@@ -106,16 +108,50 @@ public sealed partial class PdfContentInterpreter
         if (frame.ExcessSaves > 0)
         {
             frame.ExcessSaves--;
+            RaiseStateEvent(_state, restore: true, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         if (_savedStates.Count <= frame.StateBaseDepth)
         {
             Report(PdfContentIssueKind.UnbalancedRestore, "Q has no matching q in this content; it is ignored.");
+            RaiseStateEvent(_state, restore: true, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         _state = _savedStates.Pop();
+        RaiseStateEvent(_state, restore: true, stored: false, applied: true, PdfStateEventCause.Operator);
+    }
+
+    /// <summary>
+    ///     Reports a save or restore of the graphics state to the device.
+    /// </summary>
+    /// <param name="state">The state in effect after the event.</param>
+    /// <param name="restore">Whether the event is a restore (otherwise a save).</param>
+    /// <param name="stored">Whether a save pushed the state onto the stack.</param>
+    /// <param name="applied">Whether a restore popped a stored state.</param>
+    /// <param name="cause">What caused the event.</param>
+    private void RaiseStateEvent(PdfGraphicsState state, bool restore, bool stored, bool applied, PdfStateEventCause cause)
+    {
+        var frame = Frame;
+        var stateEvent = new PdfStateEvent
+        {
+            State = state,
+            Depth = _savedStates.Count,
+            Stored = stored,
+            Applied = applied,
+            Cause = cause,
+            Location = CurrentLocation,
+            MarkedContent = frame.MarkedContent,
+        };
+        if (restore)
+        {
+            _device.RestoreState(in stateEvent);
+        }
+        else
+        {
+            _device.SaveState(in stateEvent);
+        }
     }
 
     /// <summary>
@@ -289,7 +325,7 @@ public sealed partial class PdfContentInterpreter
         effect = TryResolve(parameters.Get("SMask")) switch
         {
             PdfName { Value: "None" } => effect with { SetsSoftMask = true, SoftMask = null },
-            PdfDictionary softMask => effect with { SetsSoftMask = true, SoftMask = softMask },
+            PdfDictionary softMask => effect with { SetsSoftMask = true, SoftMask = softMask, SoftMaskParts = ReadSoftMask(softMask) },
             _ => effect,
         };
 
@@ -306,6 +342,53 @@ public sealed partial class PdfContentInterpreter
         };
 
         return ReadExtGStateFont(parameters, effect);
+    }
+
+    /// <summary>
+    ///     Reads the typed entries of a soft-mask dictionary (ISO 32000-2 Table 144), once per dictionary in a run.
+    /// </summary>
+    /// <remarks>
+    ///     A mask without a usable <c>/G</c> form is reported as a missing resource; the mask is still set, so a
+    ///     device sees that the content asked for one.
+    /// </remarks>
+    /// <param name="softMask">The soft-mask dictionary.</param>
+    /// <returns>The typed entries.</returns>
+    private SoftMaskParts ReadSoftMask(PdfDictionary softMask)
+    {
+        var subtype = TryResolve(softMask.Get("S")) switch
+        {
+            PdfName { Value: "Alpha" } => PdfSoftMaskSubtype.Alpha,
+            PdfName { Value: "Luminosity" } => PdfSoftMaskSubtype.Luminosity,
+            _ => PdfSoftMaskSubtype.Unknown,
+        };
+
+        var group = TryResolve(softMask.Get("G")) as PdfStream;
+        if (group is null)
+        {
+            Report(PdfContentIssueKind.MissingResource, "The /SMask of the graphics state has no /G form XObject; the mask cannot be evaluated.");
+        }
+
+        // The backdrop is a short array of numbers; anything else is as if absent
+        IReadOnlyList<double>? backdrop = null;
+        if (TryResolve(softMask.Get("BC")) is PdfArray { Count: <= OperatorTable.MaxColorComponents } components)
+        {
+            var values = new List<double>(components.Count);
+            foreach (var item in components)
+            {
+                if (TryResolve(item) is not PdfNumber number)
+                {
+                    values = null;
+                    break;
+                }
+
+                values.Add(number.ToDouble());
+            }
+
+            backdrop = values?.AsReadOnly();
+        }
+
+        var transfer = TryResolve(softMask.Get("TR"));
+        return new SoftMaskParts(subtype, group, backdrop, transfer is PdfNull ? null : transfer);
     }
 
     /// <summary>
@@ -390,7 +473,10 @@ public sealed partial class PdfContentInterpreter
 
             case "SC":
             case "SCN":
-                color = (stroke ? _state.StrokeColor : _state.FillColor) with { Components = Array.AsReadOnly(operands.ToArray()) };
+                // A trailing name selects a pattern from the resources; any other color drops the previous pattern
+                var components = operands.ToArray();
+                var pattern = components.Length > 0 && components[^1] is PdfName patternName ? LookupResource("Pattern", patternName, out _) : null;
+                color = (stroke ? _state.StrokeColor : _state.FillColor) with { Components = Array.AsReadOnly(components), Pattern = pattern };
                 break;
 
             case "G":
@@ -476,6 +562,15 @@ public sealed partial class PdfContentInterpreter
         Enumerable.Range(0, Math.Min(count, OperatorTable.MaxColorComponents)).Select(_ => (PdfObject)new PdfInteger(value)).ToArray();
 
     /// <summary>
+    ///     The typed entries of a soft-mask dictionary, read once per dictionary in a run.
+    /// </summary>
+    /// <param name="Subtype">The <c>/S</c> kind.</param>
+    /// <param name="Group">The <c>/G</c> form XObject, or null.</param>
+    /// <param name="Backdrop">The <c>/BC</c> components, or null.</param>
+    /// <param name="TransferFunction">The resolved <c>/TR</c>, or null.</param>
+    private sealed record SoftMaskParts(PdfSoftMaskSubtype Subtype, PdfStream? Group, IReadOnlyList<double>? Backdrop, PdfObject? TransferFunction);
+
+    /// <summary>
     ///     The changes a graphics state parameter dictionary makes: each tracked entry it holds, or null for an
     ///     entry it does not hold (or holds with the wrong type).
     /// </summary>
@@ -517,6 +612,9 @@ public sealed partial class PdfContentInterpreter
         /// <summary>Gets the <c>/SMask</c> soft mask, or null for <c>/None</c>.</summary>
         public PdfObject? SoftMask { get; init; }
 
+        /// <summary>Gets the typed entries of the <c>/SMask</c> dictionary, or null when it is not a dictionary.</summary>
+        public SoftMaskParts? SoftMaskParts { get; init; }
+
         /// <summary>Gets the <c>/AIS</c> alpha source flag.</summary>
         public bool? AlphaIsShape { get; init; }
 
@@ -542,6 +640,23 @@ public sealed partial class PdfContentInterpreter
         public double? FontSize { get; init; }
 
         /// <summary>
+        ///     Creates the typed soft mask for the transformation in effect now: the cached entries are shared, the
+        ///     value is new each time because it carries the CTM of this <c>gs</c>.
+        /// </summary>
+        /// <param name="transform">The CTM when <c>gs</c> runs.</param>
+        /// <returns>The soft mask, or null for <c>/None</c>.</returns>
+        private PdfSoftMask? CreateSoftMask(PdfMatrix transform) =>
+            SoftMask is PdfDictionary dictionary && SoftMaskParts is { } parts
+                ? new PdfSoftMask(dictionary, transform)
+                {
+                    Subtype = parts.Subtype,
+                    Group = parts.Group,
+                    Backdrop = parts.Backdrop,
+                    TransferFunction = parts.TransferFunction,
+                }
+                : null;
+
+        /// <summary>
         ///     Applies the changes to a graphics state.
         /// </summary>
         /// <param name="state">The state.</param>
@@ -559,6 +674,7 @@ public sealed partial class PdfContentInterpreter
             FillAlpha = FillAlpha ?? state.FillAlpha,
             BlendMode = BlendMode ?? state.BlendMode,
             SoftMask = SetsSoftMask ? SoftMask : state.SoftMask,
+            SoftMaskInfo = SetsSoftMask ? CreateSoftMask(state.Transform) : state.SoftMaskInfo,
             AlphaIsShape = AlphaIsShape ?? state.AlphaIsShape,
             TextKnockout = TextKnockout ?? state.TextKnockout,
             StrokeAdjustment = StrokeAdjustment ?? state.StrokeAdjustment,

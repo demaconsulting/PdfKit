@@ -79,6 +79,11 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   subsystem tests).
 - An incremental update of a tagged document keeps the original bytes and appends the structure of a new page, read
   back with the original's (evidence from the *StructureWriting* subsystem tests).
+- A document with several kinds of damage opens and reads, and its issues name the skipped page tree kid, the cycle,
+  the dangling page content, and the replaced object, tree issues first and repair issues last.
+- The appearance of widgets and free text annotations is selected by state and mapped into their rectangles, a turned
+  form included.
+- A highlight and a link give the text of the page under them, without the letters of annotation appearances.
 
 ### Test Scenarios
 
@@ -136,6 +141,12 @@ and frees nothing. This scenario is tested by `DocumentSubsystem_RevisionObjects
 
 **DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk** (error path): the cyclic page tree fixture yields no
 pages within the timeout. This scenario is tested by `DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk`.
+
+**DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing** (error path): a file without
+cross-reference data that defines page 3 twice, lists its own root and a missing object as kids, and gives the page a
+dangling `/Contents`, opened with page validation, reads one page and reports a cycle, a skipped node, an invalid page
+content entry, and a replaced object, in that order. This scenario is tested by
+`DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing`.
 
 **DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent** (error path): a page whose content stream starts a
 chain of 5000 streams, each with its `/Length` referring to the next, returns the content of the first stream within
@@ -320,3 +331,43 @@ paragraph is added, and the document is saved incrementally; the output starts w
 and two top-level elements with the next parent tree key 2, and the second page's content resolves to its element. This
 scenario exercises the structure at an incremental save and is tested by
 `StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes`, a test of the *StructureWriting* subsystem.
+
+**DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated**: a document with a layer that is on, one that is
+off by default but prints, and one that never prints, a default and an alternate configuration with a display order, and
+a note annotation in the printing layer reads the three groups, the order, and the alternate configuration without
+issues; the groups' default states are on, off, and on; printing turns the second on and the third off; a membership
+dictionary (`AllOn` over the first two groups) and an expression (`And` of the first group and `Not` of the second) are
+evaluated for viewing and printing with the hand-computed results; the annotation is hidden when viewing and visible
+when printing. This scenario is tested by `DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated`.
+
+**DocumentSubsystem_Form_FilledDocument_Read**: a two-page document with a person group (a text field and a check box
+that inherit the group's type), a radio group whose states index `/Opt`, a multiple selection list, and a signed
+signature field, with a form-level default appearance and `/NeedAppearances`, reads the six fields in tree order, the
+inherited default appearance, the counts (four filled, one signed), the text, the check box and radio export values, and
+the selected export and display values; the widgets know their pages (from `/P` and from the annotation scan), the
+display rectangle of the text field's widget is the hand-computed one, and the widget gives the page's annotation. This
+scenario is tested by `DocumentSubsystem_Form_FilledDocument_Read`.
+
+**DocumentSubsystem_EmbeddedFiles_Document_Read**: a document with a compressed attachment in the name tree, a file
+attachment annotation on the second page, an associated file in the catalog's `/AF`, and a portfolio collection with
+one schema field lists the three files in the documented order (tree, annotation, associated) with their sources; the
+annotation's file has the page index 1, the associated file its `Data` relationship, the attachment its description, its
+decoded bytes, and a matching MD5 checksum; the portfolio has the tile view and its field; and nothing is reported. This
+scenario is tested by `DocumentSubsystem_EmbeddedFiles_Document_Read`.
+
+**DocumentSubsystem_PageLabelsAndXmp_Document_Read**: a document of three pages with lowercase Roman numbering from the
+first page and prefixed decimal numbering (`Ch-` from 7) from the second, the catalog language `en-GB`, and PDF/A-2b
+metadata with a title gives the labels `i`, `Ch-7`, and `Ch-8`, the page of `Ch-8` as index 2, no page label
+issues, the language, the identification `PDF/A-2b`, the title, and no metadata issues. This scenario is tested by
+`DocumentSubsystem_PageLabelsAndXmp_Document_Read`.
+
+**DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
+field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
+pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and
+(300, 500), the corners of the note's rectangle. This scenario is tested by
+`DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped`.
+
+**DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText**: a page with "Hello" and "World" on two lines,
+a highlight with a quadrilateral over "World", a link with a rectangle over "Hello", and a stamp whose appearance draws
+"Stamp" over "Hello", extracted with stamps selected, give "World" and "Hello": the stamp's letters are in the page text
+but not in the quotes. This scenario is tested by `DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText`.

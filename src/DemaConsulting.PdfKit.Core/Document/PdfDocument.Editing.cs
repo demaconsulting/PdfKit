@@ -97,6 +97,7 @@ public sealed partial class PdfDocument
         // The replaced object may be part of the page tree or the information dictionary
         _pages = null;
         _info = null;
+        DiscardPageIssues();
     }
 
     /// <summary>
@@ -464,6 +465,7 @@ public sealed partial class PdfDocument
     private IReadOnlyList<PdfPage> RebuildPages()
     {
         _pages = AttachPages(PageEditor.UpdateCounts(Catalog, this));
+        DiscardPageIssues();
         return _pages;
     }
 

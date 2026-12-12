@@ -21,7 +21,8 @@ N/A - standard test environment.
   separated by a comment is still found.
 - The trailer is built from the newest usable trailer, or from the last catalog; `/Encrypt` and `/ID` come only from the
   trailer that supplied the root, so an older trailer's encryption is never applied.
-- A later definition of an object records a repair note, capped at 100 plus a summary.
+- A later definition of an object records a repair note, capped at 100 plus a summary, and the same replacement in
+  structured form with the same cap and a count of the rest.
 - Compressed objects are added from object streams, the later version winning; unreadable streams are skipped, and a
   compressed catalog becomes the root.
 - Object streams are opened one at a time, and again only when a compressed catalog must be searched for.
@@ -72,6 +73,11 @@ object and the earlier offset. This scenario is tested by `CrossReferenceRepair_
 
 **CrossReferenceRepair_Scan_ManyReplacements_NotesCapped** (boundary): 149 replacements yield 100 notes and one summary
 note of the other 49. This scenario is tested by `CrossReferenceRepair_Scan_ManyReplacements_NotesCapped`.
+
+**CrossReferenceRepair_Scan_ManyReplacements_StructuredRecordsCapped** (boundary): the same 149 replacements yield 100
+structured records of object 2 in file order, each record's later offset being the next one's earlier offset, and 49
+unrecorded replacements. This scenario is tested by
+`CrossReferenceRepair_Scan_ManyReplacements_StructuredRecordsCapped`.
 
 **CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried** (error path): the verbatim repro of the issue, whose first
 trailer names `/Encrypt` and last does not, yields a trailer without `/Encrypt`. This scenario is tested by

@@ -18,6 +18,11 @@ input-files:
   - docs/verification/pdfkit-core/document/page-editor.md
   - docs/verification/pdfkit-core/document/object-importer.md
   - docs/verification/pdfkit-core/document/pdf-annotation.md
+  - docs/verification/pdfkit-core/document/pdf-optional-content.md
+  - docs/verification/pdfkit-core/document/pdf-form.md
+  - docs/verification/pdfkit-core/document/pdf-embedded-files.md
+  - docs/verification/pdfkit-core/document/pdf-page-labels.md
+  - docs/verification/pdfkit-core/document/pdf-xmp-info.md
   - docs/verification/pdfkit-core/document/pdf-action.md
   - docs/verification/pdfkit-core/document/name-tree-reader.md
   - docs/verification/pdfkit-core/document/number-tree-reader.md
@@ -131,6 +136,9 @@ input-files:
   - docs/verification/pdfkit-signing/revision-change-analyzer.md
   - docs/verification/pdfkit-signing/pdf-signature-verifier.md
   - docs/verification/pdfkit-signing/pdf-document-signer.md
+  - docs/verification/pdfkit-cjk.md
+  - docs/verification/pdfkit-cjk/cjk-cmap-data.md
+  - docs/verification/pdfkit-cjk/cjk-registration.md
   - docs/verification/pdfkit-tool.md
   - docs/verification/pdfkit-tool/program.md
   - docs/verification/pdfkit-tool/cli.md

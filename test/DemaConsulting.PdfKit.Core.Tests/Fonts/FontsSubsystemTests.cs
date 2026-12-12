@@ -16,6 +16,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Fonts;
 ///     character maps, subsetting, and ToUnicode maps) together on the real OFL font fixtures, checking the programs
 ///     written with the independent <see cref="SfntTestReader"/> and <see cref="ToUnicodeTestParser"/>.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class FontsSubsystemTests
 {
     /// <summary>
@@ -834,5 +835,58 @@ public class FontsSubsystemTests
                 [key] = new PdfStream(streamDictionary, data),
             },
         };
+    }
+
+    /// <summary>
+    ///     Proves that a composite font that names a predefined CMap and belongs to an Adobe CJK character collection
+    ///     is decoded through the CMaps a registered provider supplies: its codes map to CIDs and, without ToUnicode,
+    ///     to the text of the collection's CID to Unicode map.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText()
+    {
+        // Arrange: a provider with a Shift-JIS style CMap (two-byte codes 8140 to 8142 map to CIDs 633 to 635) and the
+        // Adobe-Japan1 CID to Unicode map (CIDs 633 to 635 are the ideographs of one, two, and three), and a font
+        PdfPredefinedCMaps.Reset();
+        var provider = new TestCMapProvider
+        {
+            ["TestSJIS-H"] = "begincmap\n1 begincodespacerange <8140> <81FF> endcodespacerange\n1 begincidrange <8140> <8142> 633 endcidrange\nendcmap",
+            ["Adobe-Japan1-UCS2"] = "begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n1 beginbfchar <0279> <4E00> <027A> <4E8C> <027B> <4E09> endbfchar\nendcmap",
+        };
+        PdfPredefinedCMaps.Register(provider);
+        var font = PdfDocumentFont.Load(
+            new PdfDictionary
+            {
+                ["Type"] = new PdfName("Font"),
+                ["Subtype"] = new PdfName("Type0"),
+                ["Encoding"] = new PdfName("TestSJIS-H"),
+                ["DescendantFonts"] = new PdfArray(
+                [
+                    new PdfDictionary
+                    {
+                        ["Subtype"] = new PdfName("CIDFontType0"),
+                        ["CIDSystemInfo"] = new PdfDictionary
+                        {
+                            ["Registry"] = new PdfString("Adobe"u8.ToArray()),
+                            ["Ordering"] = new PdfString("Japan1"u8.ToArray()),
+                        },
+                    },
+                ]),
+            },
+            new TestObjectResolver());
+
+        // Act: split a string of three codes and decode each
+        var codes = font.ReadCodes([0x81, 0x40, 0x81, 0x41, 0x81, 0x42]);
+        var cids = codes.Select(code => font.GetCid(code.Code)).ToArray();
+        var text = string.Concat(codes.Select(code => font.GetUnicode(code.Code)));
+
+        // Assert: two-byte codes, their CIDs, and the text of those CIDs
+        Assert.Equal(3, codes.Count);
+        Assert.Equal([633, 634, 635], cids);
+        Assert.Equal("\u4E00\u4E8C\u4E09", text);
+        Assert.Empty(font.Warnings);
+
+        // Cleanup
+        PdfPredefinedCMaps.Reset();
     }
 }

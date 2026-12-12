@@ -56,6 +56,11 @@ N/A - standard test environment.
   and read back as the same areas, and an existing annotations array, direct or indirect, gains the link.
 - A go-to link names the target page with a position or the whole page, reads back with its page index and view, and
   a target of another document, a null target, a non-finite position, and an empty, null, or non-ASCII URI are refused.
+- The overload of the content streams with issues reports each skipped entry (dangling reference, non-stream value,
+  entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves the
+  overload without issues skipping silently and throwing for an entry that cannot be loaded.
+- The user unit is the page's positive number or 1.0, is not inherited, and stays readable after disposal; the
+  display transformation stays in default units and the scaled variant multiplies every display coordinate by it.
 
 #### Test Scenarios
 
@@ -68,6 +73,22 @@ N/A - standard test environment.
 **PdfPage_GetContentStreams_ArrayOfStreams_ReturnsStreamsInOrder**: an indirect array with two streams, a number, and a
 dangling reference gives the two streams. This scenario is tested by
 `PdfPage_GetContentStreams_ArrayOfStreams_ReturnsStreamsInOrder`.
+
+**PdfPage_GetContentStreams_WithIssues_ReportsDanglingEntries** (error path): an array with a stream, a dangling
+reference, a number, a direct null, an entry in a reference cycle, and a second stream gives the two streams and four
+`InvalidPageContents` warnings with page index 0, entry positions 1 to 4, the objects of the references, and messages
+that say missing object, not a stream, and cannot be loaded. This scenario is tested by
+`PdfPage_GetContentStreams_WithIssues_ReportsDanglingEntries`.
+
+**PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank** (error path): a `/Contents` that is a dangling
+reference, a dictionary, or a reference that cannot be loaded gives one issue at entry 0 each; a direct null and an
+absent `/Contents` give none. This scenario is tested by
+`PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank`.
+
+**PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure** (error path): the overload
+without issues returns nothing for an array of a dangling reference and a number, and throws `PdfFormatException` for a
+`/Contents` that cannot be loaded, as before. This scenario is tested by
+`PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure`.
 
 **PdfPage_GetContentData_NoContents_ReturnsEmpty** (boundary): a page without `/Contents` has no streams and no data.
 This scenario is tested by `PdfPage_GetContentData_NoContents_ReturnsEmpty`.
@@ -212,6 +233,19 @@ bottom edge 92. This scenario is tested by `PdfPage_ToDisplay_PointAndQuadrilate
 to 90, the transformation is `[0 1 1 0 0 −50]` and (50, 0) maps to the origin. This scenario is tested by
 `PdfPage_DisplayTransform_EditedGeometry_Recomputed`.
 
+**PdfPage_UserUnit_ValuesAndDefault** (boundary): a page's own `/UserUnit` of 2.5, 3, or a reference to 4 is the
+value; none, 0, -2, a name, and a reference that cannot be loaded give 1.0; a page tree node's `/UserUnit` of 9 is not
+inherited; the value stays readable after the document is disposed. This scenario is tested by
+`PdfPage_UserUnit_ValuesAndDefault`.
+
+**PdfPage_GetDisplayTransform_ApplyUserUnit_Scales**: for a page rotated by 90 degrees with a crop box (10, 20, 110,
+320) and a user unit of 2, `DisplayTransform` and the unscaled variant are `[0 1 1 0 −20 −10]`, the scaled variant is
+`[0 2 2 0 −40 −20]` (the crop box corner (110, 320) maps to (600, 200)), and the displayed width stays 300. This
+scenario is tested by `PdfPage_GetDisplayTransform_ApplyUserUnit_Scales`.
+
+**PdfPage_GetDisplayTransform_NoUserUnit_SameBothWays**: a page without `/UserUnit` has a user unit of 1 and the same
+matrix with and without scaling. This scenario is tested by `PdfPage_GetDisplayTransform_NoUserUnit_SameBothWays`.
+
 **PdfDisplayRectangle_Values_ValidatedAndExposed** (error path, boundary): a display rectangle keeps its values, gives
 its right and bottom edges and its description, and refuses NaN and infinite values and negative sizes; the internal
 form refuses a quadrilateral whose width overflows. This scenario is tested by
@@ -243,3 +277,9 @@ numbers, and the bounds of the two areas read back unchanged. This scenario is t
 coordinates as kind `Fit`; the two annotations are different objects. A page of another document, a null page, a NaN
 left, an infinite top, a null URI, an empty URI, and a URI with a non-ASCII character are refused with the documented
 exceptions. This scenario is tested by `PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid`.
+
+**PdfPage_Label_DocumentLabels_FromDocumentOrDecimal**: a page constructed without a document has the decimal page
+number as its label; the pages of a document with Roman labels from the first page and prefixed decimal labels from the
+second are labeled `i`, `p1`, and `p2`; the pages of a document without labels are `1` and `2`; and a page removed from
+its document has its decimal page number again. This scenario is tested by
+`PdfPage_Label_DocumentLabels_FromDocumentOrDecimal`.

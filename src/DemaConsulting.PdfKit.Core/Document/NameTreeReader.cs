@@ -3,7 +3,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     Looks up a key in a PDF name tree, such as the named destinations of a document.
+///     Looks up a key in a PDF name tree, such as the named destinations of a document, or reads every pair of one,
+///     such as the embedded files of a document.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -107,6 +108,158 @@ internal static class NameTreeReader
         }
 
         return found;
+    }
+
+    /// <summary>
+    ///     Reads every key and value pair of a name tree.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The whole tree is read once, for callers that list every entry (such as the embedded files of a
+    ///         document) instead of looking up one key. The walk is the one <see cref="NumberTreeReader"/> makes: the
+    ///         <c>/Limits</c> entries are ignored, every node is read at most once (shared nodes and cycles end), the
+    ///         tree is followed at most <see cref="MaxDepth"/> levels below the root, and at most
+    ///         <see cref="MaxNodes"/> entries (the root, each <c>/Kids</c> entry, and each pair) are charged, each
+    ///         before it is resolved. Nodes, keys, and values that cannot be loaded are skipped, pairs whose key is
+    ///         neither a string nor a name are skipped, and an odd last element is ignored. Every pair is kept in
+    ///         tree order, including a key that occurs twice, so the caller decides what a repeated name means.
+    ///     </para>
+    /// </remarks>
+    /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
+    /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
+    /// <param name="isTruncated">Set when the entry budget ended the read before the whole tree was read.</param>
+    /// <returns>
+    ///     The pairs in tree order, with resolved keys (a <see cref="PdfString"/> or a <see cref="PdfName"/>) and values
+    ///     as written in the tree (so that a value is loaded only when it is used); empty when the tree is absent or its
+    ///     root is not a dictionary.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(PdfObject? root, IPdfObjectResolver resolver, out bool isTruncated) =>
+        ReadAll(root, resolver, MaxNodes, out isTruncated);
+
+    /// <summary>
+    ///     Reads every key and value pair of a name tree, reading at most a given number of tree entries.
+    /// </summary>
+    /// <remarks>
+    ///     The overload behind <see cref="ReadAll(PdfObject?, IPdfObjectResolver, out bool)"/>, which passes
+    ///     <see cref="MaxNodes"/>; tests pass small budgets to prove the bound without building huge trees.
+    /// </remarks>
+    /// <param name="root">The root node of the tree, or a reference to it; may be null when the tree is absent.</param>
+    /// <param name="resolver">The resolver for indirect nodes and keys; must not be null.</param>
+    /// <param name="maxNodes">The largest number of tree entries (the root, each kid entry, and each pair) read; at least 1.</param>
+    /// <param name="isTruncated">Set when the budget ended the read before the whole tree was read.</param>
+    /// <returns>The pairs in tree order, values unresolved.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxNodes"/> is less than 1.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+    internal static IReadOnlyList<(PdfObject Key, PdfObject Value)> ReadAll(
+        PdfObject? root,
+        IPdfObjectResolver resolver,
+        int maxNodes,
+        out bool isTruncated)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxNodes, 1);
+        isTruncated = false;
+        var entries = new List<(PdfObject Key, PdfObject Value)>();
+
+        // The root itself must be a dictionary; a damaged root means there is no tree
+        if (TryResolve(root, resolver) is not PdfDictionary rootNode)
+        {
+            return entries;
+        }
+
+        // The root costs one entry and contributes its own pairs (a root holding pairs itself); maxNodes is at least 1
+        var budget = maxNodes - 1;
+        var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance) { rootNode };
+        if (!ReadLeaf(rootNode, resolver, entries, ref budget))
+        {
+            isTruncated = true;
+            return entries;
+        }
+
+        // Depth first in kid order over lazy frames: one frame per level, never one stack slot per kid entry
+        var stack = new Stack<KidsFrame>();
+        if (KidsFrame.Of(rootNode, 0, resolver) is { } rootFrame)
+        {
+            stack.Push(rootFrame);
+        }
+
+        while (stack.Count > 0)
+        {
+            // A frame whose entries are done ends its node
+            var frame = stack.Peek();
+            if (frame.Next >= frame.Kids.Count)
+            {
+                stack.Pop();
+                continue;
+            }
+
+            // Every kid entry costs one unit before it is resolved, so duplicates and entries that are not
+            // dictionaries count against the budget too
+            if (budget-- <= 0)
+            {
+                isTruncated = true;
+                break;
+            }
+
+            var raw = frame.Kids[frame.Next++];
+            if (TryResolve(raw, resolver) is not PdfDictionary kid || !visited.Add(kid))
+            {
+                continue;
+            }
+
+            // A leaf contributes its pairs (the budget may end it part way); an intermediate node's kids come next
+            if (!ReadLeaf(kid, resolver, entries, ref budget))
+            {
+                isTruncated = true;
+                break;
+            }
+
+            if (KidsFrame.Of(kid, frame.Depth, resolver) is { } kidFrame)
+            {
+                stack.Push(kidFrame);
+            }
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    ///     Adds the pairs of a node's <c>/Names</c> array to the list.
+    /// </summary>
+    /// <remarks>
+    ///     Pairs whose key (after resolving) is neither a string nor a name are skipped; an odd last element is
+    ///     ignored; a key that is already in the list is kept again, in order.
+    /// </remarks>
+    /// <param name="node">The node.</param>
+    /// <param name="resolver">The resolver.</param>
+    /// <param name="entries">The list being filled.</param>
+    /// <param name="budget">The remaining entry budget, reduced by one per pair read.</param>
+    /// <returns><see langword="false"/> when the budget ran out before all pairs were read.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the resolver's document has been disposed.</exception>
+    private static bool ReadLeaf(PdfDictionary node, IPdfObjectResolver resolver, List<(PdfObject Key, PdfObject Value)> entries, ref int budget)
+    {
+        if (TryResolve(node.Get(NamesKey), resolver) is not PdfArray names)
+        {
+            return true;
+        }
+
+        for (var index = 0; index + 1 < names.Count; index += 2)
+        {
+            if (budget-- <= 0)
+            {
+                return false;
+            }
+
+            if (TryResolve(names[index], resolver) is { } key and (PdfString or PdfName))
+            {
+                entries.Add((key, names[index + 1]));
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

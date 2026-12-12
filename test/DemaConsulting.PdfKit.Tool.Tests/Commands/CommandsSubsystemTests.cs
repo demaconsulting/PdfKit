@@ -106,6 +106,60 @@ public class CommandsSubsystemTests
         Assert.Contains("Encrypted: no", plain.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Opened with:", plain.Output, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that the text and info commands work with the hidden text option and the layer summary: info names the
+    ///     layer that is off by default, text excludes the text that only that layer draws, and an invisible text layer is
+    ///     marked.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText()
+    {
+        // Arrange: a document with a layer that is off by default, and one with an invisible text layer
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var layers = folder.Write("layers.pdf", CreateOptionalContentDocument());
+        var invisible = folder.Write("invisible.pdf", CreateHiddenTextDocument());
+
+        // Act: summarize the layers, and read the text of both files by default and without hidden text
+        var info = Dispatch(folder, "info", layers);
+        var layerText = Dispatch(folder, "text", layers);
+        var layerExcluded = Dispatch(folder, "text", layers, "--hidden", "exclude");
+        var invisibleMarked = Dispatch(folder, "text", invisible, "--hidden", "mark");
+
+        // Assert: the layer is listed as off by default, and its text is read by default and left out when excluded
+        Assert.Contains("Hidden layer (off by default; intent View; print ON)", info.Output, StringComparison.Ordinal);
+        Assert.Contains("Only in hidden layer", layerText.Output, StringComparison.Ordinal);
+        Assert.Contains("Shown in layer", layerExcluded.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Only in hidden layer", layerExcluded.Output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 20 hidden glyphs (hidden layer: 20)", layerExcluded.Output, StringComparison.Ordinal);
+
+        // Assert: the invisible text layer is marked, not dropped
+        Assert.Contains("[hidden: Secret instructions]", invisibleMarked.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that info and text work together on a filled form: info summarizes the form, and text prints the
+    ///     fields' answers only when the annotations are selected, without the password field's value.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText()
+    {
+        // Arrange: a form whose fields have appearances, values only, and a password
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var form = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: summarize the form and read its text by default and with widgets selected
+        var info = Dispatch(folder, "info", form);
+        var plain = Dispatch(folder, "text", form);
+        var widgets = Dispatch(folder, "text", form, "--annotations", "widgets");
+
+        // Assert: the summary names the fields; the answers are in the text only on request
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", info.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ada Lovelace", plain.Output, StringComparison.Ordinal);
+        Assert.Contains("[field name] Ada Lovelace", widgets.Output, StringComparison.Ordinal);
+        Assert.Contains("[field city] London", widgets.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", widgets.Output, StringComparison.Ordinal);
+    }
     /// <summary>
     ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages, and the switches
     ///     leave them out.
@@ -212,5 +266,44 @@ public class CommandsSubsystemTests
         // Assert: the copy has the pages and the title
         Assert.Contains("Pages: 2", info.Output, StringComparison.Ordinal);
         Assert.Contains("Title: Copy me", info.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the info command, dispatched on a document with a language, page labels, attachments, and
+    ///     conformance, reports each of them, and that a copy made by the decrypt command can still be inspected.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures()
+    {
+        // Arrange: a document with a language, page labels, attachments, and conformance, a decrypted copy of it, and a
+        // plain document with none of these
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("features.pdf", CreateFeaturesDocument());
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+        var copy = folder.PathOf("copy.pdf");
+
+        // Act: inspect the original, decrypt it into a copy, inspect the copy, and inspect the plain document
+        var original = Dispatch(folder, "info", path);
+        Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy).ExitCode);
+        var copied = Dispatch(folder, "info", copy);
+        var bare = Dispatch(folder, "info", plain);
+
+        // Assert: the original reports every feature, including PDF/UA, and the copy still reads
+        Assert.Equal(0, original.ExitCode);
+        Assert.Contains("Language: en-US", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\"", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 ", original.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", original.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", original.Output, StringComparison.Ordinal);
+        Assert.Equal(0, copied.ExitCode);
+        Assert.Contains("Pages: 5", copied.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", copied.Output, StringComparison.Ordinal);
+
+        // Assert: a document without the features reports none of them, PDF/UA included
+        Assert.Equal(0, bare.ExitCode);
+        foreach (var prefix in new[] { "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:" })
+        {
+            Assert.DoesNotContain(prefix, bare.Output, StringComparison.Ordinal);
+        }
     }
 }

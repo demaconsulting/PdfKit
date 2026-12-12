@@ -35,14 +35,59 @@ namespace DemaConsulting.PdfKit;
 ///                 What extraction skipped, tolerated, or cut short is reported as <see cref="PdfExtractionIssue"/>
 ///                 items (<see cref="PdfPageText.Issues"/>), with the number of glyphs without Unicode text
 ///                 (<see cref="PdfPageText.UnmappedGlyphCount"/>), and extraction honors a
-///                 <see cref="System.Threading.CancellationToken"/>.
+///                 <see cref="System.Threading.CancellationToken"/>. Text a reader does not see (invisible text,
+///                 text in layers that are off, clipped or off-page text) is flagged on each letter
+///                 (<see cref="PdfLetter.HiddenReasons"/>), counted (<see cref="PdfPageText.HiddenGlyphCount"/>), and
+///                 kept, marked, or excluded as <see cref="PdfTextExtractionOptions.HiddenText"/> chooses. The text of
+///                 annotations (filled-in form fields, free text notes, stamps) is drawn by their appearance streams and
+///                 is extracted only on request (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), with
+///                 its letters tagged by <see cref="PdfLetter.SourceAnnotation"/> and listed in
+///                 <see cref="PdfPageText.AnnotationTexts"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Optional content</b>: <see cref="PdfDocument.OptionalContent"/> gives the layers of a document
+///                 (<see cref="PdfOptionalContent"/>) and evaluates whether content in a layer is visible in a
+///                 <see cref="PdfOptionalContentContext"/>; the interpreter flags (and can skip) hidden content, and
+///                 tracks the clip in <see cref="PdfGraphicsState.ClipBounds"/>.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Forms</b>: <see cref="PdfDocument.Form"/> gives the interactive form of a document
+///                 (<see cref="PdfForm"/>): its <see cref="PdfFormField"/> tree with the inherited types, flags, and
+///                 values, the export values of check boxes and radio buttons, the selections of lists, and the
+///                 <see cref="PdfFormWidget"/> that shows each field on a page.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Embedded files</b>: <see cref="PdfDocument.EmbeddedFiles"/> lists the files a document embeds
+///                 (<see cref="PdfEmbeddedFiles"/>): the attachments of the name tree, file attachment annotations,
+///                 and associated files, each a <see cref="PdfEmbeddedFile"/> with its name, description, media type,
+///                 dates, and relationship, whose data is decoded on request within size limits, and the
+///                 <see cref="PdfPortfolio"/> description of a PDF portfolio.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Document metadata</b>: <see cref="PdfDocument.GetPageLabel(int)"/> and
+///                 <see cref="PdfDocument.PageLabels"/> (<see cref="PdfPageLabels"/>) give the page labels a viewer
+///                 shows, <see cref="PdfDocument.Language"/> the catalog language, and
+///                 <see cref="PdfDocument.GetXmpInfo"/> the typed <see cref="PdfXmpInfo"/> of the XMP metadata: Dublin
+///                 Core, XMP Basic, and PDF properties with the PDF/A (<see cref="PdfAIdentification"/>) and PDF/UA
+///                 identification. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
+///                 and <see cref="PdfPageImage.Intent"/> give the typed image parameters.
 ///             </description>
 ///         </item>
 ///         <item>
 ///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
-///                 <see cref="PdfDestination"/>.
+///                 <see cref="PdfDestination"/>. <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/> selects
+///                 the appearance stream an annotation shows (<see cref="PdfAppearance"/>) and maps it into the
+///                 annotation's rectangle.
 ///             </description>
 ///         </item>
 ///         <item>

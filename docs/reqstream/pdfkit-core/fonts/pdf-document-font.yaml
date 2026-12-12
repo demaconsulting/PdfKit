@@ -229,10 +229,27 @@ sections:
                 title: >-
                   The PdfDocumentFont unit shall describe, for diagnostics, why codes of a font have no Unicode text — a
                   simple font without a map or names for the code, a ToUnicode map without an entry, a CID font without
-                  ToUnicode, and a CID font whose predefined CMap is not available, naming the CMap and its character
-                  collection — never failing for damaged entries.
+                  ToUnicode, a CID font whose predefined CMap is not available, naming the CMap and its character
+                  collection, and a CJK CID font whose CID to Unicode map is not available, suggesting the package
+                  DemaConsulting.PdfKit.CJK while no provider of predefined CMaps is registered — never failing for
+                  damaged entries.
                 justification: |
                   A caller reporting pages with unreadable text needs to say what is wrong with the font, for example
                   that a CJK CMap is missing, so that the cause can be fixed or the page recognized by other means.
                 tests:
                   - PdfDocumentFont_GetUnmappedReason_Variants
+                  - PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders
+
+              - id: PdfKitCore-PdfDocumentFont-PredefinedCjk
+                title: >-
+                  The PdfDocumentFont unit shall decode a composite font that names a predefined CMap a provider
+                  supplies — codes, CIDs, and the writing mode — and, when the font has no ToUnicode CMap and its CID
+                  system info is an Adobe CJK collection (Adobe-Japan1, GB1, CNS1, Korea1, or KR), take the Unicode text
+                  of a code's CID from the collection's CID to Unicode map, for predefined, embedded, and Identity
+                  encodings, without reading that map when a ToUnicode CMap exists.
+                justification: |
+                  CJK PDFs commonly omit ToUnicode and rely on the predefined CMaps and the collection's mapping to
+                  Unicode (ISO 32000-2 §9.7.5.2); the map is large, so it is read only when needed.
+                tests:
+                  - PredefinedCMaps_FontDecoding_PredefinedCMapAndCollection_MapsCidsAndText
+                  - PredefinedCMaps_FontDecoding_IdentityEncodingInCollection_UsesCollectionMapOnlyWithoutToUnicode

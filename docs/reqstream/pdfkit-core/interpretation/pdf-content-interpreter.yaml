@@ -43,14 +43,80 @@ sections:
                 title: >-
                   The PdfContentInterpreter unit shall apply a graphics state parameter dictionary named by gs — line
                   width, cap, join, miter limit, dash, rendering intent, flatness, font, stroke and fill alpha, blend
-                  mode, soft mask, alpha source, text knockout, stroke adjustment, overprint (the stroke flag also
-                  setting the fill flag when that is absent), and overprint mode — and keep the dictionary in the
-                  state.
+                  mode, soft mask (see PdfKitCore-PdfContentInterpreter-SoftMask), alpha source, text knockout, stroke
+                  adjustment, overprint (the stroke flag also setting the fill flag when that is absent), and
+                  overprint mode — and keep the dictionary in the state.
                 justification: |
                   Transparency and overprint are set only through graphics state parameter dictionaries (ISO 32000-2
                   §8.4.5); entries the state does not track must stay reachable.
                 tests:
                   - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+
+              - id: PdfKitCore-PdfContentInterpreter-SoftMask
+                title: >-
+                  The PdfContentInterpreter unit shall give a soft mask set by gs as a typed value that carries the
+                  transformation in effect when gs ran (not the one in effect when an object is painted), the mask
+                  subtype, the resolved group form XObject, the backdrop color when it is a short array of numbers,
+                  and the transfer function as written, set the raw soft-mask dictionary unchanged and as the same
+                  instance, clear both for /None, and report a mask without a usable group form once per dictionary.
+                justification: |
+                  A soft mask is evaluated in the coordinate system current when it was set (ISO 32000-2 §11.6.5.2),
+                  which later cm operators change; a renderer cannot recover it from the painting state, and must not
+                  have to parse the mask dictionary itself.
+                tests:
+                  - PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm
+                  - PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer
+                  - PdfContentInterpreter_Run_SoftMask_NoneClears
+                  - PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged
+                  - PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported
+                  - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+
+              - id: PdfKitCore-PdfContentInterpreter-GroupTransparency
+                title: >-
+                  The PdfContentInterpreter unit shall start the content of a transparency group form XObject (a form
+                  whose /Group has the subtype /Transparency) with stroke and fill alpha 1, blend mode Normal, and no
+                  soft mask, restore the invoking values when the group ends, leave all other forms, Type 3 glyph
+                  procedures, and the other graphics state parameters (including the alpha source and text knockout)
+                  inherited, and keep the invoking values inside groups when the options turn the reset off.
+                justification: |
+                  A transparency group is composited as a whole with the invoking alpha, blend mode, and soft mask
+                  (ISO 32000-2 §11.6.6); a device that also received them inside the group would apply them twice.
+                tests:
+                  - PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState
+                  - PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency
+                  - PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency
+                  - PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues
+                  - PdfContentInterpreter_Run_NestedGroups_EachResets
+
+              - id: PdfKitCore-PdfContentInterpreter-InvokingState
+                title: >-
+                  The PdfContentInterpreter unit shall give the begin and end events of every nested content run (form
+                  XObject or Type 3 glyph procedure) the graphics state at the invoking operator, before any
+                  transparency reset, give none to the content a run starts with, and mark a page or form whose /Group
+                  has the subtype /Transparency as a transparency group scope with its isolated and knockout flags and
+                  color space.
+                justification: |
+                  A renderer composites a group with the invoking state while the content inside starts from the reset
+                  state, and needs the group's flags and color space to allocate and blend it.
+                tests:
+                  - PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState
+                  - PdfContentInterpreter_Run_GroupScope_Properties
+                  - PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency
+                  - PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency
+
+              - id: PdfKitCore-PdfContentInterpreter-UncoloredContent
+                title: >-
+                  The PdfContentInterpreter unit shall ignore, without an issue, the color operators of a Type 3 glyph
+                  procedure after d1 and of the root form run of an uncolored tiling pattern cell (/PatternType 1 with
+                  /PaintType 2), while d0 procedures, colored cells, and ordinary forms keep them, and limit the
+                  ignoring to the content stream itself (forms it draws start unlocked).
+                justification: |
+                  Uncolored glyphs and pattern cells take the color of their use and specify none of their own (ISO
+                  32000-2 §9.6.5, §8.7.3.3); applying the operators would paint with the wrong color.
+                tests:
+                  - PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored
+                  - PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly
+                  - PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored
 
               - id: PdfKitCore-PdfContentInterpreter-Colors
                 title: >-
@@ -63,6 +129,33 @@ sections:
                   space is defined by the standard.
                 tests:
                   - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
+
+              - id: PdfKitCore-PdfContentInterpreter-PatternColors
+                title: >-
+                  The PdfContentInterpreter unit shall resolve the pattern a trailing name of scn and SCN selects in
+                  the /Pattern resources of the running content, giving the color state the pattern object (a stream
+                  for a tiling pattern, a dictionary for a shading pattern), report a missing pattern as an issue
+                  and leave the pattern null, and drop the pattern when any other color is set.
+                justification: |
+                  A renderer paints with the pattern object, and a pattern name only means something in the resources
+                  active when the color is set (ISO 32000-2 §8.7).
+                tests:
+                  - PdfContentInterpreter_Run_PatternColor_PatternResolved
+                  - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
+
+              - id: PdfKitCore-PdfContentInterpreter-ScopeResources
+                title: >-
+                  The PdfContentInterpreter unit shall give the scope of each content run its effective resources and
+                  document: the page's resources for a page, the resources argument for an operation list, a form's
+                  own resources else the invoking content's for a form (none for a form run on its own that has
+                  none), and a Type 3 font's resources else the invoking content's for a glyph procedure, the same
+                  dictionary the interpreter looks its own resources up in.
+                justification: |
+                  Devices must not replicate which dictionary is active (ISO 32000-2 §7.8.3, §8.10.1, §9.6.4), and a
+                  root started from an operation list has no other way to expose its resources.
+                tests:
+                  - PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance
+                  - PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources
 
               - id: PdfKitCore-PdfContentInterpreter-Paths
                 title: >-
@@ -81,14 +174,58 @@ sections:
               - id: PdfKitCore-PdfContentInterpreter-Clipping
                 title: >-
                   The PdfContentInterpreter unit shall report the clip marked by W or W* with its fill rule after the
-                  next painting operator, and the glyph boxes of text shown in a clipping rendering mode as a text clip
-                  at ET.
+                  next painting operator, and text shown in a clipping rendering mode (4 to 7) as a text clip at ET
+                  whose path holds the estimated glyph boxes and which also carries the glyph events of the text
+                  object in the order shown (none for the other kinds of clips).
                 justification: |
                   The clip takes effect after the path is painted (ISO 32000-2 §8.5.4) and clipping text at the end of
-                  its text object (§9.3.6).
+                  its text object (§9.3.6); a renderer with glyph outlines clips with the glyphs, not their boxes.
                 tests:
                   - PdfContentInterpreter_Run_Clipping_AppliedAtNextPaintingOperator
                   - PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText
+                  - PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs
+                  - PdfContentInterpreter_Run_NonTextClip_GlyphsNull
+
+              - id: PdfKitCore-PdfContentInterpreter-StateEvents
+                title: >-
+                  The PdfContentInterpreter unit shall report every q and Q to the device as a save or restore event
+                  (also when operations are not reported) that tells what the interpreter did: a save beyond the state
+                  depth limit is not stored, a Q without a q in the same content, and a Q that only cancels a save that
+                  was not stored, are not applied, the depth counts the stored states, and each state a content stream
+                  leaves saved is reported as a restore of cause end of content, innermost first, before the content
+                  run ends.
+                justification: |
+                  A device that derives its own stack from the q and Q operations diverges from the interpreter beyond
+                  the depth limit, at ignored restores, and at the end of content; reporting the interpreter's own
+                  decisions lets it mirror the stack with one rule.
+                tests:
+                  - PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators
+                  - PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse
+                  - PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied
+                  - PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce
+                  - PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState
+                  - PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff
+
+              - id: PdfKitCore-PdfContentInterpreter-SharedCache
+                title: >-
+                  The PdfContentInterpreter unit shall accept a shared cache of decoded fonts in a constructor that
+                  requires it (refusing null, and leaving the constructors without a cache bound to a cache of their
+                  own), so that a second interpreter created inside a device callback reuses the fonts the run it was
+                  started from loaded, and the run it was started from reuses the fonts the second one loaded; each
+                  interpreter shall charge the fonts it loads to the font limit of its own run, so that a nested run
+                  cannot change the limit of the run it was started from; and a device shall not be able to start a
+                  second run of the interpreter that is running it, with an error that names the cache.
+                justification: |
+                  Pattern cells, soft-mask groups, annotation appearances, and nested forms need fresh runs while
+                  another is in progress; decoding every font again for each costs about a megabyte of work and memory
+                  for a large embedded font, and an interpreter keeps the state of one run in its fields.
+                tests:
+                  - PdfContentInterpreter_Cache_NestedRun_SharesFontInstance
+                  - PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately
+                  - PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget
+                  - PdfContentInterpreter_Cache_NullArgument_Throws
+                  - PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind
+                  - PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache
 
               - id: PdfKitCore-PdfContentInterpreter-Text
                 title: >-
@@ -173,6 +310,19 @@ sections:
                   An image fills the unit square of user space (ISO 32000-2 §8.9.4); its data is left to the consumer.
                 tests:
                   - PdfContentInterpreter_Run_Images_XObjectAndInline
+
+              - id: PdfKitCore-PdfContentInterpreter-InlineImageParameters
+                title: >-
+                  The PdfContentInterpreter unit shall report an inline image's dictionary with every abbreviated key
+                  (BPC, CS, D, DP, F, H, IM, I, W, L), color space name (G, RGB, CMYK, I), and filter name (AHx, A85,
+                  LZW, Fl, RL, CCF, DCT) of ISO 32000-2 Tables 91 and 92 expanded, also inside arrays, leaving other
+                  entries and the operation's own parameters as written.
+                justification: |
+                  Abbreviations are a storage detail of inline images; consumers read the same keys and names as for an
+                  image XObject.
+                tests:
+                  - PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames
+                  - PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded
 
               - id: PdfKitCore-PdfContentInterpreter-Shadings
                 title: >-
@@ -320,6 +470,17 @@ sections:
                   - PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation
                   - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
 
+              - id: PdfKitCore-PdfContentInterpreter-UnreadableContents
+                title: >-
+                  The PdfContentInterpreter unit shall report each /Contents entry of a page that is a dangling
+                  reference or not a stream as one unreadable-content issue, before the issues of the content itself
+                  and without an operation index, and run the content of the streams that are readable.
+                justification: |
+                  A page whose content entries do not exist looks blank; the device must be told, and extraction maps
+                  the issue to an unreadable stream.
+                tests:
+                  - PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent
+
               - id: PdfKitCore-PdfContentInterpreter-Arguments
                 title: >-
                   The PdfContentInterpreter unit shall refuse null arguments, negative limits, and operation lists
@@ -358,3 +519,56 @@ sections:
                   - PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent
                   - PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable
                   - PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws
+
+              - id: PdfKitCore-PdfContentInterpreter-OptionalContent
+                title: >-
+                  The PdfContentInterpreter unit shall evaluate the /OC entries of marked content (BDC with the tag /OC,
+                  by property list resource name or inline), form XObjects, and image XObjects against the optional
+                  content of the document its run's resolver is, in the context of its options (the default context when
+                  none), once per group per run, and mark each sequence, scope, and glyph, path, clip, image, and
+                  shading event that is inside a group or membership dictionary that is off, a nested sequence or a
+                  form drawn in hidden content inheriting the mark, and mark nothing for other tags, unknown groups,
+                  documents without optional content, and resolvers that are not documents.
+                justification: |
+                  Whether content is visible depends on the layers; evaluating them in the engine that already tracks
+                  the marked-content and form stacks spares every consumer the same work.
+                tests:
+                  - PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind
+                  - PdfContentInterpreter_OptionalContent_NestedSequences_HiddenInheritedByInnerSequences
+                  - PdfContentInterpreter_OptionalContent_OtherTagsAndUnknownGroups_NotHidden
+                  - PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden
+                  - PdfContentInterpreter_OptionalContent_FormInsideHiddenSequence_Hidden
+                  - PdfContentInterpreter_OptionalContent_ImageXObjectAndInlineImage_Hidden
+                  - PdfContentInterpreter_OptionalContent_PrintContext_UsesAutoStates
+                  - PdfContentInterpreter_OptionalContent_DocumentWithoutLayers_NothingHidden
+                  - PdfContentInterpreter_OptionalContent_ResolverIsNotADocument_NothingHidden
+
+              - id: PdfKitCore-PdfContentInterpreter-SkipHiddenContent
+                title: >-
+                  The PdfContentInterpreter unit shall, with the option to skip hidden optional content, not deliver the
+                  glyph, path painting, image, and shading events inside hidden optional content and not run a hidden
+                  form (also one run directly), while delivering the operations, the marked-content events, the clips
+                  and their effect on the state, and the advance of the text matrix.
+                justification: |
+                  Skipping must leave the state of the content exact, or what follows hidden content would be placed or
+                  clipped wrongly.
+                tests:
+                  - PdfContentInterpreter_SkipHiddenOptionalContent_DropsPaintsKeepsStateEvents
+                  - PdfContentInterpreter_SkipHiddenOptionalContent_HiddenForm_NotRun
+
+              - id: PdfKitCore-PdfContentInterpreter-ClipTracking
+                title: >-
+                  The PdfContentInterpreter unit shall intersect the page-space bounds of each clip (a clipping path
+                  applied by W or W* at the painting operator that ends the path, a form's bounding box, a text clip at
+                  the end of the text object) with the clip bounds of the graphics state before the clip event is
+                  reported, restore them at Q and when a form ends, mark an intersection without area as empty, and
+                  leave the clip unchanged for an empty path.
+                justification: |
+                  The clip is part of the graphics state; tracking it where the state is saved and restored gives the
+                  right clip for every event without separate bookkeeping.
+                tests:
+                  - PdfContentInterpreter_ClipTracking_RectangleClip_GlyphsOutsideReported
+                  - PdfContentInterpreter_ClipTracking_NestedAndSaved_IntersectedAndRestored
+                  - PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside
+                  - PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored
+                  - PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes

@@ -18,6 +18,7 @@ needs-review:
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
+  - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"  # Compresses and embeds the CJK CMap data
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -75,6 +76,10 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.OptionalContent.cs"  # optional content system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs"      # form system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFiles.cs"  # embedded file system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Metadata.cs"   # metadata system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
@@ -420,6 +425,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceEntry.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceSection.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/RepairReplacement.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceReaderTests.cs"  # unit tests
 
   # PdfKitCore-Parsing-ObjectStreamReader Review (one per unit)
@@ -555,6 +561,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 
@@ -731,13 +743,116 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-annotation.md"                  # unit design
       - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Appearance.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearance.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearanceKind.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
 
+  # PdfKitCore-Document-PdfOptionalContent Review (one per unit)
+  - id: PdfKitCore-Document-PdfOptionalContent
+    title: Review that PdfKitCore Document PdfOptionalContent Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-optional-content.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-optional-content.md"            # unit design
+      - "docs/verification/pdfkit-core/document/pdf-optional-content.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContent.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContent.Reader.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentGroup.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentUsage.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentConfiguration.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentContext.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentOrderItem.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentAutoState.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentBaseState.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOptionalContentTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfForm Review (one per unit)
+  - id: PdfKitCore-Document-PdfForm
+    title: Review that PdfKitCore Document PdfForm Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-form.yaml"                   # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-form.md"                        # unit design
+      - "docs/verification/pdfkit-core/document/pdf-form.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfForm.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfForm.Reader.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormField.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormWidget.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormChoiceOption.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldType.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlag.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFormTests.cs"      # unit tests
+
+  # PdfKitCore-Document-PdfEmbeddedFiles Review (one per unit)
+  - id: PdfKitCore-Document-PdfEmbeddedFiles
+    title: Review that PdfKitCore Document PdfEmbeddedFiles Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-embedded-files.yaml"         # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-embedded-files.md"              # unit design
+      - "docs/verification/pdfkit-core/document/pdf-embedded-files.md"        # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.Reader.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFile.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSource.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPortfolio.cs"             # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfEmbeddedFilesTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfPageLabels Review (one per unit)
+  - id: PdfKitCore-Document-PdfPageLabels
+    title: Review that PdfKitCore Document PdfPageLabels Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-page-labels.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-page-labels.md"                 # unit design
+      - "docs/verification/pdfkit-core/document/pdf-page-labels.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.Reader.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelRange.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelStyle.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
+  - id: PdfKitCore-Document-PdfXmpInfo
+    title: Review that PdfKitCore Document PdfXmpInfo Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-xmp-info.md"                    # unit design
+      - "docs/verification/pdfkit-core/document/pdf-xmp-info.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfXmpInfo.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfXmpInfo.Reader.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAIdentification.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/XmpDate.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfXmpInfoTests.cs"   # unit tests
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction
     title: Review that PdfKitCore Document PdfAction Implementation is Correct
@@ -1140,7 +1255,10 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/CMapParser.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/CMap.cs"                      # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/CodespaceRange.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfPredefinedCMaps.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/IPdfPredefinedCMapProvider.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PredefinedCMapsTests.cs"  # unit tests
 
   # PdfKitCore-Fonts-SimpleFontEncoding Review (one per unit)
   - id: PdfKitCore-Fonts-SimpleFontEncoding
@@ -1461,9 +1579,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Text.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.XObjects.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.MarkedContent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterOptionalContentTests.cs"  # tests
 
   # PdfKitCore-Interpretation-PdfContentDevice Review (one per unit)
   - id: PdfKitCore-Interpretation-PdfContentDevice
@@ -1486,11 +1607,14 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfShadingEvent.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContentEvent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfOperationEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEvent.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEventCause.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeEvent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScope.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentLocation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContent.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/ResourceLookup.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentDeviceTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation-PdfGraphicsState Review (one per unit)
@@ -1508,6 +1632,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfGraphicsState.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfColorState.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfDashPattern.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfSoftMask.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfSoftMaskSubtype.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfGraphicsStateTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation-PdfPath Review (one per unit)
@@ -1568,6 +1694,12 @@ reviews:
       - "docs/design/pdfkit-core/extraction/pdf-text-extractor.md"          # unit design
       - "docs/verification/pdfkit-core/extraction/pdf-text-extractor.md"    # unit verification
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.Annotations.cs"  # unit source (annotation text)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfOverlapRule.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfRegionGeometry.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationAppearanceKinds.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationText.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationTextSource.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
@@ -1575,7 +1707,15 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueLog.cs"   # unit source (snapshot issue logs)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ExtractionIssueLogTests.cs"  # unit tests (issue log)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor
@@ -1594,6 +1734,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure
@@ -1793,6 +1934,7 @@ reviews:
       - "docs/verification/pdfkit-layout/word-grouper.md"                   # unit verification
       - "src/DemaConsulting.PdfKit.Layout/WordGrouper.cs"                   # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutWord.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfBaselineShift.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/WordGrouperTests.cs"       # unit tests
 
@@ -1807,6 +1949,7 @@ reviews:
       - "docs/design/pdfkit-layout/line-grouper.md"                         # unit design
       - "docs/verification/pdfkit-layout/line-grouper.md"                   # unit verification
       - "src/DemaConsulting.PdfKit.Layout/LineGrouper.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LineGrouper.Scripts.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutLine.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLineOptions.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/LineGrouperTests.cs"       # unit tests
@@ -1893,6 +2036,14 @@ reviews:
       - "docs/design/pdfkit-layout/structure-layout.md"                     # unit design
       - "docs/verification/pdfkit-layout/structure-layout.md"               # unit verification
       - "src/DemaConsulting.PdfKit.Layout/StructureLayout.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/StructureRegions.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegion.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionKind.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutTable.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutTableRow.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutTableCell.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutList.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutListItem.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/StructurePage.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/LayoutSettings.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/StructureLayoutTests.cs"   # unit tests
@@ -1908,13 +2059,18 @@ reviews:
       - "docs/design/pdfkit-layout/pdf-layout-analyzer.md"                  # unit design
       - "docs/verification/pdfkit-layout/pdf-layout-analyzer.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/AnnotationLayout.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnnotationText.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnnotationExtensions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutMode.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutSource.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutDocument.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.Text.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
 
   # PdfKitSigning-Architecture Review (one per system)
   - id: PdfKitSigning-Architecture
@@ -2223,6 +2379,82 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaMetadata.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfUaCheckerTests.cs"  # unit tests
 
+  # PdfKitCjk-Architecture Review (one per system)
+  - id: PdfKitCjk-Architecture
+    title: Review that PdfKitCjk Architecture Satisfies Requirements
+    context:
+      - "README.md"
+      - "docs/user_guide/**/*.md"
+    paths:
+      - "docs/reqstream/pdfkit-cjk.yaml"                                    # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-cjk.md"                                         # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-cjk.md"                                   # system verification
+      - "test/DemaConsulting.PdfKit.CJK.Tests/PdfKitCjkTests.cs"            # system integration tests
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkTestFile.cs"               # shared test support
+      - "src/DemaConsulting.PdfKit.CJK/NamespaceDoc.cs"                     # namespace documentation
+
+  # PdfKitCjk-Design Review (one per system)
+  - id: PdfKitCjk-Design
+    title: Review that PdfKitCjk Design is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/platform-requirements.yaml"              # platform requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-cjk.md"                                         # system design
+      - "docs/design/pdfkit-cjk/**/*.md"                                    # all system design documents
+      - "docs/design/ots.md"                                                # OTS overview
+
+  # PdfKitCjk-Verification Review (one per system)
+  - id: PdfKitCjk-Verification
+    title: Review that PdfKitCjk Verification is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-cjk.md"                                   # system verification
+      - "docs/verification/pdfkit-cjk/**/*.md"                              # all verification documents
+      - "docs/verification/ots.md"                                          # OTS overview
+
+  # PdfKitCjk-AllRequirements Review (one per system)
+  - id: PdfKitCjk-AllRequirements
+    title: Review that All PdfKitCjk Requirements are Complete
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/**/*.yaml"                               # all unit requirements
+
+  # PdfKitCjk-CjkCMapData Review (one per unit)
+  - id: PdfKitCjk-CjkCMapData
+    title: Review that PdfKitCjk CjkCMapData Implementation is Correct
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/cjk-cmap-data.yaml"                      # unit requirements
+      - "docs/design/pdfkit-cjk/cjk-cmap-data.md"                           # unit design
+      - "docs/verification/pdfkit-cjk/cjk-cmap-data.md"                     # unit verification
+      - "src/DemaConsulting.PdfKit.CJK/CjkCMapData.cs"                      # unit source
+      - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"    # compresses and embeds the data
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkCMapDataTests.cs"          # unit tests
+
+  # PdfKitCjk-CjkRegistration Review (one per unit)
+  - id: PdfKitCjk-CjkRegistration
+    title: Review that PdfKitCjk CjkRegistration Implementation is Correct
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/cjk-registration.yaml"                   # unit requirements
+      - "docs/design/pdfkit-cjk/cjk-registration.md"                        # unit design
+      - "docs/verification/pdfkit-cjk/cjk-registration.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.CJK/PdfKitCjk.cs"                        # unit source
+      - "src/DemaConsulting.PdfKit.CJK/CjkCMapProvider.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkRegistrationTests.cs"      # unit tests
+      - "test/DemaConsulting.PdfKit.CJK.Tests/AssemblyInfo.cs"              # runs the tests in one collection
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

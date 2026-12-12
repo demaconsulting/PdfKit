@@ -33,9 +33,21 @@ examples:
     description: Print the text and report on stderr what could not be read cleanly.
     content: '{{tool}} text sample.pdf --show-issues'
     expect: '--- Page 1 ---'
+  - name: hidden
+    kind: command
+    language: shell
+    description: Print the text without the text a reader cannot see.
+    content: '{{tool}} text sample.pdf --hidden exclude'
+    expect: '--- Page 1 ---'
+  - name: annotations
+    kind: command
+    language: shell
+    description: Print the text of form fields, free text, and stamps after each page's text.
+    content: '{{tool}} text sample.pdf --annotations all'
+    expect: '--- Page 1 ---'
 ---
-`{{tool}} text <file> [--pages <list>] [--raw] [--include-decorations] [--show-issues] [--password <text>]` prints the
-text of a file.
+`{{tool}} text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
+[--annotations <kinds>] [--show-issues] [--password <text>]` prints the text of a file.
 
 By default the text is in **reading order**. A file with a usable tag tree is read in the order of its tags;
 otherwise the page geometry decides, with columns, headers, and footers recognized and **left out**. With
@@ -61,3 +73,30 @@ replacement characters), or a limit that cut the text short. With `--show-issues
 `document:`), and `page N: K glyphs had no Unicode mapping` summarizes the glyphs without text. The text on stdout and
 the exit code do not change, `--silent` suppresses the warnings, and `--log` records them. The format is for people,
 not for scripts.
+
+**Hidden text.** A PDF can hold text that a reader never sees but that a text extractor returns: the invisible text
+layer of a scanned page (also a hiding place for words an attacker chooses), text drawn with zero opacity or zero
+size, clipped away or placed outside the crop box, or in a layer (optional content) that is off by default.
+`--hidden` chooses what the command does with it ([[#hidden]]):
+
+- `include` (the default) prints everything, as earlier versions did, and writes nothing extra.
+- `mark` prints everything, and in the reading-order text wraps text no reader sees as `[hidden: ...]`, so it cannot
+  pass for visible text. With `--raw` the text is the plain concatenation, so only the warning below is added.
+- `exclude` leaves the hidden text out of the output.
+
+For `mark` and `exclude`, every page with hidden glyphs also gets a warning on **stderr**,
+`page N: K hidden glyphs (invisible render mode: K)`, whatever `--show-issues` says; `--silent` suppresses it.
+**Security:** if the text goes to a language model, hidden text is an injection vector, so use `exclude` (or `mark` and
+review the warnings). Text with the color of its background, text covered by other content, and soft-masked text are
+**not** detected, so no warning is not proof that all text is visible.
+
+**Annotation text.** Filled-in form fields, free-text notes, and stamps draw their text from the annotation's
+appearance, not from the page content, so the text of a form is empty without it. `--annotations <kinds>` takes a
+comma-separated list of `widgets` (form fields), `freetext`, `stamps`, `others` (every other annotation except
+popups), or `all`, and is off by default, so earlier output does not change ([[#annotations]]). The text of the
+selected annotations follows the text of its page after a blank line, one line each: `[field Name] value` for a form
+field, `[FreeText] text` or `[Stamp] text` for the others, with line breaks in the text shown as spaces. The lines are
+never part of the reading order, and the page's text and structure are what they are without the option. A widget
+without a usable appearance, or whose form asks viewers to regenerate the appearances, is reported with the value of
+its field; password fields are never printed. Annotations that are hidden, not viewable, or in a layer that is off are
+left out. With `--raw` the text of each annotation follows the page text as a plain line, without a label.

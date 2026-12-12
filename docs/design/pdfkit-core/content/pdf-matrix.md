@@ -28,6 +28,10 @@ and then by `other`; `m.Multiply(ctm)` is the matrix in effect after `m cm`.
 
 **Transform(x, y)**: `(a·x + c·y + e, b·x + d·y + f)`.
 
+**TryInvert(out inverse)**: the inverse `[d/Δ −b/Δ −c/Δ a/Δ (c·f − d·e)/Δ (b·e − a·f)/Δ]` with `Δ = a·d − b·c`; returns
+false (and the identity) when `Δ` is zero or not finite, or any element of the inverse is not finite (a determinant that
+underflows to zero included), so a degenerate matrix never divides by zero. It maps display space back to page space.
+
 **ToString()**: `[a b c d e f]` in the invariant culture.
 
 #### Error Handling

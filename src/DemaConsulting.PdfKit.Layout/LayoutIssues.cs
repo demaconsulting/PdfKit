@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 
 namespace DemaConsulting.PdfKit.Layout;
 
@@ -34,6 +35,19 @@ internal static class LayoutIssues
     ///     The name of the option that limits the items of the reading order graph.
     /// </summary>
     internal const string MaxGraphItemsName = "MaxGraphItems";
+
+    /// <summary>
+    ///     The single flags of <see cref="PdfHiddenReason"/>, in order, that the tallies iterate.
+    /// </summary>
+    private static readonly PdfHiddenReason[] SingleReasons =
+    [
+        PdfHiddenReason.InvisibleRenderMode,
+        PdfHiddenReason.Transparent,
+        PdfHiddenReason.ClippedOut,
+        PdfHiddenReason.OutsideCropBox,
+        PdfHiddenReason.OptionalContentHidden,
+        PdfHiddenReason.ZeroSize,
+    ];
 
     /// <summary>
     ///     Creates the issue that says a page had more letters than the letter limit.
@@ -146,6 +160,100 @@ internal static class LayoutIssues
         var place = issue.Location is { } location ? $"{location}/{string.Join(',', location.GetPath())}" : null;
         return (issue.Kind, issue.Message, place, issue.FontResourceName, issue.ObjectId, null);
     }
+
+    /// <summary>
+    ///     Counts the hidden letters and, per single reason, how many letters have it (a letter counts once per reason).
+    /// </summary>
+    /// <param name="letters">The letters.</param>
+    /// <returns>The number of hidden letters, and the non-zero count per single <see cref="PdfHiddenReason"/>.</returns>
+    internal static (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) CountHidden(IReadOnlyList<PdfLetter> letters)
+    {
+        var count = 0;
+        var tallies = new Dictionary<PdfHiddenReason, int>();
+        foreach (var reasons in letters.Select(letter => letter.HiddenReasons))
+        {
+            if (reasons == PdfHiddenReason.None)
+            {
+                continue;
+            }
+
+            count++;
+            foreach (var reason in SingleReasons)
+            {
+                if ((reasons & reason) != 0)
+                {
+                    tallies[reason] = tallies.GetValueOrDefault(reason) + 1;
+                }
+            }
+        }
+
+        return (count, new ReadOnlyDictionary<PdfHiddenReason, int>(tallies));
+    }
+
+    /// <summary>
+    ///     Creates the issue that summarizes the hidden letters of a page the layout counted itself (the letters of
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>),
+    ///     worded as the one PdfKitCore's text extraction creates.
+    /// </summary>
+    /// <remarks>
+    ///     The wording says the page "likely" has an OCR text layer when the letters hidden by the invisible render mode
+    ///     are at least half of the letters seen: a documented heuristic, since the text layer of a scanned page is
+    ///     hidden by that rendering mode while ordinary pages rarely hide most of their text that way.
+    /// </remarks>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="count">The number of hidden letters; at least 1.</param>
+    /// <param name="reasons">The number of hidden letters per single reason.</param>
+    /// <param name="lettersSeen">The number of letters classified, hidden or not.</param>
+    /// <param name="excluded">Whether the hidden letters were left out of the layout.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.HiddenText"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
+    internal static PdfExtractionIssue HiddenText(
+        int pageIndex,
+        int count,
+        IReadOnlyDictionary<PdfHiddenReason, int> reasons,
+        int lettersSeen,
+        bool excluded)
+    {
+        var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
+        var isTextLayer = invisible > 0 && invisible * 2 >= lettersSeen;
+        var characters = $"{count.ToString(CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
+        var message = isTextLayer
+            ? $"page {pageIndex + 1} contains {characters} (likely an OCR text layer)"
+            : $"page {pageIndex + 1} contains {characters} ({string.Join(", ", reasons.OrderBy(entry => entry.Key).Select(entry => $"{DescribeReason(entry.Key)}: {entry.Value}"))})";
+        if (excluded)
+        {
+            message += "; they were excluded";
+        }
+
+        // One context entry per reason, plus whether the letters were kept
+        var context = new Dictionary<string, string> { ["handling"] = excluded ? nameof(PdfHiddenTextHandling.Exclude) : nameof(PdfHiddenTextHandling.Mark) };
+        foreach (var (reason, number) in reasons)
+        {
+            context[reason.ToString()] = number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return new PdfExtractionIssue(PdfExtractionIssueKind.HiddenText, PdfExtractionIssueSeverity.Warning, message)
+        {
+            PageIndex = pageIndex,
+            Count = count,
+            Context = new ReadOnlyDictionary<string, string>(context),
+        };
+    }
+
+    /// <summary>
+    ///     Describes one hidden-text reason for a message.
+    /// </summary>
+    /// <param name="reason">A single reason.</param>
+    /// <returns>The description.</returns>
+    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    {
+        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReason.Transparent => "transparent",
+        PdfHiddenReason.ClippedOut => "clipped out",
+        PdfHiddenReason.OutsideCropBox => "outside the crop box",
+        PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
+        PdfHiddenReason.ZeroSize => "zero size",
+        _ => reason.ToString(),
+    };
 
     /// <summary>
     ///     Counts the letters that have no Unicode text, and creates one issue per font that has some.

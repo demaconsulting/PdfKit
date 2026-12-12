@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit;
 
 /// <summary>
 ///     The XMP metadata members of <see cref="PdfDocument"/>: reading, writing, and removing the document's metadata
-///     stream.
+///     stream, the typed view of it, and the catalog's language.
 /// </summary>
 public sealed partial class PdfDocument
 {
@@ -98,6 +98,84 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
+    ///     Gets the document's language, the catalog's <c>/Lang</c> entry (ISO 32000-2 §14.9.2.2): a language tag such
+    ///     as <c>en-US</c> that applies to the document's text where no more specific language is given.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The value is the text string as stored, not checked to be a valid language tag. It is read each time
+    ///         and never changes the document; <see cref="PdfStructureBuilder.Language"/> writes the entry when a
+    ///         tagged document is built.
+    ///     </para>
+    ///     <para>
+    ///         Never throws for a damaged value: an entry that is absent, not a string, or empty, and a catalog that
+    ///         cannot be loaded, read as <see langword="null"/>.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public string? Language
+    {
+        get
+        {
+            ThrowIfDisposed();
+            try
+            {
+                return Resolve(Catalog.Get("Lang")) is PdfString language && language.ToText() is { Length: > 0 } text ? text : null;
+            }
+            catch (PdfException)
+            {
+                // A catalog or entry that cannot be loaded has no language
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the typed view of the document's XMP metadata: the Dublin Core, XMP Basic, and PDF properties, and the
+    ///     PDF/A and PDF/UA identification.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Reads and parses the stream named by the catalog's <c>/Metadata</c> entry as
+    ///         <see cref="GetXmpMetadataDocument"/> does, and returns the properties it extracts (see
+    ///         <see cref="PdfXmpInfo"/>). Each call reads afresh and never changes the document.
+    ///     </para>
+    ///     <para>
+    ///         Unlike <see cref="GetXmpMetadata"/> and <see cref="GetXmpMetadataDocument"/>, this method does not throw
+    ///         for metadata that cannot be read: a stream that cannot be decoded, text that is not well-formed XML, or a
+    ///         document type definition gives an object with <see cref="PdfXmpInfo.IsWellFormed"/> false and the reason
+    ///         in <see cref="PdfXmpInfo.Issues"/>.
+    ///     </para>
+    /// </remarks>
+    /// <returns>
+    ///     The information, or <see langword="null"/> when the catalog has no <c>/Metadata</c> entry or it is not a
+    ///     stream.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfXmpInfo? GetXmpInfo()
+    {
+        ThrowIfDisposed();
+        try
+        {
+            if (Resolve(Catalog.Get(PdfName.Metadata)) is not PdfStream stream)
+            {
+                return null;
+            }
+
+            return PdfXmpInfo.Read(ParseXml(DecodeXmpText(stream.GetDecodedData(this))));
+        }
+        catch (PdfException exception)
+        {
+            // A catalog, stream, or filter that cannot be read
+            return PdfXmpInfo.CreateUnreadable(exception.Message);
+        }
+        catch (XmlException exception)
+        {
+            return PdfXmpInfo.CreateUnreadable($"the metadata is not well-formed XML or has a document type definition: {exception.Message}");
+        }
+    }
+
+    /// <summary>
     ///     Sets the document's XMP metadata, replacing any existing metadata stream.
     /// </summary>
     /// <remarks>
@@ -151,7 +229,10 @@ public sealed partial class PdfDocument
     /// </remarks>
     /// <param name="document">The XML document; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the document cannot be written as well-formed XML.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the document cannot be written as well-formed XML, or has a document type definition (which
+    ///     <see cref="SetXmpMetadata(string)"/> refuses too).
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when no object number is left for the new stream.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
@@ -159,6 +240,12 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(document);
         ThrowIfDisposed();
+
+        // The same safety rule as the text overload: no XMP reader accepts a document type definition
+        if (document.DocumentType is not null)
+        {
+            throw new ArgumentException("The XMP metadata must not have a document type definition.", nameof(document));
+        }
 
         // Serialize without a declaration (XMP packets have none) and without reformatting
         var settings = new XmlWriterSettings

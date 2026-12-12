@@ -37,6 +37,14 @@ catalog are read; every name in `CommandDispatcher.CommandNames`, `commands`, an
 is among them. This scenario is tested by
 `HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand`.
 
+**HelpCommand_RunExamples_ShippedCatalog_EveryCommandExampleGivesStatedResult**: Every command example of the shipped
+catalog (the `kind: command` examples of the command cards, the overview, the page-range syntax, and the other cards) is
+run in process through `Program.Main` in a scratch folder that holds a generated three-page `sample.pdf`, with the
+console captured; the exit code of each equals the `exit` its card states (0 when none) and its output contains the
+`expect` fragment. This scenario is tested by
+`HelpCommand_RunExamples_ShippedCatalog_EveryCommandExampleGivesStatedResult`; the same examples are also run against
+the built tool by the system test `PdfKitTool_HelpExamples_AllCommandExamples_GiveStatedResults`.
+
 **HelpCommand_TryRun_EveryCard_FitsMaximumLineWidth**: Every card of the shipped catalog is
 printed with its links and tokens expanded and a fixed, long prerelease version in place of the
 build's version; each exits with code 0 and has no line longer than 120 characters. This scenario

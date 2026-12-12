@@ -243,7 +243,8 @@ public class PdfContentInterpreterTests
             "<< /Type /ExtGState /LW 4 /LC 1 /LJ 2 /ML 3 /D [[2 1] 5] /RI /Saturation /FL 2 /CA 0.5 /ca 0.25 " +
             $"/BM /Multiply /SMask /None /AIS true /TK false /SA true /OP true /OPM 1 /Font [{font.Id.Number} 0 R 9] >>");
         world.AddResource("ExtGState", "GS1", parameters);
-        world.AddResource("ExtGState", "GS3", ContentTestWorld.Dictionary("<< /SMask << /S /Luminosity >> /OP true /op false /BM [/Screen] >>"));
+        var maskGroup = world.Add(ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
+        world.AddResource("ExtGState", "GS3", ContentTestWorld.Dictionary($"<< /SMask << /S /Luminosity /G {maskGroup.Id.Number} 0 R >> /OP true /op false /BM [/Screen] >>"));
 
         // Act: apply the first, a missing one, then the second
         var device = world.Run("/GS1 gs /GS2 gs 0 0 m S BT (A) Tj ET /GS3 gs 0 0 m S");
@@ -286,6 +287,8 @@ public class PdfContentInterpreterTests
         world.AddResource("ColorSpace", "CS2", ContentTestWorld.Parse("[/DeviceN [/A /B] /DeviceCMYK << >>]"));
         world.AddResource("ColorSpace", "CS3", ContentTestWorld.Parse("[/Pattern /DeviceRGB]"));
         world.AddResource("ColorSpace", "CS4", ContentTestWorld.Parse("[/Indexed /DeviceRGB 1 <000000FFFFFF>]"));
+        world.AddResource("Pattern", "P1", ContentTestWorld.Dictionary("<< /PatternType 2 >>"));
+        world.AddResource("Pattern", "P2", ContentTestWorld.Dictionary("<< /PatternType 2 >>"));
 
         // Act: select each space and paint
         var device = world.Run(
@@ -308,6 +311,56 @@ public class PdfContentInterpreterTests
         Assert.Equal(
             [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
             device.IssueKinds);
+        Assert.IsType<PdfDictionary>(device.Paths[5].State.FillColor.Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that <c>scn</c> and <c>SCN</c> with a pattern name resolve the pattern — a stream for a tiling
+    ///     pattern, a dictionary for a shading pattern — in the resources of the content that sets the color, that any
+    ///     other color operator drops it, and that an undefined pattern is reported and leaves the pattern null.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PatternColor_PatternResolved()
+    {
+        // Arrange: a tiling and a shading pattern on the page, a different pattern of the same name in a form's own
+        // resources, and a pattern color space with an underlying space
+        var world = new ContentTestWorld();
+        var tiling = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", "0 0 1 1 re f");
+        var shading = ContentTestWorld.Dictionary("<< /PatternType 2 /Shading << /ShadingType 2 >> >>");
+        var formPattern = ContentTestWorld.Dictionary("<< /PatternType 2 /Shading << /ShadingType 3 >> >>");
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "Pattern", "Tile", formPattern);
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/Pattern cs /Tile scn 0 0 m f");
+        form.Dictionary[PdfName.Resources] = formResources;
+        world.AddResource("Pattern", "Tile", tiling);
+        world.AddResource("Pattern", "Shade", shading);
+        world.AddResource("XObject", "Fm1", form);
+        world.AddResource("ColorSpace", "CS3", ContentTestWorld.Parse("[/Pattern /DeviceRGB]"));
+
+        // Act: set each pattern for filling and stroking, an undefined one, then colors that are not patterns
+        var device = world.Run(
+            "/Pattern cs /Tile scn 0 0 m f /Shade scn 0 0 m f /Pattern CS /Shade SCN 0 0 m S /Undefined scn 0 0 m f " +
+            "/Tile scn 1 0 0 rg 0 0 m f /CS3 cs 0.1 0.2 0.3 /Tile scn 0 0 m f 0.5 sc 0 0 m f /Fm1 Do");
+
+        // Assert: the tiling stream, the shading dictionary, and the stroking pattern, as the resources define them
+        Assert.Same(tiling, device.Paths[0].State.FillColor.Pattern);
+        Assert.Same(shading, device.Paths[1].State.FillColor.Pattern);
+        Assert.Same(shading, device.Paths[2].State.StrokeColor.Pattern);
+        Assert.Equal("Shade", device.Paths[2].State.StrokeColor.PatternName?.Value);
+
+        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers
+        Assert.Equal("Undefined", device.Paths[3].State.FillColor.PatternName?.Value);
+        Assert.Null(device.Paths[3].State.FillColor.Pattern);
+        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+
+        // Assert: a device color drops the pattern; a pattern color space with components resolves it; sc drops it again
+        Assert.Null(device.Paths[4].State.FillColor.Pattern);
+        Assert.Same(tiling, device.Paths[5].State.FillColor.Pattern);
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[5].State.FillColor.GetValues());
+        Assert.Null(device.Paths[6].State.FillColor.Pattern);
+
+        // Assert: a form's own resources decide which pattern a name selects inside it
+        Assert.Same(formPattern, device.Paths[7].State.FillColor.Pattern);
     }
 
     /// <summary>
@@ -1402,6 +1455,85 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that the dictionary of an inline image event has every abbreviated key, color space name, and filter
+    ///     name expanded — also inside arrays — while the operation keeps the parameters as written and unabbreviated
+    ///     keys are untouched.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames()
+    {
+        // Arrange: an inline image written with every abbreviated key of ISO 32000-2 Table 91, an Indexed color space
+        // with an abbreviated base, a filter array, and /Intent, which has no abbreviation
+        var world = new ContentTestWorld();
+        var content =
+            "BI /W 2 /H 1 /BPC 8 /CS [/I /RGB 1 <FF000000FF00>] /F [/AHx /Fl] /D [0 1] /DP [null << /Predictor 1 >>] " +
+            "/IM false /I true /L 5 /Intent /Perceptual ID 00FF> EI";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: one image event whose dictionary holds the full keys only
+        var image = Assert.Single(device.Images);
+        Assert.Equal(
+            ["BitsPerComponent", "ColorSpace", "Decode", "DecodeParms", "Filter", "Height", "ImageMask", "Intent", "Interpolate", "Length", "Width"],
+            image.Dictionary.Keys.Select(key => key.Value).Order(StringComparer.Ordinal));
+
+        // Assert: the values, with the names in the arrays expanded and everything else as written
+        Assert.Equal(2, Assert.IsType<PdfInteger>(image.Dictionary["Width"]).Value);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(image.Dictionary["Height"]).Value);
+        Assert.Equal(8, Assert.IsType<PdfInteger>(image.Dictionary["BitsPerComponent"]).Value);
+        var colorSpace = Assert.IsType<PdfArray>(image.Dictionary["ColorSpace"]);
+        Assert.Equal(["Indexed", "DeviceRGB"], colorSpace.Take(2).Select(item => Assert.IsType<PdfName>(item).Value));
+        Assert.Equal(["ASCIIHexDecode", "FlateDecode"], Assert.IsType<PdfArray>(image.Dictionary["Filter"]).Select(item => Assert.IsType<PdfName>(item).Value));
+        Assert.Equal(2, Assert.IsType<PdfArray>(image.Dictionary["Decode"]).Count);
+        Assert.IsType<PdfDictionary>(Assert.IsType<PdfArray>(image.Dictionary["DecodeParms"])[1]);
+        Assert.False(Assert.IsType<PdfBoolean>(image.Dictionary["ImageMask"]).Value);
+        Assert.True(Assert.IsType<PdfBoolean>(image.Dictionary["Interpolate"]).Value);
+        Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
+
+        // Assert: the operation still has the parameters as written
+        Assert.True(image.Operation!.InlineImageParameters!.ContainsKey("BPC"));
+        Assert.False(image.Operation.InlineImageParameters.ContainsKey("BitsPerComponent"));
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that every abbreviated inline image filter and color space name of ISO 32000-2 Table 92 is expanded in
+    ///     the event dictionary.
+    /// </summary>
+    /// <param name="key">The key whose value is abbreviated.</param>
+    /// <param name="abbreviation">The abbreviated name.</param>
+    /// <param name="full">The full name.</param>
+    [Theory]
+    [InlineData("CS", "G", "DeviceGray")]
+    [InlineData("CS", "RGB", "DeviceRGB")]
+    [InlineData("CS", "CMYK", "DeviceCMYK")]
+    [InlineData("CS", "I", "Indexed")]
+    [InlineData("F", "AHx", "ASCIIHexDecode")]
+    [InlineData("F", "A85", "ASCII85Decode")]
+    [InlineData("F", "LZW", "LZWDecode")]
+    [InlineData("F", "Fl", "FlateDecode")]
+    [InlineData("F", "RL", "RunLengthDecode")]
+    [InlineData("F", "CCF", "CCITTFaxDecode")]
+    [InlineData("F", "DCT", "DCTDecode")]
+    public void PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded(string key, string abbreviation, string full)
+    {
+        // Arrange: an inline image with the abbreviation alone and as the first element of an array, with a declared
+        // length so that the data ends regardless of the filter
+        var world = new ContentTestWorld();
+        var content = $"BI /W 1 /H 1 /BPC 8 /L 1 /{key} /{abbreviation} ID x\nEI BI /W 1 /H 1 /BPC 8 /L 1 /{key} [/{abbreviation}] ID x\nEI";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: both events hold the full name, the second inside its array
+        Assert.Equal(2, device.Images.Count);
+        var fullKey = key == "CS" ? "ColorSpace" : "Filter";
+        Assert.Equal(full, Assert.IsType<PdfName>(device.Images[0].Dictionary[fullKey]).Value);
+        Assert.Equal(full, Assert.IsType<PdfName>(Assert.Single(Assert.IsType<PdfArray>(device.Images[1].Dictionary[fullKey]))).Value);
+    }
+
+    /// <summary>
     ///     Proves that <c>sh</c> reports the shading as the resources define it, and a missing one as an issue.
     /// </summary>
     [Fact]
@@ -1549,6 +1681,40 @@ public class PdfContentInterpreterTests
         Assert.Equal(PdfContentScopeKind.Form, device.Issues[1].Location?.Scope.Kind);
         Assert.Equal(device.Issues[1].OperationIndex, device.Issues[1].Location?.OperationIndex);
         Assert.Equal(["Fm"], device.ContentBegun.Skip(1).Select(begun => begun.Scope.ResourceName?.Value));
+    }
+
+    /// <summary>
+    ///     Proves that a page whose <c>/Contents</c> lists a dangling reference and a non-stream entry runs the content
+    ///     of its streams and reports one unreadable-content issue per bad entry, which extraction maps to an
+    ///     unreadable stream.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent()
+    {
+        // Arrange: a page with a stream, a dangling reference, and a dictionary in /Contents
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [5 0 R 9 0 R 6 0 R] >>")
+            .Stream(5, string.Empty, Encoding.ASCII.GetBytes("0 0 m 1 1 l S"))
+            .Object(6, "<< /Not /AStream >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var device = new RecordingContentDevice();
+
+        // Act: run the page
+        new PdfContentInterpreter(device).Run(document.Pages[0]);
+
+        // Assert: the stream's path is drawn; each bad entry is reported before the content, without an operation
+        Assert.Single(device.Paths);
+        Assert.Equal([PdfContentIssueKind.UnreadableContent, PdfContentIssueKind.UnreadableContent], device.IssueKinds);
+        Assert.All(device.Issues, issue => Assert.Equal(-1, issue.OperationIndex));
+        Assert.Contains("missing object", device.Issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("not a stream", device.Issues[1].Message, StringComparison.Ordinal);
+        var mapped = ExtractionIssueMapper.FromContent(device.Issues[0], 0);
+        Assert.Equal(PdfExtractionIssueKind.UnreadableStream, mapped!.Kind);
+        Assert.Equal(0, mapped.PageIndex);
     }
 
     /// <summary>
@@ -1819,6 +1985,451 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Creates a mask group form XObject and a world with a graphics state parameter dictionary <c>GS</c> whose soft
+    ///     mask refers to it.
+    /// </summary>
+    /// <param name="world">The world that stores the objects.</param>
+    /// <param name="maskEntries">The entries of the soft-mask dictionary after <c>/G</c>.</param>
+    /// <param name="mask">The mask group form.</param>
+    /// <returns>The graphics state parameter dictionary.</returns>
+    private static PdfDictionary AddSoftMask(ContentTestWorld world, string maskEntries, out PdfStream mask)
+    {
+        mask = ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency /CS /DeviceGray >> >>", "0.5 g 0 0 10 10 re f");
+        var reference = world.Add(mask);
+        var parameters = ContentTestWorld.Dictionary($"<< /Type /ExtGState /SMask << /Type /Mask /G {reference.Id.Number} 0 R {maskEntries} >> >>");
+        world.AddResource("ExtGState", "GS", parameters);
+        return parameters;
+    }
+
+    /// <summary>
+    ///     Proves that the typed soft mask carries the CTM in effect when <c>gs</c> set it, not the one in effect when
+    ///     the masked object is painted, and that applying a cached graphics state again later captures the new CTM.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm()
+    {
+        // Arrange: a soft mask applied at CTM [0.5 0 0 0.5 10 10], then a cm, a paint, and the same gs again
+        var world = new ContentTestWorld();
+        var parameters = AddSoftMask(world, "/S /Luminosity", out var mask);
+        var content = "0.5 0 0 0.5 10 10 cm /GS gs 0 0 1 1 re f 2 0 0 2 0 0 cm 0 0 1 1 re f /GS gs 0 0 1 1 re f";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: the first paint sees the mask at the gs-time CTM, which is the state's CTM then
+        var gsTime = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
+        Assert.Equal(gsTime, device.Paths[0].State.SoftMaskInfo?.Transform);
+        Assert.Equal(gsTime, device.Paths[0].State.Transform);
+
+        // Assert: after the cm the CTM changed to [1 0 0 1 10 10] but the mask keeps the gs-time matrix
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[1].State.Transform);
+        Assert.Equal(gsTime, device.Paths[1].State.SoftMaskInfo?.Transform);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[1].State.SoftMaskInfo);
+
+        // Assert: applying the same dictionary again captures the CTM of that gs, with the same cached entries
+        var again = device.Paths[2].State.SoftMaskInfo;
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), again?.Transform);
+        Assert.Same(mask, again?.Group);
+        Assert.Same(parameters.Get("SMask"), again?.Dictionary);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the typed soft mask carries the subtype, the resolved group form, the backdrop, and the raw
+    ///     transfer function, and ignores what is malformed.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer()
+    {
+        // Arrange: an alpha mask with a backdrop and /Identity, a luminosity mask with a function, one of an unknown
+        // subtype with a malformed backdrop, and one with a backdrop that is too long
+        var world = new ContentTestWorld();
+        AddSoftMask(world, "/S /Alpha /BC [0.5 1] /TR /Identity", out var group);
+        world.AddResource("ExtGState", "Lum", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Luminosity /G {world.Add(group).Id.Number} 0 R /TR << /FunctionType 2 /Domain [0 1] /N 1 >> >> >>"));
+        world.AddResource("ExtGState", "Odd", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Other /G {world.Add(group).Id.Number} 0 R /BC [0 /A] >> >>"));
+        world.AddResource("ExtGState", "Long", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Alpha /G {world.Add(group).Id.Number} 0 R /BC [{string.Join(' ', Enumerable.Repeat(0, 33))}] >> >>"));
+
+        // Act: apply each and paint
+        var device = world.Run("/GS gs 0 0 m f /Lum gs 0 0 m f /Odd gs 0 0 m f /Long gs 0 0 m f");
+
+        // Assert: the alpha mask
+        var alpha = device.Paths[0].State.SoftMaskInfo!;
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, alpha.Subtype);
+        Assert.Same(group, alpha.Group);
+        Assert.Equal([0.5, 1.0], alpha.Backdrop);
+        Assert.Equal("Identity", Assert.IsType<PdfName>(alpha.TransferFunction).Value);
+
+        // Assert: the luminosity mask without a backdrop, with the function dictionary resolved as given
+        var luminosity = device.Paths[1].State.SoftMaskInfo!;
+        Assert.Equal(PdfSoftMaskSubtype.Luminosity, luminosity.Subtype);
+        Assert.Null(luminosity.Backdrop);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(luminosity.TransferFunction)["FunctionType"]).Value);
+
+        // Assert: an unknown subtype and malformed or oversized backdrops are reported as absent without an issue
+        Assert.Equal(PdfSoftMaskSubtype.Unknown, device.Paths[2].State.SoftMaskInfo!.Subtype);
+        Assert.Null(device.Paths[2].State.SoftMaskInfo!.Backdrop);
+        Assert.Null(device.Paths[2].State.SoftMaskInfo!.TransferFunction);
+        Assert.Null(device.Paths[3].State.SoftMaskInfo!.Backdrop);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that <c>/SMask /None</c> clears both the raw and the typed soft mask, and that <c>Q</c> restores them.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_NoneClears()
+    {
+        // Arrange: a soft mask and a graphics state that turns it off
+        var world = new ContentTestWorld();
+        AddSoftMask(world, "/S /Alpha", out _);
+        world.AddResource("ExtGState", "Off", ContentTestWorld.Dictionary("<< /SMask /None >>"));
+
+        // Act: set it, clear it inside a q, and restore
+        var device = world.Run("/GS gs 0 0 m f q /Off gs 0 0 m f Q 0 0 m f");
+
+        // Assert: set, cleared in both properties, restored in both properties
+        Assert.NotNull(device.Paths[0].State.SoftMaskInfo);
+        Assert.Null(device.Paths[1].State.SoftMask);
+        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.NotNull(device.Paths[2].State.SoftMask);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[2].State.SoftMaskInfo);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfGraphicsState.SoftMask"/> is unchanged — the raw dictionary of the parameter
+    ///     dictionary — and is the same instance as <see cref="PdfSoftMask.Dictionary"/>.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged()
+    {
+        // Arrange: a soft mask
+        var world = new ContentTestWorld();
+        var parameters = AddSoftMask(world, "/S /Luminosity", out _);
+
+        // Act: apply it and paint
+        var device = world.Run("/GS gs 0 0 m f");
+
+        // Assert: the raw property is the dictionary of /SMask and the typed value wraps the same instance
+        var state = device.Paths[0].State;
+        Assert.Same(parameters.Get("SMask"), state.SoftMask);
+        Assert.Same(state.SoftMask, state.SoftMaskInfo?.Dictionary);
+    }
+
+    /// <summary>
+    ///     Proves that a soft mask without a usable <c>/G</c> is still set, with no group, and reported once however
+    ///     often the parameter dictionary is applied.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported()
+    {
+        // Arrange: a mask without /G and one whose /G is not a stream
+        var world = new ContentTestWorld();
+        world.AddResource("ExtGState", "NoG", ContentTestWorld.Dictionary("<< /SMask << /S /Alpha >> >>"));
+        world.AddResource("ExtGState", "BadG", ContentTestWorld.Dictionary("<< /SMask << /S /Alpha /G 5 >> >>"));
+
+        // Act: apply each twice
+        var device = world.Run("/NoG gs 0 0 m f /NoG gs 0 0 m f /BadG gs 0 0 m f /BadG gs");
+
+        // Assert: both masks are set without a group; one issue per dictionary
+        Assert.All(device.Paths, path => Assert.Null(path.State.SoftMaskInfo!.Group));
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, device.Paths[0].State.SoftMaskInfo!.Subtype);
+        Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Creates a world with a transparency group form <c>Fm1</c> and a graphics state <c>GS</c> with alpha 0.5, blend
+    ///     mode <c>/Multiply</c>, and a soft mask.
+    /// </summary>
+    /// <param name="formDictionary">The form's stream dictionary entries (the <c>/Subtype</c> and <c>/BBox</c> are added).</param>
+    /// <param name="formContent">The form's content.</param>
+    /// <returns>The world.</returns>
+    private static ContentTestWorld WorldWithGroupForm(string formDictionary, string formContent)
+    {
+        var world = new ContentTestWorld();
+        var mask = world.Add(ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 10 10] >>", "0 0 10 10 re f"));
+        world.AddResource("ExtGState", "GS", ContentTestWorld.Dictionary(
+            $"<< /ca 0.5 /CA 0.4 /BM /Multiply /AIS true /SMask << /S /Alpha /G {mask.Id.Number} 0 R >> >>"));
+        world.AddResource("ExtGState", "GS2", ContentTestWorld.Dictionary("<< /ca 0.25 /BM /Screen >>"));
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream($"<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] {formDictionary} >>", formContent));
+        return world;
+    }
+
+    /// <summary>
+    ///     Proves that a transparency group form starts with alpha 1, blend mode Normal, and no soft mask — the invoking
+    ///     values are in the scope event's invoking state — and that the invoking values are back after the group.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState()
+    {
+        // Arrange: invoking ca 0.5, CA 0.4, Multiply, a soft mask, and /AIS true; a group form that scales by 2
+        var world = WorldWithGroupForm("/Matrix [2 0 0 2 0 0] /Group << /S /Transparency >>", "0 0 1 1 re f 1 0 0 RG 0 0 m S");
+
+        // Act: set the state, draw the group, and paint after it
+        var device = world.Run("/GS gs 0 0 1 1 re f /Fm1 Do 0 0 1 1 re f");
+
+        // Assert: inside the group the parameters are reset to their initial values; /AIS is inherited
+        var inside = device.Paths[1].State;
+        Assert.Equal((1.0, 1.0), (inside.FillAlpha, inside.StrokeAlpha));
+        Assert.Equal(new PdfName("Normal"), inside.BlendMode);
+        Assert.Null(inside.SoftMask);
+        Assert.Null(inside.SoftMaskInfo);
+        Assert.True(inside.AlphaIsShape);
+        Assert.Equal(new PdfMatrix(2, 0, 0, 2, 0, 0), inside.Transform);
+
+        // Assert: the begin event holds the reset state and the invoking state, as it was at the Do
+        var begun = device.ContentBegun[1];
+        Assert.True(begun.Scope.IsTransparencyGroup);
+        Assert.Equal((1.0, 1.0), (begun.State.FillAlpha, begun.State.StrokeAlpha));
+        var invoking = begun.InvokingState!;
+        Assert.Equal((0.5, 0.4), (invoking.FillAlpha, invoking.StrokeAlpha));
+        Assert.Equal(new PdfName("Multiply"), invoking.BlendMode);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, invoking.SoftMaskInfo);
+        Assert.Equal(PdfMatrix.Identity, invoking.Transform);
+        Assert.Equal(invoking, device.ContentEnded[0].InvokingState);
+        Assert.Null(device.ContentBegun[0].InvokingState);
+
+        // Assert: after the group the outer state is restored, and the end event reports it
+        var after = device.Paths[3].State;
+        Assert.Equal((0.5, 0.4), (after.FillAlpha, after.StrokeAlpha));
+        Assert.Equal(new PdfName("Multiply"), after.BlendMode);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, after.SoftMaskInfo);
+        Assert.Equal(0.5, device.ContentEnded[0].State.FillAlpha);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a form without a transparency group — no <c>/Group</c>, or one of another subtype — inherits the
+    ///     transparency parameters, while the scope event still reports the invoking state.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency()
+    {
+        // Arrange: a form without a group and one whose group has another subtype
+        var world = WorldWithGroupForm(string.Empty, "0 0 1 1 re f");
+        world.AddResource("XObject", "Fm2", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 100 100] /Group << /S /Other /I true /K true >> >>", "0 0 1 1 re f"));
+
+        // Act: draw both with the transparency set
+        var device = world.Run("/GS gs /Fm1 Do /Fm2 Do");
+
+        // Assert: both forms see the invoking values, and neither is a group
+        foreach (var path in device.Paths)
+        {
+            Assert.Equal((0.5, 0.4), (path.State.FillAlpha, path.State.StrokeAlpha));
+            Assert.Equal(new PdfName("Multiply"), path.State.BlendMode);
+            Assert.NotNull(path.State.SoftMaskInfo);
+        }
+
+        Assert.All(device.ContentBegun.Skip(1), begun =>
+        {
+            Assert.False(begun.Scope.IsTransparencyGroup);
+            Assert.False(begun.Scope.IsIsolated || begun.Scope.IsKnockout);
+            Assert.Null(begun.Scope.GroupColorSpace);
+            Assert.Equal(0.5, begun.InvokingState!.FillAlpha);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that a Type 3 glyph procedure inherits the transparency parameters, is not a transparency group, and
+    ///     reports the invoking state.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency()
+    {
+        // Arrange: a Type 3 font and the state with alpha 0.5 and a soft mask
+        var world = WorldWithGroupForm(string.Empty, string.Empty);
+        world.AddResource("Font", "T3", Type3Font(world, "500 0 d0 0 0 500 500 re f", "600 0 d0"));
+
+        // Act: show a glyph
+        var device = world.Run("/GS gs BT /T3 10 Tf (a) Tj ET");
+
+        // Assert: the procedure's paint inherits the values, and the scope is not a group
+        var state = device.Paths[0].State;
+        Assert.Equal((0.5, 0.4), (state.FillAlpha, state.StrokeAlpha));
+        Assert.NotNull(state.SoftMaskInfo);
+        var begun = device.ContentBegun[1];
+        Assert.Equal(PdfContentScopeKind.Type3Glyph, begun.Scope.Kind);
+        Assert.False(begun.Scope.IsTransparencyGroup);
+        Assert.Equal(0.5, begun.InvokingState!.FillAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that the scope reports the group's isolated and knockout flags and color space, with false and null
+    ///     for the entries it does not have, for a form drawn by <c>Do</c> and one run directly.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_GroupScope_Properties()
+    {
+        // Arrange: a form with every group entry, one with only the subtype, and a color space given by reference
+        var world = WorldWithGroupForm("/Group << /S /Transparency /I true /K true /CS [/ICCBased 5 0 R] >>", string.Empty);
+        world.AddResource("XObject", "Plain", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency >> >>", string.Empty));
+        var colorSpace = world.Add(ContentTestWorld.Parse("[/CalGray << /WhitePoint [1 1 1] >>]"));
+        world.AddResource("XObject", "ByRef", ContentTestWorld.Stream(
+            $"<< /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /K true /CS {colorSpace.Id.Number} 0 R >> >>", string.Empty));
+
+        // Act: draw all three, and run the first form directly
+        var device = world.Run("/Fm1 Do /Plain Do /ByRef Do");
+        var direct = new RecordingContentDevice();
+        var form = Assert.IsType<PdfStream>(world.Resolver.Resolve(((PdfDictionary)world.Resources.Get("XObject")!)["Fm1"]));
+        new PdfContentInterpreter(direct).RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the flags and the color space as written; absent entries are false and null
+        var full = device.ContentBegun[1].Scope;
+        Assert.True(full.IsTransparencyGroup && full.IsIsolated && full.IsKnockout);
+        Assert.IsType<PdfArray>(full.GroupColorSpace);
+        var plain = device.ContentBegun[2].Scope;
+        Assert.True(plain.IsTransparencyGroup);
+        Assert.False(plain.IsIsolated || plain.IsKnockout);
+        Assert.Null(plain.GroupColorSpace);
+        var byReference = device.ContentBegun[3].Scope;
+        Assert.True(byReference.IsKnockout);
+        Assert.False(byReference.IsIsolated);
+        Assert.Equal("CalGray", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(byReference.GroupColorSpace)[0]).Value);
+
+        // Assert: a form run directly is a group scope without an invoking state
+        Assert.True(direct.ContentBegun[0].Scope.IsTransparencyGroup);
+        Assert.Null(direct.ContentBegun[0].InvokingState);
+        Assert.Equal(1.0, direct.ContentBegun[0].State.FillAlpha);
+        Assert.False(device.ContentBegun[0].Scope.IsTransparencyGroup);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfInterpreterOptions.ResetGroupTransparency"/> set to false gives a group form the
+    ///     invoking values unchanged, as <c>0.1.0-beta.1</c> did, while the scope still identifies the group.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues()
+    {
+        // Arrange: a group form and the invoking transparency
+        var world = WorldWithGroupForm("/Group << /S /Transparency >>", "0 0 1 1 re f");
+
+        // Act: run with the reset off, and with the default options
+        var off = world.Run("/GS gs /Fm1 Do", new PdfInterpreterOptions { ResetGroupTransparency = false });
+        var on = world.Run("/GS gs /Fm1 Do");
+
+        // Assert: with the option off the form sees the invoking values, the scope is still a group, and the invoking
+        // state is still reported
+        var state = off.Paths[0].State;
+        Assert.Equal((0.5, 0.4, new PdfName("Multiply")), (state.FillAlpha, state.StrokeAlpha, (PdfName)state.BlendMode));
+        Assert.NotNull(state.SoftMaskInfo);
+        Assert.True(off.ContentBegun[1].Scope.IsTransparencyGroup);
+        Assert.Equal(0.5, off.ContentBegun[1].InvokingState!.FillAlpha);
+        Assert.Equal(0.5, off.ContentBegun[1].State.FillAlpha);
+
+        // Assert: the default is on
+        Assert.True(new PdfInterpreterOptions().ResetGroupTransparency);
+        Assert.Equal(1.0, on.Paths[0].State.FillAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that every nested transparency group resets the parameters and reports the state of the group that
+    ///     invoked it, and that each level restores its own values.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NestedGroups_EachResets()
+    {
+        // Arrange: an outer group that sets alpha 0.25 and Screen, draws an inner group, and paints after it
+        var world = WorldWithGroupForm("/Group << /S /Transparency >>", "/GS2 gs 0 0 1 1 re f /Fm2 Do 0 0 1 1 re f");
+        world.AddResource("XObject", "Fm2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency >> >>", "0 0 1 1 re f"));
+
+        // Act: run it with the page's transparency set
+        var device = world.Run("/GS gs /Fm1 Do");
+
+        // Assert: the outer group's paint uses its own 0.25 / Screen, the inner group starts reset, then 0.25 returns
+        Assert.Equal([0.25, 1.0, 0.25], device.Paths.Select(path => path.State.FillAlpha));
+        Assert.Equal(["Screen", "Normal", "Screen"], device.Paths.Select(path => ((PdfName)path.State.BlendMode).Value));
+
+        // Assert: each group reports the state of its invoker
+        Assert.Equal(0.5, device.ContentBegun[1].InvokingState!.FillAlpha);
+        Assert.Equal(0.25, device.ContentBegun[2].InvokingState!.FillAlpha);
+        Assert.Equal("Screen", ((PdfName)device.ContentBegun[2].InvokingState!.BlendMode).Value);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that color operators after <c>d1</c> in a Type 3 glyph procedure are ignored without an issue, that
+    ///     <c>d0</c> keeps them, and that color operators before <c>d1</c> and in a form the procedure draws still apply.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored()
+    {
+        // Arrange: glyph a (d1) sets colors after the metrics; glyph b (d0) does too; both fill a square
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "T3", Type3Font(
+            world,
+            "500 0 0 0 500 500 d1 1 0 0 rg 0 1 0 RG /DeviceCMYK cs 0 0 500 500 re f",
+            "600 0 d0 1 0 0 rg 0 0 500 500 re f"));
+
+        // Act: show both glyphs with a blue fill color
+        var device = world.Run("0 0 1 rg BT /T3 10 Tf (ab) Tj ET 0 0 1 1 re f");
+
+        // Assert: glyph a keeps the text color (blue) and the default stroke; glyph b (d0) takes its own red
+        var colorless = device.Paths[0].State;
+        Assert.Equal("DeviceRGB", colorless.FillColor.ColorSpaceName?.Value);
+        Assert.Equal([0.0, 0.0, 1.0], colorless.FillColor.GetValues());
+        Assert.Same(PdfColorState.Initial, colorless.StrokeColor);
+        Assert.Equal([1.0, 0.0, 0.0], device.Paths[1].State.FillColor.GetValues());
+
+        // Assert: the colors never leak out of the procedures, and ignoring is not reported
+        Assert.Equal([0.0, 0.0, 1.0], device.Paths[2].State.FillColor.GetValues());
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the color lock of a <c>d1</c> glyph procedure covers its own content only: a color operator that
+    ///     comes before <c>d1</c>, and a form the procedure draws, still apply.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly()
+    {
+        // Arrange: a glyph that sets a color, declares d1, and draws a form that sets another color
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 1 0 rg 0 0 1 1 re f"));
+        world.AddResource("Font", "T3", Type3Font(world, "1 0 0 rg 500 0 0 0 500 500 d1 0 0 1 rg /Fm1 Do 0 0 1 1 re f", "0 0 d0"));
+
+        // Act: show the glyph
+        var device = world.Run("BT /T3 10 Tf (a) Tj ET");
+
+        // Assert: the form's own color applies; the procedure's color before d1 applied and the one after did not
+        Assert.Equal([0.0, 1.0, 0.0], device.Paths[0].State.FillColor.GetValues());
+        Assert.Equal([1.0, 0.0, 0.0], device.Paths[1].State.FillColor.GetValues());
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the root form run of an uncolored tiling pattern (<c>/PaintType 2</c>) ignores color operators
+    ///     without an issue, and that a colored cell (<c>/PaintType 1</c>) and an ordinary form run directly do not.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored()
+    {
+        // Arrange: an uncolored cell, a colored cell, and a plain form, all setting a fill color before painting
+        var world = new ContentTestWorld();
+        const string Content = "1 0 0 rg 0 0 1 1 re f";
+        var uncolored = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", Content);
+        var colored = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", Content);
+        var plain = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", Content);
+
+        // Act: run each directly
+        var results = new[] { uncolored, colored, plain }.Select(stream =>
+        {
+            var device = new RecordingContentDevice();
+            new PdfContentInterpreter(device).RunForm(stream, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+            return device;
+        }).ToArray();
+
+        // Assert: only the uncolored cell keeps the initial color, and none reports an issue
+        Assert.Same(PdfColorState.Initial, results[0].Paths[0].State.FillColor);
+        Assert.Equal([1.0, 0.0, 0.0], results[1].Paths[0].State.FillColor.GetValues());
+        Assert.Equal([1.0, 0.0, 0.0], results[2].Paths[0].State.FillColor.GetValues());
+        Assert.All(results, device => Assert.Empty(device.Issues));
+    }
+
+    /// <summary>
     ///     Proves that exceptions of a device propagate, a device cannot start a nested run, and the interpreter stays
     ///     usable afterwards.
     /// </summary>
@@ -1841,5 +2452,600 @@ public class PdfContentInterpreterTests
         // Act / Assert: after the failure, the interpreter runs again
         var exception = Record.Exception(() => throwingInterpreter.Run([], world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Null(exception);
+    }
+
+    /// <summary>
+    ///     A device that records the state events and the end of every content run in one ordered log, and mirrors the
+    ///     saved states the way a renderer would: once from the state events only, and once from the <c>q</c> and
+    ///     <c>Q</c> operations, with the translation of the <c>cm</c> operations as its own state.
+    /// </summary>
+    private sealed class StateMirrorDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     The mirror kept by the rule of <see cref="PdfStateEvent"/>: push when stored, pop when applied.
+        /// </summary>
+        private readonly Stack<double> _eventStack = new();
+
+        /// <summary>
+        ///     The mirror derived from the operations: push on every <c>q</c>, pop on every <c>Q</c>.
+        /// </summary>
+        private readonly Stack<double> _operationStack = new();
+
+        /// <summary>
+        ///     The translation the event mirror has.
+        /// </summary>
+        private double _eventTranslation;
+
+        /// <summary>
+        ///     The translation the operation mirror has.
+        /// </summary>
+        private double _operationTranslation;
+
+        /// <summary>
+        ///     Gets every save and restore event, and the begin and end of content runs, as short descriptions.
+        /// </summary>
+        public List<string> Log { get; } = [];
+
+        /// <summary>
+        ///     Gets the state events in order.
+        /// </summary>
+        public List<PdfStateEvent> Events { get; } = [];
+
+        /// <summary>
+        ///     Gets the number of paints where the event mirror differs from the interpreter's transformation.
+        /// </summary>
+        public int EventMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of paints where the operation mirror differs from the interpreter's transformation.
+        /// </summary>
+        public int OperationMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of events whose depth differs from the size of the event mirror.
+        /// </summary>
+        public int DepthMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of paints.
+        /// </summary>
+        public int Paints { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of saved states the event mirror holds.
+        /// </summary>
+        public int EventMirrorDepth => _eventStack.Count;
+
+        /// <inheritdoc />
+        public override void BeginContent(in PdfContentScopeEvent e) => Log.Add($"begin {e.Scope.Kind}");
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e)
+        {
+            Log.Add($"end {e.Scope.Kind}");
+            EndTranslations.Add(e.State.Transform.E);
+        }
+
+        /// <summary>
+        ///     Gets the translation of the state each end-of-content event carried, in order.
+        /// </summary>
+        public List<double> EndTranslations { get; } = [];
+
+        /// <inheritdoc />
+        public override void Operation(in PdfOperationEvent e)
+        {
+            switch (e.Operation.Operator)
+            {
+                case "cm":
+                    var shift = ((PdfNumber)e.Operation.Operands[4]).ToDouble();
+                    _eventTranslation += shift;
+                    _operationTranslation += shift;
+                    break;
+
+                case "q":
+                    _operationStack.Push(_operationTranslation);
+                    break;
+
+                case "Q":
+                    if (_operationStack.Count > 0)
+                    {
+                        _operationTranslation = _operationStack.Pop();
+                    }
+
+                    break;
+            }
+        }
+
+        /// <inheritdoc />
+        public override void SaveState(in PdfStateEvent e)
+        {
+            Events.Add(e);
+            if (e.Stored)
+            {
+                _eventStack.Push(_eventTranslation);
+            }
+
+            CheckDepth(e);
+            Log.Add($"save {e.Depth}{(e.Stored ? " stored" : string.Empty)}");
+        }
+
+        /// <inheritdoc />
+        public override void RestoreState(in PdfStateEvent e)
+        {
+            Events.Add(e);
+            if (e.Applied)
+            {
+                _eventTranslation = _eventStack.Pop();
+            }
+
+            CheckDepth(e);
+            Log.Add($"restore {e.Depth}{(e.Applied ? " applied" : string.Empty)}{(e.Cause == PdfStateEventCause.FrameEnd ? " frame-end" : string.Empty)}");
+        }
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            Paints++;
+            EventMismatches += Matches(e.State.Transform.E, _eventTranslation) ? 0 : 1;
+            OperationMismatches += Matches(e.State.Transform.E, _operationTranslation) ? 0 : 1;
+        }
+
+        /// <summary>
+        ///     Tells whether two translations are the same, to the tolerance of the sums the test makes.
+        /// </summary>
+        /// <param name="actual">The interpreter's translation.</param>
+        /// <param name="mirrored">The device's translation.</param>
+        /// <returns><see langword="true"/> when they agree.</returns>
+        private static bool Matches(double actual, double mirrored) => Math.Abs(actual - mirrored) < 1e-9;
+
+        /// <summary>
+        ///     Counts an event whose depth is not the size of the event mirror.
+        /// </summary>
+        /// <param name="e">The event.</param>
+        private void CheckDepth(in PdfStateEvent e) => DepthMismatches += e.Depth == _eventStack.Count ? 0 : 1;
+    }
+
+    /// <summary>
+    ///     Proves that <c>q</c> and <c>Q</c> are reported as save and restore events with the stored depth, the saved
+    ///     and restored state, the operator as the cause, and the location of the operation.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators()
+    {
+        // Arrange: a save, a translation, a nested save, and two restores
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("q 1 0 0 1 5 0 cm q Q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: four events, in order, with the depth after each
+        Assert.Equal(["begin Operations", "save 1 stored", "save 2 stored", "restore 1 applied", "restore 0 applied", "end Operations"], device.Log);
+
+        // Assert: a save reports the state it saved (the translation of the second save is 5), a restore the state it
+        // restored
+        Assert.Equal([0.0, 5.0, 5.0, 0.0], device.Events.Select(e => e.State.Transform.E));
+        Assert.All(device.Events, e => Assert.Equal(PdfStateEventCause.Operator, e.Cause));
+        Assert.Equal([0, 2, 3, 4], device.Events.Select(e => e.Location.OperationIndex));
+        Assert.Equal([true, true, false, false], device.Events.Select(e => e.Stored));
+        Assert.Equal([false, false, true, true], device.Events.Select(e => e.Applied));
+        Assert.Equal(0, device.DepthMismatches);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>Q</c> without a <c>q</c> in the same content is an event that applies nothing, also when
+    ///     the invoking content has states saved that the form's <c>Q</c> must not restore.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse()
+    {
+        // Arrange: content that restores first, and a page that saves and draws a form that restores
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "Q"));
+        var device = new StateMirrorDevice();
+
+        // Act: run both
+        var interpreter = new PdfContentInterpreter(device);
+        interpreter.Run(PdfContentParser.Parse("Q q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var first = device.Log.ToArray();
+        device.Log.Clear();
+        interpreter.Run(PdfContentParser.Parse("q /Fm Do Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the unbalanced Q is an event that applies nothing and leaves the depth at 0
+        Assert.Equal(["begin Operations", "restore 0", "save 1 stored", "restore 0 applied", "end Operations"], first);
+
+        // Assert: the form's Q cannot restore the page's state: it applies nothing and the depth stays 1
+        Assert.Equal(["begin Operations", "save 1 stored", "begin Form", "restore 1", "end Form", "restore 0 applied", "end Operations"], device.Log);
+        Assert.Equal(0, device.DepthMismatches);
+    }
+
+    /// <summary>
+    ///     Proves the issue's scenario beyond the depth limit: 300 nested saves with a paint at every level. A device
+    ///     that mirrors only the state events agrees with the interpreter's transformation at every paint; a mirror
+    ///     derived from the <c>q</c> and <c>Q</c> operations diverges at the 44 restores that only cancel a save that
+    ///     was not stored.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied()
+    {
+        // Arrange: a paint, then 300 times (q, a translation by 1, a paint), then 300 times (Q, a paint); the default
+        // limit stores 256 states
+        var world = new ContentTestWorld();
+        var content = new StringBuilder("0 0 1 1 re f ");
+        for (var index = 0; index < 300; index++)
+        {
+            content.Append("q 1 0 0 1 1 0 cm 0 0 1 1 re f ");
+        }
+
+        for (var index = 0; index < 300; index++)
+        {
+            content.Append("Q 0 0 1 1 re f ");
+        }
+
+        var device = new StateMirrorDevice();
+        var issues = new RecordingContentDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(content.ToString())), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(issues).Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(content.ToString())), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: 601 paints; the event mirror matches the interpreter at every one and every depth, and holds nothing
+        // at the end
+        Assert.Equal(601, device.Paints);
+        Assert.Equal(0, device.EventMismatches);
+        Assert.Equal(0, device.DepthMismatches);
+        Assert.Equal(0, device.EventMirrorDepth);
+
+        // Assert: the operation mirror is wrong at the 44 restores of saves that were not stored
+        Assert.Equal(44, device.OperationMismatches);
+
+        // Assert: 256 saves stored and 44 not; 256 restores applied and 44 not; the depth never exceeds the limit
+        Assert.Equal(256, device.Events.Count(e => e.Stored));
+        Assert.Equal(256, device.Events.Count(e => e.Applied));
+        Assert.Equal(256, device.Events.Max(e => e.Depth));
+        Assert.Equal(44, device.Log.Count(line => line == "save 256"));
+        Assert.Equal(44, device.Log.Count(line => line == "restore 256"));
+        // Assert: the excess saves are reported once
+        Assert.Single(issues.Issues, issue => issue.Kind == PdfContentIssueKind.StateDepthExceeded);
+    }
+
+    /// <summary>
+    ///     Proves that the states a content stream leaves saved are restored with one event each, of cause frame end,
+    ///     innermost first, before the content run ends: in a form and at the end of a page's operations.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce()
+    {
+        // Arrange: a form that saves twice and scales between the saves without restoring, drawn from a page that
+        // saves, and ends its own content with two saves left
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "q 1 0 0 1 2 0 cm q 1 0 0 1 3 0 cm"));
+        var device = new StateMirrorDevice();
+
+        // Act: run the page content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("q /Fm Do Q q 1 0 0 1 7 0 cm q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the form's two states are restored (innermost first) before the form ends, and the page's two before
+        // the page ends
+        Assert.Equal(
+            [
+                "begin Operations",
+                "save 1 stored",
+                "begin Form",
+                "save 2 stored",
+                "save 3 stored",
+                "restore 2 applied frame-end",
+                "restore 1 applied frame-end",
+                "end Form",
+                "restore 0 applied",
+                "save 1 stored",
+                "save 2 stored",
+                "restore 1 applied frame-end",
+                "restore 0 applied frame-end",
+                "end Operations",
+            ],
+            device.Log);
+
+        // Assert: a frame-end restore reports the saved state it popped (the innermost save held the translation 2),
+        // at the end of the content (operation index -1) of the form
+        var innermost = device.Events[3];
+        Assert.Equal(PdfStateEventCause.FrameEnd, innermost.Cause);
+        Assert.Equal(2.0, innermost.State.Transform.E);
+        Assert.Equal((PdfContentScopeKind.Form, -1), (innermost.Location.Scope.Kind, innermost.Location.OperationIndex));
+        Assert.Equal(0, device.DepthMismatches);
+        Assert.Equal(0, device.EventMirrorDepth);
+    }
+
+    /// <summary>
+    ///     Proves that the state a root run's end-of-content event carries is the restored state after the frame-end
+    ///     restores of an unbalanced <c>q</c>, not the state the content left mutated.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState()
+    {
+        // Arrange: root content that translates, saves, translates again, and never restores
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("1 0 0 1 4 0 cm q 1 0 0 1 3 0 cm"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the end event has the state of the save (translation 4), as the frame-end restore reported it
+        Assert.Equal([4.0], device.EndTranslations);
+        Assert.Equal(4.0, device.Events[^1].State.Transform.E);
+    }
+
+    /// <summary>
+    ///     Proves that the state events are raised when the options do not report operations, which is when a device
+    ///     most needs them.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff()
+    {
+        // Arrange: content with a save and a restore, and options that report no operations
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+        var options = new PdfInterpreterOptions { ReportOperations = false };
+
+        // Act: run the content
+        new PdfContentInterpreter(device, options).Run(PdfContentParser.Parse("q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: both events arrive
+        Assert.Equal(["begin Operations", "save 1 stored", "restore 0 applied", "end Operations"], device.Log);
+    }
+
+    /// <summary>
+    ///     A device that runs content with a second interpreter that shares a cache, from inside its first paint.
+    /// </summary>
+    /// <param name="cache">The cache the second interpreter shares, or null to give it a cache of its own.</param>
+    /// <param name="world">The world with the resources of the nested content.</param>
+    /// <param name="nestedContent">The nested content.</param>
+    /// <param name="nestedOptions">The options of the second interpreter, or null for the defaults.</param>
+    private sealed class NestingDevice(PdfInterpreterCache? cache, ContentTestWorld world, string nestedContent, PdfInterpreterOptions? nestedOptions = null) : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the glyphs of the outer run.
+        /// </summary>
+        public List<PdfGlyphEvent> Glyphs { get; } = [];
+
+        /// <summary>
+        ///     Gets the issues of the outer run.
+        /// </summary>
+        public List<PdfContentIssue> Issues { get; } = [];
+
+        /// <summary>
+        ///     Gets the device of the nested run.
+        /// </summary>
+        public RecordingContentDevice Nested { get; } = new();
+
+        /// <summary>
+        ///     Gets the text of the outer run.
+        /// </summary>
+        public string Text => string.Concat(Glyphs.Select(glyph => glyph.Unicode ?? "?"));
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
+
+        /// <inheritdoc />
+        public override void ReportIssue(PdfContentIssue issue) => Issues.Add(issue);
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            if (Nested.ContentBegun.Count > 0)
+            {
+                return;
+            }
+
+            var interpreter = cache is null ? new PdfContentInterpreter(Nested, nestedOptions) : new PdfContentInterpreter(Nested, nestedOptions, cache);
+            interpreter.Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(nestedContent)), world.Resources, world.Resolver, PdfMatrix.Identity);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a second interpreter created inside a device callback with the same cache reuses the fonts of
+    ///     the run it was started from, and the run it was started from reuses the fonts the nested run loaded.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NestedRun_SharesFontInstance()
+    {
+        // Arrange: two fonts; the outer run shows F1, paints (which starts the nested run, showing F1 and F2), then
+        // shows F2
+        var world = WorldWithFont();
+        world.AddResource("Font", "F2", ContentTestWorld.TestFont(250));
+        var cache = new PdfInterpreterCache();
+        var device = new NestingDevice(cache, world, "BT /F1 10 Tf (A) Tj /F2 10 Tf (B) Tj ET");
+
+        // Act: run the outer content
+        new PdfContentInterpreter(device, null, cache).Run(
+            PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET 0 0 1 1 re f BT /F2 10 Tf (B) Tj ET"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the nested run found F1 loaded by the outer run, and the outer run found F2 loaded by the nested run
+        Assert.Equal("AB", device.Text);
+        Assert.Equal("AB", device.Nested.Text);
+        Assert.Same(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+        Assert.Same(device.Glyphs[1].Font, device.Nested.Glyphs[1].Font);
+        Assert.NotSame(device.Glyphs[0].Font, device.Glyphs[1].Font);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that interpreters that do not share a cache each decode the fonts they use, also when one runs from
+    ///     inside a callback of the other.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately()
+    {
+        // Arrange: one font and a nested run without a shared cache
+        var world = WorldWithFont();
+        var device = new NestingDevice(null, world, "BT /F1 10 Tf (A) Tj ET");
+
+        // Act: run the outer content
+        new PdfContentInterpreter(device).Run(
+            PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET 0 0 1 1 re f"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: each interpreter decoded the font itself
+        Assert.Equal(("A", "A"), (device.Text, device.Nested.Text));
+        Assert.NotSame(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+    }
+
+    /// <summary>
+    ///     Proves that a nested run with a larger font limit does not replace the font limit of the run it was
+    ///     started from: the outer run still has only what its own limit leaves.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget()
+    {
+        // Arrange: fonts D1 to D3 with a Flate ToUnicode CMap each that maps A to X and decodes to 100,000 bytes; the
+        // outer limit of 150,000 bytes fits one of them, the nested run has the default limit
+        var world = new ContentTestWorld();
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+            "endcodespacerange 1 beginbfchar <41> <0058> endbfchar endcmap end end".PadRight(100_000));
+        for (var index = 1; index <= 3; index++)
+        {
+            var font = ContentTestWorld.TestFont();
+            font["ToUnicode"] = world.Add(new PdfStream(ContentTestWorld.Dictionary("<< /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(cmap)));
+            world.AddResource("Font", $"D{index}", font);
+        }
+
+        var cache = new PdfInterpreterCache();
+        var device = new NestingDevice(cache, world, "BT /D3 1 Tf (A) Tj ET");
+
+        // Act: the outer run loads D1, starts the nested run (which loads D3), then shows D2
+        new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = 150_000 }, cache).Run(
+            PdfContentParser.Parse("BT /D1 1 Tf (A) Tj ET 0 0 1 1 re f BT /D2 1 Tf (A) Tj ET"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the nested run had its own, ample budget; the outer run still had 50,000 bytes left, so D2 is loaded
+        // without its CMap and reported naming the limit
+        Assert.Equal("X", device.Nested.Text);
+        Assert.Equal("XA", device.Text);
+        Assert.Single(device.Issues, issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
+        Assert.Empty(device.Nested.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a cache is required by the constructor that takes one.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NullArgument_Throws()
+    {
+        // Arrange: a device
+        var device = new RecordingContentDevice();
+
+        // Act / Assert: a null cache and a null device are refused
+        var cache = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(device, null, null!));
+        Assert.Equal("cache", cache.ParamName);
+        var missing = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!, null, new PdfInterpreterCache()));
+        Assert.Equal("device", missing.ParamName);
+    }
+
+    /// <summary>
+    ///     Proves that the constructor shapes of 0.1.0-beta.1 still compile and select the constructor with a cache of
+    ///     its own: a device alone, and a device with null options.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind()
+    {
+        // Arrange: a device and content that shows a glyph
+        var world = WorldWithFont();
+        var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray());
+
+        // Act: create interpreters the way 0.1.0-beta.1 callers do
+        var alone = new PdfContentInterpreter(new RecordingContentDevice());
+        var nullOptions = new PdfContentInterpreter(new RecordingContentDevice(), null);
+        var withOptions = new PdfContentInterpreter(new RecordingContentDevice(), new PdfInterpreterOptions { SkipInvisibleText = true });
+        foreach (var interpreter in new[] { alone, nullOptions, withOptions })
+        {
+            interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        }
+
+        // Assert: they use the default options, or the ones given
+        Assert.Same(PdfInterpreterOptions.Default, alone.Options);
+        Assert.Same(PdfInterpreterOptions.Default, nullOptions.Options);
+        Assert.True(withOptions.Options.SkipInvisibleText);
+    }
+
+    /// <summary>
+    ///     Proves that a device cannot start a run of the interpreter that is running it, and that the error points
+    ///     to the shared cache as the way to run nested content.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache()
+    {
+        // Arrange: a device that runs its own interpreter again from the glyph event
+        var world = WorldWithFont();
+        var reentering = new MisbehavingDevice();
+        var interpreter = new PdfContentInterpreter(reentering);
+        reentering.Interpreter = interpreter;
+
+        // Act: run content that shows a glyph
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            interpreter.Run(PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+
+        // Assert: the message names the cache
+        Assert.Contains(nameof(PdfInterpreterCache), exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that text in each clipping rendering mode (4 to 7) is reported with its glyphs: the very events given
+    ///     to the device, in order, per text object, while the path still holds the estimated boxes.
+    /// </summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs(int mode)
+    {
+        // Arrange: the test font and two text objects in a clipping mode
+        var world = WorldWithFont();
+
+        // Act: show A in the first object and B and C in the second
+        var device = world.Run($"BT /F1 10 Tf {mode} Tr (A) Tj ET BT {mode} Tr 20 0 Td (BC) Tj ET");
+
+        // Assert: two text clips, each with the glyphs of its text object, equal to the glyph events shown
+        Assert.Equal([PdfClipKind.Text, PdfClipKind.Text], device.Clips.Select(clip => clip.Kind));
+        Assert.Equal(3, device.Glyphs.Count);
+        Assert.Equal([device.Glyphs[0]], device.Clips[0].Glyphs);
+        Assert.Equal([device.Glyphs[1], device.Glyphs[2]], device.Clips[1].Glyphs);
+        Assert.All(device.Clips.SelectMany(clip => clip.Glyphs!), glyph => Assert.Equal((PdfTextRenderingMode)mode, glyph.RenderingMode));
+
+        // Assert: the path keeps one estimated box per glyph, its quad
+        var second = device.Clips[1];
+        Assert.Equal(8, Points(second.Path).Count);
+        Assert.Equal(
+            [second.Glyphs![0].Quad.BottomLeft, second.Glyphs[0].Quad.BottomRight, second.Glyphs[0].Quad.TopRight, second.Glyphs[0].Quad.TopLeft],
+            Points(second.Path).Take(4));
+    }
+
+    /// <summary>
+    ///     Proves that clips that do not come from text carry no glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NonTextClip_GlyphsNull()
+    {
+        // Arrange: a path clip and a form whose bounding box clips
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "0 0 1 1 re f"));
+
+        // Act: clip to a path, then draw the form
+        var device = world.Run("0 0 5 5 re W n /Fm Do");
+
+        // Assert: both clips have no glyphs
+        Assert.Equal([PdfClipKind.Path, PdfClipKind.FormBoundingBox], device.Clips.Select(clip => clip.Kind));
+        Assert.All(device.Clips, clip => Assert.Null(clip.Glyphs));
     }
 }

@@ -14,7 +14,10 @@ namespace DemaConsulting.PdfKit;
 ///         The kinds group the finer <see cref="PdfContentIssueKind"/> and <see cref="PdfStructureIssueKind"/> values
 ///         by what a consumer does about them: which part of the content is affected and whether information was
 ///         lost. The original kind is not lost: <see cref="PdfExtractionIssue.Context"/> carries it under the key
-///         <c>source</c> for issues derived from a content or structure issue.
+///         <c>source</c> for issues derived from a content or structure issue. The kinds from
+///         <see cref="PageTreeCycle"/> on are document-level: <see cref="PdfDocument.Issues"/> reports them (and
+///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/> reports a page's
+///         <see cref="InvalidPageContents"/>).
 ///     </para>
 /// </remarks>
 public enum PdfExtractionIssueKind
@@ -85,4 +88,100 @@ public enum PdfExtractionIssueKind
     ///     A defect of the document's logical structure tree that is not a limit.
     /// </summary>
     StructureDefect = 10,
+
+    /// <summary>
+    ///     A page tree node that the walk reached a second time: a cycle, or a node listed under more than one parent
+    ///     (or twice under one). The repeated node is skipped, so no page appears twice. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    PageTreeCycle = 11,
+
+    /// <summary>
+    ///     Page tree kids that are skipped: entries that are not dictionaries (including references to missing
+    ///     objects) or that cannot be loaded. One issue is reported per parent node, with the number of kids it
+    ///     skipped in <see cref="PdfExtractionIssue.Count"/>. Reported in <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    SkippedPageTreeNode = 12,
+
+    /// <summary>
+    ///     An entry of a page's <c>/Contents</c> that is not a readable stream: a reference to a missing object, a
+    ///     value of another type, or an object that cannot be loaded. The entry is skipped and the rest of the content
+    ///     is used. Reported by <see cref="PdfDocument.ValidatePages"/> and
+    ///     <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>.
+    /// </summary>
+    InvalidPageContents = 13,
+
+    /// <summary>
+    ///     An object that a damaged file defines more than once, which was found while repairing the file: the later
+    ///     definition replaces the earlier one. <see cref="PdfExtractionIssue.ObjectId"/> names the object and the
+    ///     context keys <c>earlierOffset</c> and <c>laterOffset</c> give the offsets of the definitions. Reported in
+    ///     <see cref="PdfDocument.Issues"/>; an issue with <see cref="PdfExtractionIssue.Count"/> summarizes the
+    ///     replacements beyond the number that is recorded individually.
+    /// </summary>
+    ReplacedObject = 14,
+
+    /// <summary>
+    ///     The pages of a document cannot be accessed as they should be: the catalog has no page tree, or the tree or a
+    ///     node of it cannot be loaded. Whatever pages could be read are still returned. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    PageAccessFailure = 15,
+
+    /// <summary>
+    ///     Text found hidden on a page: glyphs that a reader does not see (invisible render mode, zero opacity or size,
+    ///     clipped away, outside the crop box, or in optional content that is off). One issue is reported per page
+    ///     when <see cref="PdfTextExtractionOptions.HiddenText"/> is not <see cref="PdfHiddenTextHandling.Include"/>
+    ///     and the page has hidden glyphs; <see cref="PdfExtractionIssue.Count"/> is their number and
+    ///     <see cref="PdfExtractionIssue.Context"/> has the count of each reason.
+    /// </summary>
+    HiddenText = 16,
+
+    /// <summary>
+    ///     A defect of the document's optional content (layers): an <c>/OCProperties</c> entry that cannot be read, a
+    ///     group that is missing or listed twice, a visibility expression that is malformed or too deep, or a limit
+    ///     that cut the reading short. Evaluation treats the damaged part as visible. Reported in
+    ///     <see cref="PdfOptionalContent.Issues"/>.
+    /// </summary>
+    OptionalContent = 17,
+
+    /// <summary>
+    ///     A defect of the document's interactive form (AcroForm): a field or kid entry that cannot be read, a field
+    ///     listed twice (a cycle or a shared kid), or a value that cannot be decoded. The damaged part is skipped. A
+    ///     limit that cut the reading short (nesting depth, number of fields, widgets, options, or value length) is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfForm.Issues"/>.
+    /// </summary>
+    FormDefect = 18,
+
+    /// <summary>
+    ///     A summary or defect of annotation appearance text extraction
+    ///     (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>): annotations that were skipped (hidden by their
+    ///     flags or by optional content, or without a usable appearance), or an appearance that cannot be read. One
+    ///     summary of severity information is reported per page with <see cref="PdfExtractionIssue.Count"/> the number
+    ///     of annotations skipped and <see cref="PdfExtractionIssue.Context"/> the number for each reason; a defect of
+    ///     one appearance is a warning that names the annotation in its context. A limit that cut the pass short is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfPageText.Issues"/>.
+    /// </summary>
+    AnnotationAppearance = 19,
+
+    /// <summary>
+    ///     A defect of the document's embedded files: a file specification that has no embedded file stream (an
+    ///     external or broken one), an entry that cannot be read, a date or text that cannot be decoded, a name that
+    ///     occurs twice in the name tree, or a damaged portfolio schema. The damaged part is skipped or read as absent.
+    ///     A limit that cut the reading short (entries, files, annotation scan, associated files, or schema fields) is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfEmbeddedFiles.Issues"/>.
+    /// </summary>
+    EmbeddedFileDefect = 20,
+
+    /// <summary>
+    ///     A defect of document-level metadata that is not an embedded file: a page label range, the document
+    ///     language, or an XMP packet that cannot be read. The damaged part is skipped or read as absent. A limit that
+    ///     cut the reading short is reported as <see cref="LimitReached"/> instead.
+    /// </summary>
+    MetadataDefect = 21,
+
+    /// <summary>
+    ///     A defect of an image's description (for example an unusable <c>/Decode</c> array or color space entry) that
+    ///     does not stop the image from being listed. The damaged part is read as absent.
+    /// </summary>
+    ImageDefect = 22,
 }

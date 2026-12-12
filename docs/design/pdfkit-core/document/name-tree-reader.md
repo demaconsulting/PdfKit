@@ -4,8 +4,8 @@
 
 #### Purpose
 
-The internal `NameTreeReader` unit looks a key up in a PDF name tree (ISO 32000-2 §7.9.6), the structure that holds
-the named destinations of a document (and, in later steps, embedded files and other named objects). It tolerates the
+The internal `NameTreeReader` unit looks a key up in a PDF name tree (ISO 32000-2 §7.9.6), the structure that holds the
+named destinations of a document and its embedded files, and reads every key and value pair of a tree. It tolerates the
 damage found in real files (missing or wrong `/Limits`, shared nodes, cycles, damaged objects, name keys instead of
 string keys) and bounds the work a hostile tree can cause. It also provides the tolerant resolution shared by the
 readers of document structure. New in PdfKit.
@@ -44,12 +44,21 @@ lets tests prove the bound with small budgets.
 **TryResolve(value, resolver)**: resolves a value and returns `null` instead of throwing a `PdfException`; used here
 and by `PdfAnnotation`, `PdfAction`, `PdfDestination`, and `PdfDocument`'s destination lookups.
 
+**ReadAll(root, resolver, out isTruncated)** and **ReadAll(root, resolver, maxNodes, out isTruncated)** (added after
+`0.1.0-beta.1`): reads every pair of the tree for callers that list entries (the embedded files), the name-keyed sibling
+of `NumberTreeReader.ReadAll` with the same walk: the `/Limits` are ignored, the root costs one unit, each `/Kids` entry
+and each `/Names` pair is charged one unit before it is resolved, the walk uses the lazy kids frames to at most
+`MaxDepth` levels, a node is read once (a reference-identity set), and a spent budget stops the read with
+`isTruncated` set. The result is a list in tree order of resolved keys (a string or a name; other keys and an odd last
+element are skipped) and unresolved values; a key that occurs twice is kept twice, because the caller decides what a
+repeat means.
+
 #### Error Handling
 
 Never throws for malformed trees: nodes, keys, and values that cannot be loaded are absent, cycles and repeated nodes
-are visited once, and the depth and entry limits end the search. Null arguments throw `ArgumentNullException` and a
-budget below 1 throws `ArgumentOutOfRangeException`; `ObjectDisposedException` from the resolver propagates. Stateless
-and thread-safe for a resolver that is safe on the calling thread.
+are visited once, and the depth and entry limits end the search or the read. Null arguments throw
+`ArgumentNullException` and a budget below 1 throws `ArgumentOutOfRangeException`; `ObjectDisposedException` from the
+resolver propagates. Stateless and thread-safe for a resolver that is safe on the calling thread.
 
 #### Dependencies
 
@@ -60,5 +69,6 @@ and thread-safe for a resolver that is safe on the calling thread.
 
 - **PdfDocument** — `FindNamedDestination` searches the `/Names /Dests` tree; the destination lookups resolve
   tolerantly.
+- **PdfEmbeddedFiles** — `ReadAll` of the `/Names /EmbeddedFiles` tree.
 - **PdfAnnotation** and **PdfAction** — tolerant resolution.
 - **NumberTreeReader** — tolerant resolution and the lazy kids frame.

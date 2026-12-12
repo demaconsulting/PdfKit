@@ -309,9 +309,22 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     (the later definition replaces the earlier one); empty when the table was read from the file.
     /// </summary>
     /// <remarks>
-    ///     Internal for now: a later step is meant to surface these notes as document-level issues.
+    ///     <see cref="RepairReplacements"/> and <see cref="UnrecordedReplacements"/> give the same facts in
+    ///     structured form; <see cref="PdfDocument.Issues"/> reports them.
     /// </remarks>
     internal IReadOnlyList<string> RepairNotes => _table.RepairNotes;
+
+    /// <summary>
+    ///     Gets the structured form of the replacement repair notes: one entry per recorded object that a later
+    ///     definition replaced, in file order; empty when the table was read from the file.
+    /// </summary>
+    internal IReadOnlyList<RepairReplacement> RepairReplacements => _table.RepairReplacements;
+
+    /// <summary>
+    ///     Gets the number of replacements beyond those in <see cref="RepairReplacements"/> (the recording is
+    ///     capped); 0 when none were dropped.
+    /// </summary>
+    internal int UnrecordedReplacements => _table.UnrecordedReplacements;
 
     /// <summary>
     ///     Gets the total decoded size of the object streams kept in the cache.

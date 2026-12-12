@@ -365,6 +365,26 @@ public class WordGrouperTests
     }
 
     /// <summary>
+    ///     Proves that a word of Courier letters is monospace, that a word of Helvetica or mixed letters is not (a
+    ///     word is monospace when more than half of its letters are), and that a word is not shifted before it is
+    ///     placed in a line.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_CourierWord_IsMonospace()
+    {
+        // Arrange / Act: a Courier word, a Helvetica word, and a Courier-Bold word below them
+        var words = LayoutTestDocuments.Words(content => content
+            .TextLines(PdfStandardFont.Courier, 10, 72, 700, 14, "code")
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 650, 14, "prose")
+            .TextLines(PdfStandardFont.CourierBold, 10, 72, 600, 14, "bold"));
+
+        // Assert: monospace for the Courier fonts only, with a ratio of 1 or 0, and no shift outside a line
+        Assert.Equal([true, false, true], words.Select(word => word.IsMonospace));
+        Assert.Equal([1.0, 0.0, 1.0], words.Select(word => word.Font.MonospaceRatio));
+        Assert.All(words, word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
     ///     Proves that explicit spaces before the first word of a row lead that word, and that a row of spaces only is
     ///     one word without text.
     /// </summary>
@@ -463,6 +483,96 @@ public class WordGrouperTests
         Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([], null!, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([null!], defaults, TestContext.Current.CancellationToken));
         Assert.Empty(WordGrouper.Group([], defaults, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that with the hidden-split option a hidden run next to visible letters is its own word, that every
+    ///     word is hidden or visible as a whole with its reasons, and that without the option the same glyphs form one
+    ///     word that reports the hidden letters it holds.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor()
+    {
+        // Arrange: "ab" visible followed without a gap by "cd" hidden by the invisible render mode, then " ef" visible
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 0, 100, 0),
+            TestGlyphs.At("b", 5, 100, 1),
+            TestGlyphs.At("c", 10, 100, 2, hiddenReasons: PdfHiddenReason.InvisibleRenderMode),
+            TestGlyphs.At("d", 15, 100, 3, hiddenReasons: PdfHiddenReason.InvisibleRenderMode | PdfHiddenReason.ClippedOut),
+            TestGlyphs.At(" ", 20, 100, 4),
+            TestGlyphs.At("e", 25, 100, 5),
+            TestGlyphs.At("f", 30, 100, 6),
+        ];
+
+        // Act: group with and without the split
+        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+        var joined = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
+
+        // Assert: the hidden run is a word of its own, hidden as a whole, with the union of its reasons
+        Assert.Equal(["ab", "cd", "ef"], split.Select(word => word.Text));
+        Assert.Equal([false, true, false], split.Select(word => word.IsHidden));
+        Assert.Equal(PdfHiddenReason.None, split[0].HiddenReasons);
+        Assert.Equal(PdfHiddenReason.InvisibleRenderMode | PdfHiddenReason.ClippedOut, split[1].HiddenReasons);
+
+        // Assert: without the split the neighbors share a word that still reports its hidden letters
+        Assert.Equal(["abcd", "ef"], joined.Select(word => word.Text));
+        Assert.Equal([true, false], joined.Select(word => word.IsHidden));
+    }
+
+    /// <summary>
+    ///     Proves that with the hidden-split option a hidden duplicate of a visible glyph and a hidden combining mark
+    ///     over a visible letter are not absorbed by the visible glyph, so hidden text never disappears into a visible
+    ///     word, while the same glyphs without the option are absorbed as before.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible()
+    {
+        // Arrange: a visible "a" with a hidden duplicate at the same place, and a visible "e" with a hidden accent over it
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 0, 100, 0),
+            TestGlyphs.At("a", 0, 100, 1, hiddenReasons: PdfHiddenReason.Transparent),
+            TestGlyphs.At("e", 50, 100, 2),
+            TestGlyphs.At("\u0301", 51, 100, 3, width: 3, hiddenReasons: PdfHiddenReason.Transparent),
+        ];
+
+        // Act: group with and without the split
+        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+        var joined = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
+
+        // Assert: every hidden glyph stays in a hidden word of its own
+        Assert.Equal(4, split.Sum(word => word.Glyphs.Count));
+        Assert.All(split, word => Assert.Equal(word.Glyphs.All(glyph => glyph.IsHidden), word.IsHidden));
+        Assert.Equal(2, split.Count(word => word.IsHidden));
+        Assert.Equal(2, split.Count(word => !word.IsHidden));
+        Assert.Contains(split, word => word.IsHidden && word.Text == "\u0301");
+
+        // Assert: without the split the duplicate and the accent join the visible glyphs
+        Assert.Equal(["a", "e\u0301"], joined.Select(word => word.Text));
+    }
+
+    /// <summary>
+    ///     Proves that a word of explicit spaces only reports the hidden state of its spaces, and that a hidden space
+    ///     after a visible word does not make that word hidden.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState()
+    {
+        // Arrange: a visible word followed by a hidden space, then a visible word
+        LayoutGlyph[] glyphs =
+        [
+            TestGlyphs.At("a", 0, 100, 0),
+            TestGlyphs.At(" ", 5, 100, 1, hiddenReasons: PdfHiddenReason.OutsideCropBox),
+            TestGlyphs.At("b", 10, 100, 2),
+        ];
+
+        // Act: group with the split
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+
+        // Assert: both words are visible
+        Assert.Equal(["a", "b"], words.Select(word => word.Text));
+        Assert.All(words, word => Assert.False(word.IsHidden));
     }
 
     /// <summary>

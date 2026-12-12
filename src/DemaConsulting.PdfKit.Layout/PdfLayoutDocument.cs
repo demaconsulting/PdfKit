@@ -22,6 +22,7 @@ public sealed class PdfLayoutDocument
         IsTruncated = pages.Any(page => page.IsTruncated);
         UsedStructure = pages.Any(page => page.Source == PdfLayoutSource.Structure);
         UnmappedGlyphCount = pages.Sum(page => page.UnmappedGlyphCount);
+        HiddenGlyphCount = pages.Sum(page => page.HiddenGlyphCount);
         // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
         Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
 
@@ -78,6 +79,14 @@ public sealed class PdfLayoutDocument
     ///     supplies: the sum of <see cref="PdfLayoutPage.UnmappedGlyphCount"/>.
     /// </summary>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of letters of all pages that a reader cannot see: the sum of
+    ///     <see cref="PdfLayoutPage.HiddenGlyphCount"/>. A value above zero means the document has text a person does
+    ///     not read (for example the text layer of a scan), which a consumer that feeds the text to a language model
+    ///     should treat as untrusted; see <see cref="PdfLayoutOptions.HiddenText"/>.
+    /// </summary>
+    public int HiddenGlyphCount { get; }
 
     /// <summary>
     ///     Returns the text of the document: the texts of its pages (see <see cref="PdfLayoutPage.GetText"/>),

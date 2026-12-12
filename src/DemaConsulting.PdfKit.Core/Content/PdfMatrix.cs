@@ -144,6 +144,36 @@ public readonly record struct PdfMatrix
         (E * other.B) + (F * other.D) + other.F);
 
     /// <summary>
+    ///     Computes the inverse of this matrix, the transformation that undoes it.
+    /// </summary>
+    /// <remarks>
+    ///     Lets a caller map display-space coordinates back to page space with the inverse of
+    ///     <see cref="PdfPage.DisplayTransform"/>. A matrix that squashes the plane onto a line or a point (zero
+    ///     determinant) has no inverse. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="inverse">The inverse; <see cref="Identity"/> when the matrix cannot be inverted.</param>
+    /// <returns><see langword="true"/> when the matrix has an inverse with finite elements.</returns>
+    public bool TryInvert(out PdfMatrix inverse)
+    {
+        inverse = Identity;
+        var determinant = (A * D) - (B * C);
+        if (!double.IsFinite(determinant) || determinant == 0.0)
+        {
+            return false;
+        }
+
+        var (a, b, c, d) = (D / determinant, -B / determinant, -C / determinant, A / determinant);
+        var (e, f) = (((C * F) - (D * E)) / determinant, ((B * E) - (A * F)) / determinant);
+        if (!double.IsFinite(a) || !double.IsFinite(b) || !double.IsFinite(c) || !double.IsFinite(d) || !double.IsFinite(e) || !double.IsFinite(f))
+        {
+            return false;
+        }
+
+        inverse = new PdfMatrix(a, b, c, d, e, f);
+        return true;
+    }
+
+    /// <summary>
     ///     Transforms a point by this matrix.
     /// </summary>
     /// <remarks>

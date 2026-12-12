@@ -2,7 +2,7 @@ package PdfKitCore_PdfMatrix {
     private import SoftwareItemMetadata::*;
 
     part def PdfMatrix {
-        doc /* The public transformation matrix: identity, translation, scaling, and rotation (exact for quarter turns), products in PDF's row-vector order, and point transformation, with finite elements only. */
+        doc /* The public transformation matrix: identity, translation, scaling, and rotation (exact for quarter turns), products in PDF's row-vector order, inversion where the determinant allows, and point transformation, with finite elements only. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Content/PdfMatrix.cs");

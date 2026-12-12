@@ -32,7 +32,7 @@ namespace DemaConsulting.PdfKit;
 ///         document's own mutable dictionary. Instances are created only by the library.
 ///     </para>
 /// </remarks>
-public class PdfAnnotation
+public partial class PdfAnnotation
 {
     /// <summary>
     ///     The name of the rectangle entry.
@@ -78,6 +78,22 @@ public class PdfAnnotation
     ///     The name of the reply type entry of markup annotations.
     /// </summary>
     private static readonly PdfName ReplyTypeKey = new("RT");
+
+    /// <summary>
+    ///     The name of the optional content entry.
+    /// </summary>
+    private static readonly PdfName OptionalContentKey = new("OC");
+
+    /// <summary>
+    ///     The document that evaluates the optional content entry, or <see langword="null"/> when the annotation was
+    ///     read without one.
+    /// </summary>
+    private readonly PdfDocument? _document;
+
+    /// <summary>
+    ///     The resolver that loads the objects the annotation refers to, such as its appearance streams.
+    /// </summary>
+    private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
     ///     The name of the quadrilaterals entry of links and text markup annotations.
@@ -135,6 +151,11 @@ public class PdfAnnotation
         PopupId = (source.Dictionary.Get(PopupKey) as PdfReference)?.Id;
         InReplyToId = (source.Dictionary.Get(InReplyToKey) as PdfReference)?.Id;
         ReplyType = source.Resolve(ReplyTypeKey) as PdfName;
+
+        // Optional content: the entry as stored, and the document that evaluates it
+        OptionalContent = source.Dictionary.Get(OptionalContentKey);
+        _document = source.Document ?? source.Resolver as PdfDocument;
+        _resolver = source.Resolver;
     }
 
     /// <summary>
@@ -238,6 +259,31 @@ public class PdfAnnotation
     ///     <see langword="null"/> when absent (a reply by default when <see cref="InReplyToId"/> is set).
     /// </summary>
     public PdfName? ReplyType { get; }
+
+    /// <summary>
+    ///     Gets the optional content entry (<c>/OC</c>) as stored, a reference to an optional content group or
+    ///     membership dictionary (the reference is kept); <see langword="null"/> when the annotation has none.
+    /// </summary>
+    /// <remarks>
+    ///     An annotation with an entry that is off is hidden by viewers; see <see cref="IsOptionalContentVisible"/>.
+    ///     Only the annotation's own entry is considered: optional content inside its appearance stream is not
+    ///     evaluated.
+    /// </remarks>
+    public PdfObject? OptionalContent { get; }
+
+    /// <summary>
+    ///     Determines whether the annotation is visible with respect to optional content: its <c>/OC</c> entry
+    ///     evaluated against the owning document's optional content.
+    /// </summary>
+    /// <remarks>
+    ///     Never throws for malformed data. An annotation without an <c>/OC</c> entry, one whose document has no
+    ///     optional content, and one read without a document are visible.
+    /// </remarks>
+    /// <param name="context">The context, or <see langword="null"/> for <see cref="PdfOptionalContentContext.Default"/>.</param>
+    /// <returns><see langword="true"/> when the annotation is visible.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public bool IsOptionalContentVisible(PdfOptionalContentContext? context = null) =>
+        OptionalContent is null || _document?.OptionalContent is not { } optionalContent || optionalContent.IsVisible(OptionalContent, context);
 
     /// <summary>
     ///     Describes the annotation, for diagnostics.

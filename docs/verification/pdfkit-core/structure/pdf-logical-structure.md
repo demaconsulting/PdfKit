@@ -74,7 +74,16 @@ NaN, and a depth limit of 0 are refused. This scenario is tested by `PdfLogicalS
 `ReadPage` throw `OperationCanceledException`, and with a token that is not cancelled they read the text "A". This
 scenario is tested by `PdfLogicalStructure_Read_PreCancelledToken_Throws`.
 
+**PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws** (error path): a token cancelled while the second page of a
+document is being read (by a predefined CMap provider that the page's CJK font asks, which cancels the token) stops
+`Read` with `OperationCanceledException` after one request of the provider, so no result is returned. This scenario is
+tested by `PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws`.
+
 **PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount**: a page that shows an unknown operator and draws a form
 with two glyphs of a CID font without ToUnicode has an unmapped count of 2, a `ContentOperation` issue for page 0, and
 one `UnmappedGlyphs` issue with count 2 and font name `CidFont` located in a form scope; a page without problems has an
 unmapped count of 0 and no issues. This scenario is tested by `PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount`.
+
+**PdfLogicalPage_HiddenGlyphs_CountedWithReasons**: a page with two invisible glyphs has a hidden glyph count of 2 and a
+count of 2 for the reason invisible rendering mode; a page without hidden text has none and an empty breakdown. This
+scenario is tested by `PdfLogicalPage_HiddenGlyphs_CountedWithReasons`.

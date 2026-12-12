@@ -41,6 +41,56 @@ sections:
                 tests:
                   - PdfContentScope_GetPath_InvokingIndexesFromRoot
 
+              - id: PdfKitCore-PdfContentDevice-ScopeResources
+                title: >-
+                  The PdfContentDevice unit shall give a scope the resources of its content and the document that
+                  resolves them, and read a named resource of a category from them with its references resolved,
+                  returning null — without an exception or an issue — for a missing, unreadable, or unavailable
+                  resource and refusing null arguments.
+                justification: |
+                  A device reads patterns, color spaces, fonts, and XObjects of the content it receives events for, and
+                  must not fail on a damaged document.
+                tests:
+                  - PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance
+                  - PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources
+                  - PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull
+                  - PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfContentDevice-ScopeGroups
+                title: >-
+                  The PdfContentDevice unit shall let a scope tell whether its content is a transparency group, with
+                  its isolated and knockout flags and group color space (none by default), and a scope event carry the
+                  graphics state of the invoking operator (none by default).
+                justification: |
+                  A renderer opens a transparency group with its flags and composites it with the invoking state, which
+                  differs from the state the group's content starts with.
+                tests:
+                  - PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld
+
+              - id: PdfKitCore-PdfContentDevice-StateEvents
+                title: >-
+                  The PdfContentDevice unit shall provide save and restore events that do nothing unless a derived
+                  device overrides them, each carrying the graphics state in effect after the event, the number of
+                  states held saved, whether a save stored its state and whether a restore applied a stored state
+                  (neither by default), the cause (the operator by default, or the end of content), the location, and
+                  the innermost open marked content.
+                justification: |
+                  A renderer keeps state of its own that follows the graphics state stack; the events let it do so by
+                  one rule (push when stored, pop when applied) without re-deriving the interpreter's depth limit,
+                  ignored restores, and unwinding at the end of content, and new events do not break existing devices.
+                tests:
+                  - PdfContentDevice_DefaultStateEvents_DoNothing
+
+              - id: PdfKitCore-PdfContentDevice-ClipGlyphs
+                title: >-
+                  The PdfContentDevice unit shall let a clip event carry the glyphs of a text clip (none by default),
+                  beside its path.
+                justification: |
+                  A renderer that has the glyph outlines clips with them instead of the estimated glyph boxes of the
+                  path.
+                tests:
+                  - PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven
+
               - id: PdfKitCore-PdfContentDevice-MarkedContent
                 title: >-
                   The PdfContentDevice unit shall describe an open marked-content sequence with its tag, property list,
@@ -64,3 +114,16 @@ sections:
                   - PdfContentDevice_RequestStop_NotedUntilCleared
                   - PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds
                   - PdfTextExtractor_Run_TextLengthLimit_StopsRun
+
+              - id: PdfKitCore-PdfContentDevice-OptionalContentFlags
+                title: >-
+                  The PdfContentDevice unit shall give the glyph, image, path, shading, and clip events, the
+                  marked-content sequences, and the content scopes a flag that says whether they are in optional content
+                  that is off (false unless set), and the glyph and image events whether they lie entirely outside the
+                  clip of their state.
+                justification: |
+                  A device decides what to draw or keep from the event alone, without tracking layers or clips.
+                tests:
+                  - PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut
+                  - PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind
+                  - PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden

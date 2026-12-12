@@ -253,6 +253,128 @@ public class NameTreeReaderTests
     }
 
     /// <summary>
+    ///     Proves that <c>ReadAll</c> reads every pair of a tree in kid order, whatever the limits say, with string and
+    ///     name keys, keeping repeated keys and leaving values unresolved.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_ReadAll_KidsAndWrongLimits_EveryPairInOrder()
+    {
+        // Arrange: a root with its own pair, a kid with wrong limits, and a kid with a name key and a repeated key
+        var resolver = new TestObjectResolver();
+        var indirect = resolver.Add(3, new PdfInteger(30));
+        var root = new PdfDictionary
+        {
+            ["Names"] = new PdfArray([Key("root"), new PdfInteger(0)]),
+            [PdfName.Kids] = new PdfArray(
+            [
+                Leaf("x", "y", ("a", 1), ("b", 2)),
+                new PdfDictionary { ["Names"] = new PdfArray([new PdfName("c"), indirect, Key("a"), new PdfInteger(4), Key("odd")]) },
+            ]),
+        };
+
+        // Act: read the whole tree
+        var pairs = NameTreeReader.ReadAll(root, resolver, out var truncated);
+
+        // Assert: tree order (the root's pair first), repeated key kept, the value as written, and the odd key ignored
+        Assert.Equal(["root", "a", "b", "c", "a"], pairs.Select(pair => pair.Key is PdfString text ? Encoding.ASCII.GetString(text.Bytes.Span) : ((PdfName)pair.Key).Value).ToArray());
+        Assert.Same(indirect, pairs[3].Value);
+        Assert.False(truncated);
+    }
+
+    /// <summary>
+    ///     Proves that <c>ReadAll</c> ends on a cycle and on shared nodes, reading each node once, and ignores damaged
+    ///     nodes, keys that are not names or strings, and an absent root.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped()
+    {
+        // Arrange: a root whose kid lists the root again and a shared leaf twice, a reference cycle, and a bad key
+        var resolver = new TestObjectResolver();
+        var rootReference = new PdfReference(1, 0);
+        var leaf = resolver.Add(2, new PdfDictionary { ["Names"] = new PdfArray([Key("k"), new PdfInteger(1), new PdfInteger(7), new PdfInteger(2)]) });
+        var cycle = resolver.Add(9, new PdfReference(9, 0));
+        resolver.Add(1, new PdfDictionary { [PdfName.Kids] = new PdfArray([rootReference, leaf, leaf, cycle, new PdfInteger(5)]) });
+
+        // Act: read the tree, an absent tree, and a root that is not a dictionary
+        var pairs = NameTreeReader.ReadAll(rootReference, resolver, out var truncated);
+        var none = NameTreeReader.ReadAll(null, resolver, out var noneTruncated);
+        var notDictionary = NameTreeReader.ReadAll(new PdfInteger(1), resolver, out _);
+
+        // Assert: the one string-keyed pair; nothing for the absent tree and the damaged root
+        Assert.Equal("k", Encoding.ASCII.GetString(((PdfString)Assert.Single(pairs).Key).Bytes.Span));
+        Assert.False(truncated);
+        Assert.Empty(none);
+        Assert.False(noneTruncated);
+        Assert.Empty(notDictionary);
+        Assert.Throws<ArgumentNullException>(() => NameTreeReader.ReadAll(rootReference, null!, out _));
+    }
+
+    /// <summary>
+    ///     Proves that <c>ReadAll</c> charges the entry budget before resolving each kid entry and each pair and reports
+    ///     truncation, and that the depth limit ignores deeper leaves.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored()
+    {
+        // Arrange: four one-pair kids (the root, 4 kid entries, and 4 pairs: 9 entries), and a chain of 33 levels
+        var resolver = new TestObjectResolver();
+        var kids = new PdfArray();
+        for (var index = 0; index < 4; index++)
+        {
+            kids.Add(new PdfDictionary { ["Names"] = new PdfArray([Key($"k{index}"), new PdfInteger(index)]) });
+        }
+
+        var root = new PdfDictionary { [PdfName.Kids] = kids };
+        PdfDictionary deep = new() { ["Names"] = new PdfArray([Key("deep"), new PdfInteger(1)]) };
+        for (var level = 0; level < NameTreeReader.MaxDepth + 1; level++)
+        {
+            deep = new PdfDictionary { [PdfName.Kids] = new PdfArray([deep]) };
+        }
+
+        // Act: read with the budget one short of all entries, with all of them, an invalid budget, and the deep chain
+        var limited = NameTreeReader.ReadAll(root, resolver, 8, out var limitedTruncated);
+        var enough = NameTreeReader.ReadAll(root, resolver, 9, out var enoughTruncated);
+        var tooDeep = NameTreeReader.ReadAll(deep, resolver, out _);
+
+        // Assert: the short budget keeps the pairs read and reports truncation; the full one is complete; the deep leaf is ignored
+        Assert.Equal(3, limited.Count);
+        Assert.True(limitedTruncated);
+        Assert.Equal(4, enough.Count);
+        Assert.False(enoughTruncated);
+        Assert.Empty(tooDeep);
+        Assert.Throws<ArgumentOutOfRangeException>(() => NameTreeReader.ReadAll(root, resolver, 0, out _));
+    }
+
+    /// <summary>
+    ///     Proves that <c>ReadAll</c> charges every repeated kid entry, so a huge <c>/Kids</c> array of one reference
+    ///     stops at a small budget.
+    /// </summary>
+    [Fact]
+    public void NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops()
+    {
+        // Arrange: a root whose kids are one leaf repeated 10,000 times
+        var resolver = new TestObjectResolver();
+        var leaf = resolver.Add(5, new PdfDictionary { ["Names"] = new PdfArray([Key("one"), new PdfInteger(0)]) });
+        var kids = new PdfArray();
+        for (var index = 0; index < 10_000; index++)
+        {
+            kids.Add(leaf);
+        }
+
+        var root = new PdfDictionary { [PdfName.Kids] = kids };
+
+        // Act: read with a budget of 100 entries and with the default
+        var limited = NameTreeReader.ReadAll(root, resolver, 100, out var limitedTruncated);
+        var complete = NameTreeReader.ReadAll(root, resolver, out var completeTruncated);
+
+        // Assert: the leaf once either way; only the small budget is truncated
+        Assert.Single(limited);
+        Assert.True(limitedTruncated);
+        Assert.Single(complete);
+        Assert.False(completeTruncated);
+    }
+
+    /// <summary>
     ///     Creates a string key.
     /// </summary>
     /// <param name="text">The ASCII text.</param>

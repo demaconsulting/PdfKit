@@ -152,6 +152,121 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that an inline image written with every abbreviation of ISO 32000-2 Tables 91 and 92 is listed with
+    ///     the full keys and names: its parameters, color space, and filters all read as for an image XObject.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_InlineImage_AllAbbreviationsExpanded()
+    {
+        // Arrange: an inline image with every abbreviated key, an abbreviated Indexed color space, and a filter array
+        using var document = ExtractionTestFile.Open(
+            "BI /W 2 /H 1 /BPC 8 /CS [/I /CMYK 1 <00000000 FFFFFFFF>] /F [/AHx /Fl] /D [0 1] /DP [null << /Predictor 1 >>] " +
+            "/IM false /I true /L 5 /Intent /Perceptual ID 00FF> EI");
+
+        // Act: list the images
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+
+        // Assert: no abbreviated key remains in the dictionary
+        Assert.Equal(
+            ["BitsPerComponent", "ColorSpace", "Decode", "DecodeParms", "Filter", "Height", "ImageMask", "Intent", "Interpolate", "Length", "Width"],
+            image.Dictionary.Keys.Select(key => key.Value).Order(StringComparer.Ordinal));
+
+        // Assert: the parameters read as the full keys: size, depth, Indexed space over DeviceCMYK, filters, parameters
+        Assert.Equal((2, 1, 8), (image.Width, image.Height, image.BitsPerComponent));
+        Assert.Equal("Indexed", image.ColorSpaceName!.Value);
+        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.ColorSpace)[1]).Value);
+        Assert.Equal(["ASCIIHexDecode", "FlateDecode"], image.Filters.Select(filter => filter.Value));
+        Assert.Equal(2, Assert.IsType<PdfArray>(image.DecodeParms).Count);
+        Assert.False(image.IsImageMask);
+        Assert.True(image.Interpolate);
+        Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that every abbreviated inline image filter and color space name is expanded in the listed image.
+    /// </summary>
+    /// <param name="key">The key whose value is abbreviated.</param>
+    /// <param name="abbreviation">The abbreviated name.</param>
+    /// <param name="full">The full name.</param>
+    [Theory]
+    [InlineData("CS", "G", "DeviceGray")]
+    [InlineData("CS", "RGB", "DeviceRGB")]
+    [InlineData("CS", "CMYK", "DeviceCMYK")]
+    [InlineData("F", "AHx", "ASCIIHexDecode")]
+    [InlineData("F", "A85", "ASCII85Decode")]
+    [InlineData("F", "LZW", "LZWDecode")]
+    [InlineData("F", "Fl", "FlateDecode")]
+    [InlineData("F", "RL", "RunLengthDecode")]
+    [InlineData("F", "CCF", "CCITTFaxDecode")]
+    [InlineData("F", "DCT", "DCTDecode")]
+    public void PdfImageExtractor_Extract_InlineImageNames_AbbreviationsExpanded(string key, string abbreviation, string full)
+    {
+        // Arrange: an inline image with the abbreviation, with a declared length so that the data ends regardless of
+        // the filter
+        using var document = ExtractionTestFile.Open($"BI /W 1 /H 1 /BPC 8 /L 1 /{key} /{abbreviation} ID x\nEI");
+
+        // Act: list the images
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+
+        // Assert: the family name or the filter list holds the full name
+        if (key == "CS")
+        {
+            Assert.Equal(full, image.ColorSpaceName!.Value);
+            Assert.Equal(full, Assert.IsType<PdfName>(image.ColorSpace).Value);
+        }
+        else
+        {
+            Assert.Equal([full], image.Filters.Select(filter => filter.Value));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that each listed image carries the resources of the content stream it came from: the page's for
+    ///     images drawn by the page or by a form without resources, a form's own for images drawn inside it, and the
+    ///     dictionary an undrawn image was listed from.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_Images_ResourcesOfSourceContent()
+    {
+        // Arrange: the page draws an inline image and an image XObject, form 6 (own resources) draws an inline image,
+        // form 7 (no resources) draws the page's image XObject, and form 8 (own resources) only lists an undrawn image
+        var image = "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "BI /W 1 /H 1 /CS /G /BPC 8 ID x EI /Im0 Do /Fm1 Do /Fm2 Do /Fm3 Do",
+            "/XObject << /Im0 5 0 R /Fm1 6 0 R /Fm2 7 0 R /Fm3 8 0 R >>",
+            objects: builder => builder
+                .Stream(5, image, Samples)
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /ColorSpace << /CS0 /DeviceGray >> >>", PdfTestFileBuilder.Latin1("BI /W 1 /H 1 /CS /CS0 /BPC 8 ID x EI"))
+                .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", PdfTestFileBuilder.Latin1("/Im0 Do"))
+                .Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /ImU 9 0 R >> >>", PdfTestFileBuilder.Latin1("0 0 m"))
+                .Stream(9, image, Samples));
+        var page = document.Pages[0];
+
+        // Act: list the images including the undrawn one
+        var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
+
+        // Assert: five images: the page's inline image and XObject, the form's inline image, the XObject drawn by the
+        // form without resources, and the undrawn one
+        Assert.Equal(5, images.Count);
+        Assert.Equal([true, true, true, true, false], images.Select(item => item.IsDrawn));
+
+        // Assert: the page's resources for what the page and the resource-less form draw
+        Assert.Same(page.Resources, images[0].Resources);
+        Assert.Same(page.Resources, images[1].Resources);
+        Assert.Same(page.Resources, images[3].Resources);
+
+        // Assert: the form's own resources, which define the color space name the inline image uses
+        Assert.NotSame(page.Resources, images[2].Resources);
+        Assert.True(images[2].Resources!.Get<PdfDictionary>("ColorSpace", document)!.ContainsKey("CS0"));
+        Assert.Equal("DeviceGray", images[2].ColorSpaceName!.Value);
+
+        // Assert: the undrawn image comes from the resources of the form that lists it
+        Assert.Equal("ImU", images[4].ResourceName!.Value);
+        Assert.NotSame(page.Resources, images[4].Resources);
+        Assert.True(images[4].Resources!.Get<PdfDictionary>("XObject", document)!.ContainsKey("ImU"));
+    }
+
+    /// <summary>
     ///     Proves that soft masks, color-key and stencil masks, and stencil mask images are reported.
     /// </summary>
     [Fact]
@@ -288,6 +403,99 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that the typed image parameters are read: the <c>/Decode</c> numbers exactly as stored (including a CMYK
+    ///     inverted array and real numbers), the number of color components of each color space family (stencil mask,
+    ///     ICC profile, DeviceN, indexed, and unknown), and the rendering intent.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues()
+    {
+        // Arrange: eight images with different color spaces, decode arrays, and intents, and one ICC profile
+        var data = new byte[] { 0, 0, 0 };
+        const string Image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do /Im5 Do /Im6 Do /Im7 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R /Im4 9 0 R /Im5 10 0 R /Im6 11 0 R /Im7 12 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceRGB /Decode [1 0 1 0 1 0] /Intent /Perceptual", data)
+                .Stream(6, $"{Image} /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0] /Filter /DCTDecode", data)
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Decode [1 0]", data)
+                .Stream(8, $"{Image} /ColorSpace [/ICCBased 20 0 R] /Decode [0 0.5 0 1 0 1]", data)
+                .Stream(9, $"{Image} /ColorSpace [/DeviceN [/A /B] /DeviceRGB << /FunctionType 2 /Domain [0 1] /N 1 >>] /Decode [0 1 0 1]", data)
+                .Stream(10, $"{Image} /ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>]", data)
+                .Stream(11, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode", data)
+                .Stream(12, $"{Image} /ColorSpace [/ICCBased 21 0 R] /Decode [0 1 0 1]", data)
+                .Stream(20, "/N 3", data)
+                .Stream(21, "/N 2", data));
+
+        // Act: list the images
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+
+        // Assert: the decode arrays as stored, the component counts, and the intents
+        Assert.Equal(8, images.Count);
+        Assert.Equal([1.0, 0, 1, 0, 1, 0], images[0].DecodeArray);
+        Assert.Equal([1.0, 0, 1, 0, 1, 0, 1, 0], images[1].DecodeArray);
+        Assert.Equal([1.0, 0], images[2].DecodeArray);
+        Assert.Equal([0.0, 0.5, 0, 1, 0, 1], images[3].DecodeArray);
+        Assert.Equal([0.0, 1, 0, 1], images[4].DecodeArray);
+        Assert.Null(images[5].DecodeArray);
+        Assert.Null(images[6].DecodeArray);
+        Assert.Equal([0.0, 1, 0, 1], images[7].DecodeArray);
+        Assert.Equal([3, 4, 1, 3, 2, 1], images.Take(6).Select(image => image.ComponentCount ?? -1).ToArray());
+        Assert.Null(images[6].ComponentCount);
+        Assert.Null(images[7].ComponentCount);
+        Assert.True(images[2].IsImageMask);
+        Assert.Equal(new PdfName("Perceptual"), images[0].Intent);
+        Assert.All(images.Skip(1), image => Assert.Null(image.Intent));
+        Assert.Empty(extractor.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/Decode</c> array that cannot be used is not returned and is reported once per image
+    ///     dictionary as an image defect with the page and the image object: a wrong number of values, an entry that is
+    ///     not an array, a value that is not a number, an odd number of values for an unknown color space, and an inline
+    ///     image.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage()
+    {
+        // Arrange: four damaged XObjects (the first drawn twice) and a damaged inline image
+        var data = new byte[] { 0, 0, 0 };
+        const string Image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im0 Do /Im1 Do /Im2 Do /Im3 Do BI /W 1 /H 1 /CS /G /BPC 8 /D [0 1 0 1] /F /AHx ID 00> EI",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceRGB /Decode [0 1]", data)
+                .Stream(6, $"{Image} /ColorSpace /DeviceGray /Decode 5", data)
+                .Stream(7, $"{Image} /ColorSpace /DeviceRGB /Decode [0 1 0 /a 0 1]", data)
+                .Stream(8, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode /Decode [0 1 0]", data));
+
+        // Act: list the images
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+        var issues = extractor.Issues;
+
+        // Assert: every image is listed, none with a decode array
+        Assert.Equal(6, images.Count);
+        Assert.All(images, image => Assert.Null(image.DecodeArray));
+
+        // Assert: one defect per damaged image dictionary, with the page and the object
+        Assert.Equal(5, issues.Count);
+        Assert.All(issues, issue => Assert.Equal((PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
+        Assert.Equal(new PdfObjectId(5, 0), issues[0].ObjectId);
+        Assert.Contains("image /Im0 has 2 values; 6 are needed for 3 component(s)", issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im1 is not an array", issues[1].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im2 has a value that is not a finite number", issues[2].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im3 has 3 values, which is not an even number", issues[3].Message, StringComparison.Ordinal);
+        Assert.Contains("the inline image has 4 values; 2 are needed for 1 component(s)", issues[4].Message, StringComparison.Ordinal);
+        Assert.Null(issues[4].ObjectId);
+    }
+
+    /// <summary>
     ///     Proves that the extractor refuses a null page.
     /// </summary>
     [Fact]
@@ -349,6 +557,31 @@ public class PdfImageExtractorTests
         var issue = Assert.Single(extractor.Issues);
         Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
         Assert.Equal(0, issue.Location!.Value.OperationIndex);
+    }
+
+    /// <summary>
+    ///     Proves that a font the content selects but cannot be loaded is not an issue of the image pass, which
+    ///     decodes no text, while the interpreter does report it.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_FontError_NotReported()
+    {
+        // Arrange: a page whose font resource is damaged (a dictionary without a usable font type), selecting it and
+        // showing text
+        using var document = ExtractionTestFile.Open(
+            "BT /F9 12 Tf (a) Tj ET",
+            "/Font << /F9 6 0 R >>",
+            objects: builder => builder.Object(6, "<< /Type /Font /Subtype /Bogus >>"));
+        var recorder = new RecordingContentDevice();
+
+        // Act: run the page into the recorder and into an image extractor
+        new PdfContentInterpreter(recorder).Run(document.Pages[0]);
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+
+        // Assert: the interpreter reports the font defect; the image pass does not
+        Assert.Contains(recorder.Issues, issue => issue.Kind == PdfContentIssueKind.FontError);
+        Assert.Empty(extractor.Issues);
     }
 
     /// <summary>

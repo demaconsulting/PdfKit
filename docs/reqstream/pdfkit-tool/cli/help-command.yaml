@@ -58,3 +58,4 @@ sections:
                 tests:
                   - HelpCommand_CreateOptions_ShippedCatalog_HasCardForEveryCommand
                   - HelpCommand_CreateOptions_ShippedCatalog_PassesValidation
+                  - HelpCommand_RunExamples_ShippedCatalog_EveryCommandExampleGivesStatedResult

@@ -59,3 +59,24 @@ inspected with `info` using the user password and then the owner password, decry
 inspected. Both inspections show the same algorithm and the credential used; the copy shows `Encrypted: no` and no
 details. This scenario is tested by
 `CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy`.
+
+**CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText**: a file with a layer that is off by
+default is summarized with `info` and read with `text` by default and with `--hidden exclude`, and a file with an
+invisible text layer is read with `--hidden mark`. The summary lists the layer as off by default and on for printing;
+the default text has the text only the layer draws; the excluded text does not and warns `page 1: 20 hidden glyphs
+(hidden layer: 20)`; the marked text wraps the invisible line as `[hidden: Secret instructions]`. This scenario is
+tested by `CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText`.
+
+**CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText**: a form with five fields (four with a value,
+one of them a password field, and an unsigned signature field) is summarized with `info` and read with `text` by default
+and with `--annotations widgets`. The summary has `Form: 5 fields (4 filled, 0 signed), NeedAppearances no`; the default
+text has no answer; the text with the option has `[field name] Ada Lovelace` and `[field city] London` and never the
+password value. This scenario is tested by `CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText`.
+
+**CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures**: a file with a language, page
+labels, two embedded files, and PDF/A and PDF/UA metadata is summarized with `info` through the dispatcher, copied with
+`decrypt`, and the copy is summarized; a plain document is summarized too. The first summary has the language, the page
+label examples, `Embedded files: 2 `, `PDF/A: PDF/A-2b`, and `PDF/UA: PDF/UA-1`; the copy is read with exit code 0, five
+pages, and `PDF/UA: PDF/UA-1`; the plain document's summary has no language, page labels, embedded files, PDF/A, or
+PDF/UA line. This scenario is tested by
+`CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures`.

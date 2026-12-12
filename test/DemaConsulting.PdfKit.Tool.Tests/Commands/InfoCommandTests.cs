@@ -56,6 +56,246 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that a document without optional content prints no optional content line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about layers
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Optional content", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the optional content summary counts the layers and the ones that are off by default, and lists
+    ///     each layer with its state for viewing and for printing.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState()
+    {
+        // Arrange: a document with a layer that is on and a layer that is off for viewing and on for printing
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("layers.pdf", CreateOptionalContentDocument());
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the summary and one line per layer, between the tagged and signature lines
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Optional content: 2 groups (1 off by default)", output, StringComparison.Ordinal);
+        Assert.Contains("  Visible layer (on by default; intent View; print ON)", output, StringComparison.Ordinal);
+        Assert.Contains("  Hidden layer (off by default; intent View; print ON)", output, StringComparison.Ordinal);
+        Assert.True(output.IndexOf("Tagged:", StringComparison.Ordinal) < output.IndexOf("Optional content:", StringComparison.Ordinal));
+        Assert.True(output.IndexOf("Optional content:", StringComparison.Ordinal) < output.IndexOf("Signatures:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that at most fifty layers are listed, that the rest are counted, and that control characters of a layer
+    ///     name cannot start another line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames()
+    {
+        // Arrange: sixty layers, one of them named with a line feed
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("many.pdf", CreateOptionalContentDocument(60, "Evil\\nname"));
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: fifty lines of layers, the remaining ten counted, and the name on one line
+        Assert.Contains("Optional content: 60 groups (1 off by default)", output, StringComparison.Ordinal);
+        Assert.Equal(50, output.Split('\n').Count(line => line.StartsWith("  ", StringComparison.Ordinal) && line.Contains("by default;", StringComparison.Ordinal)));
+        Assert.Contains("  ... and 10 more", output, StringComparison.Ordinal);
+        Assert.Contains("  Evil name (off by default; intent View; print ON)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a document with an interactive form prints the form summary line between the layers and the
+    ///     signatures: the field count, how many are filled, how many are signed, and whether the form asks viewers
+    ///     to regenerate the appearances.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_FormDocument_PrintsFormSummary()
+    {
+        // Arrange: a form with five fields, four of them with a value, and an unsigned signature field
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var plain = folder.Write("form.pdf", CreateFormDocument());
+        var stale = folder.Write("stale.pdf", CreateFormDocument(needAppearances: true));
+
+        // Act: run the command on both
+        var (output, exitCode) = Run(folder, InfoCommand.Run, plain);
+        var (staleOutput, staleExit) = Run(folder, InfoCommand.Run, stale);
+
+        // Assert: the summary line is between the tagged and signature lines, and NeedAppearances follows the form
+        Assert.Equal((0, 0), (exitCode, staleExit));
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", output, StringComparison.Ordinal);
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances yes", staleOutput, StringComparison.Ordinal);
+        Assert.True(output.IndexOf("Tagged:", StringComparison.Ordinal) < output.IndexOf("Form:", StringComparison.Ordinal));
+        Assert.True(output.IndexOf("Form:", StringComparison.Ordinal) < output.IndexOf("Signatures:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a document without an interactive form prints no form line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_NoForm_PrintsNoFormLine()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about forms
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Form:", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the language, page label examples, embedded file summary, and PDF/A and PDF/UA identification are
+    ///     printed between the form and signature lines, and that a portfolio is reported.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance()
+    {
+        // Arrange: a document with a language, page labels, two attachments, and PDF/A and PDF/UA identification, and a portfolio
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("features.pdf", CreateFeaturesDocument());
+        var portfolio = folder.Write("portfolio.pdf", CreateFeaturesDocument(portfolio: true));
+
+        // Act: run the command on both
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+        var (portfolioOutput, portfolioExit) = Run(folder, InfoCommand.Run, portfolio);
+
+        // Assert: every feature line, with the labels of the first page, the start of each later range, and the last page
+        Assert.Equal((0, 0), (exitCode, portfolioExit));
+        Assert.Contains("Language: en-US", output, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\", page 3 = \"1\", page 5 = \"7\"", output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no", output, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio yes", portfolioOutput, StringComparison.Ordinal);
+
+        // Assert: the lines follow the tagged line and precede the signature line, in this order
+        string[] order = ["Tagged:", "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:", "Signatures:"];
+        var positions = order.Select(prefix => output.IndexOf(prefix, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+    }
+
+    /// <summary>
+    ///     Test that a language with control characters prints on one line with the controls shown as spaces, that
+    ///     associated files are counted in their own place, and that a limit that cuts the attachment reading short
+    ///     adds "incomplete".
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete()
+    {
+        // Arrange: a language holding a line feed and a bell, a catalog that lists the second attachment as an associated
+        // file once, and one that lists it 1,001 times (one more than the limit)
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var language = folder.Write("language.pdf", CreateFeaturesDocument(language: "en\\nGB\\007"));
+        var associated = folder.Write("associated.pdf", CreateFeaturesDocument(associatedEntries: 1));
+        var many = folder.Write("many.pdf", CreateFeaturesDocument(associatedEntries: 1_001));
+
+        // Act: run the command on the three
+        var (languageOutput, languageExit) = Run(folder, InfoCommand.Run, language);
+        var (associatedOutput, associatedExit) = Run(folder, InfoCommand.Run, associated);
+        var (manyOutput, manyExit) = Run(folder, InfoCommand.Run, many);
+
+        // Assert: the language is one line with spaces in place of the controls
+        Assert.Equal((0, 0, 0), (languageExit, associatedExit, manyExit));
+        var languageLine = Assert.Single(languageOutput.ReplaceLineEndings("\n").Split('\n'), line => line.StartsWith("Language:", StringComparison.Ordinal));
+        Assert.Equal("Language: en GB ", languageLine);
+        Assert.DoesNotContain('\a', languageOutput);
+
+        // Assert: the associated file is counted in its own place, and the file reached from three places counts in each
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no", associatedOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("incomplete", associatedOutput, StringComparison.Ordinal);
+
+        // Assert: past the limit the summary says it is incomplete
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no, incomplete", manyOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a document without these features prints none of their lines.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_PlainDocument_PrintsNoFeatureLines()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about language, labels, attachments, or conformance
+        Assert.Equal(0, exitCode);
+        foreach (var prefix in new[] { "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:" })
+        {
+            Assert.DoesNotContain(prefix, output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the page label line gives at most four examples and ends with the last page.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage()
+    {
+        // Arrange: eight pages with six label ranges
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write(
+            "labels.pdf",
+            CreateFeaturesDocument(pageLabels: "0 << /S /r >> 1 << /S /D >> 2 << /S /A >> 3 << /S /a >> 4 << /P (X-) /S /D >> 5 << /S /R >>", pageCount: 8));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the first three examples and the last page
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Page labels: page 1 = \"i\", page 2 = \"1\", page 3 = \"A\", page 8 = \"III\"", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that metadata that cannot be read, or that declares nothing, prints no conformance line and does not
+    ///     fail the command.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds()
+    {
+        // Arrange: a document whose metadata is not XML, and one whose metadata declares only PDF/UA
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var broken = folder.Write("broken.pdf", CreateFeaturesDocument(xmp: "<not xml"));
+        var onlyUa = folder.Write(
+            "ua.pdf",
+            CreateFeaturesDocument(xmp: "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+                "<rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\"><pdfuaid:part>2</pdfuaid:part></rdf:Description></rdf:RDF></x:xmpmeta>"));
+
+        // Act: run the command on both
+        var (brokenOutput, brokenExit) = Run(folder, InfoCommand.Run, broken);
+        var (uaOutput, uaExit) = Run(folder, InfoCommand.Run, onlyUa);
+
+        // Assert: the broken metadata prints no conformance, the other only PDF/UA, and the rest of the summary is intact
+        Assert.Equal((0, 0), (brokenExit, uaExit));
+        Assert.DoesNotContain("PDF/A:", brokenOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/UA:", brokenOutput, StringComparison.Ordinal);
+        Assert.Contains("Signatures: none", brokenOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/A:", uaOutput, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-2", uaOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that pages of different sizes and rotations get one line per size.
     /// </summary>
     [Fact]

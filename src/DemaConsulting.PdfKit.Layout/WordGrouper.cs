@@ -59,6 +59,11 @@ internal static class WordGrouper
     /// <param name="glyphs">The glyphs of a page (normally from <see cref="LayoutGlyph.Project"/>); must not be null or hold null.</param>
     /// <param name="options">The word options; must not be null and must be valid.</param>
     /// <param name="cancellationToken">The token that cancels the grouping; polled before each row of glyphs.</param>
+    /// <param name="splitHidden">
+    ///     Whether a word ends where the hidden state of the glyphs changes (a hidden glyph never joins a visible word,
+    ///     and a hidden duplicate or combining mark is not attached to a visible glyph), so that every word is hidden or
+    ///     visible as a whole; false (the default) groups hidden and visible glyphs alike.
+    /// </param>
     /// <returns>The words, ordered by content index (then by direction, baseline, and position along the baseline).</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
@@ -66,7 +71,8 @@ internal static class WordGrouper
     public static IReadOnlyList<PdfLayoutWord> Group(
         IReadOnlyList<LayoutGlyph> glyphs,
         PdfWordOptions options,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool splitHidden = false)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(options);
@@ -78,7 +84,7 @@ internal static class WordGrouper
         }
 
         // Find the glyph that writes each replacement span: the span's first glyph in content order
-        var context = new RowContext(options, FindSpanStarts(glyphs, options));
+        var context = new RowContext(options, FindSpanStarts(glyphs, options), splitHidden);
 
         // Group each direction separately, row by row
         var words = new List<PdfLayoutWord>();
@@ -313,6 +319,7 @@ internal static class WordGrouper
         var groups = new List<List<LayoutGlyph>>();
         var leading = new List<LayoutGlyph>();
         List<LayoutGlyph>? current = null;
+        var currentHidden = false;
         var currentEnd = 0.0;
         var lastSize = 0.0;
         var afterSpace = false;
@@ -328,12 +335,14 @@ internal static class WordGrouper
 
             // A visible glyph continues the word when no space came between and its gap is small
             var continues = current is not null && !afterSpace &&
+                (!context.SplitHidden || glyph.IsHidden == currentHidden) &&
                 glyph.U0 - currentEnd <= thresholdRatio * Math.Min(glyph.Size, lastSize);
             if (!continues)
             {
                 current = [.. leading];
                 leading.Clear();
                 groups.Add(current);
+                currentHidden = glyph.IsHidden;
                 currentEnd = glyph.U1;
             }
 
@@ -467,6 +476,7 @@ internal static class WordGrouper
             }
 
             if (!context.IsSpace(candidate) && !context.IsReplaced(candidate) &&
+                (!context.SplitHidden || candidate.IsHidden == glyph.IsHidden) &&
                 string.Equals(candidate.Text, glyph.Text, StringComparison.Ordinal) &&
                 Math.Abs(candidate.U0 - glyph.U0) <= tolerance &&
                 Math.Abs(candidate.Baseline - glyph.Baseline) <= tolerance)
@@ -512,7 +522,7 @@ internal static class WordGrouper
         for (var index = Math.Max(0, last - 1); index <= Math.Min(kept.Count - 1, last + 1); index++)
         {
             var candidate = kept[index];
-            if (context.IsSpace(candidate))
+            if (context.IsSpace(candidate) || (context.SplitHidden && candidate.IsHidden != mark.IsHidden))
             {
                 continue;
             }
@@ -590,7 +600,8 @@ internal static class WordGrouper
     /// </summary>
     /// <param name="Options">The word options.</param>
     /// <param name="SpanStarts">The first content index of each replacement span.</param>
-    private sealed record RowContext(PdfWordOptions Options, Dictionary<int, int> SpanStarts)
+    /// <param name="SplitHidden">Whether words are split where the hidden state of the glyphs changes.</param>
+    private sealed record RowContext(PdfWordOptions Options, Dictionary<int, int> SpanStarts, bool SplitHidden)
     {
         /// <summary>
         ///     Decides whether a glyph's text is replaced by a replacement-text span.

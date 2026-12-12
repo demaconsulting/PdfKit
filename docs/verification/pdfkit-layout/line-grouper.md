@@ -19,6 +19,9 @@ N/A - standard test environment; the synthetic pages are built in memory.
   are separate lines; justified word gaps, superscripts, and subscripts stay in their line.
 - Words are ordered along the baseline and the line text is joined as specified.
 - Shuffled input gives the same lines, and invalid options are rejected naming the option.
+- A smaller word raised or lowered far enough is a superscript or subscript, in upright and rotated lines; same-size
+  words, words that are only slightly smaller, small shifts, and lines of small text only are not; the thresholds and
+  the switch are options that change the classification.
 
 ### Test Scenarios
 
@@ -60,6 +63,28 @@ is tested by `LineGrouper_Group_EmptyWords_NoDoubledSpaces`.
 
 **LineGrouper_Group_ShuffledInput_SameLines**: words of four lines in two columns and the same words shuffled give the
 same lines, top to bottom and left to right. This scenario is tested by `LineGrouper_Group_ShuffledInput_SameLines`.
+
+**LineGrouper_Group_RaisedAndLoweredSmallWords_SuperscriptAndSubscript**: the line "E = mc2 and H2O" with a 6-point
+digit raised 4 points and another lowered 2 points on a 10-point line has the raised digit as `Superscript`, the lowered
+digit as `Subscript`, every other word `None`, and the line text unchanged. This scenario is tested by
+`LineGrouper_Group_RaisedAndLoweredSmallWords_SuperscriptAndSubscript`.
+
+**LineGrouper_Group_SameSizeOrSlightlySmallerRaisedWord_NoShift**: a 10-point word raised 4 points and a 9-point word
+(0.9 of the size) raised 4 points are in their line and both `None`. This scenario is tested by
+`LineGrouper_Group_SameSizeOrSlightlySmallerRaisedWord_NoShift`.
+
+**LineGrouper_Group_SmallTextLineAndSmallShift_NoShift**: a line of 7-point footnote text is all `None` (it is its own
+reference), and so is a 6-point word raised only 1 point on a 10-point line. This scenario is tested by
+`LineGrouper_Group_SmallTextLineAndSmallShift_NoShift`.
+
+**LineGrouper_Group_ScriptOptions_ChangeClassification**: the same words of "mc" with a raised 6-point "2" give a
+`Superscript` with the default options and none with a size ratio of 0.5, a shift ratio of 0.5, or the switch off;
+script ratios of 0 or 1 and a NaN ratio throw naming the option. This scenario is tested by
+`LineGrouper_Group_ScriptOptions_ChangeClassification`.
+
+**LineGrouper_Group_RotatedLine_ScriptClassified**: the line of the first script scenario drawn running up the page has
+direction 270 and the same superscript and subscript. This scenario is tested by
+`LineGrouper_Group_RotatedLine_ScriptClassified`.
 
 **LineGrouper_Group_InvalidOptions_Throws**: a vertical overlap of 0 or 1.5 and a NaN word gap throw naming the option;
 null arguments and a null word throw; no word gives no line. This scenario is tested by

@@ -74,24 +74,39 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        RunFormContent(new PdfContentScope(PdfContentScopeKind.Form, scope, Frame.OperationIndex, name, objectId, stream), stream);
+        // The form's own resources else the invoking content's are the effective resources of its scope; a form that
+        // is optional content that is off, or is drawn by hidden content, is hidden (and, when asked, not run at all)
+        var setup = GetFormSetup(stream, Frame.Resolver);
+        var hidden = InHiddenOptionalContent || IsHiddenByOptionalContent(setup.OptionalContent, Frame.Resolver);
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
+        var formScope = new PdfContentScope(
+            PdfContentScopeKind.Form, scope, Frame.OperationIndex, name, objectId, stream, setup.Resources ?? Frame.Resources, Frame.Resolver)
+        {
+            IsTransparencyGroup = setup.Transparency.IsGroup,
+            IsIsolated = setup.Transparency.IsIsolated,
+            IsKnockout = setup.Transparency.IsKnockout,
+            GroupColorSpace = setup.Transparency.ColorSpace,
+            IsOptionalContentHidden = hidden,
+        };
+        RunFormContent(formScope, stream, setup);
     }
 
     /// <summary>
     ///     Runs the content of a form XObject: CTM' = <c>/Matrix</c> × CTM, a clip to <c>/BBox</c>, and the form's
-    ///     <c>/Resources</c> (else those of the invoking content).
+    ///     effective resources (its own <c>/Resources</c>, else those of the invoking content, which the scope holds).
     /// </summary>
     /// <param name="scope">The form's scope.</param>
     /// <param name="stream">The form stream.</param>
-    private void RunFormContent(PdfContentScope scope, PdfStream stream)
+    /// <param name="setup">The form's drawing parameters.</param>
+    /// <param name="colorsLocked">
+    ///     Whether the form's color operators are ignored: for an uncolored tiling pattern cell run directly.
+    /// </param>
+    private void RunFormContent(PdfContentScope scope, PdfStream stream, FormSetup setup, bool colorsLocked = false)
     {
-        // The form's matrix, bounding box, resources, and group are read once per form in a run
-        if (!_forms.TryGetValue(stream, out var setup))
-        {
-            setup = ReadFormSetup(stream.Dictionary);
-            _forms[stream] = setup;
-        }
-
         if (!TextPositioner.TryMultiply(setup.Matrix, _state.Transform, out var transform))
         {
             Report(PdfContentIssueKind.OperandMismatch, "The form matrix makes the transformation out of range; the form is not drawn.");
@@ -102,47 +117,92 @@ public sealed partial class PdfContentInterpreter
         {
             Scope = scope,
             Stream = stream,
-            Resources = setup.Resources ?? Frame.Resources,
             Matrix = setup.Matrix,
             Transform = transform,
             BoundingBox = setup.BoundingBox,
             Group = setup.Group,
             ClipToBoundingBox = true,
+            ColorsLocked = colorsLocked,
         });
+    }
+
+    /// <summary>
+    ///     Gets the drawing parameters of a form XObject, reading them once per form in a run.
+    /// </summary>
+    /// <param name="stream">The form stream.</param>
+    /// <param name="resolver">The document the form belongs to.</param>
+    /// <returns>The matrix, bounding box, own resources, and group.</returns>
+    private FormSetup GetFormSetup(PdfStream stream, IPdfObjectResolver resolver)
+    {
+        if (!_forms.TryGetValue(stream, out var setup))
+        {
+            setup = ReadFormSetup(stream.Dictionary, resolver);
+            _forms[stream] = setup;
+        }
+
+        return setup;
     }
 
     /// <summary>
     ///     Reads the drawing parameters of a form XObject.
     /// </summary>
     /// <param name="dictionary">The form's stream dictionary.</param>
+    /// <param name="resolver">The document the form belongs to.</param>
     /// <returns>The matrix, bounding box, own resources, and group.</returns>
-    private FormSetup ReadFormSetup(PdfDictionary dictionary)
+    private static FormSetup ReadFormSetup(PdfDictionary dictionary, IPdfObjectResolver resolver)
     {
         PdfRectangle? boundingBox = null;
         try
         {
-            boundingBox = PdfRectangle.TryRead(dictionary.Get("BBox"), Frame.Resolver, out var box) ? box : null;
+            boundingBox = PdfRectangle.TryRead(dictionary.Get("BBox"), resolver, out var box) ? box : null;
         }
         catch (PdfException)
         {
             // An unreadable bounding box is treated as absent: the form is drawn without the clip
         }
 
+        var group = TryResolve(resolver, dictionary.Get("Group")) as PdfDictionary;
         return new FormSetup(
-            ReadMatrixEntry(dictionary.Get("Matrix")),
+            ReadMatrixEntry(dictionary.Get("Matrix"), resolver),
             boundingBox,
-            TryResolve(dictionary.Get(PdfName.Resources)) as PdfDictionary,
-            TryResolve(dictionary.Get("Group")) as PdfDictionary);
+            TryResolve(resolver, dictionary.Get(PdfName.Resources)) as PdfDictionary,
+            group,
+            ReadTransparencyGroup(group, resolver),
+            dictionary.Get("OC"));
+    }
+
+    /// <summary>
+    ///     Reads the transparency group parameters of a <c>/Group</c> dictionary of a page or form.
+    /// </summary>
+    /// <param name="group">The <c>/Group</c> dictionary, or null.</param>
+    /// <param name="resolver">The document.</param>
+    /// <returns>
+    ///     The parameters; not a group when the dictionary is absent or its <c>/S</c> is not <c>/Transparency</c>.
+    /// </returns>
+    private static GroupInfo ReadTransparencyGroup(PdfDictionary? group, IPdfObjectResolver resolver)
+    {
+        if (group is null || TryResolve(resolver, group.Get("S")) is not PdfName { Value: "Transparency" })
+        {
+            return default;
+        }
+
+        var colorSpace = TryResolve(resolver, group.Get("CS"));
+        return new GroupInfo(
+            true,
+            TryResolve(resolver, group.Get("I")) is PdfBoolean { Value: true },
+            TryResolve(resolver, group.Get("K")) is PdfBoolean { Value: true },
+            colorSpace is PdfNull ? null : colorSpace);
     }
 
     /// <summary>
     ///     Reads a matrix entry of six numbers; anything else is the identity (the default of <c>/Matrix</c>).
     /// </summary>
     /// <param name="value">The entry, or null.</param>
+    /// <param name="resolver">The document.</param>
     /// <returns>The matrix.</returns>
-    private PdfMatrix ReadMatrixEntry(PdfObject? value)
+    internal static PdfMatrix ReadMatrixEntry(PdfObject? value, IPdfObjectResolver resolver)
     {
-        if (TryResolve(value) is not PdfArray { Count: 6 } array)
+        if (TryResolve(resolver, value) is not PdfArray { Count: 6 } array)
         {
             return PdfMatrix.Identity;
         }
@@ -150,7 +210,7 @@ public sealed partial class PdfContentInterpreter
         Span<double> elements = stackalloc double[6];
         for (var index = 0; index < 6; index++)
         {
-            if (TryResolve(array[index]) is not PdfNumber number)
+            if (TryResolve(resolver, array[index]) is not PdfNumber number)
             {
                 return PdfMatrix.Identity;
             }
@@ -179,6 +239,21 @@ public sealed partial class PdfContentInterpreter
         var outerState = _state;
         var outer = Frame;
         _state = _state with { Transform = content.Transform };
+
+        // A transparency group is composited as a whole with the invoking alpha, blend mode, and soft mask, so its
+        // content starts without them (ISO 32000-2 §11.6.6); the invoking state is reported with the scope
+        if (content.Scope.IsTransparencyGroup && _options.ResetGroupTransparency)
+        {
+            _state = _state with
+            {
+                FillAlpha = 1.0,
+                StrokeAlpha = 1.0,
+                BlendMode = PdfGraphicsState.Initial.BlendMode,
+                SoftMask = null,
+                SoftMaskInfo = null,
+            };
+        }
+
         var scopeEvent = new PdfContentScopeEvent
         {
             Scope = content.Scope,
@@ -187,6 +262,7 @@ public sealed partial class PdfContentInterpreter
             Group = content.Group,
             Location = new PdfContentLocation(content.Scope, -1),
             State = _state,
+            InvokingState = content.Scope.Parent is null ? null : outerState,
             MarkedContent = outer.MarkedContent,
         };
         _device.BeginContent(in scopeEvent);
@@ -201,7 +277,10 @@ public sealed partial class PdfContentInterpreter
             }
         }
 
-        var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent);
+        var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Scope.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent)
+        {
+            ColorsLocked = content.ColorsLocked,
+        };
         RunFrame(frame, parsed);
 
         // Restore the invoking state; the nested content cannot change it
@@ -263,6 +342,13 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
+        // An image XObject can name optional content itself (/OC); an inline image cannot (marked content covers it)
+        var hidden = InHiddenOptionalContent || (stream is not null && IsHiddenByOptionalContent(stream.Dictionary.Get("OC"), Frame.Resolver));
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
         var imageEvent = new PdfImageEvent
         {
             Stream = stream,
@@ -277,6 +363,7 @@ public sealed partial class PdfContentInterpreter
             Location = CurrentLocation,
             State = _state,
             MarkedContent = Frame.MarkedContent,
+            IsOptionalContentHidden = hidden,
         };
         _device.PaintImage(in imageEvent);
     }
@@ -292,6 +379,12 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
+        var hidden = InHiddenOptionalContent;
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
         var shadingEvent = new PdfShadingEvent
         {
             Shading = shading,
@@ -299,6 +392,7 @@ public sealed partial class PdfContentInterpreter
             Location = CurrentLocation,
             State = _state,
             MarkedContent = Frame.MarkedContent,
+            IsOptionalContentHidden = hidden,
         };
         _device.PaintShading(in shadingEvent);
     }
@@ -310,7 +404,25 @@ public sealed partial class PdfContentInterpreter
     /// <param name="BoundingBox">The bounding box, or null when absent or unreadable.</param>
     /// <param name="Resources">The form's own resources, or null.</param>
     /// <param name="Group">The transparency group dictionary, or null.</param>
-    private sealed record FormSetup(PdfMatrix Matrix, PdfRectangle? BoundingBox, PdfDictionary? Resources, PdfDictionary? Group);
+    /// <param name="Transparency">The transparency group parameters.</param>
+    /// <param name="OptionalContent">The raw <c>/OC</c> entry, or null.</param>
+    private sealed record FormSetup(
+        PdfMatrix Matrix,
+        PdfRectangle? BoundingBox,
+        PdfDictionary? Resources,
+        PdfDictionary? Group,
+        GroupInfo Transparency,
+        PdfObject? OptionalContent);
+
+    /// <summary>
+    ///     The parameters of a transparency group: whether the <c>/Group</c> dictionary is of subtype
+    ///     <c>/Transparency</c>, and its isolated and knockout flags and color space.
+    /// </summary>
+    /// <param name="IsGroup">Whether the content is a transparency group.</param>
+    /// <param name="IsIsolated">The <c>/I</c> flag.</param>
+    /// <param name="IsKnockout">The <c>/K</c> flag.</param>
+    /// <param name="ColorSpace">The resolved <c>/CS</c>, or null.</param>
+    private readonly record struct GroupInfo(bool IsGroup, bool IsIsolated, bool IsKnockout, PdfObject? ColorSpace);
 
     /// <summary>
     ///     What a nested run executes: the content stream, its scope, resources, and transformation.
@@ -326,11 +438,6 @@ public sealed partial class PdfContentInterpreter
         ///     Gets the content stream.
         /// </summary>
         public required PdfStream Stream { get; init; }
-
-        /// <summary>
-        ///     Gets the resources the content names resources in, or null.
-        /// </summary>
-        public PdfDictionary? Resources { get; init; }
 
         /// <summary>
         ///     Gets the matrix the content adds (reported in the scope events).
@@ -356,5 +463,10 @@ public sealed partial class PdfContentInterpreter
         ///     Gets a value indicating whether the content is clipped to its bounding box (forms).
         /// </summary>
         public bool ClipToBoundingBox { get; init; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the content ignores color operators (an uncolored pattern cell).
+        /// </summary>
+        public bool ColorsLocked { get; init; }
     }
 }

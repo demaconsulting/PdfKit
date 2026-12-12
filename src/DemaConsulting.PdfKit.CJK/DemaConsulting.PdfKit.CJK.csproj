@@ -1,0 +1,145 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DemaConsulting.PdfKit.CJK</RootNamespace>
+
+    <!-- NuGet Package Configuration -->
+    <PackageId>DemaConsulting.PdfKit.CJK</PackageId>
+    <Version>0.0.0</Version>
+    <Authors>DEMA Consulting</Authors>
+    <Company>DEMA Consulting</Company>
+    <Description>Predefined CJK CMaps for DemaConsulting.PdfKit: the Adobe CMap resources of the Japanese, Simplified Chinese, Traditional Chinese, and Korean character collections (the predefined encoding CMaps of PDF such as UniJIS-UCS2-H, 90ms-RKSJ-H, GBK-EUC-H, ETen-B5-H, and KSCms-UHC-H, and the CID to Unicode maps of Adobe-Japan1, Adobe-GB1, Adobe-CNS1, and Adobe-Korea1), so that text of CJK fonts without a ToUnicode map is extracted; referencing the package is enough, because the Core package finds it</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/demaconsulting/PdfKit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/demaconsulting/PdfKit</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>Icon.png</PackageIcon>
+    <PackageTags>pdf;dotnet-library;cjk;cmap;japanese;chinese;korean;text-extraction;pdf-extraction</PackageTags>
+    <Copyright>Copyright DEMA Consulting</Copyright>
+    <Title>PdfKit CJK</Title>
+    <Product>DemaConsulting.PdfKit.CJK</Product>
+
+    <!-- Symbol Package Configuration -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- Code Quality Configuration -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- SBOM Configuration -->
+    <GenerateSBOM>true</GenerateSBOM>
+    <SBOMPackageName>$(PackageId)</SBOMPackageName>
+    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
+    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
+
+    <!-- API Documentation Configuration -->
+    <ApiMarkPackDocs>true</ApiMarkPackDocs>
+  </PropertyGroup>
+
+  <!-- Build Tool Dependencies -->
+  <ItemGroup>
+    <PackageReference Include="DemaConsulting.ApiMark.MSBuild" Version="0.6.2" PrivateAssets="All" />
+    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.403" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!-- Code Analysis Dependencies -->
+  <ItemGroup>
+    <!-- Analyzer packages use child-element form to configure both PrivateAssets and IncludeAssets:
+         - PrivateAssets="all" prevents these build-time analyzers from becoming transitive dependencies
+           in packages that consume this library.
+         - IncludeAssets lists all asset types (including 'analyzers' and 'buildtransitive') to ensure
+           Roslyn analyzers and MSBuild targets are fully activated during the build. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" Version="10.0.403">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.35.0.4138">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- The CJK package is built only on the public API of PdfKitCore (the predefined CMap provider contract); the
+       project reference becomes a NuGet dependency on DemaConsulting.PdfKit.Core of the same version when the
+       package is packed. -->
+  <ItemGroup>
+    <ProjectReference Include="..\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DemaConsulting.PdfKit.CJK.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\Icon.png" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- Third-party CMap data (see thirdparty/README.md), imported unmodified:
+       - The repository files stay byte-for-byte as imported. The build compresses a gzip copy of each CMap file into
+         the intermediate folder (CompressPdfKitCjkData below) and embeds the copy, so the package carries the data in
+         about two fifths of its size; CjkCMapData decompresses it back to the identical bytes on use.
+       - Embedded by file name (with .gz appended), which is the CMap name, so the provider finds each CMap without
+         depending on the folder layout.
+       - The license files, the checksums, and the provenance README are packed uncompressed so the BSD-3-Clause
+         notices are visible in the package (each CMap file also carries the notice in its header). -->
+  <ItemGroup>
+    <PdfKitCjkData Include="thirdparty\adobe-cmap-resources\*" Exclude="thirdparty\adobe-cmap-resources\LICENSE.md" />
+    <PdfKitCjkData Include="thirdparty\adobe-mapping-resources-pdf\*" Exclude="thirdparty\adobe-mapping-resources-pdf\LICENSE.txt" />
+    <EmbeddedResource Include="@(PdfKitCjkData->'$(IntermediateOutputPath)cjk-data\%(Filename)%(Extension).gz')" LogicalName="DemaConsulting.PdfKit.CJK.Data.%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+    <None Remove="thirdparty\**" />
+    <None Include="thirdparty\README.md;thirdparty\SHA256SUMS" Pack="true" PackagePath="licenses\thirdparty\" />
+    <None Include="thirdparty\adobe-cmap-resources\LICENSE.md" Pack="true" PackagePath="licenses\thirdparty\adobe-cmap-resources\" />
+    <None Include="thirdparty\adobe-mapping-resources-pdf\LICENSE.txt" Pack="true" PackagePath="licenses\thirdparty\adobe-mapping-resources-pdf\" />
+  </ItemGroup>
+
+  <!-- Compresses each data file with gzip, written as an inline task so the build needs no extra tool and runs the
+       same with dotnet build on every platform and with Visual Studio's MSBuild. GZipStream output is
+       deterministic for the same input. -->
+  <UsingTask TaskName="PdfKitCjkGZipFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <DestinationFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        for (var index = 0; index < SourceFiles.Length; index++)
+        {
+            var destination = Path.GetFullPath(DestinationFiles[index].ItemSpec);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            using (var input = File.OpenRead(SourceFiles[index].ItemSpec))
+            using (var output = File.Create(destination))
+            using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
+            {
+                input.CopyTo(gzip);
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Compresses only the files that changed (Inputs/Outputs map one to one) before the compiler embeds them, and
+       records the copies so that dotnet clean removes them. Each target framework writes its own intermediate
+       folder, so parallel inner builds never share a file. -->
+  <Target Name="CompressPdfKitCjkData" BeforeTargets="PrepareResources;CoreCompile" Inputs="@(PdfKitCjkData)" Outputs="@(PdfKitCjkData->'$(IntermediateOutputPath)cjk-data\%(Filename)%(Extension).gz')">
+    <PdfKitCjkGZipFiles SourceFiles="@(PdfKitCjkData)" DestinationFiles="@(PdfKitCjkData->'$(IntermediateOutputPath)cjk-data\%(Filename)%(Extension).gz')" />
+    <ItemGroup>
+      <FileWrites Include="@(PdfKitCjkData->'$(IntermediateOutputPath)cjk-data\%(Filename)%(Extension).gz')" />
+    </ItemGroup>
+  </Target>
+
+</Project>

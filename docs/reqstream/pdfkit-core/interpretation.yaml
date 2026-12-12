@@ -33,27 +33,113 @@ sections:
           - id: PdfKitCore-Interpretation-Colors
             title: >-
               The Interpretation subsystem shall track the fill and stroke colors as the content states them — the
-              color space name, the resolved color space, and the components with any pattern name — without
-              converting them.
+              color space name, the resolved color space, and the components with any pattern name and the pattern
+              the name selects — without converting them, and ignore the color operators of uncolored content (Type 3
+              glyphs after d1 and uncolored pattern cells).
             justification: |
               Color conversion depends on the consumer's color management; text extraction reports colors as written
-              and a renderer converts them itself.
+              and a renderer converts them itself. A renderer paints with the pattern object, so the interpreter
+              resolves it with the resources that were active when the color was set.
             children:
               - PdfKitCore-PdfContentInterpreter-Colors
+              - PdfKitCore-PdfContentInterpreter-PatternColors
+              - PdfKitCore-PdfContentInterpreter-UncoloredContent
               - PdfKitCore-PdfGraphicsState-Colors
+              - PdfKitCore-PdfGraphicsState-Pattern
             tests:
               - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+              - InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns
+
+          - id: PdfKitCore-Interpretation-Resources
+            title: >-
+              The Interpretation subsystem shall give every content run's scope the resources the content runs with —
+              the page's resources, the resources argument of an operation list, a form's own resources else those of
+              the invoking content, and a Type 3 font's resources else those of the invoking content — with the
+              document that resolves them, and let a device read a named resource from the scope without reporting
+              issues.
+            justification: |
+              A device that needs a pattern, color space, font, or XObject of the content it receives events for must
+              not replicate the interpreter's rules for which resource dictionary is active, and roots started from an
+              operation list would otherwise expose nothing.
+            children:
+              - PdfKitCore-PdfContentInterpreter-ScopeResources
+              - PdfKitCore-PdfContentDevice-ScopeResources
+            tests:
+              - InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns
+
+          - id: PdfKitCore-Interpretation-SoftMasks
+            title: >-
+              The Interpretation subsystem shall report a soft mask as a typed value — its subtype, group form,
+              backdrop, transfer function, and the transformation in effect when the content set it — beside the raw
+              soft-mask dictionary, with every event.
+            justification: |
+              A soft mask is evaluated in the coordinate system current when it was set (ISO 32000-2 §11.6.5.2), which
+              the state of a later painting operation no longer shows; a renderer must not have to track the
+              transformation itself.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SoftMask
+              - PdfKitCore-PdfGraphicsState-SoftMask
+            tests:
+              - InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking
+
+          - id: PdfKitCore-Interpretation-TransparencyGroups
+            title: >-
+              The Interpretation subsystem shall start the content of each transparency group form with the alpha
+              constants, blend mode, and soft mask reset (unless the options turn that off), report the state of the
+              invoking operator with every nested content run, and identify transparency group scopes with their
+              flags and color space.
+            justification: |
+              A group is composited as a whole with the invoking transparency (ISO 32000-2 §11.6.6); a renderer that
+              also received it inside the group would apply it twice, and needs the invoking values to composite the
+              group.
+            children:
+              - PdfKitCore-PdfContentInterpreter-GroupTransparency
+              - PdfKitCore-PdfContentInterpreter-InvokingState
+              - PdfKitCore-PdfContentDevice-ScopeGroups
+            tests:
+              - InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking
+
+          - id: PdfKitCore-Interpretation-StateEvents
+            title: >-
+              The Interpretation subsystem shall report the saves and restores of the graphics state as the
+              interpreter performed them — whether a save was stored, whether a restore applied a stored state, the
+              depth, and the cause, including the restores at the end of content — so that a device mirrors the state
+              stack without re-deriving the interpreter's rules.
+            justification: |
+              The depth limit, ignored restores, and unwinding at the end of content make a stack derived from the q
+              and Q operations diverge from the interpreter's, which a renderer must not have to replicate.
+            children:
+              - PdfKitCore-PdfContentInterpreter-StateEvents
+              - PdfKitCore-PdfContentDevice-StateEvents
+            tests:
+              - InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts
+
+          - id: PdfKitCore-Interpretation-SharedCache
+            title: >-
+              The Interpretation subsystem shall let interpreters share their decoded fonts through a cache, so that
+              content run from inside a device callback with a second interpreter reuses the fonts of the run it was
+              started from, each run keeping its own limits.
+            justification: |
+              Renderers need fresh runs for pattern cells, soft-mask groups, annotation appearances, and nested forms
+              while a run is in progress; decoding every font again for each is too costly.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SharedCache
+            tests:
+              - InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts
 
           - id: PdfKitCore-Interpretation-Paths
             title: >-
               The Interpretation subsystem shall report each painted path with its segments in page space and whether
-              it is filled (with its fill rule), stroked, and closed, and each clipping path when it takes effect.
+              it is filled (with its fill rule), stroked, and closed, and each clipping path when it takes effect, with
+              the glyphs of a text clip.
             justification: |
               Vector graphics, rules, table borders, and clipped regions are needed by renderers and layout analysis
-              in one coordinate space, whatever transformations the content applied.
+              in one coordinate space, whatever transformations the content applied; a renderer with glyph outlines
+              clips text with them.
             children:
               - PdfKitCore-PdfContentInterpreter-Paths
               - PdfKitCore-PdfContentInterpreter-Clipping
+              - PdfKitCore-PdfContentDevice-ClipGlyphs
               - PdfKitCore-PdfPath-Segments
               - PdfKitCore-PdfPath-Rectangle
               - PdfKitCore-PdfPath-InvalidSegments
@@ -134,6 +220,7 @@ sections:
               shadings are left to the consumer.
             children:
               - PdfKitCore-PdfContentInterpreter-Images
+              - PdfKitCore-PdfContentInterpreter-InlineImageParameters
               - PdfKitCore-PdfContentInterpreter-Shadings
             tests:
               - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
@@ -196,6 +283,7 @@ sections:
             children:
               - PdfKitCore-PdfContentInterpreter-OperandRules
               - PdfKitCore-PdfContentInterpreter-Issues
+              - PdfKitCore-PdfContentInterpreter-UnreadableContents
               - PdfKitCore-PdfContentInterpreter-Passthrough
             tests:
               - InterpretationSubsystem_HostileContent_ReportedNeverThrows
@@ -261,3 +349,56 @@ sections:
               - PdfKitCore-PdfContentInterpreter-Cancellation
             tests:
               - InterpretationSubsystem_Cancellation_AcrossForms
+
+          - id: PdfKitCore-Interpretation-OptionalContent
+            title: >-
+              The Interpretation subsystem shall evaluate the optional content of a run against the document the run's
+              resolver is, in the context of the options (the default context when none), and report whether each
+              marked-content sequence (a BDC with the tag /OC whose property list is a group or membership dictionary,
+              inherited by nested sequences), each content scope (a form XObject whose /OC is off, inherited by what it
+              draws and by forms drawn in hidden content), and each glyph, path, clip, image (an image XObject's own
+              /OC, or a sequence or form around it), and shading event is in optional content that is off, evaluating
+              each group once per run and treating a run with another resolver, a document without optional content, and
+              unknown optional content as visible.
+            justification: |
+              Consumers that draw or extract must know what a reader sees; the flag on each event spares them the
+              evaluation and the tracking of the sequence and form stack.
+            children:
+              - PdfKitCore-PdfContentInterpreter-OptionalContent
+              - PdfKitCore-PdfContentDevice-OptionalContentFlags
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked
+
+          - id: PdfKitCore-Interpretation-SkipHiddenContent
+            title: >-
+              The Interpretation subsystem shall, when the options ask for hidden optional content to be skipped, not
+              deliver the glyph (also inside Type 3 procedures), path painting, image, and shading events of hidden
+              content and not run a hidden form, while still delivering the operations, the marked-content events, the
+              clips and their effect on the graphics state, the glyphs of a text clip, and the text advance, and shall
+              deliver everything with the flags when they do not ask (the default).
+            justification: |
+              A renderer that skips hidden layers must still get the clip a hidden sequence set and the text position it
+              advanced, or what follows would be placed or clipped wrongly; the default keeps the events of
+              0.1.0-beta.1 complete.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SkipHiddenContent
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked
+
+          - id: PdfKitCore-Interpretation-ClipTracking
+            title: >-
+              The Interpretation subsystem shall track the page-space bounds of the intersection of the clips applied in
+              the graphics state — clipping paths (the bounds of the path including the control points of curves), form
+              bounding boxes, and text clips (the union of the glyph boxes at the end of the text object) — whether the
+              intersection is empty, restore them with the state at Q and at the end of a form, apply a clip also inside
+              hidden optional content and beyond the path segment limit, ignore an empty path, report the state after
+              the intersection with the clip event, and tell for a box whether it is entirely outside the clip (a box
+              that touches or overlaps the clip is not).
+            justification: |
+              Text and images clipped away are not visible; the clip is needed to know that, and bounds that over-cover
+              the clip never report visible content as clipped out.
+            children:
+              - PdfKitCore-PdfContentInterpreter-ClipTracking
+              - PdfKitCore-PdfGraphicsState-Clip
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked

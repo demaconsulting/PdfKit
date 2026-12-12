@@ -7,7 +7,10 @@
 The `Extraction` subsystem extracts what a page shows: its text as positioned letters and as plain text in content
 order, and the images it draws. Both extractors are content devices (`PdfContentDevice` subclasses) that a
 `PdfContentInterpreter` runs over a page; a static `Extract` does both steps, and an application that needs other
-events in the same pass runs the page with its own interpreter and asks the extractor for its result.
+events in the same pass runs the page with its own interpreter and asks the extractor for its result. Both also tell
+which of the glyphs and images they find a reader does not see (invisible text, text in layers that are off, clipped
+or off-page content), because text extracted from such content can mislead whoever reads the text. On request, the text
+extractor also reads the text of annotations from their appearance streams.
 
 The subsystem lives in the `Extraction/` source folder; every type is public and in the root namespace
 `DemaConsulting.PdfKit`. It contains two units:
@@ -15,14 +18,17 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
   (`PdfExtractionIssue` with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`, and the internal
-  `ExtractionIssueMapper`).
+  `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReason`, `PdfHiddenTextHandling`, and the internal
+  `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
 
 **Coordinate spaces.** Every position is given in page space, the page's default user space (y upward, crop box and
 rotation not applied, the space the interpreter reports when a page runs with the identity transformation), and the
 bounds are also given in display space, the page as a viewer shows it: origin at the top-left corner of the cropped and
-rotated page, x to the right, y downward (`PdfPage.DisplayTransform`, see *PdfPage*). `/UserUnit` is not applied.
+rotated page, x to the right, y downward (`PdfPage.DisplayTransform`, see *PdfPage*). `/UserUnit` is not applied (the
+display stays in default user space units; `PdfPage.UserUnit` and `PdfPage.GetDisplayTransform(true)` give the scaled
+variant).
 
 **Boundary.** Pixels are never decoded and colors never converted: image data is given as stored and decoded only
 through the general-purpose filters, so a JPEG comes back as the JPEG file. Letters are not grouped into words or
@@ -43,7 +49,16 @@ structure tree is not applied (marked-content `/ActualText` is).
   and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
   rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
   has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
-  (16,000,000), and `MaxIssues` (1,000).
+  (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`),
+  and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
+  `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`, and
+  `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances`
+  (a `PdfAnnotationAppearanceKinds` flags value, `None` by default) opts in to the text of annotations: `PdfLetter` has
+  `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a
+  `PdfAnnotationText` per annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass
+  alone. Text under a region: `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space
+  rectangle, or a display-space rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`,
+  `Any`, `Contained`).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -68,10 +83,14 @@ structure tree is not applied (marked-content `/ActualText` is).
   constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
   the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
   cancellation token. `PdfPageImage` gives the source, names, dictionary,
-  parameters, masks, data, placement, bounds, location, and marked content, and `Decode()`.
-  `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false).
+  parameters, masks, decode array, component count, rendering intent, data, placement, bounds, location, and marked
+  content, and `Decode()`.
+  `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false) and `OptionalContent` (null, viewing). `PdfPageImage`
+  also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`; images are
+  always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
-  `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues).
+  `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
+  an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.
 
 **Consumed interfaces**:
 
@@ -80,7 +99,8 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem), and the issues they
   report (`PdfContentIssue`, `PdfContentIssueKind`, Content subsystem).
 - `PdfPage` (`DisplayTransform`, `Resources`, the internal `Resolver`), `PdfRectangle`, `PdfQuadrilateral`, and
-  `PdfDisplayRectangle` (Document subsystem).
+  `PdfDisplayRectangle` (Document subsystem), and the annotations of a page with `PdfAnnotation.GetAppearance`,
+  `PdfAnnotation.IsOptionalContentVisible`, and the form (`PdfDocument.Form`) for annotation text.
 - `PdfDocumentFont` (Fonts subsystem) — the font of a letter, and the resources of Type 3 glyph procedures.
 - `PdfMatrix` (Content subsystem), and the object model with `PdfStream.Decode` (Objects subsystem, through Filters).
 
@@ -106,6 +126,62 @@ one `UnmappedGlyphs` summary per font with a count and the reason from `PdfDocum
 `MaxIssues` and does not report fonts or undecodable images (image data is never decoded). A letter whose font gives no
 text has `Text` null (`HasUnicode` false) and counts in `UnmappedGlyphCount`, unless an applied `/ActualText` supplies
 the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
+
+**Hidden content.** Text a reader does not see is still returned by every text extractor, which makes it an injection
+vector for programs that read the text (a language model, for example) as well as the normal home of the text layer of
+a scanned page. Each glyph and each drawn image is classified with the same rules (`ExtractionVisibility.Classify`) into
+`PdfHiddenReason` flags from the interpreter's event and the page: `InvisibleRenderMode` (rendering mode 3, or 7 for
+clip only), `Transparent` (alpha 0 of every channel the glyph paints: fill alpha for modes 0 and 4, stroke alpha for 1
+and 5, both for 2 and 6; images use the fill alpha), `ClippedOut` (the glyph or image box is entirely outside the clip
+bounds of its state), `OutsideCropBox` (entirely outside `PdfPage.CropBox`, compared in page space, which is the space
+extraction uses; touching counts as inside), `OptionalContentHidden` (the event's `IsOptionalContentHidden`), and
+`ZeroSize` (a point size of zero, or an image placement with no area). The reasons are conservative and computed for
+every letter, whatever the handling. **Not detected**, and so not proven absent by a zero count: text with the color of
+its background, text covered by other content or opaque shapes, text hidden by a soft mask, tiny but nonzero sizes, and
+text partly clipped or partly outside the crop box. The `PdfTextExtractionOptions.OptionalContent` context is passed to
+the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's
+options).
+
+The text extractor tallies each hidden glyph (`HiddenGlyphCount`, and once per reason in `HiddenGlyphReasonCounts`)
+after the glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and
+applies `HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues
+are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs, with the number
+of glyphs, the count per reason in `Context`, and the page index, worded "page N contains K invisible characters (likely
+an OCR text layer)" when glyphs hidden by rendering mode are at least half of the glyphs seen (a heuristic, since a
+scanned page's text layer is invisible by rendering mode while ordinary pages rarely hide most of their text that way),
+and otherwise by listing the reasons; `Exclude` also leaves the hidden letters out of the letters and the text, does not
+charge them to `MaxTextLength`, still counts them, and says in the issue that they were excluded. Excluding must not
+bring the text back through replacement text: a replacement-text span is not opened inside optional content that is off,
+and a span from which a hidden letter was excluded is not written at its end. The summary issue counts against the issue
+budget like the other summaries.
+
+**Annotation text.** The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's
+appearance stream (ISO 32000-2 §12.5.5), not by the page's content, so a page's default text does not hold it. With
+`PdfTextExtractionOptions.AnnotationAppearances` the text extractor runs, after the page, the normal appearance of each
+annotation of a selected kind (widgets, free text, stamps, other subtypes; popups never) with the same interpreter and
+the appearance's fit matrix as the initial transformation, so the glyphs lie in the annotation's rectangle; each letter
+is tagged with its annotation (`SourceAnnotation`, `SourceAnnotationIndex`) and, for a widget, its field
+(`SourceFieldName`); and each annotation that showed text is listed in `PdfPageText.AnnotationTexts` and has a line of
+its own after the page's text. Annotations a viewer does not show (the `Hidden` or `NoView` flag, `/OC` off in the
+options' context) are skipped and counted in one `AnnotationAppearance` information issue; a widget with no usable
+appearance, or whose form says its appearances are stale (`NeedAppearances`), reports the value of its text or choice
+field instead (source `FormValue`, no letters, never for a password field). The pass shares `MaxTextLength` and
+`MaxIssues` with the page, examines at most 10,000 annotations, and isolates a defect of one appearance. The default
+(`None`) runs nothing, so default results are those of `0.1.0-beta.1`. Letters from appearances are an opt-in addition
+after the page's letters, so consumers that map letters to the page's structure tree (marked-content identifiers) must
+ignore letters that have a `SourceAnnotation`.
+
+**Text under a region.** Quoting what a highlight marks and labeling what a link covers needs the letters inside
+quadrilaterals that may be rotated. `PdfPageText.GetLettersIn`/`GetTextIn` and `PdfLetter.IsIn` test each letter's glyph
+box (a quadrilateral in page space) against the region by a `PdfOverlapRule`: `Center` (the default; the box's center
+is in the region, the boundary included), `HalfArea` (at least half the box's area is, from a polygon clip), `Any`
+(some area is shared; touching is not), or `Contained` (all of it); the choice is configurable because the right rule
+depends on how tightly the producer drew its regions, and the center rule is the default because a letter cannot be in
+two regions that merely share an edge. A display-space rectangle is mapped to page space with the inverse of the page's
+display transformation, so rotated pages are exact. The text joins the selected letters in content order and puts a
+space at a gap or a line change (see *PdfTextExtractor*); words and reading order are the layout library's. Hidden
+letters and letters from annotation appearances are not filtered by the page helpers (they carry their reasons and
+`SourceAnnotation`); the annotation conveniences leave the appearance letters out.
 
 **Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled

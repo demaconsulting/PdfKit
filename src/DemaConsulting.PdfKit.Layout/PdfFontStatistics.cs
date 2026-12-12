@@ -7,7 +7,8 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     <para>
 ///         Consumers use these statistics to tell headings from body text (a larger dominant size or a bold block),
-///         and layout analysis uses them to keep text of different sizes in separate blocks. Dominant values resist
+///         and layout analysis uses them to keep text of different sizes in separate blocks; <see cref="MonospaceRatio"/>
+///         tells code and preformatted text from prose. Dominant values resist
 ///         outliers: <see cref="FontSize"/> is the size most letters have (sizes rounded to 0.1 point), not the mean,
 ///         so a drop capital or a footnote marker does not shift it; the mean is reported separately as
 ///         <see cref="AverageFontSize"/>.
@@ -36,6 +37,23 @@ public sealed record PdfFontStatistics(
     ///     Gets the statistics of a group with no letters.
     /// </summary>
     public static PdfFontStatistics Empty { get; } = new(string.Empty, 0.0, 0.0, 0.0, 0.0, 0);
+
+    /// <summary>
+    ///     Gets the fraction of counted letters in a monospace (fixed-pitch) font, in [0, 1]; 0 by default.
+    /// </summary>
+    /// <remarks>
+    ///     A font is monospace when its font descriptor sets the fixed-pitch flag, when it is one of the Courier
+    ///     standard fonts, when its name marks it (<c>Courier</c>, <c>Mono</c>, <c>Consolas</c>, and similar), or, as a
+    ///     fallback for a font with none of these, when its letters on the page all advance by the same width (at
+    ///     least 16 letters of at least 5 distinct characters, within 2 percent, including narrow and wide
+    ///     characters). A line or block that is code or preformatted text therefore has a ratio near 1.
+    /// </remarks>
+    public double MonospaceRatio { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether most counted letters (more than half) are in a monospace font.
+    /// </summary>
+    public bool IsMonospace => MonospaceRatio > 0.5;
 
     /// <summary>
     ///     Gets a value indicating whether most counted letters (more than half) are bold.
@@ -89,6 +107,9 @@ public sealed record PdfFontStatistics(
             counted.Sum(glyph => glyph.Size) / count,
             (double)counted.Count(glyph => glyph.IsBold) / count,
             (double)counted.Count(glyph => glyph.IsItalic) / count,
-            count);
+            count)
+        {
+            MonospaceRatio = (double)counted.Count(glyph => glyph.IsMonospace) / count,
+        };
     }
 }

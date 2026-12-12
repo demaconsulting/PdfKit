@@ -89,6 +89,21 @@ internal sealed class CMap
     private readonly List<string> _warnings = [];
 
     /// <summary>
+    ///     The binary-search index of <see cref="_cidRanges"/>, built on first use for CMaps with many ranges.
+    /// </summary>
+    private RangeIndex? _cidIndex;
+
+    /// <summary>
+    ///     The binary-search index of <see cref="_notdefRanges"/>, built on first use for CMaps with many ranges.
+    /// </summary>
+    private RangeIndex? _notdefIndex;
+
+    /// <summary>
+    ///     The binary-search index of <see cref="_unicodeRanges"/>, built on first use for CMaps with many ranges.
+    /// </summary>
+    private RangeIndex? _unicodeIndex;
+
+    /// <summary>
     ///     The codespace ranges in effect: the CMap's own followed by its parent's.
     /// </summary>
     private List<CodespaceRange> _allRanges = [];
@@ -179,10 +194,11 @@ internal sealed class CMap
     }
 
     /// <summary>
-    ///     Creates the stand-in for a predefined CMap that PdfKit does not have (such as the CJK CMaps).
+    ///     Creates the stand-in for a predefined CMap that no registered provider has (such as a CJK CMap without the
+    ///     optional CJK package).
     /// </summary>
     /// <remarks>
-    ///     PdfKit does not ship the predefined CJK CMaps, so such a font's strings are split into two-byte codes
+    ///     Without the data, such a font's strings are split into two-byte codes
     ///     (the common case) and no code maps to a CID; Unicode text then comes from the font's ToUnicode CMap only.
     ///     A name ending in <c>-V</c> selects the vertical writing mode, as the predefined vertical CMaps do.
     /// </remarks>
@@ -284,7 +300,7 @@ internal sealed class CMap
 
         for (var cmap = this; cmap is not null; cmap = cmap.Parent)
         {
-            if (TryFindRange(cmap._notdefRanges, code, out var range))
+            if (TryFindRange(cmap._notdefRanges, ref cmap._notdefIndex, code, out var range))
             {
                 return range.Start;
             }
@@ -312,7 +328,7 @@ internal sealed class CMap
                 return text;
             }
 
-            var index = cmap._unicodeRanges.FindIndex(range => range.Contains(code));
+            var index = FindRange(cmap._unicodeRanges, ref cmap._unicodeIndex, code);
             if (index >= 0)
             {
                 var range = cmap._unicodeRanges[index];
@@ -549,14 +565,76 @@ internal sealed class CMap
     ///     Finds the first range that contains a code.
     /// </summary>
     /// <param name="ranges">The ranges, in the order read.</param>
+    /// <param name="index">The lazily built index of <paramref name="ranges"/>.</param>
     /// <param name="code">The code value.</param>
     /// <param name="range">The range found; default when none.</param>
     /// <returns><see langword="true"/> when a range contains the code.</returns>
-    private static bool TryFindRange(List<MappedRange> ranges, int code, out MappedRange range)
+    private static bool TryFindRange(List<MappedRange> ranges, ref RangeIndex? index, int code, out MappedRange range)
     {
-        var index = ranges.FindIndex(candidate => candidate.Contains(code));
-        range = index >= 0 ? ranges[index] : default;
-        return index >= 0;
+        var found = FindRange(ranges, ref index, code);
+        range = found >= 0 ? ranges[found] : default;
+        return found >= 0;
+    }
+
+    /// <summary>
+    ///     Finds the position of the first range that contains a code.
+    /// </summary>
+    /// <remarks>
+    ///     Predefined CJK CMaps have tens of thousands of ranges that are looked up once per glyph, so a CMap with
+    ///     many ranges searches a sorted index instead of scanning the list. The index is only used when the ranges
+    ///     do not overlap, which makes the range that contains a code unique and so the same one a scan finds first;
+    ///     otherwise, and for short lists, the list is scanned in order.
+    /// </remarks>
+    /// <param name="ranges">The ranges, in the order read.</param>
+    /// <param name="index">The lazily built index of <paramref name="ranges"/>.</param>
+    /// <param name="code">The code value.</param>
+    /// <returns>The position in <paramref name="ranges"/>, or -1 when no range contains the code.</returns>
+    private static int FindRange<T>(List<T> ranges, ref RangeIndex? index, int code)
+        where T : struct, IRange
+    {
+        if (ranges.Count < RangeIndex.MinimumRanges)
+        {
+            return ranges.FindIndex(candidate => candidate.Contains(code));
+        }
+
+        // Build the index on first use, and again when ranges were added since
+        var current = index;
+        if (current is null || current.Count != ranges.Count)
+        {
+            current = RangeIndex.Build(ranges);
+            index = current;
+        }
+
+        if (!current.IsSorted)
+        {
+            return ranges.FindIndex(candidate => candidate.Contains(code));
+        }
+
+        // Binary search for the last range starting at or below the code
+        var value = (uint)code;
+        var lows = current.Lows;
+        int low = 0, high = lows.Length - 1, last = -1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (lows[middle] <= value)
+            {
+                last = middle;
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        if (last < 0)
+        {
+            return -1;
+        }
+
+        var position = current.Order[last];
+        return value <= ranges[position].High ? position : -1;
     }
 
     /// <summary>
@@ -578,7 +656,7 @@ internal sealed class CMap
             return true;
         }
 
-        if (TryFindRange(_cidRanges, code, out var range))
+        if (TryFindRange(_cidRanges, ref _cidIndex, code, out var range))
         {
             cid = (int)Math.Min(int.MaxValue, range.Start + ((long)(uint)code - range.Low));
             return true;
@@ -617,20 +695,94 @@ internal sealed class CMap
     }
 
     /// <summary>
-    ///     A range of codes mapped to a CID.
+    ///     A range of codes, as far as the range index needs to know it.
     /// </summary>
-    /// <param name="Low">The first code, as an unsigned value.</param>
-    /// <param name="High">The last code, as an unsigned value.</param>
-    /// <param name="Start">The CID of the first code.</param>
-    private readonly record struct MappedRange(uint Low, uint High, int Start)
+    private interface IRange
     {
+        /// <summary>
+        ///     Gets the first code, as an unsigned value.
+        /// </summary>
+        uint Low { get; }
+
+        /// <summary>
+        ///     Gets the last code, as an unsigned value.
+        /// </summary>
+        uint High { get; }
+
         /// <summary>
         ///     Determines whether the range contains a code.
         /// </summary>
         /// <param name="code">The code value.</param>
         /// <returns><see langword="true"/> when the code lies in the range.</returns>
-        public bool Contains(int code) => (uint)code >= Low && (uint)code <= High;
+        bool Contains(int code) => (uint)code >= Low && (uint)code <= High;
     }
+
+    /// <summary>
+    ///     The ranges of a list sorted by first code, for a binary search.
+    /// </summary>
+    private sealed class RangeIndex
+    {
+        /// <summary>
+        ///     The number of ranges below which a scan is as fast as a search and no index is built.
+        /// </summary>
+        public const int MinimumRanges = 32;
+
+        /// <summary>
+        ///     Gets the number of ranges the index was built from.
+        /// </summary>
+        public int Count { get; private init; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the ranges do not overlap, so that the index may be searched.
+        /// </summary>
+        public bool IsSorted { get; private init; }
+
+        /// <summary>
+        ///     Gets the first code of each range in ascending order.
+        /// </summary>
+        public uint[] Lows { get; private init; } = [];
+
+        /// <summary>
+        ///     Gets the position in the list of each range in ascending order.
+        /// </summary>
+        public int[] Order { get; private init; } = [];
+
+        /// <summary>
+        ///     Builds the index of a list of ranges.
+        /// </summary>
+        /// <param name="ranges">The ranges.</param>
+        /// <returns>The index; marked as not sorted when two ranges overlap.</returns>
+        public static RangeIndex Build<T>(List<T> ranges)
+            where T : struct, IRange
+        {
+            var order = new int[ranges.Count];
+            var lows = new uint[ranges.Count];
+            for (var i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+                lows[i] = ranges[i].Low;
+            }
+
+            // Ties by position keep the order read, which matters only when the ranges overlap
+            Array.Sort(lows, order);
+            var sorted = true;
+            for (var i = 1; i < order.Length && sorted; i++)
+            {
+                sorted = ranges[order[i - 1]].High < lows[i];
+            }
+
+            return new RangeIndex { Count = ranges.Count, IsSorted = sorted, Lows = lows, Order = order };
+        }
+    }
+
+    /// <summary>
+    ///     A range of codes mapped to a CID.
+    /// </summary>
+    /// <param name="Low">The first code, as an unsigned value.</param>
+    /// <param name="High">The last code, as an unsigned value.</param>
+    /// <param name="Start">The CID of the first code.</param>
+    private readonly record struct MappedRange(uint Low, uint High, int Start) : IRange
+    { }
 
     /// <summary>
     ///     A range of codes mapped to incremented Unicode text.
@@ -638,13 +790,6 @@ internal sealed class CMap
     /// <param name="Low">The first code, as an unsigned value.</param>
     /// <param name="High">The last code, as an unsigned value.</param>
     /// <param name="Start">The text of the first code.</param>
-    private readonly record struct UnicodeRange(uint Low, uint High, string Start)
-    {
-        /// <summary>
-        ///     Determines whether the range contains a code.
-        /// </summary>
-        /// <param name="code">The code value.</param>
-        /// <returns><see langword="true"/> when the code lies in the range.</returns>
-        public bool Contains(int code) => (uint)code >= Low && (uint)code <= High;
-    }
+    private readonly record struct UnicodeRange(uint Low, uint High, string Start) : IRange
+    { }
 }

@@ -18,7 +18,8 @@ package PdfKitCore_CrossReferenceReader {
                 "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceReader.cs",
                 "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceEntry.cs",
                 "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceSection.cs",
-                "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs"
+                "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs",
+                "src/DemaConsulting.PdfKit.Core/Parsing/RepairReplacement.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceReaderTests.cs");
             designFiles = ("docs/design/pdfkit-core/parsing/cross-reference-reader.md");

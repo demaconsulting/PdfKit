@@ -11,6 +11,11 @@ package PdfKitCore_DocumentSubsystem {
     public import PdfKitCore_PdfDocumentInfo::*;
     public import PdfKitCore_PdfDate::*;
     public import PdfKitCore_PdfAnnotation::*;
+    public import PdfKitCore_PdfOptionalContent::*;
+    public import PdfKitCore_PdfForm::*;
+    public import PdfKitCore_PdfEmbeddedFiles::*;
+    public import PdfKitCore_PdfPageLabels::*;
+    public import PdfKitCore_PdfXmpInfo::*;
     public import PdfKitCore_PdfAction::*;
     public import PdfKitCore_NameTreeReader::*;
     public import PdfKitCore_NumberTreeReader::*;
@@ -18,7 +23,7 @@ package PdfKitCore_DocumentSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def DocumentSubsystem {
-        doc /* Opens a PDF document from a stream, file, or memory with an optional password, or creates an empty one, loads, decrypts, and caches its objects with repair of damaged files, reports its version and revisions, walks the page tree to expose pages with inherited geometry, resources, and decoded content, and the document information, records added, replaced, and edited objects, inserts, removes, moves, and imports pages (with the outline items, form fields, and structure that belong to them as the import options choose), saves the document in full or as an incremental update, reads, writes, and removes the XMP metadata stream, and lists each page's typed annotations with their link actions and destinations resolved through the page list and the named destinations of the catalog, and reads the name and number trees of the document within fixed bounds, adds link annotations to a URI or to a page, writes number trees and name trees as balanced trees of small nodes, and gives the builder of tagged structure and completes the structure it wrote at every save. */
+        doc /* Opens a PDF document from a stream, file, or memory with an optional password, or creates an empty one, loads, decrypts, and caches its objects with repair of damaged files, reports its version and revisions, walks the page tree to expose pages with inherited geometry, resources, and decoded content, and the document information, records added, replaced, and edited objects, inserts, removes, moves, and imports pages (with the outline items, form fields, and structure that belong to them as the import options choose), saves the document in full or as an incremental update, reads, writes, and removes the XMP metadata stream, and lists each page's typed annotations with their link actions and destinations resolved through the page list and the named destinations of the catalog, reads the optional content (layers) of a document and evaluates whether content in a layer is visible in a context, reads the interactive form (AcroForm) of a document with its fields, values, and widgets, reads the files embedded in a document (attachments, file attachment annotations, and associated files) with their descriptive entries and lazily decoded data, reads the page labels of a document and gives the label of each page and the page of a label, gives the language of a document and a typed view of its XMP metadata with the PDF/A and PDF/UA identification, and reads the name and number trees of the document within fixed bounds, adds link annotations to a URI or to a page, writes number trees and name trees as balanced trees of small nodes, and gives the builder of tagged structure and completes the structure it wrote at every save. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/DocumentSubsystemTests.cs");
@@ -39,6 +44,11 @@ package PdfKitCore_DocumentSubsystem {
         part pdfDocumentInfo : PdfDocumentInfo;
         part pdfDate : PdfDate;
         part pdfAnnotation : PdfAnnotation;
+        part pdfOptionalContent : PdfOptionalContent;
+        part pdfForm : PdfForm;
+        part pdfEmbeddedFiles : PdfEmbeddedFiles;
+        part pdfPageLabels : PdfPageLabels;
+        part pdfXmpInfo : PdfXmpInfo;
         part pdfAction : PdfAction;
         part nameTreeReader : NameTreeReader;
         part numberTreeReader : NumberTreeReader;

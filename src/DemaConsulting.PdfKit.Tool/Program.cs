@@ -202,7 +202,7 @@ internal static class Program
         context.WriteLine("");
         context.WriteLine("Commands:");
         context.WriteLine("  info <file>                Print version, pages, encryption, tags, and signatures");
-        context.WriteLine("  text <file>                Print the text (--raw, --include-decorations, --show-issues)");
+        context.WriteLine("  text <file>                Print the text (--raw, --include-decorations, --hidden, --annotations, --show-issues)");
         context.WriteLine("  structure <file>           Print the tag tree and the artifacts");
         context.WriteLine("  merge -o <out> <file>...   Merge files, optionally with page ranges (file.pdf:1-3)");
         context.WriteLine("  pages <file> -o <out>      Select (--select), delete (--delete), or rotate (--rotate) pages");

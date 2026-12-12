@@ -64,6 +64,11 @@ list, or a page's annotation list, is other changes. This scenario is tested by
 of a 500-value array is truncated, as other changes, under a budget of 50 values and complete under the default budget.
 This scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_ObjectLargerThanBudget_Truncated`.
 
+**RevisionChangeAnalyzer_AnalyzeRevision_PageTreeCycle_Truncated** (error path): an update that lists the page tree
+root among its own kids is truncated, as other changes, because the document reports a page tree cycle, while the same
+update with an intact page tree is analyzed completely. This scenario is tested by
+`RevisionChangeAnalyzer_AnalyzeRevision_PageTreeCycle_Truncated`.
+
 **RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther** (error path): a hand-written file
 whose update frees an object of generation 1 reports the freed number and classifies the update as other changes. This
 scenario is tested by `RevisionChangeAnalyzer_AnalyzeRevision_FreedGenerationOneObject_DetectedAsOther`. The update

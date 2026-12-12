@@ -60,6 +60,17 @@ sections:
               - RevisionChangeAnalyzer_Analyze_Limits_TruncatedAndCached
               - RevisionChangeAnalyzer_AnalyzeRevision_ObjectLargerThanBudget_Truncated
 
+          - id: PdfKitSigning-RevisionChangeAnalyzer-PageTreeDamage
+            title: >-
+              The RevisionChangeAnalyzer unit shall report an update as truncated other changes when the page tree of
+              the document at the end of the update is damaged (PdfDocument.Issues reports a page tree cycle, a skipped
+              page tree node, a page access failure, or the page tree depth limit), instead of analyzing it with the
+              partial page list that reading a damaged page tree yields.
+            justification: |
+              Reading the pages of a damaged tree no longer throws; without this check the pages that were skipped could
+              hide changes to them from the analysis, so the safe outcome of the earlier failure is kept.
+            tests:
+              - RevisionChangeAnalyzer_AnalyzeRevision_PageTreeCycle_Truncated
           - id: PdfKitSigning-RevisionChangeAnalyzer-Comparison
             title: >-
               The RevisionChangeAnalyzer unit shall compare objects structurally (dictionaries by key, arrays by

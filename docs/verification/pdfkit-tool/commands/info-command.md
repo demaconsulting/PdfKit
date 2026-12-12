@@ -28,8 +28,64 @@ temporary folder and deletes it afterward.
 - An encrypted document lists its security handler, algorithm and key length, crypt filters, metadata flag,
   permissions with the raw value, and the credential that opened it, below the `Encrypted: yes` line; a document that is
   not encrypted has no such lines.
+- A document with optional content lists the number of layers and how many are off by default and, for each of at most
+  50 layers, its default view state, intent, and print state, with control characters of a name replaced; a document
+  without optional content has no such lines.
+- A document with an interactive form prints the number of fields, how many are filled, how many are signed, and
+  whether it sets NeedAppearances, between the layers and the signatures; a document without a form has no such line.
+- A document with a language, page labels, embedded files, or PDF/A or PDF/UA metadata prints a line for each, after the
+  form line and before the signatures, and a plain document prints none of them; page label examples are at most four
+  and end with the last page; metadata that cannot be read does not fail the command.
 
 #### Test Scenarios
+
+**InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance**: a file with a language, page
+labels (roman numerals, then decimal numbers, then decimal numbers from 7), an embedded file in the name tree, an
+attachment annotation, and PDF/A-2b and PDF/UA-1 metadata is summarized, and a copy that is also a portfolio; the output
+has `Language: en-US`, `Page labels: page 1 = "i", page 3 = "1", page 5 = "7"`,
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (`yes` for the portfolio),
+`PDF/A: PDF/A-2b`, and `PDF/UA: PDF/UA-1`, in that order between `Tagged:` and `Signatures:`. This scenario is tested by
+`InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance`.
+
+**InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete** (boundary, error path): a
+language that holds a line feed and a bell is one line, `Language: en GB ` with the controls shown as spaces; a catalog
+that lists the second attachment once as an associated file gives
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no`; one that lists it 1,001
+times (one over the limit of the associated files array) gives the same line followed by `, incomplete`. This scenario
+is tested by `InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete`.
+
+**InfoCommand_Run_PlainDocument_PrintsNoFeatureLines**: a plain document is summarized; the output has no `Language:`,
+`Page labels:`, `Embedded files:`, `PDF/A:`, or `PDF/UA:` line. This scenario is tested by
+`InfoCommand_Run_PlainDocument_PrintsNoFeatureLines`.
+
+**InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage**: eight pages with six label ranges give the
+examples of pages 1, 2, and 3 and of the last page, `Page labels: page 1 = "i", page 2 = "1", page 3 = "A",
+page 8 = "III"`. This scenario is tested by `InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage`.
+
+**InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds**: a file whose metadata is not XML prints
+no `PDF/A:` or `PDF/UA:` line and still prints `Signatures: none` with exit code 0; a file whose metadata declares only
+PDF/UA part 2 prints `PDF/UA: PDF/UA-2` and no `PDF/A:` line. This scenario is tested by
+`InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds`.
+
+**InfoCommand_Run_FormDocument_PrintsFormSummary**: a form with five fields, four with a value, and an unsigned
+signature field is summarized, with and without NeedAppearances; the output has `Form: 5 fields (4 filled, 0 signed),
+NeedAppearances no` or `yes`, between the `Tagged:` and `Signatures:` lines. This scenario is tested by
+`InfoCommand_Run_FormDocument_PrintsFormSummary`.
+
+**InfoCommand_Run_NoForm_PrintsNoFormLine**: a plain document is summarized; the output has no `Form:` line. This
+scenario is tested by `InfoCommand_Run_NoForm_PrintsNoFormLine`.
+
+**InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine**: a plain document is summarized; the output has no
+`Optional content` line. This scenario is tested by `InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine`.
+
+**InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState**: a document with a layer that is on and a
+layer that is off for viewing and on for printing is summarized; the output has `Optional content: 2 groups (1 off by
+default)` and the two layer lines with their states, between the `Tagged:` and `Signatures:` lines. This scenario is
+tested by `InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState`.
+
+**InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames**: a document with sixty layers, one named with
+a line feed, is summarized; fifty layer lines and `... and 10 more` are written and the name is on one line. This
+scenario is tested by `InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames`.
 
 **InfoCommand_Run_PlainDocument_PrintsSummary**: A two-page document with a title is summarized;
 the exit code is 0 and the output has the file path, the PDF version, `Pages: 2`, one collapsed

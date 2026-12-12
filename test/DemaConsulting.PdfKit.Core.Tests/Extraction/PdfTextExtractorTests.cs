@@ -12,6 +12,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 ///     case directly, and runs it through the extractor with its documented dependency, the content interpreter. The
 ///     test font has WinAnsiEncoding, a width of 500 for every code, and a descent and ascent of −200 and 800.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class PdfTextExtractorTests
 {
     /// <summary>
@@ -620,7 +621,9 @@ public class PdfTextExtractorTests
     [Fact]
     public void PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap()
     {
-        // Arrange: one glyph of a font that uses the predefined CMap UniJIS-UCS2-H of Adobe-Japan1
+        // Arrange: no provider of predefined CMaps is registered; one glyph of a font that uses the predefined CMap
+        // UniJIS-UCS2-H of Adobe-Japan1
+        PdfPredefinedCMaps.Reset();
         using var document = OpenWithCidFont("BT /F2 10 Tf <3042> Tj ET", "/UniJIS-UCS2-H", "Japan1");
 
         // Act: extract the text
@@ -632,7 +635,7 @@ public class PdfTextExtractorTests
         var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
         Assert.Equal(1, issue.Count);
         Assert.Contains("1 glyph had no Unicode mapping", issue.Message, StringComparison.Ordinal);
-        Assert.Contains("predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available; reference DemaConsulting.PdfKit.CJK", issue.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

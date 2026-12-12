@@ -73,6 +73,17 @@ public sealed class PdfPageImage
     public PdfDictionary Dictionary { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the resources of the content stream the image came from: the resources the content that draws the
+    ///     image runs with (the page's resources, or a form's or Type 3 glyph procedure's effective resources); for an
+    ///     undrawn image, the resource dictionary it was listed from. Null when that content has no resources.
+    /// </summary>
+    /// <remarks>
+    ///     A consumer that decodes an inline image reads the color spaces its <c>/ColorSpace</c> names refer to from
+    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="ColorSpace"/> is already resolved through them.
+    /// </remarks>
+    public PdfDictionary? Resources { get; internal init; }
+
+    /// <summary>
     ///     Gets the width in samples (<c>/Width</c>), or 0 when the dictionary does not give a positive integer.
     /// </summary>
     public int Width { get; internal init; }
@@ -138,6 +149,43 @@ public sealed class PdfPageImage
     public bool Interpolate { get; internal init; }
 
     /// <summary>
+    ///     Gets the <c>/Decode</c> array of the image as numbers, exactly as stored (so the inverted array
+    ///     <c>[1 0 1 0 1 0 1 0]</c> of a CMYK JPEG is returned as it is), or null when the image has none or the array is
+    ///     not usable.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The array maps the samples to color component values: a pair of numbers for each of the image's
+    ///         <see cref="ComponentCount"/> components (a stencil mask has one pair, <c>[0 1]</c> or <c>[1 0]</c>). It
+    ///         is usable when it has exactly that many finite numbers; when the number of components is not known, when
+    ///         it has an even number of values from 2 to 64. An array that is not usable is not returned, and
+    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfExtractionIssueKind.ImageDefect"/> warning
+    ///         for it. A property cannot be named <c>Decode</c> because <see cref="Decode"/> is the method that decodes
+    ///         the data; <see cref="Dictionary"/> has the raw entry.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<double>? DecodeArray { get; internal init; }
+
+    /// <summary>
+    ///     Gets the number of color components of the image's samples, or null when it cannot be told.
+    /// </summary>
+    /// <remarks>
+    ///     1 for a stencil mask and for the <c>DeviceGray</c>, <c>CalGray</c>, <c>Indexed</c>, and <c>Separation</c>
+    ///     color spaces; 3 for <c>DeviceRGB</c>, <c>CalRGB</c>, and <c>Lab</c>; 4 for <c>DeviceCMYK</c>; the <c>/N</c> of
+    ///     an <c>ICCBased</c> color space's profile (1, 3, or 4); the number of colorants of a <c>DeviceN</c> color
+    ///     space. Null when the image has no color space (JPEG 2000 data, which carries its own), the color space is a
+    ///     pattern or a name that is not defined, or the entry is damaged.
+    /// </remarks>
+    public int? ComponentCount { get; internal init; }
+
+    /// <summary>
+    ///     Gets the rendering intent of the image (<c>/Intent</c>): <c>AbsoluteColorimetric</c>,
+    ///     <c>RelativeColorimetric</c>, <c>Saturation</c>, or <c>Perceptual</c>, as written; null when the image has
+    ///     none.
+    /// </summary>
+    public PdfName? Intent { get; internal init; }
+
+    /// <summary>
     ///     Gets the image data as stored, with its filters still applied.
     /// </summary>
     public ReadOnlyMemory<byte> EncodedData { get; internal init; }
@@ -184,6 +232,38 @@ public sealed class PdfPageImage
     ///     Gets the marked-content identifier (<c>/MCID</c>) of the innermost enclosing sequence that has one, or null.
     /// </summary>
     public int? Mcid => MarkedContent?.NearestMcid;
+
+    /// <summary>
+    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReason"/>): fully transparent
+    ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, or placed
+    ///     with no area. <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
+    /// </summary>
+    /// <remarks>
+    ///     Images are always listed with their flags; <see cref="PdfTextExtractionOptions.HiddenText"/> concerns text
+    ///     only. Detection is conservative and from the content alone.
+    /// </remarks>
+    public PdfHiddenReason HiddenReasons { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is hidden for any reason.
+    /// </summary>
+    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image lies entirely outside the clipping region.
+    /// </summary>
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image lies entirely outside the page's crop box.
+    /// </summary>
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is in optional content that is off (its own <c>/OC</c> entry, a
+    ///     marked-content sequence, or a form).
+    /// </summary>
+    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
 
     /// <summary>
     ///     Decodes the image data through its general-purpose filters, stopping before the first image compression

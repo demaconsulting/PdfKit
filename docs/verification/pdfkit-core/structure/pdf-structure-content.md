@@ -105,3 +105,9 @@ it already reported. This scenario is tested by `PdfStructureContent_Issues_Page
 limit of 2 and is followed by an unknown operator is linked; the text pass is truncated and never reaches the operator,
 but the linked issues name it once and name the text limit once. This scenario is tested by
 `PdfStructureContent_Link_TextLimitStopsEarly_KeepsLaterImagePassIssues`.
+
+**PdfStructureContent_LinkExtracted_CancelledToken_ThrowsInLinkingPhases** (error path): with the extraction results
+already in hand and a token that is already cancelled, the grouping of the content and the matching of the references
+throw `OperationCanceledException` (the internal entry point that takes a token with extracted results), and a live
+token links the same results. This scenario is tested by
+`PdfStructureContent_LinkExtracted_CancelledToken_ThrowsInLinkingPhases`.

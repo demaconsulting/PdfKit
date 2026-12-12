@@ -66,6 +66,11 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Begins a marked-content sequence; beyond the depth limit it is counted but not tracked.
     /// </summary>
+    /// <remarks>
+    ///     A <c>BDC /OC</c> sequence is evaluated against the document's optional content. A sequence beyond the depth
+    ///     limit is not tracked, so optional content nested that deep is not evaluated (approximation; the depth limit
+    ///     is reported as an issue).
+    /// </remarks>
     /// <param name="tag">The tag.</param>
     /// <param name="properties">The property list, or null.</param>
     /// <param name="propertiesName">The property list's resource name, or null.</param>
@@ -84,7 +89,10 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        var node = new PdfMarkedContent(tag, properties, propertiesName, frame.MarkedContent, CurrentLocation);
+        // Marked content that names optional content (BDC /OC) is hidden when its group or membership dictionary is
+        // off; the flag is inherited by everything inside, however deep
+        var hidden = tag.Value == "OC" && properties is not null && IsHiddenByOptionalContent(properties, frame.Resolver);
+        var node = new PdfMarkedContent(tag, properties, propertiesName, frame.MarkedContent, CurrentLocation, hidden);
         frame.MarkedContent = node;
         var markedContentEvent = CreateMarkedContentEvent(node);
         _device.BeginMarkedContent(in markedContentEvent);

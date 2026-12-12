@@ -18,6 +18,137 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that the Extraction subsystem selects the letters under regions by an overlap rule on a page with
+    ///     tilted text: a tilted quadrilateral selects exactly its letter, the axis-aligned bounds of that letter reach
+    ///     the next, and a display-space region on a rotated page finds the letters the same way.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule()
+    {
+        // Arrange: two letters on a 45 degree baseline, and the same two on a page rotated by 90 degrees
+        using var tilted = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 0.70710678 0.70710678 -0.70710678 0.70710678 200 200 Tm (AB) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        using var rotated = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 200 Td (AB) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            "/Rotate 90",
+            builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var tiltedText = PdfTextExtractor.Extract(tilted.Pages[0], null, TestContext.Current.CancellationToken);
+        var rotatedText = PdfTextExtractor.Extract(rotated.Pages[0], null, TestContext.Current.CancellationToken);
+        var a = tiltedText.Letters[0];
+
+        // Act and Assert: the letter's own quadrilateral selects it alone by every rule; its bounds also reach B
+        Assert.All(Enum.GetValues<PdfOverlapRule>(), rule => Assert.Equal("A", tiltedText.GetTextIn(a.Quad, rule)));
+        Assert.Equal("AB", tiltedText.GetTextIn(a.Bounds, PdfOverlapRule.Any));
+        Assert.Equal("A", tiltedText.GetTextIn(a.Bounds, PdfOverlapRule.Contained));
+
+        // Assert: on the rotated page the display box of each letter finds that letter, and the text joins both
+        Assert.Equal("B", rotatedText.GetTextIn(rotatedText.Letters[1].DisplayBounds));
+        Assert.Equal("AB", rotatedText.GetTextIn([rotatedText.Letters[0].Quad, rotatedText.Letters[1].Quad]));
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem hides nothing from region text and keeps the other defaults: it
+    ///     reports the text in a region of a page with letters that are hidden or from an annotation as they are.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_RegionText_HiddenLetters_StillSelected()
+    {
+        // Arrange: a visible letter and an invisible letter side by side
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 700 Td (A) Tj 3 Tr (B) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act: select both by a region
+        var selected = text.GetLettersIn(new PdfRectangle(0, 0, 612, 792));
+
+        // Assert: both are selected, and the hidden one still says why it is hidden
+        Assert.Equal(["A", "B"], selected.Select(letter => letter.Text));
+        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem tells a reader from a program what is hidden on a page: a scanned
+    ///     page's invisible text layer, a clipped glyph, an off-layer glyph, and an off-crop-box glyph are flagged with
+    ///     their reasons and counted, and the three handling modes keep, mark, or leave out the hidden letters, with
+    ///     the text of the page identical to <c>0.1.0-beta.1</c> by default.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded()
+    {
+        // Arrange: visible text, invisible text, a glyph clipped out, a glyph in the off layer, and one outside the crop box
+        using var document = OptionalContentTestFile.Open(
+            "BT /F1 10 Tf 72 100 Td (A) Tj 3 Tr (b) Tj 0 Tr ET q 0 0 10 10 re W n BT /F1 10 Tf 72 100 Td (c) Tj ET Q " +
+            "BT /F1 10 Tf 72 100 Td /OC /Off BDC (d) Tj EMC 1 0 0 1 300 300 Tm (e) Tj 1 0 0 1 100 100 Tm (F) Tj ET",
+            pageEntries: "/CropBox [0 0 200 200]");
+        var page = document.Pages[0];
+
+        // Act: extract with each handling
+        var included = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var marked = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: by default all text, each hidden letter with its own reason, and no issue
+        Assert.Equal("AbcdeF", included.Text);
+        Assert.Equal(
+            [
+                PdfHiddenReason.None,
+                PdfHiddenReason.InvisibleRenderMode,
+                PdfHiddenReason.ClippedOut,
+                PdfHiddenReason.OptionalContentHidden,
+                PdfHiddenReason.OutsideCropBox,
+                PdfHiddenReason.None,
+            ],
+            included.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(4, included.HiddenGlyphCount);
+        Assert.Equal(4, included.HiddenGlyphReasonCounts.Count);
+        Assert.Empty(included.Issues);
+
+        // Assert: marking keeps the text and adds one warning with the count; excluding keeps only the visible text
+        Assert.Equal("AbcdeF", marked.Text);
+        var issue = Assert.Single(marked.Issues);
+        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(4, issue.Count);
+        Assert.Equal("AF", excluded.Text);
+        Assert.Equal(4, excluded.HiddenGlyphCount);
+        Assert.Equal(PdfExtractionIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem flags the images of a page that a reader does not see: one in the off
+    ///     layer, one clipped out, one outside the crop box, and one with no area, and lists a visible one unflagged.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HiddenImages_FlaggedByReason()
+    {
+        // Arrange: a visible image, the same image in the off layer, clipped out, outside the crop box, and flattened
+        using var document = OptionalContentTestFile.Open(
+            "q 50 0 0 50 10 10 cm /Im0 Do Q /OC /Off BDC q 50 0 0 50 10 10 cm /Im0 Do Q EMC " +
+            "q 0 0 5 5 re W n 50 0 0 50 100 100 cm /Im0 Do Q q 50 0 0 50 300 300 cm /Im0 Do Q q 50 0 0 0 10 10 cm /Im0 Do Q",
+            resources: "/Properties << /Off 11 0 R >> /XObject << /Im0 12 0 R >>",
+            pageEntries: "/CropBox [0 0 200 200]",
+            more: builder => builder.Stream(12, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0]));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: each image has its own reason
+        Assert.Equal(
+            [
+                PdfHiddenReason.None,
+                PdfHiddenReason.OptionalContentHidden,
+                PdfHiddenReason.ClippedOut,
+                PdfHiddenReason.OutsideCropBox,
+                PdfHiddenReason.ZeroSize,
+            ],
+            images.Select(image => image.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Proves that a damaged page with a CID font that has no ToUnicode map reports its defects, the unmapped glyphs
     ///     of the font, and its image defects, from the text and the image extractors, in the same terms.
     /// </summary>
@@ -226,6 +357,13 @@ public class ExtractionSubsystemTests
             [(PdfPageImageSource.XObject, true), (PdfPageImageSource.XObject, true), (PdfPageImageSource.Inline, true), (PdfPageImageSource.XObject, false)],
             images.Select(image => (image.Source, image.IsDrawn)));
         Assert.Equal("Im1", images[3].ResourceName!.Value);
+
+        // Assert: each image carries the resources of the content it came from: the form's own for the form's image,
+        // the page's for the inline image and the undrawn image
+        Assert.NotSame(page.Resources, images[0].Resources);
+        Assert.Same(images[0].Resources, images[1].Resources);
+        Assert.Same(page.Resources, images[2].Resources);
+        Assert.Same(page.Resources, images[3].Resources);
     }
 
     /// <summary>
@@ -316,5 +454,79 @@ public class ExtractionSubsystemTests
         Assert.Throws<PdfFormatException>(() => xObjects[0].Decode());
         Assert.Equal(2, inline.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
         Assert.All(inline, image => Assert.Equal(1003, image.Dictionary.Count));
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem extracts annotation text only on request: a filled form is read as
+    ///     before by default, and with widgets selected the appearance text is tagged letter by letter, the value of a
+    ///     widget without an appearance is reported from the form, and a hidden annotation is skipped.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters()
+    {
+        // Arrange: page text, a text field with an appearance, a field without one, and a hidden field
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 12 0 R 13 0 R",
+            builder =>
+            {
+                builder.Object(10, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann Lee) /Rect [100 600 200 612] /AP << /N 11 0 R >> >>");
+                AppearanceTestFile.Form(builder, 11, "[0 0 100 12]", AppearanceTestFile.Text("AnnLee"));
+                builder.Object(12, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (city) /V (Oslo) /Rect [100 580 200 592] >>");
+                builder.Object(13, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (secret) /V (x) /F 2 /Rect [100 560 200 572] >>");
+            },
+            "BT /F1 10 Tf 72 700 Td (Form) Tj ET",
+            "/AcroForm << /Fields [10 0 R 12 0 R 13 0 R] >>");
+        var page = document.Pages[0];
+
+        // Act: extract by default and with widgets selected
+        var plain = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var filled = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken);
+
+        // Assert: the default is the page alone
+        Assert.Equal("Form", plain.Text);
+        Assert.Empty(plain.AnnotationTexts);
+
+        // Assert: the appearance letters are tagged, the value without an appearance has no letters, the hidden field is counted
+        Assert.Equal("Form\nAnnLee\nOslo", filled.Text);
+        Assert.Equal(["name", "city"], filled.AnnotationTexts.Select(entry => entry.FieldName).ToArray());
+        Assert.Equal(
+            [PdfAnnotationTextSource.Appearance, PdfAnnotationTextSource.FormValue],
+            filled.AnnotationTexts.Select(entry => entry.Source).ToArray());
+        Assert.Equal(6, filled.Letters.Count(letter => letter.SourceFieldName == "name"));
+        Assert.Equal(10, filled.Letters.Count);
+        Assert.Equal(1, Assert.Single(filled.Issues).Count);
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem gives the typed image parameters: a CMYK JPEG's inverted decode array
+    ///     is returned as stored with four components and an intent, and an image with a decode array of the wrong
+    ///     length is listed without it and reported once as an image defect with the page.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported()
+    {
+        // Arrange: an inverted CMYK image with an intent, and an RGB image with only two decode values
+        var data = new byte[] { 0, 0, 0, 0 };
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0] /Intent /Saturation", data)
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Decode [0 1]", data));
+
+        // Act: list the images through the extractor and read its issues
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+
+        // Assert: the CMYK image's parameters as stored
+        Assert.Equal([1.0, 0, 1, 0, 1, 0, 1, 0], images[0].DecodeArray);
+        Assert.Equal((4, "Saturation"), (images[0].ComponentCount, images[0].Intent!.Value));
+
+        // Assert: the RGB image is listed without the unusable array, which is reported once for the page
+        Assert.Null(images[1].DecodeArray);
+        Assert.Equal(3, images[1].ComponentCount);
+        var issue = Assert.Single(extractor.Issues);
+        Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
     }
 }

@@ -17,6 +17,123 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 public class PdfDocumentTests
 {
     /// <summary>
+    ///     Proves that the form member is null for a document without a form, is read on first access, and throws once
+    ///     the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Form_Lazy_NullWithoutAcroForm()
+    {
+        // Arrange: a created document, which has no form, and a file with one
+        var document = AnnotationTestFile.CreateDocument(1);
+        using var withForm = FormTestFile.Open("<< /Fields [10 0 R] >>", ["<< /T (a) /FT /Tx /V (x) >>"]);
+
+        // Act: read the forms, then dispose the first document
+        var none = document.Form;
+        var form = withForm.Form;
+        document.Dispose();
+
+        // Assert: no form for the created document, the field for the file, and a throw after disposal
+        Assert.Null(none);
+        Assert.Equal("x", Assert.Single(form!.Fields).Value);
+        Assert.Throws<ObjectDisposedException>(() => document.Form);
+    }
+
+    /// <summary>
+    ///     Proves that the embedded files member is never null, is empty for a document that embeds nothing, is read
+    ///     on first access and cached, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached()
+    {
+        // Arrange: a created document, which embeds nothing, and a file with one attachment
+        var document = AnnotationTestFile.CreateDocument(1);
+        using var withFile = EmbeddedFileTestFile.Open(
+            "/AF [10 0 R]",
+            [EmbeddedFileTestFile.Spec("(a.txt)", 20)],
+            more: builder => EmbeddedFileTestFile.Stream(builder, 20, EmbeddedFileTestFile.Bytes("a")));
+
+        // Act: read the lists twice, then dispose the first document
+        var none = document.EmbeddedFiles;
+        var files = withFile.EmbeddedFiles;
+        var again = withFile.EmbeddedFiles;
+        document.Dispose();
+
+        // Assert: empty for the created document, the file for the other (cached), and a throw after disposal
+        Assert.Empty(none);
+        Assert.Equal("a.txt", Assert.Single(files).Name);
+        Assert.Same(files, again);
+        Assert.Throws<ObjectDisposedException>(() => document.EmbeddedFiles);
+    }
+
+    /// <summary>
+    ///     Proves that the language member is the catalog's <c>/Lang</c> text, null when it is absent, empty, or not a
+    ///     string, never throws for a damaged value, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Language_CatalogLang_TextOrNull()
+    {
+        // Arrange: documents with a language, a UTF-16 language, an empty one, a number, a missing reference, and none
+        using var english = PageLabelTestFile.Open(1, "/Lang (en-US)");
+        using var utf16 = PageLabelTestFile.Open(1, $"/Lang {EmbeddedFileTestFile.Utf16("de-\u00C4")}");
+        using var empty = PageLabelTestFile.Open(1, "/Lang ()");
+        using var number = PageLabelTestFile.Open(1, "/Lang 5");
+        using var missing = PageLabelTestFile.Open(1, "/Lang 99 0 R");
+        using var none = PageLabelTestFile.Open(1, string.Empty);
+        var disposed = PageLabelTestFile.Open(1, "/Lang (en)");
+        disposed.Dispose();
+
+        // Act and assert: the text, or null
+        Assert.Equal("en-US", english.Language);
+        Assert.Equal("de-\u00C4", utf16.Language);
+        Assert.Null(empty.Language);
+        Assert.Null(number.Language);
+        Assert.Null(missing.Language);
+        Assert.Null(none.Language);
+        Assert.Throws<ObjectDisposedException>(() => disposed.Language);
+    }
+
+    /// <summary>
+    ///     Proves that the typed XMP member reads the same metadata stream as the XMP text member, returns a new object
+    ///     on each call, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed()
+    {
+        // Arrange: a document whose metadata is an element-form packet
+        var document = XmpTestPackets.Open(XmpTestPackets.ElementForm);
+
+        // Act: read twice, and read the text form
+        var first = document.GetXmpInfo()!;
+        var second = document.GetXmpInfo()!;
+        var text = document.GetXmpMetadata();
+
+        // Assert: equal content in separate objects, from the same stream
+        Assert.NotSame(first, second);
+        Assert.Equal(first.Title, second.Title);
+        Assert.Contains("<dc:title>", text, StringComparison.Ordinal);
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => document.GetXmpInfo());
+    }
+
+    /// <summary>
+    ///     Proves that metadata written with <see cref="PdfDocument.SetXmpMetadata(string)"/> is read by the typed view.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack()
+    {
+        // Arrange: a created document with PDF/A-1b metadata set
+        using var document = AnnotationTestFile.CreateDocument(1);
+        document.SetXmpMetadata(XmpTestPackets.Wrap(
+            "<rdf:Description xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"1\" pdfaid:conformance=\"B\"/>"));
+
+        // Act: read the typed view
+        var info = document.GetXmpInfo()!;
+
+        // Assert: the claim
+        Assert.Equal("PDF/A-1b", info.PdfA!.ToString());
+    }
+
+    /// <summary>
     ///     Proves that opening from a stream reads from the current position and leaves the stream open.
     /// </summary>
     [Fact]
@@ -56,7 +173,7 @@ public class PdfDocumentTests
         stream.Position = start;
 
         // Act: open with sharing, then change the marker string in the stream's buffer before it is first read
-        using var document = PdfDocument.Open(stream, null, shareMemoryStreamBuffer: true);
+        using var document = PdfDocument.Open(stream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
         Assert.True(stream.TryGetBuffer(out var segment));
         var marker = segment.AsSpan().IndexOf("AAAA"u8);
         "BBBB"u8.CopyTo(segment.AsSpan()[marker..]);
@@ -85,12 +202,12 @@ public class PdfDocumentTests
         using var wrapped = new BufferedStream(new MemoryStream(MarkerFile()));
 
         // Act: open each, then change the marker in the buffers they were read from
-        using var first = PdfDocument.Open(hiddenStream, null, shareMemoryStreamBuffer: true);
+        using var first = PdfDocument.Open(hiddenStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
         "BBBB"u8.CopyTo(hidden.AsSpan(hidden.AsSpan().IndexOf("AAAA"u8)));
-        using var second = PdfDocument.Open(copiedStream, null, shareMemoryStreamBuffer: false);
+        using var second = PdfDocument.Open(copiedStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = false });
         Assert.True(copiedStream.TryGetBuffer(out var segment));
         "BBBB"u8.CopyTo(segment.AsSpan()[segment.AsSpan().IndexOf("AAAA"u8)..]);
-        using var third = PdfDocument.Open(wrapped, null, shareMemoryStreamBuffer: true);
+        using var third = PdfDocument.Open(wrapped, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
 
         // Assert: the documents copied the original text, and the streams are still open
         Assert.Equal("AAAA", Assert.IsType<PdfString>(first.Resolve(first.Catalog["Marker"])).ToText());
@@ -1528,6 +1645,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentNullException>(() => document.SetXmpMetadata((XDocument)null!));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<open>"));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<!DOCTYPE x><x/>"));
+        Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XDocumentType("x", null, null, "<!ENTITY e 'v'>"), new XElement("x"))));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XElement("x", "\u0001"))));
         Assert.False(document.Catalog.ContainsKey(PdfName.Metadata));
     }
@@ -1668,6 +1786,86 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that a full save completes the structure it was given with the bookkeeping entries: the parent tree,
+    ///     the next key, the page's structure parents and tab order, and the catalog's language.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_TaggedPage_WritesBookkeepingEntries()
+    {
+        // Arrange: a document with the language de-DE and one tagged page with an identified paragraph
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.Language = "de-DE";
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        element.Id = "p1";
+        using (content.Tag(element))
+        {
+            content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+        }
+
+        content.Finish();
+        element.End();
+
+        // Act: save and open the result
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the saved file has the parent tree with the paragraph, the next key, the identifier tree, the page
+        // entries, and the language
+        var root = Assert.IsType<PdfDictionary>(saved.Resolve(saved.Catalog["StructTreeRoot"]));
+        var parentTree = Assert.IsType<PdfDictionary>(saved.Resolve(root["ParentTree"]));
+        var numbers = Assert.IsType<PdfArray>(parentTree["Nums"]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(numbers[0]).Value);
+        Assert.Single(Assert.IsType<PdfArray>(numbers[1]));
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(root["ParentTreeNextKey"]).Value);
+        Assert.True(root.ContainsKey("IDTree"));
+        var savedPage = saved.Pages[0].Dictionary;
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(savedPage["StructParents"]).Value);
+        Assert.Equal("S", Assert.IsType<PdfName>(savedPage["Tabs"]).Value);
+        Assert.Equal("de-DE", ((PdfString)saved.Catalog["Lang"]).ToText());
+    }
+
+    /// <summary>
+    ///     Proves that saving a document with a larger structure repeatedly keeps the same parent tree and identifier
+    ///     tree objects and the same file size.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects()
+    {
+        // Arrange: 40 identified tagged pages, so both trees have several nodes
+        using var document = PdfDocument.Create();
+        using var root = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        for (var index = 0; index < 40; index++)
+        {
+            var content = document.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = root.BeginChild(PdfStandardStructureType.P);
+            element.Id = "id-" + index;
+            using (content.Tag(element))
+            {
+                content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+            }
+
+            content.Finish();
+        }
+
+        root.End();
+        PdfObject TreeRoot(string key) =>
+            Assert.IsType<PdfDictionary>(document.Resolve(document.Catalog["StructTreeRoot"]))[key];
+
+        // Act: save twice and once more
+        _ = document.ToArray();
+        var parentTree = TreeRoot("ParentTree");
+        var idTree = TreeRoot("IDTree");
+        var size = document.ToArray().Length;
+        _ = document.ToArray();
+
+        // Assert: the roots are the same objects, and the file does not grow
+        Assert.Equal(parentTree, TreeRoot("ParentTree"));
+        Assert.Equal(idTree, TreeRoot("IDTree"));
+        Assert.Equal(size, document.ToArray().Length);
+    }
+
+    /// <summary>
     ///     Proves that page indexes are found by page dictionary and follow page edits.
     /// </summary>
     [Fact]
@@ -1692,6 +1890,411 @@ public class PdfDocumentTests
         Assert.Equal(0, after);
         Assert.Null(document.FindPageIndex(new PdfDictionary()));
     }
+
+    /// <summary>
+    ///     Proves that a damaged page tree does not make <see cref="PdfDocument.Pages"/> throw: the pages that can be
+    ///     read are returned and what was skipped is in <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues()
+    {
+        // Arrange: a tree whose kids are a page, a dangling reference, the root again (a cycle), and a second page
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 9 0 R 2 0 R 4 0 R] /Count 3 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: read the pages and the issues
+        var pages = document.Pages;
+        var issues = document.Issues;
+
+        // Assert: both pages are found; the skipped kid and the cycle are reported, in tree order
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(2, document.PageCount);
+        Assert.Equal(
+            [PdfExtractionIssueKind.PageTreeCycle, PdfExtractionIssueKind.SkippedPageTreeNode],
+            issues.Select(issue => issue.Kind));
+        Assert.Equal(new PdfObjectId(2, 0), issues[0].ObjectId);
+        Assert.Equal(1, issues[1].Count);
+    }
+
+    /// <summary>
+    ///     Proves that a document whose catalog has no page tree has no pages instead of throwing, and reports a page
+    ///     access failure.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure()
+    {
+        // Arrange: a catalog without /Pages
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: read the pages and the issues
+        var count = document.PageCount;
+        var issues = document.Issues;
+
+        // Assert: no pages and one failure
+        Assert.Equal(0, count);
+        Assert.Equal(PdfExtractionIssueKind.PageAccessFailure, Assert.Single(issues).Kind);
+    }
+
+    /// <summary>
+    ///     Proves that a clean document has no issues.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_CleanDocument_Empty()
+    {
+        // Arrange: a well-formed one-page document
+        using var document = PdfDocument.Open(SimpleFile());
+
+        // Act: read the issues and validate the pages
+        var issues = document.Issues;
+        var validated = document.ValidatePages();
+
+        // Assert: nothing to report
+        Assert.Empty(issues);
+        Assert.Empty(validated);
+    }
+
+    /// <summary>
+    ///     Proves that an object a repaired file defines twice is reported with its identity and both offsets.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject()
+    {
+        // Arrange: no cross-reference data, and object 3 defined twice
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>")
+            .Object(3, "(old)");
+        var earlier = builder.ObjectOffsets[3];
+        builder.Object(3, "(new)");
+        var later = builder.ObjectOffsets[3];
+        using var document = PdfDocument.Open(builder.Build());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: one replaced-object issue naming the object and the offsets of both definitions
+        Assert.True(document.IsRepaired);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind);
+        Assert.Equal(new PdfObjectId(3, 0), issue.ObjectId);
+        Assert.Equal(earlier.ToString(CultureInfo.InvariantCulture), issue.Context["earlierOffset"]);
+        Assert.Equal(later.ToString(CultureInfo.InvariantCulture), issue.Context["laterOffset"]);
+    }
+
+    /// <summary>
+    ///     Proves that replacements beyond the number recorded individually are summarized with a count.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap()
+    {
+        // Arrange: object 3 defined 150 times, 149 replacements
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        for (var index = 0; index < 150; index++)
+        {
+            builder.Object(3, "(v)");
+        }
+
+        using var document = PdfDocument.Open(builder.Build());
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: 100 individual issues and a summary of the other 49
+        Assert.Equal(101, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.ReplacedObject, issue.Kind));
+        Assert.Equal(49, issues[^1].Count);
+        Assert.Null(issues[^1].ObjectId);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfDocument.ValidatePages"/> reports dangling and non-stream <c>/Contents</c> entries
+    ///     with the page, and that <see cref="PdfDocument.Issues"/> does not before the check.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents()
+    {
+        // Arrange: page 0 lists a stream, a dangling reference, and a dictionary; page 1 has a dangling /Contents
+        using var document = PdfDocument.Open(DamagedContentsFile());
+        var before = document.Issues;
+
+        // Act: validate the pages
+        var issues = document.ValidatePages();
+
+        // Assert: nothing before; three issues after, naming the page, the object, and the entry
+        Assert.Empty(before);
+        Assert.Equal(3, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind));
+        Assert.Equal([0, 0, 1], issues.Select(issue => issue.PageIndex));
+        Assert.Equal([new PdfObjectId(9, 0), new PdfObjectId(6, 0), new PdfObjectId(10, 0)], issues.Select(issue => issue.ObjectId));
+        Assert.Equal(["1", "2", "0"], issues.Select(issue => issue.Context["entry"]));
+        Assert.Equal(issues.Count, document.Issues.Count);
+    }
+
+    /// <summary>
+    ///     Proves that validating the pages again returns the same issues and does not add any.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ValidatePages_Idempotent()
+    {
+        // Arrange: a document with damaged content entries
+        using var document = PdfDocument.Open(DamagedContentsFile());
+
+        // Act: validate twice
+        var first = document.ValidatePages();
+        var second = document.ValidatePages();
+
+        // Assert: the same issues, and the document reports them once
+        Assert.Equal(first, second);
+        Assert.Equal(3, document.Issues.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the page content check records at most the cap of issues and then one that says so.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue()
+    {
+        // Arrange: one page whose /Contents lists 1005 dangling references
+        var references = string.Join(' ', Enumerable.Repeat("99 0 R", 1005));
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R /Contents [{references}] >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+
+        // Act: validate the pages
+        var issues = document.ValidatePages();
+
+        // Assert: 1000 content issues and the limit issue last
+        Assert.Equal(1001, issues.Count);
+        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issues[999].Kind);
+        Assert.Equal(PdfExtractionIssueKind.IssueLimitReached, issues[^1].Kind);
+        Assert.Equal("PageContentIssues", issues[^1].LimitName);
+    }
+
+    /// <summary>
+    ///     Proves that every source of an <c>Open</c> overload that takes options validates the pages when asked to,
+    ///     so that the issues are available at once.
+    /// </summary>
+    /// <param name="source">The kind of source: path, array, memory, or stream.</param>
+    [Theory]
+    [InlineData("path")]
+    [InlineData("array")]
+    [InlineData("memory")]
+    [InlineData("stream")]
+    public void PdfDocument_Open_ValidatePagesOption_IssuesAvailable(string source)
+    {
+        // Arrange: a document with damaged content entries, and the options that validate
+        var data = DamagedContentsFile();
+        var options = new PdfOpenOptions { ValidatePages = true };
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("document.pdf", data);
+
+        // Act: open it from the source
+        using var document = source switch
+        {
+            "path" => PdfDocument.Open(workspace.PathOf("document.pdf"), null, options),
+            "array" => PdfDocument.Open(data, null, options),
+            "memory" => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, options),
+            _ => PdfDocument.Open(new MemoryStream(data), null, options),
+        };
+
+        // Assert: the content issues are there without calling ValidatePages
+        Assert.Equal(3, document.Issues.Count(issue => issue.Kind == PdfExtractionIssueKind.InvalidPageContents));
+    }
+
+    /// <summary>
+    ///     Proves that options that do not ask for validation, and the plain overloads, leave the content check to the
+    ///     caller, and that options are required.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException()
+    {
+        // Arrange: a document with damaged content entries
+        var data = DamagedContentsFile();
+
+        // Act: open with default options
+        using var document = PdfDocument.Open(data, null, new PdfOpenOptions());
+
+        // Assert: no content issues until validated; every overload refuses null options
+        Assert.Empty(document.Issues);
+        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open("document.pdf", null, (PdfOpenOptions)null!));
+        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(data, null, (PdfOpenOptions)null!));
+        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, (PdfOpenOptions)null!));
+        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new MemoryStream(data), null, (PdfOpenOptions)null!));
+    }
+
+    /// <summary>
+    ///     Proves that the call shapes of the first beta release still compile and bind to the same overloads after the
+    ///     overloads with options were added (the first release has only the overloads with an optional password); the
+    ///     test is as much about compiling as about running.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_BetaOneCallShapes_StillBind()
+    {
+        // Arrange: a document and the argument shapes of the first release
+        var data = SimpleFile();
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("document.pdf", data);
+        var path = workspace.PathOf("document.pdf");
+
+        // Act: the shapes that could have become ambiguous with a null or default argument
+        using var fromPath = PdfDocument.Open(path, null);
+        using var fromPathOnly = PdfDocument.Open(path);
+        using var fromPathNamed = PdfDocument.Open(path, password: null);
+        using var fromArray = PdfDocument.Open(data, null);
+        using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data), null);
+        using var fromStream = PdfDocument.Open(new MemoryStream(data), null);
+        using var fromStreamOnly = PdfDocument.Open(new MemoryStream(data));
+        using var fromStreamNamed = PdfDocument.Open(new MemoryStream(data), password: null);
+        Func<Stream, string?, PdfDocument> streamGroup = PdfDocument.Open;
+        Func<string, string?, PdfDocument> pathGroup = PdfDocument.Open;
+
+        // Assert: all of them opened the document, and the method groups bind to the password overloads
+        Assert.All(
+            new[] { fromPath, fromPathOnly, fromPathNamed, fromArray, fromMemory, fromStream, fromStreamOnly, fromStreamNamed },
+            document => Assert.Equal(1, document.PageCount));
+        using var viaStreamGroup = streamGroup(new MemoryStream(data), null);
+        using var viaPathGroup = pathGroup(path, null);
+        Assert.Equal(1, viaStreamGroup.PageCount);
+        Assert.Equal(1, viaPathGroup.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that the shared-buffer option behaves as asked: set, it reads the visible buffer in place; unset or
+    ///     default, it copies; and it can be combined with page validation.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet()
+    {
+        // Arrange: two growable streams (visible buffers) holding the marker file
+        using var sharedStream = new MemoryStream();
+        sharedStream.Write(MarkerFile());
+        sharedStream.Position = 0;
+        using var copiedStream = new MemoryStream();
+        copiedStream.Write(MarkerFile());
+        copiedStream.Position = 0;
+        var defaults = new PdfOpenOptions();
+
+        // Act: open one with the option and one with the default options, then change both buffers
+        using var shared = PdfDocument.Open(sharedStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true, ValidatePages = true });
+        using var copied = PdfDocument.Open(copiedStream, null, defaults);
+        Assert.True(sharedStream.TryGetBuffer(out var sharedSegment));
+        Assert.True(copiedStream.TryGetBuffer(out var copiedSegment));
+        "BBBB"u8.CopyTo(sharedSegment.AsSpan()[sharedSegment.AsSpan().IndexOf("AAAA"u8)..]);
+        "BBBB"u8.CopyTo(copiedSegment.AsSpan()[copiedSegment.AsSpan().IndexOf("AAAA"u8)..]);
+
+        // Assert: only the shared document sees the change, the default is off, and the stream was left at its start
+        Assert.False(defaults.ShareMemoryStreamBuffer);
+        Assert.Equal("BBBB", Assert.IsType<PdfString>(shared.Resolve(shared.Catalog["Marker"])).ToText());
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(copied.Resolve(copied.Catalog["Marker"])).ToText());
+        Assert.Equal(0, sharedStream.Position);
+        Assert.True(sharedStream.CanRead);
+    }
+
+    /// <summary>
+    ///     Proves that replacing an object discards the page tree issues and the content check, so that the tree is
+    ///     walked again.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_AfterSetObject_WalkedAgain()
+    {
+        // Arrange: an intact document whose content has been checked
+        using var document = PdfDocument.Open(SimpleFile());
+        var before = document.ValidatePages();
+
+        // Act: replace the page tree root with one that lists a dangling kid and a page
+        document.SetObject(
+            new PdfObjectId(2, 0),
+            new PdfDictionary
+            {
+                [PdfName.Type] = PdfName.Pages,
+                [PdfName.Kids] = new PdfArray([new PdfReference(99, 0), new PdfReference(3, 0)]),
+            });
+        var after = document.Issues;
+
+        // Assert: clean before; the skipped kid is reported afterwards
+        Assert.Empty(before);
+        Assert.Equal(PdfExtractionIssueKind.SkippedPageTreeNode, Assert.Single(after).Kind);
+        Assert.Equal(1, document.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that after a structural page edit the issues are found by walking the tree again.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_AfterPageEdit_WalksTreeAgain()
+    {
+        // Arrange: a new document with one page added
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.Letter);
+
+        // Act: read the issues after the edit
+        var issues = document.Issues;
+
+        // Assert: the edited tree is clean
+        Assert.Empty(issues);
+        Assert.Equal(1, document.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that the issue members refuse use after disposal.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_Disposed_ThrowsObjectDisposedException()
+    {
+        // Arrange: a disposed document
+        var document = PdfDocument.Open(SimpleFile());
+        document.Dispose();
+
+        // Act / Assert: both members refuse
+        Assert.Throws<ObjectDisposedException>(() => document.Issues);
+        Assert.Throws<ObjectDisposedException>(() => document.ValidatePages());
+    }
+
+    /// <summary>
+    ///     Proves that every extraction issue kind has the explicit numeric value that is never renumbered or reused.
+    /// </summary>
+    [Fact]
+    public void PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues()
+    {
+        // Assert: the values of the kinds added for document-level issues
+        Assert.Equal(11, (int)PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Equal(12, (int)PdfExtractionIssueKind.SkippedPageTreeNode);
+        Assert.Equal(13, (int)PdfExtractionIssueKind.InvalidPageContents);
+        Assert.Equal(14, (int)PdfExtractionIssueKind.ReplacedObject);
+        Assert.Equal(15, (int)PdfExtractionIssueKind.PageAccessFailure);
+    }
+
+    /// <summary>
+    ///     Builds a two-page file whose first page lists a stream, a dangling reference, and a dictionary in
+    ///     <c>/Contents</c>, and whose second page has a dangling <c>/Contents</c>.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] DamagedContentsFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [5 0 R 9 0 R 6 0 R] >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R >>")
+            .Stream(5, string.Empty, Encoding.ASCII.GetBytes("q Q"))
+            .Object(6, "<< /Not /AStream >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
 
     /// <summary>
     ///     Builds an XMP packet with a Dublin Core title, wrapped in the packet processing instructions.

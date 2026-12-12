@@ -1,0 +1,137 @@
+---
+# PdfEmbeddedFiles Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfEmbeddedFiles unit of the Document subsystem: the snapshot of the files embedded in a
+#   document (name tree, file attachment annotations, associated files) with their names, descriptive entries, and
+#   lazily decoded data, and the portfolio description, read within bounds and without failing on damage
+#   (PdfEmbeddedFiles, PdfEmbeddedFile, PdfEmbeddedFileSource, PdfPortfolio, and PdfPortfolioField)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfEmbeddedFiles Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfEmbeddedFiles-NameTree
+                title: >-
+                  The PdfEmbeddedFiles unit shall list the files of the catalog's embedded-files name tree (flat or with
+                  kids) in tree order, each with the key it has in the tree, taking the embedded file stream from the
+                  /EF entry of its file specification, and list a file reached in more than one place once, with the
+                  places it was found as flags.
+                justification: |
+                  The name tree is where a PDF reader lists the attachments of a document; a file that is also an
+                  associated file or an annotation must not appear twice.
+                tests:
+                  - PdfEmbeddedFiles_NameTree_FlatAndKids_ListedInOrder
+                  - PdfEmbeddedFiles_Associated_CatalogAndPage_ListedOnce
+                  - PdfEmbeddedFiles_NameTreeCycle_Terminates
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Annotations
+                title: >-
+                  The PdfEmbeddedFiles unit shall list the file specifications of file attachment annotations in page
+                  order and then the order of each page's /Annots array, each with the zero-based index of its page and
+                  the annotation object of the page when it can be listed, and ignore annotations of other subtypes.
+                justification: |
+                  A file attached at a place on a page is an annotation, and a consumer that shows or extracts it needs
+                  the page and the annotation (its icon, position, and contents).
+                tests:
+                  - PdfEmbeddedFiles_Annotations_FileAttachment_PageAndAnnotation
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Associated
+                title: >-
+                  The PdfEmbeddedFiles unit shall list the associated files (/AF) of the catalog and then of each page
+                  in page order, the page ones with their page index, each with its relationship.
+                justification: |
+                  Associated files carry the source data of a document, such as the XML of a hybrid invoice, together
+                  with how they relate to it.
+                tests:
+                  - PdfEmbeddedFiles_Associated_CatalogAndPage_ListedOnce
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Names
+                title: >-
+                  The PdfEmbeddedFiles unit shall name each file by the Unicode name (/UF) decoded as a text string,
+                  else the name (/F), else its name-tree key, and keep every file when a key occurs twice.
+                justification: |
+                  Producers write the name in different entries and encodings; the consumer wants one decoded name and
+                  must still be able to tell files apart when a damaged tree repeats a key.
+                tests:
+                  - PdfEmbeddedFiles_Names_UfPreferredOverF_Decoded
+                  - PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Properties
+                title: >-
+                  The PdfEmbeddedFiles unit shall give each file's description (/Desc), media type (the stream's
+                  /Subtype name decoded), relationship (/AFRelationship), stated size (/Params /Size, when a
+                  non-negative integer), stored size, creation and modification dates (/Params, as PDF dates), checksum
+                  (/Params /CheckSum as lowercase hexadecimal digits), and collection item (/CI) as text, and read a
+                  missing entry or an entry that is not valid as absent.
+                justification: |
+                  The descriptive entries tell a consumer what a file is before it decodes anything; a damaged entry
+                  must not hide the file.
+                tests:
+                  - PdfEmbeddedFiles_Properties_DescSizeDatesChecksumMediaRelationship
+                  - PdfEmbeddedFiles_DamagedParams_WarnsAndNull
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Data
+                title: >-
+                  The PdfEmbeddedFiles unit shall decode a file's data only when asked, through all of the stream's
+                  filters and afresh on each call, as an array or a read-only stream, with each filter's output limited
+                  to 512 MiB or to a caller's smaller limit (an invalid limit rejected and an exceeded one reported as a
+                  format error), give the decrypted data of an encrypted document, and compare the MD5 digest of the
+                  data with a 16-byte checksum the document states, answering nothing when there is none.
+                justification: |
+                  A hostile attachment must not exhaust memory when a consumer extracts it, and a consumer that verifies
+                  integrity needs to know the result of the document's own checksum.
+                tests:
+                  - PdfEmbeddedFiles_GetBytes_FlateDecoded
+                  - PdfEmbeddedFiles_GetBytes_MaxBytesExceeded_Throws
+                  - PdfEmbeddedFiles_OpenRead_ReadsDecodedBytes
+                  - PdfEmbeddedFiles_VerifyCheckSum_MatchesAndMismatches
+                  - PdfEmbeddedFiles_EncryptedDocument_BytesDecrypted
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Portfolio
+                title: >-
+                  The PdfEmbeddedFiles unit shall give the portfolio description when the catalog has a /Collection
+                  dictionary (and none otherwise): the initial document, the view (details by default), the schema
+                  fields with their key, name, type, order, visibility, and whether they can be edited, in order, and
+                  the sort keys.
+                justification: |
+                  The presence of a collection is how a consumer recognizes a portfolio, and its schema names the
+                  columns that the files' collection items fill.
+                tests:
+                  - PdfEmbeddedFiles_Portfolio_SchemaAndViewRead
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Bounds
+                title: >-
+                  The PdfEmbeddedFiles unit shall bound the read: the name tree with the limits of the name tree reader,
+                  at most 10,000 files, at most 1,000,000 page annotation entries scanned, at most 1,000 entries read
+                  from each associated files array, at most 1,000 portfolio schema fields, at most 100 collection item
+                  entries per file, and names and descriptions cut at fixed lengths, listing the files read when a limit
+                  is reached and marking the snapshot as truncated.
+                justification: |
+                  A hostile document can list millions of files, annotations, or fields; fixed bounds keep the listing
+                  within memory and time while the files before the limit stay usable.
+                tests:
+                  - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
+                  - PdfEmbeddedFiles_TooManyFiles_ListedUpToLimit
+                  - PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut
+                  - PdfEmbeddedFiles_AnnotationScanBeyondLimit_StoppedAndReported
+                  - PdfEmbeddedFiles_PortfolioBounds_FieldsAndKeysCutAndReported
+                  - PdfEmbeddedFiles_CollectionItemBeyondLimit_CutAndReported
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Issues
+                title: >-
+                  The PdfEmbeddedFiles unit shall report each defect it tolerates (a specification without an embedded
+                  stream, an external file name, an invalid date, size, or checksum, a repeated key, a cut name, a
+                  damaged portfolio field) as an embedded file defect issue and each limit as a limit-reached issue
+                  naming the limit, once per message, at most 100 defects followed by one that says so, with the limit
+                  issues always kept, and never fail for malformed data.
+                justification: |
+                  A consumer must be able to tell that a list is incomplete or that a file could not be used, without
+                  the read throwing for the damage that real files have.
+                tests:
+                  - PdfEmbeddedFiles_NoEmbeddedStream_SkippedWithIssue
+                  - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
+                  - PdfEmbeddedFiles_DamagedParams_WarnsAndNull

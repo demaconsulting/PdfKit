@@ -2,7 +2,8 @@
 
 #### Verification Approach
 
-The internal `NameTreeReader` unit is verified with unit tests in `Document/NameTreeReaderTests.cs`. Trees are built
+The internal `NameTreeReader` unit is verified with unit tests in `Document/NameTreeReaderTests.cs` (both the lookup and
+the full read). Trees are built
 from object-model dictionaries over the in-memory `TestObjectResolver`, which also produces objects that cannot be
 loaded (a reference to itself); no document is involved. The node budget is proven through the internal overload
 with a small limit rather than a tree of a million nodes.
@@ -20,6 +21,8 @@ N/A - standard test environment.
 - Every kid entry and every `/Names` pair is charged to the budget before it is read, repeated references and leaves
   sharing one huge `/Names` array included, so neither a huge `/Kids` array nor a shared huge `/Names` array can be
   searched beyond the budget.
+- Every pair of a tree is read in order by `ReadAll`, whatever the limits say, within the same bounds, with truncation
+  reported.
 
 #### Test Scenarios
 
@@ -55,3 +58,21 @@ budget finds it; the test asserts results, never timing or memory. This scenario
 
 **NameTreeReader_Find_DamagedNodes_Skipped** (error path): a cyclic kid and value, a missing root, a root that is not a
 dictionary, and a null key. This scenario is tested by `NameTreeReader_Find_DamagedNodes_Skipped`.
+
+**NameTreeReader_ReadAll_KidsAndWrongLimits_EveryPairInOrder**: a root with its own pair, a kid with wrong limits, and a
+kid with a name key, an indirect value, a repeated key, and an odd last element give the pairs in tree order with the
+repeat kept and the value unresolved. This scenario is tested by
+`NameTreeReader_ReadAll_KidsAndWrongLimits_EveryPairInOrder`.
+
+**NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped** (error path): kids that list the root, a shared leaf, a
+cyclic reference, and an integer give the leaf's one string-keyed pair once (an integer key is skipped); an absent tree
+and a root that is not a dictionary are empty; a null resolver is refused. This scenario is tested by
+`NameTreeReader_ReadAll_CycleAndDamage_ReadOnceAndSkipped`.
+
+**NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored** (boundary): in a tree of nine entries a budget of eight
+reads three pairs and reports truncation, nine reads all four without it, a leaf 33 levels down is ignored, and a zero
+budget is refused. This scenario is tested by `NameTreeReader_ReadAll_BudgetAndDepth_TruncatedAndIgnored`.
+
+**NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops** (boundary): a root whose `/Kids` lists one leaf 10,000 times
+gives its one pair either way, truncated with a budget of 100 and complete with the default; the test asserts results,
+never timing or memory. This scenario is tested by `NameTreeReader_ReadAll_ManyDuplicateKids_BudgetStops`.

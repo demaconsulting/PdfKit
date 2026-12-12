@@ -106,7 +106,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`, each
   with an overload that takes the options and a trailing `CancellationToken`.
   Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`,
-  `Issues`, `UnmappedGlyphCount`, and on
+  `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, and on
   request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and
   `IsTruncated`; `EnumerateElements()`. `PdfLogicalElement` has `Element`, `Type`, `StandardType`, `HeadingLevel`,
   `Depth`, `Parent`, `Children`, `Content`, `PageIndexes`, `AlternateDescription`, `ActualText`, `Language`, and

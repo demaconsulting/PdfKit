@@ -86,3 +86,20 @@ tree, `Link` of a page, `Read` of the logical structure, and `ReadPage` each thr
 token that is not cancelled, a page with an unknown operator reports a `ContentOperation` issue on its linked content,
 the logical page reports the same messages, and the paragraph's text is "Hello". This scenario is tested by
 `StructureSubsystem_Cancellation_ReadAndLink`.
+
+**StructureSubsystem_Cancellation_DuringExtraction_Throws** (error path): a token that is cancelled while the content of
+a page is being extracted (by a predefined CMap provider that the page's CJK font asks, which cancels the token) stops
+`Link` of the page, `ReadPage`, and `Read` of the document, each with `OperationCanceledException`, after exactly one
+request of the provider. This scenario is tested by `StructureSubsystem_Cancellation_DuringExtraction_Throws`.
+
+**StructureSubsystem_ExtractionIssues_ImagePassOnlyDefectsKeptOnceAndUnmappedCounted**: a page with an unknown operator
+before tagged text and another after it, linked with a text limit of 2, has the text limit once, the first operator
+once although both passes met it, and the second operator, which only the image pass reached, once; a logical page that
+draws a form with two glyphs of a CID font without ToUnicode counts 2 unmapped glyphs and reports one `UnmappedGlyphs`
+issue with count 2. This scenario is tested by
+`StructureSubsystem_ExtractionIssues_ImagePassOnlyDefectsKeptOnceAndUnmappedCounted`.
+
+**StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs**: a tagged document whose first page shows tagged visible
+text and two invisible glyphs has a logical page with a hidden glyph count of 2 and a count of 2 for the reason
+invisible rendering mode; the second page has none. This scenario is tested by
+`StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs`.

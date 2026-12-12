@@ -111,6 +111,57 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command decodes Japanese text of a font with a predefined CMap and no ToUnicode map out of
+    ///     the box, because the tool carries the CJK package, and reports no unmapped glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup()
+    {
+        // Arrange: a page showing 日本語 in Shift-JIS through the predefined CMap 90ms-RKSJ-H
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("cjk.pdf", CreateCjkDocument());
+
+        // Act: print the text with the issues
+        var exitCode = RunTool(folder, out var output, "text", "cjk.pdf", "--show-issues");
+
+        // Assert: the text is decoded and nothing is reported as unmapped
+        Assert.Equal(0, exitCode);
+        Assert.Contains("日本語", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("no Unicode mapping", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the text command decodes Simplified Chinese and Korean text of fonts with predefined CMaps and no
+    ///     ToUnicode map, and the text of an Identity-H font of an Adobe collection, out of the box, with nothing
+    ///     reported as unmapped.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup()
+    {
+        // Arrange: 中文 in GBK through GBK-EUC-H, 한국어 in UHC through KSCms-UHC-H, and the CIDs 843 and 845 of
+        // Adobe-Japan1 (the hiragana あ and い) through Identity-H
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("chinese.pdf", CreateCjkDocument("GBK-EUC-H", "GB1", "D6D0CEC4"));
+        folder.Write("korean.pdf", CreateCjkDocument("KSCms-UHC-H", "Korea1", "C7D1B1B9BEEE"));
+        folder.Write("collection.pdf", CreateCjkDocument("Identity-H", "Japan1", "034B034D"));
+
+        // Act: print the text of each with the issues
+        var chineseExit = RunTool(folder, out var chinese, "text", "chinese.pdf", "--show-issues");
+        var koreanExit = RunTool(folder, out var korean, "text", "korean.pdf", "--show-issues");
+        var collectionExit = RunTool(folder, out var collection, "text", "collection.pdf", "--show-issues");
+
+        // Assert: the text of each is decoded and nothing is reported as unmapped
+        Assert.Equal((0, 0, 0), (chineseExit, koreanExit, collectionExit));
+        Assert.Contains("中文", chinese, StringComparison.Ordinal);
+        Assert.Contains("한국어", korean, StringComparison.Ordinal);
+        Assert.Contains("あい", collection, StringComparison.Ordinal);
+        foreach (var output in new[] { chinese, korean, collection })
+        {
+            Assert.DoesNotContain("no Unicode mapping", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     Test that the text command with --show-issues reports the issues of a damaged page and the glyphs without
     ///     Unicode text, still prints the text, and does not fail the run.
     /// </summary>
@@ -132,6 +183,123 @@ public partial class PdfKitToolTests
         Assert.Contains("page 1: [Warning] ContentOperation:", issues, StringComparison.Ordinal);
         Assert.Contains("page 1: 3 glyphs had no Unicode mapping", issues, StringComparison.Ordinal);
         Assert.DoesNotContain("[Warning]", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the text command's hidden option keeps, marks, or leaves out text a reader cannot see, through the
+    ///     built tool, and warns about the page when it is marked or excluded.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText()
+    {
+        // Arrange: a page with a visible line and an invisible text layer line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: print the text by default, marked, and excluded, and with an invalid value
+        var plainExit = RunTool(folder, out var plain, "text", "hidden.pdf");
+        var markExit = RunTool(folder, out var marked, "text", "hidden.pdf", "--hidden", "mark");
+        var excludeExit = RunTool(folder, out var excluded, "text", "hidden.pdf", "--hidden", "exclude");
+        var invalidExit = RunTool(folder, out var invalid, "text", "hidden.pdf", "--hidden", "drop");
+
+        // Assert: the default prints everything without a warning
+        Assert.Equal((0, 0, 0), (plainExit, markExit, excludeExit));
+        Assert.Contains("Secret instructions", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden glyph", plain, StringComparison.Ordinal);
+
+        // Assert: mark wraps the hidden text and warns; exclude leaves it out and warns
+        Assert.Contains("[hidden: Secret instructions]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", marked, StringComparison.Ordinal);
+        Assert.DoesNotContain("Secret", excluded, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs", excluded, StringComparison.Ordinal);
+
+        // Assert: an invalid value is an argument error with exit code 1
+        Assert.Equal(1, invalidExit);
+        Assert.Contains("include, mark, or exclude", invalid, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the info command reports the language, page labels, embedded files, and PDF/A and PDF/UA
+    ///     identification of a file through the built tool, and prints none of them for a plain file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance()
+    {
+        // Arrange: a file with the features, and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("features.pdf", CreateFeaturesDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the info command on both
+        var featuresExit = RunTool(folder, out var features, "info", "features.pdf");
+        var plainExit = RunTool(folder, out var plain, "info", "plain.pdf");
+
+        // Assert: the features are reported for the first file only
+        Assert.Equal((0, 0), (featuresExit, plainExit));
+        Assert.Contains("Language: en-US", features, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\", page 3 = \"1\", page 5 = \"7\"", features, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no", features, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", features, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", features, StringComparison.Ordinal);
+        Assert.DoesNotContain("Embedded files:", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/A:", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the info command summarizes the optional content (layers) of a file, through the built tool, and
+    ///     prints nothing about layers for a file without any.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary()
+    {
+        // Arrange: a file with a layer that is off by default, and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("layers.pdf", CreateOptionalContentDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the info command on both
+        var layersExit = RunTool(folder, out var layers, "info", "layers.pdf");
+        var plainExit = RunTool(folder, out var plain, "info", "plain.pdf");
+
+        // Assert: the layers are summarized for the first file only
+        Assert.Equal((0, 0), (layersExit, plainExit));
+        Assert.Contains("Optional content: 2 groups (1 off by default)", layers, StringComparison.Ordinal);
+        Assert.Contains("Hidden layer (off by default; intent View; print ON)", layers, StringComparison.Ordinal);
+        Assert.DoesNotContain("Optional content", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the info and text commands report a filled form through the built tool: the form summary, no
+    ///     annotation text by default, and the labeled answers with the annotations option.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText()
+    {
+        // Arrange: a filled form and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("form.pdf", CreateFormDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the commands
+        var infoExit = RunTool(folder, out var info, "info", "form.pdf");
+        var plainInfoExit = RunTool(folder, out var plainInfo, "info", "plain.pdf");
+        var defaultExit = RunTool(folder, out var defaultText, "text", "form.pdf");
+        var annotationsExit = RunTool(folder, out var annotations, "text", "form.pdf", "--annotations", "widgets");
+        var invalidExit = RunTool(folder, out var invalid, "text", "form.pdf", "--annotations", "drop");
+
+        // Assert: the summary is printed for the form only
+        Assert.Equal((0, 0, 0, 0), (infoExit, plainInfoExit, defaultExit, annotationsExit));
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", info, StringComparison.Ordinal);
+        Assert.DoesNotContain("Form:", plainInfo, StringComparison.Ordinal);
+
+        // Assert: the answers are in the text only with the option, labeled with the field name
+        Assert.DoesNotContain("Ada Lovelace", defaultText, StringComparison.Ordinal);
+        Assert.Contains("[field name] Ada Lovelace", annotations, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", annotations, StringComparison.Ordinal);
+
+        // Assert: an invalid value is an argument error with exit code 1
+        Assert.Equal(1, invalidExit);
+        Assert.Contains("widgets, freetext, stamps, others, or all", invalid, StringComparison.Ordinal);
     }
 
     /// <summary>

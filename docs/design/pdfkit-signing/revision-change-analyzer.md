@@ -34,7 +34,10 @@ entry stands for the rest.
 
 **AnalyzeRevision(data, revisions, index, password, maxObjects, maxValues)**: opens the file twice, ending at the
 previous and at this revision's `EndOffset`; a missing boundary, a repaired slice, more than `maxObjects` defined
-objects, or a `PdfException` gives a truncated result. A per-revision work budget (`maxValues`, 4 000 000 values by
+objects, a page tree that `PdfDocument.Issues` reports as damaged at the end of the revision (`PageTreeCycle`,
+`SkippedPageTreeNode`, `PageAccessFailure`, `LimitReached` for `PageTreeDepth`, or more tree issues than are recorded:
+reading the pages of such a tree no longer throws, and the partial page list must not be analyzed), or a `PdfException`
+gives a truncated result. A per-revision work budget (`maxValues`, 4 000 000 values by
 default) is shared by every structural comparison and reference traversal of the revision, so one object holding a huge
 array or dictionary cannot consume unbounded time; when it is used up the revision is truncated. For every object in
 `PdfRevision.DefinedObjects` (skipping cross-reference and object streams): absent before means added, a structural

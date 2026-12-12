@@ -53,6 +53,16 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
   count, and every truncated page has an issue that names the limit.
 - A cancelled token, given before or during the analysis, stops it with `OperationCanceledException` and no result, and
   the document analyzes normally afterwards.
+- Text a reader cannot see is read as before by default, and with the hidden text option is marked (with words and
+  blocks flagged) or left out, counted per page and document, and reported by one issue per page when marked or left
+  out.
+- The text of annotations is not read by default; with the annotation kinds option the answers of a filled form and the
+  text of free text and stamps are reported as separate items with their field names, apart from the body, whose text,
+  structure verdict, and issues do not change.
+- The tables and lists of tagged pages are reported as regions next to the items (rows, cells with grid columns, spans,
+  and header flags, list items with labels, bodies, and nested lists), a table on two pages is reported on each with the
+  same identity and its rows' positions in the whole table, and the items do not change.
+- The words and text under a region, a highlight, or a link follow the documented overlap rule, in reading order.
 
 ## Test Scenarios
 
@@ -212,6 +222,68 @@ issues of the two passes keeps a later defect once. This scenario is tested by
 Three pages with more letters than a limit of 5, requested as pages 2, 0, and 1, are laid out in that order, and the
 document's limit issues are in the order of pages 0, 1, and 2. This scenario is tested by
 `PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder`.
+
+### Hidden Text: OCR Text Layer
+
+A hand-written page with a visible heading and a two-line text layer drawn in the invisible render mode (46 glyphs) is
+analyzed with each hidden text handling. By default all the text is read, the page and document count 46 hidden
+glyphs, and no issue is reported. With `Mark` the page's blocks are flagged (the visible heading is not hidden, the
+others are entirely hidden), and one issue says "page 1 contains 46 invisible characters (likely an OCR text layer)"
+with the count. With `Exclude` the page text is the heading alone and the 46 glyphs are still counted. This scenario is
+tested by `PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded`.
+
+### Annotation Text: Filled Form
+
+A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and
+a stamp is analyzed with the defaults, with widgets, and with every kind. By default there are no annotation items and
+the body is the heading. With widgets the page has two items in page order: the first field's text from its appearance
+(source appearance) and the second's value (source form value), each with its field name; with every kind the stamp's
+text follows, with no field name. The body text, the number of items, the tagged verdict, and the issues of the document
+are the same for every selection. This scenario is tested by `PdfKitLayout_AnnotationText_FilledForm_SeparateItems`.
+
+### Structured Regions: Table With Spans and Headers
+
+A document written with the structure builder has a table with a caption, a header row of two `TH` cells (one with a
+column scope), a body whose first cell spans two rows through an attribute class, a cell that names its header, and a
+last cell spanning two columns. It is analyzed with the defaults, without regions, and by geometry. The page has one
+table region whose content items are all seven blocks, read first at index 0, with the caption and summary, four rows
+(the first in the head), grid columns 0 and 1 (the cell after the tall one is pushed right), the spans, the scope, the
+identifiers and the header names, and the text of each cell; without regions, and by geometry, there are none and the
+blocks are the same. This scenario is tested by `PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders`.
+
+### Structured Regions: Table Across Two Pages
+
+One table has two rows on the first page and one on the second. Each page reports its own rows (indexes 0 and 1, and 2)
+of the same table (equal element identifier and path, three rows in all, pages 0 to 1); the second page analyzed alone
+has the same identifier and path. This scenario is tested by
+`PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity`.
+
+### Structured Regions: Nested Lists and Cells
+
+A decimal list of two items, the second with a paragraph and a bulleted list of two items, gives one outer list whose
+eight blocks are all its content items, items with label and body, and the bulleted list as a region of the second item
+that is not part of its body; a list inside a table cell is the cell's region and not part of its text; a list written
+directly in a list is an item of its own. These scenarios are tested by
+`PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion` and
+`PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions`.
+
+### Text Under a Region: Highlight and Link
+
+A line of text with a highlight over "brown fox" (quadrilateral) and a link over "jumps" is analyzed; the highlight
+quotes "brown fox", the link gives the Markdown link `[jumps](https://example.com/jump)`, and a display-space region
+over the whole page gives the whole sentence. This scenario is tested by
+`PdfKitLayout_TextUnderRegion_HighlightAndLink_QuotedFromLayout`.
+
+### Scripts and Monospace Text
+
+A line with a footnote marker (a raised 6-point digit) and a chemical formula (a lowered 6-point digit) on 10-point text
+is analyzed untagged and inside a tagged paragraph: both paths report the marker as `Superscript` and the index as
+`Subscript` and no other shifted word, the page text reads "See note1 about H2O" either way, and with
+`DetectBaselineShift` off every word is `None` and the text is the same. A page with a Courier code block, a
+Helvetica paragraph, and a Helvetica line with an inline Courier word has blocks with monospace ratios 1 and 0, the
+code block's lines and words monospace, the inline word monospace and the rest of its line not, the line's ratio 0.5,
+and the tagged page agrees on its words. These scenarios are tested by
+`PdfKitLayout_Scripts_FootnoteMarker_Superscript` and `PdfKitLayout_Monospace_CourierBlock_FractionOne`.
 
 ### Cancellation: Analyze Honored
 

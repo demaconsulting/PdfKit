@@ -415,6 +415,21 @@ sections:
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
           - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging
 
+      - id: PdfKitCore-DocumentIssues
+        title: >-
+          The library shall report the damage it tolerates when reading a document (a damaged page tree, page content
+          entries that are not streams, and objects a repaired file defines more than once) as typed issues of a
+          document, without failing, so that a caller can tell a clean document from one that lost pages, content, or
+          objects.
+        tags: [system]
+        justification: |
+          A reader that repairs and tolerates damage silently gives callers no way to decide whether to trust what it
+          returned; typed issues replace both the exception and the guess.
+        children:
+          - PdfKitCore-Document-Diagnostics
+        tests:
+          - PdfKitCore_DocumentIssues_DamagedFiles_ReportedAsIssues
+
       - id: PdfKitCore-CreateDocument
         title: >-
           The library shall create a new, empty PDF document with a catalog and an empty page tree, ready to be
@@ -1114,6 +1129,7 @@ sections:
           - PdfKitCore-Fonts-CharacterCodes
           - PdfKitCore-Fonts-DecodeUnicode
           - PdfKitCore-Fonts-Cids
+          - PdfKitCore-Fonts-PredefinedCMaps
           - PdfKitCore-Fonts-TolerantDecoding
           - PdfKitCore-Fonts-EmbeddedEncodings
           - PdfKitCore-Fonts-GlyphIds
@@ -1153,6 +1169,8 @@ sections:
         children:
           - PdfKitCore-Interpretation-GraphicsState
           - PdfKitCore-Interpretation-Colors
+          - PdfKitCore-Interpretation-SoftMasks
+          - PdfKitCore-Interpretation-TransparencyGroups
           - PdfKitCore-Interpretation-Paths
           - PdfKitCore-Interpretation-Text
           - PdfKitCore-Interpretation-InvisibleText
@@ -1165,19 +1183,115 @@ sections:
         tests:
           - PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace
 
+      - id: PdfKitCore-OptionalContent
+        title: >-
+          The library shall read the optional content (layers) of a document — its groups with their names, intents,
+          and usage, its default and alternate configurations with their on and off lists, display order, radio button
+          groups, locked groups, and automatic states — report the defects of damaged optional content as typed issues,
+          and give the optional content entry of each annotation.
+        tags: [system]
+        justification: |
+          Layers decide what a reader sees: a drawing with its construction layers off, a form with a watermark that
+          only prints, text kept in a layer that is off. Applications that extract, convert, or review documents must be
+          able to list the layers and their defaults, and damaged optional content must not make a document unreadable.
+        children:
+          - PdfKitCore-Document-OptionalContent
+          - PdfKitCore-Document-AnnotationOptionalContent
+        tests:
+          - PdfKitCore_OptionalContent_LayeredFile_GroupsConfigurationsAndAnnotations
+
+      - id: PdfKitCore-OptionalContentEvaluation
+        title: >-
+          The library shall evaluate whether content that names optional content is visible — a group, or a membership
+          dictionary with the policies AllOn, AnyOn, AnyOff, and AllOff or a visibility expression of And, Or, and Not —
+          for a context that chooses the configuration, the intent, and the event (viewing, printing, or export), apply
+          the automatic states of the event, and treat content as visible when the optional content is damaged, unknown,
+          or beyond the evaluation bounds.
+        tags: [system]
+        justification: |
+          Whether a layer is shown depends on how the document is used: a layer that prints but is hidden on screen is
+          visible for a printing application and hidden for a viewing one. Evaluation must follow the standard for the
+          documented cases, never throw for damaged input, and never hide content because of a defect.
+        children:
+          - PdfKitCore-Document-OptionalContentEvaluation
+        tests:
+          - PdfKitCore_OptionalContentEvaluation_LayeredFile_GroupsMembershipAndExpressions
+
+      - id: PdfKitCore-InterpretOptionalContent
+        title: >-
+          The library shall evaluate the optional content of the content it interprets — marked content with the tag
+          /OC (nested), form XObjects, and image XObjects — against the document in a context the caller chooses, report
+          for each event and each marked-content sequence and content scope whether it is in optional content that is
+          off, and, when asked, skip the paint events of such content while still delivering the operations,
+          marked-content events, clips, and text advance, so that the state of the content stays exact.
+        tags: [system]
+        justification: |
+          A renderer must not draw a layer that is off and a text extractor must know which text a reader sees; flagging
+          by default keeps the events of 0.1.0-beta.1 complete, and skipping spares renderers their own layer logic
+          without making a clip or the text position wrong.
+        children:
+          - PdfKitCore-Interpretation-OptionalContent
+          - PdfKitCore-Interpretation-SkipHiddenContent
+        tests:
+          - PdfKitCore_InterpretOptionalContent_LayeredPage_FlaggedAndSkipped
+
+      - id: PdfKitCore-ClipTracking
+        title: >-
+          The library shall track the bounds of the clipping region in the graphics state while it interprets content —
+          the intersection of the bounds of all clips applied so far, saved and restored with the state, whether the
+          clip is empty — and tell for a glyph or an image whether it lies entirely outside the clip, conservatively,
+          so that a glyph that is partly or barely inside is never reported clipped out.
+        tags: [system]
+        justification: |
+          Text clipped away is text a reader does not see; telling it from visible text needs the clip, which the
+          interpreter did not track. Bounds are cheap and over-cover the clip, so the answer is never wrong in the
+          direction that would drop visible text.
+        children:
+          - PdfKitCore-Interpretation-ClipTracking
+        tests:
+          - PdfKitCore_ClipTracking_ClippedPage_BoundsInState
+
+      - id: PdfKitCore-HiddenContent
+        title: >-
+          The library shall tell which glyphs and images of a page a reader does not see — invisible rendering mode,
+          fully transparent, entirely clipped out, entirely outside the crop box, in optional content that is off, or of
+          zero size — flag each letter and image with its reasons, count the hidden glyphs of a page in total and per
+          reason, let the caller keep, mark with an issue, or exclude hidden text (keeping it by default), and give the
+          same counts for each logical page.
+        tags: [system]
+        justification: |
+          A text extractor returns text that a reader never sees: the text layer of a scan, but also text an attacker
+          hides so that a program reading the text, such as a language model, is misled. Callers must be able to find
+          and drop such text; the default keeps the text and letters of 0.1.0-beta.1, and the documented approximations
+          say what is not detected.
+        children:
+          - PdfKitCore-Extraction-HiddenText
+          - PdfKitCore-Extraction-HiddenTextHandling
+          - PdfKitCore-Extraction-HiddenImages
+          - PdfKitCore-Structure-HiddenGlyphCounts
+        tests:
+          - PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded
+
       - id: PdfKitCore-ContentDevices
         title: >-
           The library shall deliver the events of content interpretation to an application-provided device that
           handles only the events it needs, pass every operation (including operators the library does not know)
-          through to it before execution, and give every event the location of its operation, so that the operation
-          can be found in the page's editable operations.
+          through to it before execution, give every event the location of its operation, so that the operation
+          can be found in the page's editable operations, give it the resources the content runs with, and report
+          the saves and restores of the graphics state as the interpreter performed them; interpreters shall be able
+          to share decoded fonts, so that content run from inside a device callback does not load them again.
         tags: [system]
         justification: |
           Each consumer (text extractor, image lister, renderer) needs different events; an extensible device lets
-          them share the interpreter, and locations let applications edit the content they found.
+          them share the interpreter, and locations let applications edit the content they found; the active
+          resources let a device read the patterns, color spaces, and fonts of the content without replicating the
+          interpreter's inheritance rules, and the state events let it mirror the state stack the same way.
         children:
           - PdfKitCore-Interpretation-Devices
           - PdfKitCore-Interpretation-Locations
+          - PdfKitCore-Interpretation-Resources
+          - PdfKitCore-Interpretation-StateEvents
+          - PdfKitCore-Interpretation-SharedCache
         tests:
           - PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents
 
@@ -1293,16 +1407,20 @@ sections:
           its placement, bounds in page and display space, size, bits per component, color space, filters, masks, and
           stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
           JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
-          listed too.
+          listed too. Each image gives its /Decode numbers as stored, its number of color components, and its rendering
+          intent, and an unusable /Decode array is reported as an issue and not returned.
         tags: [system]
         justification: |
           Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
           imaging library can read (a JPEG as its file); decoding pixels and converting colors are left to such a
-          library, so the PDF library stays small.
+          library, so the PDF library stays small. The decode array and component count are what that library needs to
+          interpret the samples correctly (an inverted CMYK JPEG, for example).
         children:
           - PdfKitCore-Extraction-DrawnImages
           - PdfKitCore-Extraction-InlineImages
+          - PdfKitCore-Extraction-ImageResources
           - PdfKitCore-Extraction-ImageData
+          - PdfKitCore-Extraction-ImageParameters
           - PdfKitCore-Extraction-UndrawnImages
         tests:
           - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
@@ -1606,3 +1724,120 @@ sections:
           - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
           - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
           - PdfKitCore_StructureWriting_CustomTypeWithRoleMap_ReadsBackAsStandardType
+
+      - id: PdfKitCore-Form
+        title: >-
+          The library shall read the interactive form (AcroForm) of a document — its field tree with full names, types,
+          flags, and inherited attributes, the values of text, choice, and button fields (with export values,
+          multiple selection, and radio group states), its widgets with their pages and rectangles, and its
+          form-level entries — report the defects of damaged forms as typed issues, and read hostile forms within fixed
+          bounds.
+        tags: [system]
+        justification: |
+          Filled-in forms are a main source of text that page content does not hold: the values people typed or chose.
+          Applications that extract, convert, or review documents must be able to list the fields and their values,
+          and a damaged or hostile form must not make a document unreadable or the read unbounded.
+        children:
+          - PdfKitCore-Document-Form
+        tests:
+          - PdfKitCore_Form_FilledFile_FieldsValuesAndWidgets
+
+      - id: PdfKitCore-AnnotationAppearance
+        title: >-
+          The library shall select the appearance stream an annotation shows — the normal, rollover, or down appearance,
+          a stream directly or the state of a dictionary of states chosen by the annotation's appearance state (or the
+          value of its form field, or Off) — and map it into the annotation's rectangle as the standard's algorithm
+          does, through the form's bounding box and matrix, reporting an appearance that cannot be used instead of
+          failing.
+        tags: [system]
+        justification: |
+          What an annotation looks like is in its appearance stream, positioned by a matrix that a consumer must apply
+          the way a viewer does; renderers, converters, and text extraction need the stream and its map to the page.
+        children:
+          - PdfKitCore-Document-AnnotationAppearance
+        tests:
+          - PdfKitCore_AnnotationAppearance_WidgetStates_SelectedAndMapped
+
+      - id: PdfKitCore-ExtractAnnotationText
+        title: >-
+          The library shall, only when asked, extract the text of the appearance streams of the annotations of a page
+          (widgets, free text, stamps, and other annotations by kind) after the page's own text, tag each letter with
+          its annotation and form field, list the text of each annotation with its source, skip annotations a viewer
+          does not show, report the form value of a widget without a usable appearance, and leave the default result of
+          extraction unchanged.
+        tags: [system]
+        justification: |
+          The answers people typed into a form, the text of notes, and the words of stamps are not in the page content;
+          a consumer that reads documents for their text needs them, labeled by where they came from, without changing
+          what existing callers get.
+        children:
+          - PdfKitCore-Extraction-AnnotationText
+        tests:
+          - PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters
+
+      - id: PdfKitCore-TextUnderRegion
+        title: >-
+          The library shall give the letters and the text of a page that lie under a region — the quadrilaterals of a
+          highlight, underline, or strike-out and the rectangle or quadrilaterals of a link, or any region the caller
+          states in page space or display space — by a documented, configurable overlap rule, exactly for rotated
+          text, rotated regions, and rotated pages, with conveniences on text markup annotations and links.
+        tags: [system]
+        justification: |
+          A consumer that converts a document to Markdown quotes highlighted text and writes links as [text](uri);
+          without the helpers each one repeats the geometry and chooses its own overlap rule.
+        children:
+          - PdfKitCore-Extraction-RegionText
+          - PdfKitCore-Document-AnnotationText
+        tests:
+          - PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage
+
+      - id: PdfKitCore-EmbeddedFiles
+        title: >-
+          The library shall list the files embedded in a document — the attachments of the catalog's name tree, file
+          attachment annotations with their pages and annotations, and associated files with their relationships — with
+          each file's name, description, media type, size, dates, and checksum, give the data of a file decoded on
+          request within size limits, give the description of a PDF portfolio, report the defects of damaged
+          specifications as typed issues, and read hostile files within fixed bounds without writing any file.
+        tags: [system]
+        justification: |
+          Attachments carry what the page does not: the structured data of a hybrid invoice, the sources of a report,
+          the files of a portfolio. Applications that review, convert, or archive documents must be able to list and
+          extract them, and a damaged or hostile attachment structure must not make a document unreadable or the read
+          unbounded.
+        children:
+          - PdfKitCore-Document-EmbeddedFiles
+        tests:
+          - PdfKitCore_EmbeddedFiles_AttachedFile_ListedAndExtracted
+
+      - id: PdfKitCore-PageLabels
+        title: >-
+          The library shall give the label of each page as a viewer shows it — from the document's page label ranges,
+          with decimal, Roman, and letter numbering, a prefix, and a first number — and the first page that has a
+          label, fall back to decimal page numbers for a document without labels, report damaged ranges as typed
+          issues, and read hostile label trees within fixed bounds.
+        tags: [system]
+        justification: |
+          Printed page numbers rarely equal the physical position of a page (front matter in Roman numerals,
+          appendices with prefixes); citations, tables of contents, and review tools must speak the labels readers
+          see and map them back to pages, and a damaged or hostile label tree must not make the document unreadable.
+        children:
+          - PdfKitCore-Document-PageLabels
+        tests:
+          - PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays
+
+      - id: PdfKitCore-TypedMetadata
+        title: >-
+          The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP
+          metadata — the Dublin Core title, description, rights, creators, subjects, languages, and date, the XMP
+          Basic creator tool and dates, the PDF producer and keywords, and the PDF/A and PDF/UA identification — read
+          from either RDF form, without throwing for metadata that is unreadable, malformed, or hostile, and reporting
+          what it could not read as typed issues.
+        tags: [system]
+        justification: |
+          Archiving, accessibility, and cataloging tools ask which PDF/A or PDF/UA conformance a file claims, what its
+          title and authors are, and in what language it is written; reading the XMP XML by hand for each property
+          is error-prone, and metadata in real files is often damaged.
+        children:
+          - PdfKitCore-Document-XmpInfo
+        tests:
+          - PdfKitCore_XmpInfo_PdfAFile_TypedAccessors

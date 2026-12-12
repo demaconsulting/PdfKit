@@ -26,6 +26,15 @@ N/A - standard test environment; the documents are built in memory.
   and a limit issue that explains every truncation and an approximate reading order.
 - A cancelled token, given before or during the analysis, stops every analysis method with
   `OperationCanceledException`, before any work when it is already cancelled.
+- The hidden text option keeps, marks, or excludes hidden text on both paths and for caller letters, counts it, and
+  reports it by an issue only when marking or excluding.
+- The annotation kinds option reports the selected annotations' text as separate items on both paths and for caller
+  letters, leaves the body, the structure verdict, and the results unchanged, merges its issues into the page's, and by
+  default reads no annotation.
+- Regions are reported next to the items (the option, on by default, switches them off), change none of the page's
+  items, and the words and text under a region or an annotation follow the overlap rule of the words' letters, in
+  reading order, with the body first and then the decorations, exactly for rotated text, regions, and pages.
+- Mark splits a word where visible letters meet hidden ones on the geometry path as on the others.
 
 ### Test Scenarios
 
@@ -144,3 +153,127 @@ document analyzes normally afterwards. This scenario is tested by `PdfLayoutAnal
 read, and a page list that cancels one at its first read, make the analysis of letters and of the document throw
 `OperationCanceledException` instead of completing. This scenario is tested by
 `PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue**: a page with a visible line and an
+invisible line is read with both lines by default and with `Include`, with no hidden text issue and equal issues; the
+page and document count 19 hidden glyphs, the page counts 19 for the invisible render mode only, the second block is
+hidden and entirely hidden with 19 hidden letters and that reason, and the words of the page are hidden or not. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue**: with `Mark` both blocks are kept, the
+words "Secret" and "instructions" are hidden with the invisible render mode reason, and one warning of kind hidden text
+says "page 1 contains 19 invisible characters (likely an OCR text layer)" with count 19, also listed by the document;
+with `Exclude` the text is "Visible words", 19 glyphs are still counted, and the issue ends with "; they were
+excluded". This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded**: a tagged page with a hidden second paragraph
+is laid out from its structure; by default both paragraphs are read and counted without an issue; `Mark` flags the
+second block and reports the issue through the logical page; `Exclude` removes the text, also with caller-supplied
+content options. This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded`.
+
+**PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext**: text in a layer that is off by
+default is read and counted with the reason hidden optional content by default, left out with `Exclude`, and read and
+not counted when the layout's optional content context is an alternate configuration that turns the layer on. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate**: the text options' `Exclude` excludes by itself, a
+layout `Exclude` beats the text options' `Mark`, and an undefined handling throws `ArgumentOutOfRangeException` naming
+`HiddenText`. This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded**: the extracted letters of a page with an
+invisible line give, by handling, the full text with the count and no issue (`Include`), the full text with a flagged
+block and the issue with the context entry `Mark` (`Mark`), and the visible text with the issue ending "; they were
+excluded" (`Exclude`). This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage**: one invisible letter after a long visible line
+gives the message "page 1 contains 1 hidden character (invisible render mode: 1)" (no OCR wording, singular). This
+scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage`.
+
+**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include`, the default optional
+content context is null, and the default `AnnotationAppearances` is `None` (with the other documented defaults). This
+scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged**: a page with a filled text field, analyzed with the
+default options and with `None` given, equals the same page content without the annotation in its text, item kinds and
+bounds, decoration count, issues, truncation, unmapped and hidden counts, source, body size, and coverage, and has no
+annotation text. This scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems**: with widgets selected the body of a
+geometric page is the heading alone, and one item reports the field name, the appearance source, the text "Ada
+Lovelace", the annotation index, the words, and the annotation's rectangles; no letter of the body has a source
+annotation, and there are no decorations, counts, issues, or truncation. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems**: a tagged page with a filled
+field stays on the structure path with the same text, coverage, and structure types with all kinds selected as without,
+has the item, and is neither truncated nor given an issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned**: the letters of a page extracted with all
+annotation kinds give a body of the heading only (its letter count equals the letters without a source annotation) and
+one item for the field with the default options; letters without annotations give no item. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance**: a filled field without an appearance is an
+item with the form value source and no words, a field with neither value nor appearance gives no item, and the items are
+in annotation order with their indexes. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt**: a two-line field gives the text with a line feed
+and the words in order; each of the widgets, free text, and stamps kinds alone selects its own annotation, all selects
+the three in order, and the body is unchanged. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem**: a field with the hidden flag gives no item and its
+text is not reported. This scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues**: a widget with neither appearance nor value gives
+the one information issue of the skipped annotations on the page, on the geometry and the structure path, with the page
+index and no item; with no kind selected the page has no issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride**: the text options' widgets select the widgets,
+a layout free text selection overrides them, the body is the heading either way, and an undefined flag throws
+`ArgumentOutOfRangeException` naming `AnnotationAppearances` for the analysis and for the analysis of letters. This
+scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws**: a cancelled token stops an analysis that extracts
+annotations with `OperationCanceledException`, and the document analyzes normally afterwards. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws`.
+
+**PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry**: a tagged page with a one-row table and a
+paragraph reports one table region with the cells "Left" and "Right" by default; with the option off it has no regions
+and the same blocks; the outermost region of a cell's block is the table and of the paragraph's block is none;
+a page laid out by geometry has no regions. This scenario is tested by
+`PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary**: "Visible" followed without a
+gap by the invisible "Hidden" is two words with Mark, the first visible and the second hidden, both from the analyzer's
+own extraction and from caller-extracted letters, and one word "VisibleHidden" by default. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary`.
+
+**PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords**: regions over the first two, three, four, and five
+letters of "Hello" select it by Center and HalfArea from three letters, by Any from one, and by Contained only from
+five; a region off the text selects nothing. This scenario is tested by
+`PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords`.
+
+**PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder**: the display bounds of "World",
+its letters' union in page space, and its quadrilateral all select it and give "World"; the whole page gives the four
+words in reading order and "Hello World Next line"; two regions given in the opposite order give "World Next". This
+scenario is tested by `PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder`.
+
+**PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact**: on a page rotated 90 degrees the display bounds of
+a word find it; on a page with text tilted 45 degrees the quadrilateral of the first word's letters selects it alone by
+Contained while the page's box selects both words. This scenario is tested by
+`PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact`.
+
+**PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments**: a footer artifact is found after the body's words, giving
+"Body" and "Footer text" separated by a line feed; a null list and an undefined rule are refused. This scenario is
+tested by `PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments`.
+
+**PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage**: a highlight over "World" (quadrilateral in "Z"
+order), a strike-out over "Next" (rectangle only), a link over "Hello", an underline whose two quadrilaterals cover
+"World" and "Next" (giving "World Next" across the two lines), and a link over "line" give their words and text from the
+layout page; null arguments and an undefined rule are refused. This scenario is tested by
+`PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage`.

@@ -704,3 +704,208 @@ sections:
             tests:
               - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
               - StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes
+
+          - id: PdfKitCore-Document-Diagnostics
+            title: >-
+              The Document subsystem shall report the damage it tolerates while reading a document (a damaged page
+              tree, page content entries that are not streams, and objects a repaired file defines more than once) as
+              extraction issues, without making the page list throw, and give the page's user unit.
+            justification: |
+              A reader that repairs and tolerates damage must let the caller tell a clean document from one that lost
+              pages, content, or objects, and the physical page size depends on the user unit.
+            children:
+              - PdfKitCore-PdfDocument-Issues
+              - PdfKitCore-PdfDocument-ValidatePages
+              - PdfKitCore-PdfDocument-OpenOptions
+              - PdfKitCore-PageTree-Diagnostics
+              - PdfKitCore-PdfPage-ContentIssues
+              - PdfKitCore-PdfPage-UserUnit
+              - PdfKitCore-CrossReferenceRepair-ReplacedObjects
+            tests:
+              - DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing
+
+          - id: PdfKitCore-Document-OptionalContent
+            title: >-
+              The Document subsystem shall read the optional content of a document from the catalog's
+              /OCProperties on first use and cache it: the groups with name, intents, and usage (typed and raw), the
+              default configuration (synthesized with every group on when there is none) and the alternate
+              configurations with base state, on, off, and locked lists, display order, radio button groups, list
+              mode, and automatic states, bounded in size, and report each defect it tolerates as an issue of kind
+              OptionalContent without failing.
+            justification: |
+              Layers are described by a graph of dictionaries that a damaged or hostile file can make cyclic, huge, or
+              inconsistent; reading it once, within bounds, and describing what was skipped lets every consumer share
+              one view of the layers.
+            children:
+              - PdfKitCore-PdfOptionalContent-Groups
+              - PdfKitCore-PdfOptionalContent-Configurations
+              - PdfKitCore-PdfOptionalContent-AutoStates
+              - PdfKitCore-PdfOptionalContent-Reading
+              - PdfKitCore-PdfDocument-OptionalContent
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-OptionalContentEvaluation
+            title: >-
+              The Document subsystem shall evaluate whether content that names optional content is visible in a
+              context: the state a configuration gives each group (base state with on and off lists, Unchanged
+              starting from the default configuration), the automatic states for the context's event, the intent,
+              membership dictionaries with the four policies, and visibility expressions of And, Or, and Not to a
+              bounded depth and size, treating damaged, unknown, and over-bound optional content as visible and never
+              throwing for malformed data.
+            justification: |
+              The rules decide what a reader sees; they must be the standard's for the documented cases and safe for
+              every other input.
+            children:
+              - PdfKitCore-PdfOptionalContent-GroupVisibility
+              - PdfKitCore-PdfOptionalContent-Membership
+              - PdfKitCore-PdfOptionalContent-VisibilityExpressions
+              - PdfKitCore-PdfOptionalContent-Configurations
+              - PdfKitCore-PdfOptionalContent-AutoStates
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-AnnotationOptionalContent
+            title: >-
+              The Document subsystem shall give the optional content entry of an annotation as stored and tell whether
+              the annotation is visible in a context by evaluating the entry against the document's optional content.
+            justification: |
+              An annotation in a layer that is off is not shown by viewers; applications that list annotations must be
+              able to tell.
+            children:
+              - PdfKitCore-PdfAnnotation-OptionalContent
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-Form
+            title: >-
+              The Document subsystem shall read the interactive form (AcroForm) of a document from the catalog on first
+              use and cache it: the field tree with names, types, flags, and the attributes the fields inherit, the
+              values of text, choice (with export and display values and multiple selection), and button fields (with
+              on-states and export values), the widgets with their pages and rectangles, and the form's own entries,
+              bounded in depth, count, and size and safe against cycles, and report each defect it tolerates as an issue
+              without failing.
+            justification: |
+              A form is a graph of dictionaries that a damaged or hostile file can make cyclic, huge, or inconsistent;
+              reading it once, within bounds, and describing what was skipped lets every consumer share one view of the
+              fields and their values.
+            children:
+              - PdfKitCore-PdfForm-Fields
+              - PdfKitCore-PdfForm-Types
+              - PdfKitCore-PdfForm-Flags
+              - PdfKitCore-PdfForm-Inheritance
+              - PdfKitCore-PdfForm-Values
+              - PdfKitCore-PdfForm-ChoiceOptions
+              - PdfKitCore-PdfForm-ButtonStates
+              - PdfKitCore-PdfForm-Widgets
+              - PdfKitCore-PdfForm-FormEntries
+              - PdfKitCore-PdfForm-Bounds
+              - PdfKitCore-PdfForm-Issues
+              - PdfKitCore-PdfDocument-Form
+            tests:
+              - DocumentSubsystem_Form_FilledDocument_Read
+
+          - id: PdfKitCore-Document-EmbeddedFiles
+            title: >-
+              The Document subsystem shall read the files embedded in a document from the catalog on first use and cache
+              them: the attachments of the name tree, the files of file attachment annotations with their pages and
+              annotations, and the associated files of the catalog and the pages, each file listed once with the places
+              it was found, with its name, description, media type, relationship, size, dates, checksum, and
+              collection item, the portfolio description, the data of a file decoded lazily within size limits, bounded
+              in count and size and safe against cycles, and report each defect it tolerates as an issue without
+              failing.
+            justification: |
+              Embedded files are reached through several structures that a damaged or hostile file can make cyclic,
+              huge, or inconsistent; reading them once, without decoding any data, and describing what was skipped lets
+              every consumer share one view of the attachments and decide for itself what to extract.
+            children:
+              - PdfKitCore-PdfEmbeddedFiles-NameTree
+              - PdfKitCore-PdfEmbeddedFiles-Annotations
+              - PdfKitCore-PdfEmbeddedFiles-Associated
+              - PdfKitCore-PdfEmbeddedFiles-Names
+              - PdfKitCore-PdfEmbeddedFiles-Properties
+              - PdfKitCore-PdfEmbeddedFiles-Data
+              - PdfKitCore-PdfEmbeddedFiles-Portfolio
+              - PdfKitCore-PdfEmbeddedFiles-Bounds
+              - PdfKitCore-PdfEmbeddedFiles-Issues
+              - PdfKitCore-PdfDocument-EmbeddedFiles
+              - PdfKitCore-NameTreeReader-ReadAll
+            tests:
+              - DocumentSubsystem_EmbeddedFiles_Document_Read
+
+          - id: PdfKitCore-Document-PageLabels
+            title: >-
+              The Document subsystem shall read the page labels of a document from the catalog's number tree on first
+              use and cache them, give the label of each page (decimal, Roman, and letter numbering from the start of
+              its range, with the range's prefix and first number; the decimal page number for a page before the first
+              range and for a document without labels) and the first page that has a label, bounded in ranges and
+              prefix length and safe against cycles, and report each defect it tolerates as an issue without failing.
+            justification: |
+              Page labels are what readers and citations use; reading the tree once and answering both ways from the
+              ranges lets every consumer share one numbering, and a damaged or hostile tree must not prevent reading
+              the document.
+            children:
+              - PdfKitCore-PdfPageLabels-Ranges
+              - PdfKitCore-PdfPageLabels-Styles
+              - PdfKitCore-PdfPageLabels-Prefix
+              - PdfKitCore-PdfPageLabels-Reverse
+              - PdfKitCore-PdfPageLabels-Default
+              - PdfKitCore-PdfPageLabels-Bounds
+              - PdfKitCore-PdfPageLabels-Issues
+              - PdfKitCore-PdfDocument-PageLabels
+              - PdfKitCore-PdfPage-Label
+            tests:
+              - DocumentSubsystem_PageLabelsAndXmp_Document_Read
+
+          - id: PdfKitCore-Document-XmpInfo
+            title: >-
+              The Document subsystem shall give the language of the document and a typed view of its XMP metadata —
+              Dublin Core, XMP Basic, and PDF schema properties from attributes or elements of any description, with
+              language alternatives, sequences, and bags, the PDF/A and PDF/UA identification, and XMP dates — without
+              throwing for metadata that cannot be decoded, parsed, or interpreted, with a typed issue for each defect
+              and fixed bounds on descriptions, items, and value length.
+            justification: |
+              Tools need the title, the conformance claims, and the language of a document without parsing RDF; real
+              metadata is damaged or written in several equivalent forms, and hostile metadata must stay bounded.
+            children:
+              - PdfKitCore-PdfXmpInfo-DublinCore
+              - PdfKitCore-PdfXmpInfo-LanguageAlternatives
+              - PdfKitCore-PdfXmpInfo-Basic
+              - PdfKitCore-PdfXmpInfo-PdfSchema
+              - PdfKitCore-PdfXmpInfo-PdfA
+              - PdfKitCore-PdfXmpInfo-PdfUa
+              - PdfKitCore-PdfXmpInfo-Dates
+              - PdfKitCore-PdfXmpInfo-Tolerant
+              - PdfKitCore-PdfXmpInfo-Bounds
+              - PdfKitCore-PdfDocument-Language
+              - PdfKitCore-PdfDocument-GetXmpInfo
+            tests:
+              - DocumentSubsystem_PageLabelsAndXmp_Document_Read
+
+          - id: PdfKitCore-Document-AnnotationAppearance
+            title: >-
+              The Document subsystem shall select the appearance stream an annotation shows (normal, rollover, or down,
+              a single stream or a state chosen by the appearance state, the form field's value, or Off) and map it into
+              the annotation's rectangle through the form's bounding box and matrix, so that the form's content lands in
+              the rectangle as a viewer draws it, reporting an unusable appearance without failing.
+            justification: |
+              Widgets, free text, and stamps are drawn by their appearance streams; every consumer that renders or reads
+              them must select and place the stream the same way, so the rules live in the subsystem once.
+            children:
+              - PdfKitCore-PdfAnnotation-AppearanceSelection
+              - PdfKitCore-PdfAnnotation-AppearanceMapping
+            tests:
+              - DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped
+
+          - id: PdfKitCore-Document-AnnotationText
+            title: >-
+              The Document subsystem shall give, for a text markup annotation and a link, the text of a page under the
+              annotation (in its quadrilaterals, or in its rectangle when it has none), so that a highlight can be
+              quoted and a link labeled, without the text of annotation appearances.
+            justification: |
+              Only the annotation knows which regions it covers; the subsystem hands them to the text extraction once
+              instead of every consumer repeating the choice between quadrilaterals and rectangle.
+            children:
+              - PdfKitCore-PdfAnnotation-MarkedAndLinkText
+            tests:
+              - DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText

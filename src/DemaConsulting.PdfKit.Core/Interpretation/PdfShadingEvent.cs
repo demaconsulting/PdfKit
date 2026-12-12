@@ -36,4 +36,10 @@ public readonly record struct PdfShadingEvent
     ///     Gets the innermost open marked-content sequence, or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the shading is inside optional content that is off; false unless the
+    ///     document has optional content.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; init; }
 }

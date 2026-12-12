@@ -28,11 +28,11 @@ sections:
               - id: PdfKitCore-CMapParser-CidMappings
                 title: >-
                   The CMapParser unit shall map codes to CIDs through cidchar, cidrange, notdefchar, and notdefrange,
-                  and provide the predefined Identity-H and Identity-V CMaps and a stand-in for other predefined CMaps
-                  that splits two-byte codes and maps none.
+                  and provide the predefined Identity-H and Identity-V CMaps and a stand-in for any other
+                  predefined CMap that no provider supplies, which splits two-byte codes and maps none.
                 justification: |
-                  Composite fonts select glyphs by CID (ISO 32000-2 §9.7.5); the predefined CJK CMaps are outside the
-                  library's scope.
+                  Composite fonts select glyphs by CID (ISO 32000-2 §9.7.5); the data of the predefined CJK CMaps is not
+                  part of the library, so a font that needs it must still split its strings.
                 tests:
                   - CMapParser_Parse_CidMappings_MapCodesToCids
                   - CMap_PredefinedCMaps_IdentityAndUnknown
@@ -106,3 +106,47 @@ sections:
                   - CMapParser_Parse_MalformedEntries_SkippedWithWarnings
                   - CMapParser_Parse_UnterminatedStringAndGarbage_NeverThrows
                   - CMapParser_Parse_ReversedBfRange_IgnoredWithWarning
+
+              - id: PdfKitCore-CMapParser-PredefinedProviders
+                title: >-
+                  The CMapParser unit shall obtain predefined CMaps other than Identity-H and Identity-V, and the CID to
+                  Unicode maps of the Adobe CJK character collections, from registered providers, thread-safely: the
+                  first provider in registration order that has a name with data wins, a CMap that uses another gets it
+                  from the providers too and is unavailable when it is missing, each name is parsed once and shared by
+                  all documents, registering an instance twice registers it once, and a provider can be removed.
+                justification: |
+                  The predefined CJK CMaps and collection maps are data of megabytes, so they ship in an optional
+                  package (or are supplied by the application) instead of in Core; parsing them once keeps the per-font
+                  cost small, and the registry is process-wide state that concurrent documents share.
+                tests:
+                  - PredefinedCMaps_Register_Provider_SuppliesCMapsAndParents
+                  - PredefinedCMaps_TryGetCMap_ProviderOrderEmptyDataAndMissingParent
+                  - PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance
+                  - PredefinedCMaps_TryGetCMap_RegistrationChangedWhileParsing_StaleCMapNotServed
+
+              - id: PdfKitCore-CMapParser-ProviderDiscovery
+                title: >-
+                  The CMapParser unit shall, the first time a predefined CMap is needed that no registered provider has,
+                  try once to load the assembly DemaConsulting.PdfKit.CJK and to call its registration, doing nothing
+                  and never failing when the assembly is absent, and the CJK package shall also be registrable
+                  explicitly.
+                justification: |
+                  Referencing the optional package must be enough to decode CJK text, while an application that does not
+                  reference it, or that is trimmed, must neither fail nor pay for the data; explicit registration is the
+                  trimming-safe alternative.
+                tests:
+                  - PredefinedCMaps_IsAvailable_NoProvider_OnlyIdentity
+                  - PdfKitCjk_ExtractText_NoRegistration_PackageIsDiscovered
+                  - PdfKitCjk_Register_ExplicitRegistration_DecodesText
+
+              - id: PdfKitCore-CMapParser-LargeRanges
+                title: >-
+                  The CMapParser unit shall look codes up in CMaps with tens of thousands of ranges through a sorted
+                  index that gives the same result as scanning the ranges in the order read (the first range wins where
+                  ranges overlap), and shall report a destination array that holds elements other than strings only
+                  where a bfrange uses the array, not for other arrays such as /XUID.
+                justification: |
+                  The predefined CJK CMaps have ranges in the tens of thousands that are looked up once per glyph, and
+                  their /XUID arrays must not be reported as defects of every font that uses them.
+                tests:
+                  - CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays

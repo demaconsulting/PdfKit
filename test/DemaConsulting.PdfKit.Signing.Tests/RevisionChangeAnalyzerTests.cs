@@ -325,6 +325,37 @@ public class RevisionChangeAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that an update whose page tree is damaged (a page-tree node that is its own descendant) is truncated as
+    ///     other changes, as it was when reading the pages of a damaged tree threw, instead of being analyzed with a
+    ///     partial page list.
+    /// </summary>
+    [Fact]
+    public void RevisionChangeAnalyzer_AnalyzeRevision_PageTreeCycle_Truncated()
+    {
+        // Arrange: the same harmless update with an intact page tree and with the page tree root listed among its own kids
+        var form = SigningTestDocuments.FormDocument();
+        var intact = SigningTestDocuments.Update(form, document => document.Info.Title = "Changed");
+        var cyclic = SigningTestDocuments.Update(form, document =>
+        {
+            document.Info.Title = "Changed";
+            var rootEntry = document.Catalog.Get(PdfName.Pages)!;
+            document.Resolve<PdfDictionary>(rootEntry)!.Get<PdfArray>(PdfName.Kids, document)!.Add(rootEntry);
+        });
+        using var intactDocument = PdfDocument.Open(intact);
+        using var cyclicDocument = PdfDocument.Open(cyclic);
+
+        // Act: analyze the last revision of each
+        var intactChanges = RevisionChangeAnalyzer.AnalyzeRevision(intact, intactDocument.Revisions, 1, null, 10_000);
+        var cyclicChanges = RevisionChangeAnalyzer.AnalyzeRevision(cyclic, cyclicDocument.Revisions, 1, null, 10_000);
+
+        // Assert: the damage is reported by the document and truncates the analysis; the intact update is analyzed
+        Assert.Contains(cyclicDocument.Issues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.True(cyclicChanges.IsTruncated);
+        Assert.Equal(PdfModificationLevel.Other, cyclicChanges.Level);
+        Assert.False(intactChanges.IsTruncated);
+    }
+
+    /// <summary>
     ///     Rewrites the appearance entry of an existing signature field.
     /// </summary>
     /// <param name="document">The opened document; changed.</param>

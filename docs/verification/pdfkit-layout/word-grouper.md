@@ -22,6 +22,9 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Directions, ligatures, combining marks, duplicates, replacement spans, and unmapped letters give the specified text.
 - Every glyph lands in exactly one word, also on hostile input, and shuffled input gives the same words.
 - Invalid options are rejected naming the option.
+- With the split request, a hidden letter never joins a visible word and word hidden state is reported.
+- A word of Courier letters reports `IsMonospace` and a monospace ratio of 1, a word of Helvetica letters does not, and
+  no word has a baseline shift before it is placed in a line.
 
 ### Test Scenarios
 
@@ -85,6 +88,10 @@ Times-Italic word report their fonts, sizes, styles, content indexes 0 and 4, di
 with the measured width, and direction 0. This scenario is tested by
 `WordGrouper_Group_WordProperties_BoundsFontAndContentIndex`.
 
+**WordGrouper_Group_CourierWord_IsMonospace**: a Courier word, a Helvetica word, and a Courier-Bold word report
+`IsMonospace` true, false, and true with ratios 1, 0, and 1, and every word has the baseline shift `None`. This scenario
+is tested by `WordGrouper_Group_CourierWord_IsMonospace`.
+
 **WordGrouper_Group_LeadingSpacesAndBlankRow_KeptInWords**: a row starting with a space gives "ab" holding the space
 first; a row of two spaces gives one blank word of two glyphs. This scenario is tested by
 `WordGrouper_Group_LeadingSpacesAndBlankRow_KeptInWords`.
@@ -104,3 +111,16 @@ text, null arguments, and a null glyph throw; no glyph gives no word. This scena
 (throws), and with a list that cancels a source at its fifth read (throws); a token that is not cancelled gives the
 words "Some", "words", "to", and "group". This scenario is tested by
 `WordGrouper_Group_CancelledToken_ThrowsOperationCanceled`.
+
+**WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor**: "ab" visible, "cd" hidden (touching), a space,
+and "ef" visible give "ab", "cd", "ef" with the split (the hidden word has the union of its letters' reasons and the
+others none) and "abcd", "ef" without it, where the first word still reports a hidden letter. This scenario is tested
+by `WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor`.
+
+**WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible**: a hidden duplicate of a visible "a" and
+a hidden accent over a visible "e" stay hidden words of their own with the split (four glyphs, two hidden words), and
+join the visible letters without it ("a" and "é"). This scenario is tested by
+`WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible`.
+
+**WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState**: a hidden space between two visible words leaves both
+words visible. This scenario is tested by `WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState`.

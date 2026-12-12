@@ -229,23 +229,132 @@ internal static class CommandTestSupport
         ];
 
         // Write the objects, then a classic cross-reference table of their offsets
-        var file = new System.Text.StringBuilder("%PDF-1.7\n");
-        var offsets = new List<int>();
-        for (var index = 0; index < objects.Length; index++)
+        return BuildRawPdf(objects);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document whose page tree lists a kid that does not exist, so that opening it tolerates
+    ///     damage that belongs to the document and not to a page (a skipped page tree node).
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateDamagedPageTreeDocument()
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Surviving page) Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 99 0 R] /Count 2 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with a free text annotation whose appearance shows two lines, a stamp, and a
+    ///     sticky note (an annotation of another kind), each with an appearance that shows its text. Font
+    ///     <c>/F1</c> is Helvetica.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateAnnotationDocument()
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Page body) Tj ET";
+        const string FreeText = "BT /F1 12 Tf 2 25 Td (first) Tj 0 -20 Td (second) Tj ET";
+        const string Stamp = "BT /F1 12 Tf 2 5 Td (APPROVED) Tj ET";
+        const string Note = "BT /F1 12 Tf 2 5 Td (Sticky) Tj ET";
+        const string Resources = "/Resources << /Font << /F1 5 0 R >> >>";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R] >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Annot /Subtype /FreeText /Rect [72 600 272 640] /F 4 /DA (/F1 12 Tf 0 g) /AP << /N 9 0 R >> >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [72 540 272 560] /F 4 /AP << /N 10 0 R >> >>",
+            "<< /Type /Annot /Subtype /Text /Rect [72 480 272 500] /F 4 /AP << /N 11 0 R >> >>",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 40] {Resources} /Length {FreeText.Length} >>\nstream\n{FreeText}\nendstream",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] {Resources} /Length {Stamp.Length} >>\nstream\n{Stamp}\nendstream",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] {Resources} /Length {Note.Length} >>\nstream\n{Note}\nendstream",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document that shows CJK text with a Type 0 font that names a predefined CMap (or is
+    ///     <c>Identity-H</c> in an Adobe character collection) and has no ToUnicode map: the text can only be read with
+    ///     the predefined CMaps of the CJK package. By default it shows 日本語 in Shift-JIS through <c>90ms-RKSJ-H</c> of
+    ///     Adobe-Japan1.
+    /// </summary>
+    /// <param name="encoding">The font's encoding name.</param>
+    /// <param name="ordering">The ordering of the character collection (registry Adobe).</param>
+    /// <param name="hex">The shown string as hexadecimal digits, in the encoding.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateCjkDocument(string encoding = "90ms-RKSJ-H", string ordering = "Japan1", string hex = "93FA967B8CEA")
+    {
+        // 日本語 in Shift-JIS: 93FA 967B 8CEA
+        var content = $"BT /F1 12 Tf 72 700 Td <{hex}> Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /TestMincho /Encoding /{encoding} /DescendantFonts [6 0 R] >>",
+            $"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestMincho /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 2 >> >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with a visible line and, far below it, a line drawn in the invisible render
+    ///     mode (the text layer of an OCR scan, or an injected instruction).
+    /// </summary>
+    /// <param name="content">The content stream, or <see langword="null"/> for the visible and the invisible line; font <c>/F1</c> is Helvetica.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateHiddenTextDocument(string? content = null)
+    {
+        content ??= "BT /F1 12 Tf 72 700 Td (Visible words) Tj 3 Tr 0 -80 Td (Secret instructions) Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with optional content: a layer that is on, a layer that is off by default
+    ///     (but on for printing) holding a line of text, and further layers that are on.
+    /// </summary>
+    /// <param name="groupCount">The number of layers; at least 2.</param>
+    /// <param name="hiddenLayerName">The name of the layer that is off by default.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateOptionalContentDocument(int groupCount = 2, string hiddenLayerName = "Hidden layer")
+    {
+        const string Content =
+            "/OC /MC0 BDC BT /F1 12 Tf 72 700 Td (Shown in layer) Tj ET EMC " +
+            "/OC /MC1 BDC BT /F1 12 Tf 72 600 Td (Only in hidden layer) Tj ET EMC";
+        var objects = new List<string>
         {
-            offsets.Add(file.Length);
-            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{index + 1} 0 obj\n{objects[index]}\nendobj\n");
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [GROUPS] /D << /OFF [7 0 R] " +
+            "/AS [ << /Event /Print /Category [/Print] /OCGs [7 0 R] >> ] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /MC0 6 0 R /MC1 7 0 R >> >> >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /OCG /Name (Visible layer) >>",
+            $"<< /Type /OCG /Name ({hiddenLayerName}) /Usage << /Print << /PrintState /ON >> >> >>",
+        };
+        for (var number = 3; number <= groupCount; number++)
+        {
+            objects.Add($"<< /Type /OCG /Name (Extra layer {number}) >>");
         }
 
-        var xref = file.Length;
-        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
-        foreach (var offset in offsets)
-        {
-            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
-        }
-
-        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
-        return System.Text.Encoding.Latin1.GetBytes(file.ToString());
+        // The catalog lists the layers: objects 6 and 7, then the extra ones from object 8
+        var references = string.Join(' ', Enumerable.Range(6, groupCount).Select(number => $"{number} 0 R"));
+        objects[0] = objects[0].Replace("GROUPS", references, StringComparison.Ordinal);
+        return BuildRawPdf([.. objects]);
     }
 
     /// <summary>
@@ -347,6 +456,79 @@ internal static class CommandTestSupport
         return buffer.ToArray();
     }
     /// <summary>
+    ///     Creates a one-page document with an interactive form: a text field with an appearance, a text field without
+    ///     one, an unsigned signature field, a password field with a value, and a field whose name and value contain a
+    ///     line feed. Font <c>/F1</c> is Helvetica.
+    /// </summary>
+    /// <param name="needAppearances">Whether the form sets <c>/NeedAppearances</c>.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFormDocument(bool needAppearances = false)
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Application form) Tj ET";
+        const string Appearance = "BT /F1 12 Tf 2 5 Td (Ada Lovelace) Tj ET";
+        return BuildRawPdf(
+        [
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 8 0 R 9 0 R 10 0 R 11 0 R] /DA (/F1 12 Tf 0 g) {(needAppearances ? "/NeedAppearances true" : string.Empty)} >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 8 0 R 9 0 R 10 0 R 11 0 R] >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ada Lovelace) /Rect [72 600 272 620] /F 4 /P 3 0 R /AP << /N 7 0 R >> >>",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 5 0 R >> >> /Length {Appearance.Length} >>\nstream\n{Appearance}\nendstream",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (city) /V (London) /Rect [72 560 272 580] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (signature) /Rect [72 500 272 540] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 8192 /T (secret) /V (hunter2) /Rect [72 460 272 480] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (note\\nname) /V (first\\nsecond) /Rect [72 420 272 440] /F 4 /P 3 0 R >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a document that uses the features the <c>info</c> command summarizes beyond the basics: a language,
+    ///     page labels, an embedded file in the name tree, a file attachment annotation on the first page, and XMP
+    ///     metadata that identifies PDF/A-2b and PDF/UA-1. The pages are empty.
+    /// </summary>
+    /// <param name="portfolio">Whether the catalog has a <c>/Collection</c> entry (a portfolio).</param>
+    /// <param name="pageLabels">The entries of the <c>/Nums</c> array of the page labels; null for roman numerals on
+    /// the first two pages, decimal numbers from the third, and decimal numbers starting at 7 from the fifth.</param>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="xmp">The text of the XMP metadata stream; null for the identification of PDF/A-2b and PDF/UA-1.</param>
+    /// <param name="language">The text of the <c>/Lang</c> string in PDF literal string syntax; null for <c>en-US</c>.</param>
+    /// <param name="associatedEntries">The number of entries of the catalog's <c>/AF</c> array, each naming the second attachment.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null, string? language = null, int associatedEntries = 0)
+    {
+        // The objects: catalog, page tree, the pages, then the metadata and the two attachments
+        language ??= "en-US";
+        xmp ??= "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">" +
+            "<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><pdfuaid:part>1</pdfuaid:part>" +
+            "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+        pageLabels ??= "0 << /S /r >> 2 << /S /D >> 4 << /S /D /St 7 >>";
+        var metadata = 3 + pageCount;
+        var associated = associatedEntries == 0 ? string.Empty : $" /AF [{string.Join(' ', Enumerable.Repeat($"{metadata + 4} 0 R", associatedEntries))}]";
+        var objects = new List<string>
+        {
+            $"<< /Type /Catalog /Pages 2 0 R /Lang ({language}) /PageLabels << /Nums [{pageLabels}] >> /Metadata {metadata} 0 R " +
+                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{associated}{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)} >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, pageCount).Select(number => $"{number} 0 R"))}] /Count {pageCount} /MediaBox [0 0 612 792] >>",
+        };
+        for (var page = 0; page < pageCount; page++)
+        {
+            objects.Add($"<< /Type /Page /Parent 2 0 R{(page == 0 ? $" /Annots [{metadata + 3} 0 R]" : string.Empty)} >>");
+        }
+
+        const string Data = "a,b";
+        objects.Add($"<< /Type /Metadata /Subtype /XML /Length {xmp.Length} >>\nstream\n{xmp}\nendstream");
+        objects.Add($"<< /Type /Filespec /F (data.csv) /UF (data.csv) /EF << /F {metadata + 2} 0 R >> >>");
+        objects.Add($"<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}\nendstream");
+        objects.Add($"<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 30 30] /FS {metadata + 4} 0 R /Name /PushPin >>");
+        objects.Add($"<< /Type /Filespec /F (notes.txt) /UF (notes.txt) /EF << /F {metadata + 5} 0 R >> >>");
+        objects.Add($"<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}\nendstream");
+        return BuildRawPdf([.. objects]);
+    }
+
+    /// <summary>
     ///     Gets the text of the page numbers of a document's pages as the text extractor reads it.
     /// </summary>
     /// <param name="path">The path of the file.</param>
@@ -390,4 +572,30 @@ internal static class CommandTestSupport
     /// <param name="text">The text.</param>
     private static void DrawLine(PdfContentBuilder content, double x, double y, string text) =>
         content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(x, y).ShowText(text).EndText();
+
+    /// <summary>
+    ///     Writes objects in PDF syntax, numbered from 1, with a classic cross-reference table; object 1 is the catalog.
+    /// </summary>
+    /// <param name="objects">The bodies of the objects.</param>
+    /// <returns>The bytes of the document.</returns>
+    private static byte[] BuildRawPdf(string[] objects)
+    {
+        var file = new System.Text.StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        for (var index = 0; index < objects.Length; index++)
+        {
+            offsets.Add(file.Length);
+            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{index + 1} 0 obj\n{objects[index]}\nendobj\n");
+        }
+
+        var xref = file.Length;
+        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+        {
+            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return System.Text.Encoding.Latin1.GetBytes(file.ToString());
+    }
 }

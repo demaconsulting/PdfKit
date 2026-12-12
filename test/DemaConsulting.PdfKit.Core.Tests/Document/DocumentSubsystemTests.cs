@@ -350,6 +350,39 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a document with several kinds of damage opens and reads, and reports each kind in
+    ///     <see cref="PdfDocument.Issues"/> instead of failing.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing()
+    {
+        // Arrange: no cross-reference data (so the file is repaired), page 3 defined twice, a page tree that lists its
+        // own root and a missing object, and a page whose /Contents is dangling
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 2 0 R 9 0 R] /Count 3 >>")
+            .Object(3, "(not a page)")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R >>")
+            .Build();
+
+        // Act: open the document with validation and read the pages
+        using var document = PdfDocument.Open(data, null, new PdfOpenOptions { ValidatePages = true });
+        var count = document.PageCount;
+
+        // Assert: the page is read; the issues are in the documented order, tree first and repair last
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, count);
+        Assert.Equal(
+            [
+                PdfExtractionIssueKind.PageTreeCycle,
+                PdfExtractionIssueKind.SkippedPageTreeNode,
+                PdfExtractionIssueKind.InvalidPageContents,
+                PdfExtractionIssueKind.ReplacedObject,
+            ],
+            document.Issues.Select(issue => issue.Kind));
+    }
+
+    /// <summary>
     ///     Proves that a page whose content stream starts a long chain of streams, each with its <c>/Length</c>
     ///     referring to the next stream, is read without exhausting the stack.
     /// </summary>
@@ -1432,5 +1465,272 @@ public class DocumentSubsystemTests
         Assert.Equal("D", document.Resolve<PdfDictionary>(labels[3])!.Get<PdfName>("S")!.Value);
         Assert.True(boundedTruncated);
         Assert.True(bounded.Count < labels.Count);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the optional content of a layered document and evaluates what its
+    ///     content names — a group, a membership dictionary, and a visibility expression — and the optional content
+    ///     entry of an annotation, for viewing and for printing.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated()
+    {
+        // Arrange: a document with a layer that is on, one that is off but prints, and one that never prints; and a
+        // note annotation in the printing layer
+        using var document = OptionalContentTestFile.Open(
+            string.Empty,
+            "<< /OCGs [10 0 R 11 0 R 12 0 R] /D << /OFF [11 0 R] /AS [<< /Event /Print /Category [/Print] /OCGs [10 0 R 11 0 R 12 0 R] >>] " +
+            "/Order [10 0 R 11 0 R 12 0 R] >> /Configs [<< /Name (Everything) /BaseState /ON >>] >>",
+            [
+                "<< /Type /OCG /Name (On) >>",
+                "<< /Type /OCG /Name (Prints) /Usage << /Print << /PrintState /ON >> >> >>",
+                "<< /Type /OCG /Name (Screen) /Usage << /Print << /PrintState /OFF >> >> >>",
+                "<< /Type /Annot /Subtype /Text /Rect [10 10 20 20] /OC 11 0 R >>",
+            ],
+            pageEntries: "/Annots [13 0 R]");
+        var optionalContent = document.OptionalContent!;
+        var membership = ContentTestWorld.Parse("<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOn >>");
+        var expression = ContentTestWorld.Parse("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>");
+        var annotation = Assert.Single(document.Pages[0].GetAnnotations());
+
+        // Act: evaluate when viewing and when printing
+        var print = PdfOptionalContentContext.ForPrint;
+        bool Visible(PdfObject oc, PdfOptionalContentContext? context = null) => optionalContent.IsVisible(oc, context);
+
+        // Assert: three groups in order, with a default configuration, an alternate one, and the order
+        Assert.Equal(["On", "Prints", "Screen"], optionalContent.Groups.Select(group => group.Name).ToArray());
+        Assert.Equal(3, optionalContent.DefaultConfiguration.Order.Count);
+        Assert.Equal("Everything", Assert.Single(optionalContent.AlternateConfigurations).Name);
+        Assert.Empty(optionalContent.Issues);
+
+        // Assert: groups follow the default configuration, and the print event applies the usage of the groups
+        Assert.Equal([true, false, true], optionalContent.Groups.Select(group => group.IsOnByDefault).ToArray());
+        Assert.Equal([true, true, false], optionalContent.Groups.Select(group => optionalContent.IsOn(group, print)).ToArray());
+        Assert.False(Visible(new PdfReference(11, 0)));
+        Assert.True(Visible(new PdfReference(11, 0), print));
+
+        // Assert: a membership dictionary and an expression combine the groups in each context
+        Assert.False(Visible(membership));
+        Assert.True(Visible(membership, print));
+        Assert.True(Visible(expression));
+        Assert.False(Visible(expression, print));
+
+        // Assert: the annotation in the off layer is hidden when viewing and visible when printing
+        Assert.False(annotation.IsOptionalContentVisible());
+        Assert.True(annotation.IsOptionalContentVisible(print));
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the interactive form of a filled document: the field tree with its
+    ///     inherited type, the text, check box, radio, and multiple-selection values, and the widgets with their pages,
+    ///     together with the page annotations they are.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Form_FilledDocument_Read()
+    {
+        // Arrange: a person group with a text field and a check box on page 1, a radio group and a multiple-selection
+        // list on page 2, and a signed signature field
+        const string rect = "/Rect [100 700 200 720]";
+        using var document = FormTestFile.Open(
+            "<< /Fields [10 0 R 14 0 R 17 0 R 18 0 R] /NeedAppearances true /DA (/Helv 0 Tf 0 g) >>",
+            [
+                "<< /T (person) /FT /Tx /Kids [11 0 R 12 0 R] >>",
+                $"<< /T (name) /Parent 10 0 R /V (Ann) /Subtype /Widget {rect} /P 3 0 R >>",
+                $"<< /T (agree) /Parent 10 0 R /FT /Btn /V /Yes /AS /Yes /AP << /N << /Yes 99 0 R /Off 99 0 R >> >> /Subtype /Widget {rect} /P 3 0 R >>",
+                "<< >>",
+                "<< /T (size) /FT /Btn /Ff 32768 /Opt [(S) (L)] /V /1 /Kids [15 0 R 16 0 R] >>",
+                "<< /Parent 14 0 R /Subtype /Widget /Rect [0 0 10 10] /AS /Off /AP << /N << /0 99 0 R /Off 99 0 R >> >> >>",
+                "<< /Parent 14 0 R /Subtype /Widget /Rect [20 0 30 10] /AS /1 /AP << /N << /1 99 0 R /Off 99 0 R >> >> >>",
+                "<< /T (tags) /FT /Ch /Ff 2097152 /Opt [[(a) (Alpha)] [(b) (Beta)]] /V [(a) (b)] >>",
+                "<< /T (signature) /FT /Sig /V << /Type /Sig >> >>",
+            ],
+            ["11 0 R 12 0 R", "15 0 R 16 0 R"]);
+
+        // Act: read the form
+        var form = document.Form!;
+        var name = form.FindField("person.name")!;
+        var agree = form.FindField("person.agree")!;
+        var size = form.FindField("size")!;
+        var tags = form.FindField("tags")!;
+
+        // Assert: the tree and the form-level entries
+        Assert.Equal(
+            ["person", "person.name", "person.agree", "size", "tags", "signature"],
+            form.Fields.Select(field => field.FullName).ToArray());
+        Assert.True(form.NeedAppearances);
+        Assert.Equal("/Helv 0 Tf 0 g", name.DefaultAppearance);
+        Assert.Equal((4, 1), (form.FilledFieldCount, form.SignedFieldCount));
+
+        // Assert: the values of each field type
+        Assert.Equal((PdfFormFieldType.Text, "Ann"), (name.FieldType, name.Value));
+        Assert.Equal((PdfFormFieldType.CheckBox, "Yes"), (agree.FieldType, agree.ExportValue));
+        Assert.Equal((PdfFormFieldType.RadioButton, "L"), (size.FieldType, size.ExportValue));
+        Assert.Equal(["a", "b"], tags.SelectedValues);
+        Assert.Equal(["Alpha", "Beta"], tags.SelectedDisplayValues);
+
+        // Assert: the widgets know their pages and are the page's annotations
+        Assert.Equal(0, name.Widgets[0].PageIndex);
+        Assert.Equal([1, 1], size.Widgets.Select(widget => widget.PageIndex).ToArray());
+        Assert.Equal(new PdfDisplayRectangle(100, 72, 100, 20), name.Widgets[0].DisplayRectangle);
+        Assert.Equal(0, name.Widgets[0].GetAnnotation()!.Index);
+        Assert.Empty(form.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem selects the appearance of widgets and free text annotations and maps it
+    ///     into their rectangles: a check box takes its appearance state, a text field the single stream, and a free
+    ///     text note whose form is turned fits its rectangle.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped()
+    {
+        // Arrange: a check box in the state Yes, a text field with one stream, and a rotated free text note
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 11 0 R 12 0 R",
+            builder =>
+            {
+                builder.Object(10, "<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /Rect [100 600 112 612] /AS /Yes /AP << /N << /Yes 20 0 R /Off 21 0 R >> >> >>");
+                builder.Object(11, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [100 580 200 592] /AP << /N 22 0 R >> >>");
+                builder.Object(12, "<< /Type /Annot /Subtype /FreeText /Rect [300 300 340 500] /AP << /N 23 0 R >> >>");
+                AppearanceTestFile.Form(builder, 20, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 21, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 22, "[0 0 100 12]", AppearanceTestFile.Text("Ann"));
+                AppearanceTestFile.Form(builder, 23, "[0 0 200 40]", AppearanceTestFile.Text("Note"), "/Matrix [0 1 -1 0 0 0]");
+            },
+            catalogEntries: "/AcroForm << /Fields [10 0 R 11 0 R] >>");
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Act: select the normal appearance of each annotation
+        var checkBox = annotations[0].GetAppearance();
+        var textField = annotations[1].GetAppearance();
+        var freeText = annotations[2].GetAppearance();
+
+        // Assert: the state of the check box, a pure translation for the text field
+        Assert.Equal("Yes", checkBox?.State);
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 100, 580), textField!.FitMatrix);
+        Assert.Null(textField.State);
+
+        // Assert: the turned note's 200 by 40 form becomes 40 by 200 and fills its rectangle
+        var corners = new[] { (0.0, 0.0), (200.0, 40.0) }.Select(corner => freeText!.FormToPageMatrix.Transform(corner.Item1, corner.Item2)).ToArray();
+        Assert.Equal((340.0, 300.0), (Math.Round(corners[0].X, 9), Math.Round(corners[0].Y, 9)));
+        Assert.Equal((300.0, 500.0), (Math.Round(corners[1].X, 9), Math.Round(corners[1].Y, 9)));
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem's annotations give the text they cover: a highlight with a quadrilateral
+    ///     and a link with only a rectangle over the page's letters, the highlight's marked letters leaving out the
+    ///     letters of annotation appearances.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText()
+    {
+        // Arrange: "Hello" and "World" on two lines, a highlight over "World" (quadrilateral), a link over "Hello"
+        // (rectangle), and a stamp whose appearance draws "Stamp" over "Hello"
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 700 Td (Hello) Tj 0 -14 Td (World) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            "/Annots [10 0 R 11 0 R 12 0 R]",
+            builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Object(10, "<< /Type /Annot /Subtype /Highlight /Rect [100 684 125 694] /QuadPoints [100 694 125 694 100 684 125 684] >>")
+                .Object(11, "<< /Type /Annot /Subtype /Link /Rect [100 698 125 708] /A << /S /URI /URI (https://example.com) >> >>")
+                .Object(12, "<< /Type /Annot /Subtype /Stamp /Rect [100 698 125 708] /AP << /N 13 0 R >> >>")
+                .Stream(13, "/Type /XObject /Subtype /Form /BBox [0 0 25 10] /Resources << /Font << /F1 5 0 R >> >>", PdfTestFileBuilder.Latin1("BT /F1 10 Tf 0 2 Td (Stamp) Tj ET")));
+        var options = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Stamps };
+        var text = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Act: ask the annotations for their text
+        var marked = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]).GetMarkedText(text);
+        var linked = Assert.IsType<PdfLinkAnnotation>(annotations[1]).GetLinkText(text);
+
+        // Assert: the page's own letters under each; the stamp's letters are in the page text but not in the quote
+        Assert.Contains(text.Letters, letter => letter.SourceAnnotation is not null);
+        Assert.Equal("World", marked);
+        Assert.Equal("Hello", linked);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the embedded files of a document end to end: a name-tree attachment
+    ///     stored compressed, a file attachment annotation on a page, and an associated file with a relationship, with
+    ///     the portfolio description, the decoded data, and the checksum.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EmbeddedFiles_Document_Read()
+    {
+        // Arrange: a portfolio with a compressed attachment in the name tree, an annotation on page 2, and a catalog /AF
+        using var document = EmbeddedFileTestFile.Open(
+            "/Names << /EmbeddedFiles << /Names [(report.txt) 10 0 R] >> >> /AF [12 0 R] /Collection << /View /T /Schema << /Size << /Subtype /Size /N (Size) >> >> >>",
+            [
+                EmbeddedFileTestFile.Spec("(report.txt)", 20, "/Desc (Quarterly report)"),
+                "<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 20 20] /FS 13 0 R >>",
+                EmbeddedFileTestFile.Spec("(data.csv)", 21, "/AFRelationship /Data"),
+                EmbeddedFileTestFile.Spec("(note.bin)", 22),
+            ],
+            ["", "/Annots [11 0 R]"],
+            builder =>
+            {
+                EmbeddedFileTestFile.Stream(builder, 20, EmbeddedFileTestFile.Bytes("hello world"), "/Params << /CheckSum <5EB63BBBE01EEED093CB22BB8F5ACDC3> >>", flate: true);
+                EmbeddedFileTestFile.Stream(builder, 21, EmbeddedFileTestFile.Bytes("a,b"));
+                EmbeddedFileTestFile.Stream(builder, 22, EmbeddedFileTestFile.Bytes("note"));
+            });
+
+        // Act: read the files
+        var files = document.EmbeddedFiles;
+
+        // Assert: three files from the three places, in the documented order
+        Assert.Equal(["report.txt", "note.bin", "data.csv"], files.Select(file => file.Name).ToArray());
+        Assert.Equal(
+            [PdfEmbeddedFileSource.NameTree, PdfEmbeddedFileSource.Annotation, PdfEmbeddedFileSource.Associated],
+            files.Select(file => file.Source).ToArray());
+        Assert.Equal((1, "Data"), (files[1].PageIndex, files[2].Relationship));
+
+        // Assert: the descriptive entries, decoded data, and checksum of the compressed attachment
+        Assert.Equal("Quarterly report", files[0].Description);
+        Assert.Equal("hello world", Encoding.ASCII.GetString(files[0].GetBytes()));
+        Assert.True(files[0].VerifyCheckSum());
+
+        // Assert: the portfolio, and a clean read
+        Assert.Equal(("T", "Size"), (files.Portfolio!.View, Assert.Single(files.Portfolio.Schema).Key));
+        Assert.Empty(files.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the page labels, the language, and the typed XMP metadata of a
+    ///     document end to end: the labels of three pages in two ranges and both lookups, the catalog language, and the
+    ///     PDF/A identification and title of the metadata stream, with no issues.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageLabelsAndXmp_Document_Read()
+    {
+        // Arrange: three pages with Roman then prefixed decimal labels, a language, and PDF/A-2b metadata
+        var xmp = Encoding.UTF8.GetBytes(XmpTestPackets.Wrap(
+            "<rdf:Description xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" pdfaid:part=\"2\" pdfaid:conformance=\"B\">" +
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Annual report</rdf:li></rdf:Alt></dc:title></rdf:Description>"));
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) /Metadata 6 0 R /PageLabels << /Nums [0 << /S /r >> 1 << /S /D /P (Ch-) /St 7 >>] >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Stream(6, "/Type /Metadata /Subtype /XML", xmp);
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+
+        // Act: read the labels, the language, and the typed metadata
+        var labels = document.Pages.Select(page => page.Label).ToArray();
+        var found = document.TryGetPageIndex("Ch-8", out var index);
+        var info = document.GetXmpInfo()!;
+
+        // Assert: the labels both ways
+        Assert.Equal(["i", "Ch-7", "Ch-8"], labels);
+        Assert.True(found);
+        Assert.Equal(2, index);
+        Assert.Empty(document.PageLabels!.Issues);
+
+        // Assert: the language and the typed metadata
+        Assert.Equal("en-GB", document.Language);
+        Assert.Equal("PDF/A-2b", info.PdfA!.ToString());
+        Assert.Equal("Annual report", info.Title);
+        Assert.Empty(info.Issues);
     }
 }

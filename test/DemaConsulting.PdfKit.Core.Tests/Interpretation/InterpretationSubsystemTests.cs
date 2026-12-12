@@ -29,6 +29,50 @@ public class InterpretationSubsystemTests
     private static PdfDocument SaveAndOpen(PdfDocument document) => PdfDocument.Open(document.ToArray());
 
     /// <summary>
+    ///     Proves that the Interpretation subsystem tracks the clip while it evaluates optional content: a page with
+    ///     hidden and visible layers, a form in a hidden layer, and a clip set inside a hidden layer reports every
+    ///     event with its hidden and clipped-out flags, and the same page run with hidden content skipped delivers
+    ///     only the visible content while the state events and the clip still apply.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked()
+    {
+        // Arrange: a glyph in the off layer, a clip to [0 0 300 300] inside the off layer, then a glyph inside the
+        // clip and one outside it in the on layer, and a form of the off layer that draws a glyph
+        using var document = OptionalContentTestFile.Open(
+            "/OC /Off BDC BT /F1 10 Tf 50 50 Td (a) Tj ET 0 0 300 300 re W n EMC " +
+            "/OC /On BDC BT /F1 10 Tf 100 100 Td (b) Tj 1 0 0 1 400 400 Tm (c) Tj ET EMC /FmOff Do",
+            OptionalContentTestFile.StandardProperties,
+            OptionalContentTestFile.StandardObjects,
+            OptionalContentTestFile.StandardResources + " /XObject << /FmOff 12 0 R >>",
+            more: builder => builder.Stream(
+                12,
+                "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] /OC 11 0 R /Resources << /Font << /F1 5 0 R >> >>",
+                PdfTestFileBuilder.Latin1("BT /F1 10 Tf 10 10 Td (f) Tj ET")));
+
+        // Act: run the page by default and with hidden content skipped
+        var all = new RecordingContentDevice();
+        new PdfContentInterpreter(all).Run(document.Pages[0], PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var skipped = new RecordingContentDevice();
+        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipHiddenOptionalContent = true })
+            .Run(document.Pages[0], PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: by default every glyph arrives with its flags: hidden (a and the form's f), clipped out (c: the clip
+        // that the hidden layer set applies to what follows it; a was shown before the clip, and f lies inside it)
+        Assert.Equal(["a", "b", "c", "f"], all.Glyphs.Select(glyph => glyph.Unicode).ToArray());
+        Assert.Equal([true, false, false, true], all.Glyphs.Select(glyph => glyph.IsOptionalContentHidden).ToArray());
+        Assert.Equal([false, false, true, false], all.Glyphs.Select(glyph => glyph.IsClippedOut).ToArray());
+
+        // Assert: skipping leaves the visible glyphs, the clip event, and not the hidden form
+        Assert.Equal("bc", skipped.Text);
+        Assert.Single(skipped.Clips);
+        Assert.True(skipped.Glyphs[1].IsClippedOut);
+        Assert.Single(skipped.ContentBegun);
+        Assert.Equal(2, all.ContentBegun.Count);
+        Assert.True(all.ContentBegun[1].Scope.IsOptionalContentHidden);
+    }
+
+    /// <summary>
     ///     Runs a page into a new recording device.
     /// </summary>
     /// <param name="page">The page.</param>
@@ -38,6 +82,173 @@ public class InterpretationSubsystemTests
         var device = new RecordingContentDevice();
         new PdfContentInterpreter(device).Run(page);
         return device;
+    }
+
+    /// <summary>
+    ///     Proves that a device finds the resources active at every event without tracking them: the scope of an event
+    ///     resolves the pattern a color names to the same object the color state carries, in the page and in a form
+    ///     with its own resources.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns()
+    {
+        // Arrange: a page and a form that each fill with a pattern named /P1, defined differently in their own resources
+        using var document = ExtractionTestFile.Open(
+            "/Pattern cs /P1 scn 0 0 10 10 re f /Fm1 Do",
+            "/Pattern << /P1 5 0 R >> /XObject << /Fm1 6 0 R >>",
+            objects: builder => builder
+                .Object(5, "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] >> >>")
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Pattern << /P1 7 0 R >> >>", PdfTestFileBuilder.Latin1("/Pattern cs /P1 scn 0 0 10 10 re f"))
+                .Object(7, "<< /PatternType 2 /Shading << /ShadingType 3 /ColorSpace /DeviceRGB /Coords [0 0 0 1 1 5] >> >>"));
+
+        // Act: run the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: two fills, one on the page and one in the form, with different patterns
+        Assert.Equal(2, device.Paths.Count);
+        Assert.Equal([PdfContentScopeKind.Page, PdfContentScopeKind.Form], device.Paths.Select(path => path.Location.Scope.Kind));
+        Assert.NotNull(device.Paths[0].State.FillColor.Pattern);
+        Assert.NotSame(device.Paths[0].State.FillColor.Pattern, device.Paths[1].State.FillColor.Pattern);
+
+        // Assert: the scope of each event finds the very pattern the color carries
+        foreach (var path in device.Paths)
+        {
+            Assert.Same(path.State.FillColor.Pattern, path.Location.Scope.GetResource("Pattern", path.State.FillColor.PatternName!));
+        }
+
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a renderer-style device reads a transparency group and a soft mask from a whole page without
+    ///     tracking anything: the page group is reported, the group form starts reset with its invoking state in the
+    ///     scope event, and the soft mask keeps the matrix of its <c>gs</c> operator while the content moves on.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking()
+    {
+        // Arrange: a page with its own group that sets a soft mask and alpha under a scaling, then draws a group form
+        using var document = ExtractionTestFile.Open(
+            "0.5 0 0 0.5 10 10 cm /GS gs 2 0 0 2 0 0 cm 0 0 1 1 re f /Fm1 Do",
+            "/ExtGState << /GS 5 0 R >> /XObject << /Fm1 7 0 R >>",
+            pageEntries: "/Group << /S /Transparency /I true /CS /DeviceRGB >>",
+            objects: builder => builder
+                .Object(5, "<< /ca 0.5 /BM /Multiply /SMask << /S /Luminosity /G 6 0 R /BC [0] >> >>")
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceGray >>", PdfTestFileBuilder.Latin1("1 g 0 0 1 1 re f"))
+                .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /K true >>", PdfTestFileBuilder.Latin1("0 0 1 1 re f")));
+
+        // Act: run the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the page is an isolated group scope with no invoking state
+        var page = device.ContentBegun[0];
+        Assert.True(page.Scope.IsTransparencyGroup && page.Scope.IsIsolated);
+        Assert.Null(page.InvokingState);
+        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.GroupColorSpace).Value);
+
+        // Assert: the soft mask has the matrix of the gs operator although the CTM changed afterwards
+        var mask = device.Paths[0].State.SoftMaskInfo!;
+        Assert.Equal(new PdfMatrix(0.5, 0, 0, 0.5, 10, 10), mask.Transform);
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[0].State.Transform);
+        Assert.Equal(PdfSoftMaskSubtype.Luminosity, mask.Subtype);
+        Assert.Equal([0.0], mask.Backdrop);
+        var maskGroup = Assert.IsType<PdfDictionary>(mask.Group!.Dictionary["Group"]);
+        Assert.Equal("DeviceGray", Assert.IsType<PdfName>(maskGroup["CS"]).Value);
+
+        // Assert: the group form starts reset, and its scope event holds the values the page had
+        var form = device.ContentBegun[1];
+        Assert.True(form.Scope.IsTransparencyGroup && form.Scope.IsKnockout);
+        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.BlendMode));
+        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.Equal(0.5, form.InvokingState!.FillAlpha);
+        Assert.Same(mask, form.InvokingState.SoftMaskInfo);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     A device that counts the saved states from the state events only, and starts a second run of the page with a
+    ///     shared cache from the paint at page level.
+    /// </summary>
+    /// <param name="page">The page the nested run interprets.</param>
+    /// <param name="cache">The cache the nested interpreter shares.</param>
+    private sealed class StackMirroringDevice(PdfPage page, PdfInterpreterCache cache) : PdfContentDevice
+    {
+        /// <summary>
+        ///     The number of saved states the device holds.
+        /// </summary>
+        private int _depth;
+
+        /// <summary>
+        ///     Gets the saved states held at each paint.
+        /// </summary>
+        public List<int> PaintDepths { get; } = [];
+
+        /// <summary>
+        ///     Gets the glyphs shown.
+        /// </summary>
+        public List<PdfGlyphEvent> Glyphs { get; } = [];
+
+        /// <summary>
+        ///     Gets the number of saved states the device holds.
+        /// </summary>
+        public int Depth => _depth;
+
+        /// <summary>
+        ///     Gets the device of the nested run, or null before it ran.
+        /// </summary>
+        public RecordingContentDevice? Nested { get; private set; }
+
+        /// <inheritdoc />
+        public override void SaveState(in PdfStateEvent e) => _depth += e.Stored ? 1 : 0;
+
+        /// <inheritdoc />
+        public override void RestoreState(in PdfStateEvent e) => _depth -= e.Applied ? 1 : 0;
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            PaintDepths.Add(_depth);
+            if (e.Location.Scope.Kind == PdfContentScopeKind.Page && Nested is null)
+            {
+                Nested = new RecordingContentDevice();
+                new PdfContentInterpreter(Nested, null, cache).Run(page);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a device mirrors the saved states of a whole page from the state events alone, including the
+    ///     states a form leaves saved, and starts a second run of the page from inside a callback that reuses the
+    ///     fonts of the first through a shared cache.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts()
+    {
+        // Arrange: a page that saves around a form whose content leaves two states saved, shows text, and paints
+        using var document = ExtractionTestFile.Open(
+            "q /Fm Do Q BT /F1 12 Tf (A) Tj ET 0 0 1 1 re f",
+            "/Font << /F1 5 0 R >> /XObject << /Fm 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", PdfTestFileBuilder.Latin1("q q 0 0 1 1 re f")));
+        var cache = new PdfInterpreterCache();
+        var device = new StackMirroringDevice(document.Pages[0], cache);
+
+        // Act: run the page; its page-level paint runs the page again with the shared cache
+        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0]);
+
+        // Assert: the form's paint sees the page's save and its own two (3), the page's paint none, and the unwinding
+        // of the form's two states leaves the mirror empty at the end
+        Assert.Equal([3, 0], device.PaintDepths);
+        Assert.Equal(0, device.Depth);
+
+        // Assert: the nested run drew everything again and found the font the first run loaded
+        Assert.Equal(2, device.Nested!.Paths.Count);
+        Assert.Same(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+        Assert.Empty(device.Nested.Issues);
     }
 
     /// <summary>

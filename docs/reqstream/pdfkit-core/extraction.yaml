@@ -102,7 +102,19 @@ sections:
               leak to the application.
             children:
               - PdfKitCore-PdfImageExtractor-InlineImages
+              - PdfKitCore-PdfImageExtractor-InlineParameters
               - PdfKitCore-PdfImageExtractor-InlineColorSpaces
+            tests:
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-ImageResources
+            title: >-
+              The Extraction subsystem shall give each listed image the resources of the content stream it came from.
+            justification: |
+              Consumers that decode an inline image need the color space resources of its content stream, which the
+              image alone does not carry.
+            children:
+              - PdfKitCore-PdfImageExtractor-SourceResources
             tests:
               - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
 
@@ -118,6 +130,22 @@ sections:
               - PdfKitCore-PdfImageExtractor-Decode
             tests:
               - ExtractionSubsystem_BuiltPage_TextAndImages
+
+          - id: PdfKitCore-Extraction-ImageParameters
+            title: >-
+              The Extraction subsystem shall give each image the numbers of its /Decode array as stored, the number of
+              color components of its color space, and its rendering intent, and report an unusable /Decode array (not
+              an array of numbers, or of the wrong length for the components) once per image dictionary as an image
+              defect while listing the image without it.
+            justification: |
+              Interpreting samples correctly needs the decode array and the component count (an inverted CMYK JPEG
+              stores [1 0 1 0 1 0 1 0]); a damaged entry must not hide the image.
+            children:
+              - PdfKitCore-PdfImageExtractor-DecodeArray
+              - PdfKitCore-PdfImageExtractor-ComponentCount
+              - PdfKitCore-PdfImageExtractor-Intent
+            tests:
+              - ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported
 
           - id: PdfKitCore-Extraction-Limits
             title: >-
@@ -169,6 +197,7 @@ sections:
               - PdfKitCore-PdfTextExtractor-FontIssues
               - PdfKitCore-PdfTextExtractor-LimitIssues
               - PdfKitCore-PdfTextExtractor-IssueModel
+              - PdfKitCore-PdfTextExtractor-SnapshotIssues
               - PdfKitCore-PdfImageExtractor-Issues
             tests:
               - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported
@@ -203,3 +232,86 @@ sections:
               - PdfKitCore-PdfImageExtractor-Cancellation
             tests:
               - ExtractionSubsystem_Cancellation_TextAndImages
+
+          - id: PdfKitCore-Extraction-HiddenText
+            title: >-
+              The Extraction subsystem shall give each letter the reasons a reader does not see it — invisible or
+              clip-only rendering mode, fill and stroke alpha zero for every painted channel, entirely outside the
+              clip, entirely outside the crop box, in optional content that is off in the context of the options, or of
+              zero size — conservatively, and count the hidden glyphs of a page in total and for each single reason.
+            justification: |
+              Hidden text is returned by every text extractor; callers that feed the text to a program that must not be
+              misled by it need to find it, and a count tells at a glance which pages to distrust.
+            children:
+              - PdfKitCore-PdfTextExtractor-HiddenReasons
+              - PdfKitCore-PdfTextExtractor-HiddenCounts
+            tests:
+              - ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded
+
+          - id: PdfKitCore-Extraction-HiddenTextHandling
+            title: >-
+              The Extraction subsystem shall keep hidden text as any other text by default, with no issue, and when
+              asked report one issue of kind HiddenText per page that has hidden glyphs (marking), with the number and
+              the count per reason and, when most hidden glyphs are invisible, the note that the page likely has an OCR
+              text layer, or also leave the hidden letters and their text out of the result and out of the text length
+              limit (excluding), including the replacement text of marked content whose letters are excluded, and refuse
+              a handling that is not defined.
+            justification: |
+              Keeping the default as it was spares existing callers any change; marking and excluding give callers that
+              pass text to a language model a way to find and drop what a reader cannot see.
+            children:
+              - PdfKitCore-PdfTextExtractor-HiddenTextMarked
+              - PdfKitCore-PdfTextExtractor-HiddenTextExcluded
+              - PdfKitCore-PdfTextExtractor-HiddenTextArguments
+            tests:
+              - ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded
+
+          - id: PdfKitCore-Extraction-HiddenImages
+            title: >-
+              The Extraction subsystem shall give each listed image the reasons a reader does not see it — fully
+              transparent, entirely clipped out, entirely outside the crop box, in optional content that is off in the
+              context of the options, or placed with no area — and none for an image the content does not draw.
+            justification: |
+              A picture that is never visible (an image under hidden layers, or one placed off the page) is not part of
+              what a reader sees; callers that list images need to tell.
+            children:
+              - PdfKitCore-PdfImageExtractor-HiddenReasons
+            tests:
+              - ExtractionSubsystem_HiddenImages_FlaggedByReason
+
+          - id: PdfKitCore-Extraction-AnnotationText
+            title: >-
+              The Extraction subsystem shall, only when asked by kind (widgets, free text, stamps, others), extract the
+              text of the appearance streams of a page's annotations after the page's own text, tagging each letter with
+              its annotation and form field and listing each annotation's text with its source (the appearance, or the
+              form value of a widget without a usable appearance), skip annotations a viewer does not show and say how
+              many, share the text and issue limits with the page and examine a bounded number of annotations, and
+              return the page's own result unchanged by default.
+            justification: |
+              The text of filled-in forms, notes, and stamps lives outside the page content; opt-in keeps the default
+              output stable while letting consumers read, label, and trust it.
+            children:
+              - PdfKitCore-PdfTextExtractor-AnnotationAppearances
+              - PdfKitCore-PdfTextExtractor-AnnotationVisibility
+              - PdfKitCore-PdfTextExtractor-FormValueText
+              - PdfKitCore-PdfTextExtractor-AnnotationLimits
+              - PdfKitCore-PdfTextExtractor-AnnotationDefaultOff
+              - PdfKitCore-PdfTextExtractor-AnnotationArguments
+            tests:
+              - ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters
+
+          - id: PdfKitCore-Extraction-RegionText
+            title: >-
+              The Extraction subsystem shall select the letters of a page under a region (a quadrilateral, several
+              quadrilaterals, or a rectangle in page space or in display space) by a documented, configurable overlap
+              rule, exactly for rotated letters, rotated regions, and rotated pages, and give their text with spaces
+              where the geometry shows a word or line break, leaving hidden letters and their reasons as extracted.
+            justification: |
+              Quoting highlights and labeling links needs the letters under a region; the rule and the geometry belong
+              with the letters, once, instead of in every consumer.
+            children:
+              - PdfKitCore-PdfTextExtractor-RegionLetters
+              - PdfKitCore-PdfTextExtractor-RegionText
+            tests:
+              - ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule
+              - ExtractionSubsystem_RegionText_HiddenLetters_StillSelected

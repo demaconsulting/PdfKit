@@ -17,7 +17,10 @@ package PdfKitLayout {
      * and blocks, detects columns and repeating headers, footers, and page numbers, keeps the images that are content
      * as figures, and orders blocks and figures together for reading, using the tagged structure of a document where
      * PdfKitCore reports it usable for a page and the page geometry elsewhere. The analysis is bounded and
-     * deterministic, reports the issues it found and the glyphs without Unicode text, and can be cancelled.
+     * deterministic, reports the issues it found and the glyphs without Unicode text, can keep, mark, or leave out the text
+     * a reader cannot see and reports the hidden glyphs, can report the text of annotations such as form field values
+     * apart from the reading order, reports the tables and lists of tagged pages as structured regions next to the items,
+     * gives the words and text under a region or a highlight or link, and can be cancelled.
      */
 
     part def PdfKitLayoutSystem {
@@ -28,7 +31,11 @@ package PdfKitLayout {
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Figures.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Structure.cs",
-                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Diagnostics.cs"
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Diagnostics.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.HiddenText.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.AnnotationText.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Regions.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.RegionText.cs"
             );
             designFiles = ("docs/design/pdfkit-layout.md");
             verificationFiles = ("docs/verification/pdfkit-layout.md");

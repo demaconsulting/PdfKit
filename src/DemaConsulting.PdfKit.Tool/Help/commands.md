@@ -31,7 +31,7 @@ Every PDF command is the first argument that is not an option, followed by its o
 
 | Command | What it does |
 | --- | --- |
-| `info` | Prints version, pages, encryption, tags, signatures. |
+| `info` | Prints version, pages, encryption, tags, layers, forms, labels, attachments, PDF/A and PDF/UA, signatures. |
 | `text` | Prints the text of the pages. |
 | `structure` | Prints the tag tree. |
 | `merge` | Combines pages of several files. |

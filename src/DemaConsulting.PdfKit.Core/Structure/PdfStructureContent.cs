@@ -100,6 +100,12 @@ public sealed class PdfStructureContent
     private readonly Dictionary<PdfMarkedContent, int[]> _artifactPaths = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     The token that cancels the linking; polled by the grouping and matching loops while the constructor runs,
+    ///     and reset afterwards so that the snapshot does not keep it.
+    /// </summary>
+    private CancellationToken _cancellationToken;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfStructureContent"/> class and links the content.
     /// </summary>
     /// <param name="tree">The structure tree.</param>
@@ -110,7 +116,9 @@ public sealed class PdfStructureContent
     /// <param name="annotations">The page's annotations.</param>
     /// <param name="rules">The text rules.</param>
     /// <param name="imageIssues">The issues of the image pass, or empty when the caller extracted the images.</param>
+    /// <param name="cancellationToken">The token that cancels the linking.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     private PdfStructureContent(
         PdfStructureTree tree,
         PdfPage page,
@@ -119,7 +127,8 @@ public sealed class PdfStructureContent
         IReadOnlyList<PdfPageImage> images,
         IReadOnlyList<PdfAnnotation> annotations,
         StructureTextRules rules,
-        IReadOnlyList<PdfExtractionIssue> imageIssues)
+        IReadOnlyList<PdfExtractionIssue> imageIssues,
+        CancellationToken cancellationToken = default)
     {
         Tree = tree;
         Page = page;
@@ -130,6 +139,7 @@ public sealed class PdfStructureContent
         Rules = rules;
         References = tree.GetReferences(pageIndex);
         Issues = CombineIssues(text.Issues, imageIssues);
+        _cancellationToken = cancellationToken;
 
         // Group the content by what its marked content makes of it, then match the tree's references
         var artifacts = new Dictionary<int[], (PdfMarkedContent Sequence, List<PdfLetter> Letters, List<PdfPageImage> Images)>(PathComparer.Instance);
@@ -162,6 +172,7 @@ public sealed class PdfStructureContent
             UnreferencedImages.Count,
             References.Count,
             EmptyReferences.Count);
+        _cancellationToken = default;
     }
 
     /// <summary>
@@ -277,8 +288,9 @@ public sealed class PdfStructureContent
     /// </summary>
     /// <remarks>
     ///     The token is passed to both extraction passes (see
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>) and polled
-    ///     before the page is touched. Cancellation throws <see cref="OperationCanceledException"/> and returns no
+    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>), polled
+    ///     before the page is touched and after each pass, and polled by every loop that groups the content and matches
+    ///     the references. Cancellation throws <see cref="OperationCanceledException"/> and returns no
     ///     partial result. Everything else is as in
     ///     <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions)"/>; the extraction issues of the
     ///     page are in <see cref="Issues"/>.
@@ -300,6 +312,7 @@ public sealed class PdfStructureContent
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(page);
+        cancellationToken.ThrowIfCancellationRequested();
         options ??= PdfStructureContentOptions.Default;
         var pageIndex = PageIndexOf(tree, page);
         cancellationToken.ThrowIfCancellationRequested();
@@ -308,7 +321,9 @@ public sealed class PdfStructureContent
         // can be read
         var text = PdfTextExtractor.Extract(page, options.Text, cancellationToken);
         var imageExtractor = new PdfImageExtractor(page, options.Images);
-        new PdfContentInterpreter(imageExtractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var imageInterpreterOptions = options.Images?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
+        new PdfContentInterpreter(imageExtractor, imageInterpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return new PdfStructureContent(
             tree,
             page,
@@ -317,7 +332,8 @@ public sealed class PdfStructureContent
             imageExtractor.GetResult(),
             page.GetAnnotations(),
             StructureTextRules.From(options.Text),
-            imageExtractor.Issues);
+            imageExtractor.Issues,
+            cancellationToken);
     }
 
     /// <summary>
@@ -341,7 +357,35 @@ public sealed class PdfStructureContent
         PdfPage page,
         PdfPageText text,
         IReadOnlyList<PdfPageImage> images,
-        IReadOnlyList<PdfAnnotation> annotations)
+        IReadOnlyList<PdfAnnotation> annotations) =>
+        LinkExtracted(tree, page, text, images, annotations, CancellationToken.None);
+
+    /// <summary>
+    ///     Links a structure tree to a page's content the caller has already extracted, honoring a cancellation token
+    ///     in the grouping and matching.
+    /// </summary>
+    /// <remarks>
+    ///     Internal so that the cancellation of the linking phases after extraction can be tested without an
+    ///     extraction pass to cancel.
+    /// </remarks>
+    /// <param name="tree">The document's structure tree; must not be null.</param>
+    /// <param name="page">A page of the tree's document; must not be null.</param>
+    /// <param name="text">The page's text; must not be null.</param>
+    /// <param name="images">The page's images; must not be null.</param>
+    /// <param name="annotations">The page's annotations; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the linking.</param>
+    /// <returns>The linked content.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="page"/> is not a page of the tree's document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    internal static PdfStructureContent LinkExtracted(
+        PdfStructureTree tree,
+        PdfPage page,
+        PdfPageText text,
+        IReadOnlyList<PdfPageImage> images,
+        IReadOnlyList<PdfAnnotation> annotations,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(page);
@@ -349,7 +393,7 @@ public sealed class PdfStructureContent
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(annotations);
         var pageIndex = PageIndexOf(tree, page);
-        return new PdfStructureContent(tree, page, pageIndex, text, images, annotations, StructureTextRules.From(null), []);
+        return new PdfStructureContent(tree, page, pageIndex, text, images, annotations, StructureTextRules.From(null), [], cancellationToken);
     }
 
     /// <summary>
@@ -667,6 +711,7 @@ public sealed class PdfStructureContent
     {
         foreach (var letter in Text.Letters)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var owner = Classify(letter.MarkedContent);
             if (owner.Artifact is { } artifact)
             {
@@ -684,6 +729,7 @@ public sealed class PdfStructureContent
 
         foreach (var image in Images.Where(image => image.IsDrawn))
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var owner = Classify(image.MarkedContent);
             if (owner.Artifact is { } artifact)
             {
@@ -736,6 +782,7 @@ public sealed class PdfStructureContent
     {
         foreach (var reference in References.OfType<PdfMarkedContentReference>())
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             var key = KeyOf(reference);
             if (!_markedGroups.TryGetValue(key, out var group))
             {
@@ -761,6 +808,7 @@ public sealed class PdfStructureContent
         var annotationsByDictionary = new Dictionary<PdfDictionary, PdfAnnotation>(ReferenceEqualityComparer.Instance);
         foreach (var annotation in Annotations)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             if (annotation.ObjectId is { } id)
             {
                 annotationsById.TryAdd(id, annotation);
@@ -772,6 +820,7 @@ public sealed class PdfStructureContent
         Dictionary<PdfObjectId, ContentGroup>? imageGroups = null;
         foreach (var reference in References.OfType<PdfObjectReference>())
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             if (TryMatchAnnotation(reference, annotationsById, annotationsByDictionary, found))
             {
                 continue;
@@ -835,6 +884,7 @@ public sealed class PdfStructureContent
         var groups = new Dictionary<PdfObjectId, ContentGroup>();
         foreach (var image in Images)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             if (image is { IsDrawn: true, ObjectId: { } id })
             {
                 var owner = Classify(image.MarkedContent);
@@ -854,8 +904,26 @@ public sealed class PdfStructureContent
     /// <returns>The unreferenced letters and images, in content order.</returns>
     private (IReadOnlyList<PdfLetter> Letters, IReadOnlyList<PdfPageImage> Images) FindUnreferenced()
     {
-        var letters = Text.Letters.Where(letter => !IsLinked(Classify(letter.MarkedContent), null, letter.Location.Scope)).ToList();
-        var images = Images.Where(image => image.IsDrawn && !IsLinked(Classify(image.MarkedContent), image.ObjectId, image.Location?.Scope)).ToList();
+        var letters = new List<PdfLetter>();
+        foreach (var letter in Text.Letters)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (!IsLinked(Classify(letter.MarkedContent), null, letter.Location.Scope))
+            {
+                letters.Add(letter);
+            }
+        }
+
+        var images = new List<PdfPageImage>();
+        foreach (var image in Images)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (image.IsDrawn && !IsLinked(Classify(image.MarkedContent), image.ObjectId, image.Location?.Scope))
+            {
+                images.Add(image);
+            }
+        }
+
         return (letters.AsReadOnly(), images.AsReadOnly());
     }
 

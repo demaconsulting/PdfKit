@@ -10,6 +10,7 @@
 [![NuGet Core][badge-nuget-core]][link-nuget-core]
 [![NuGet Layout][badge-nuget-layout]][link-nuget-layout]
 [![NuGet Signing][badge-nuget-signing]][link-nuget-signing]
+[![NuGet CJK][badge-nuget-cjk]][link-nuget-cjk]
 [![NuGet Tool][badge-nuget-tool]][link-nuget-tool]
 
 <!-- IMPORTANT: All links in this file must be absolute URLs.
@@ -26,31 +27,50 @@ The diagram below shows how an application calls the libraries and how a user or
 
 ## Features
 
-- 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones
+- 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones, and list the damage
+  tolerated as issues
 - ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally
 - 🔀 **Merging**: Import pages with their bookmarks, form fields, and tag structure
 - 🎨 **Page Drawing**: Shapes, text in standard and subset embedded fonts, and glyph runs
 - 🖼️ **Images**: Draw JPEG and PNG images and raw pixel buffers, with transparency
-- ⚙️ **Content**: Parse, edit, and interpret content; extract text and images (diagnostics, cancellation)
+- ⚙️ **Content**: Parse, edit, and interpret content (active resources, pattern colors, typed soft masks, transparency
+  groups, state events, and shared font caches for devices); extract text and images (diagnostics, cancellation)
 - ♿ **Tagged PDF Reading**: Structure tree, roles, artifacts, and logical reading order
 - 🏷️ **Tagged PDF Writing**: Write tags and artifacts, mark PDF/UA, and check common problems
-- 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first
+- 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first, with tagged tables and lists
+  as regions, superscript and subscript words, and monospace (code) text
+- 🔎 **Text Under Regions**: The letters and words under a highlight, underline, or link (or any region, rotated or
+  not), with a documented overlap rule, to quote highlights and label links
+- 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
+  off-layer text, with options to mark or exclude it before the text reaches a language model
+- 📝 **Forms and Annotation Appearances**: Read form fields, values, and widgets; select annotation appearances; and
+  extract the text of filled forms, free text, and stamps on request, labeled by field, in Core, Layout, and the
+  `pdfkit info` and `pdfkit text --annotations` commands
+- 📎 **Embedded Files**: List the attachments, file attachment annotations, and associated files of a document, with
+  names, media types, dates, relationships, and portfolio descriptions, and extract their data safely within size
+  limits
+- 🏷️ **Page Labels and Typed Metadata**: Give each page its label (`iv`, `A-12`) and find pages by label, read
+  the document language, and read the XMP title, creators, dates, and PDF/A and PDF/UA identification as typed values
+  without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
-- 🧰 **Command-Line Tool**: `pdfkit` inspects, merges, edits, decrypts, and verifies PDFs
+- 🈷️ **CJK Text**: Optional package decodes CJK fonts that lack a ToUnicode map
+- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, and PDF/A and PDF/UA
+  identification), merges, edits, decrypts, and verifies PDFs
 - 📖 **API Reference Included**: Each library package ships a Markdown reference in `api/`
 - 🖥️ **Cross-Platform**: Libraries target .NET 8 to 11 on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
 
 ## Installation
 
-The libraries need .NET 8 or later; the tool needs .NET 10 or later. The Layout and Signing libraries depend on the
-Core library of the same version.
+The libraries need .NET 8 or later; the tool needs .NET 10 or later. The Layout, Signing, and CJK libraries depend on
+the Core library of the same version.
 
 ```bash
 dotnet add package DemaConsulting.PdfKit.Core       # read, write, draw, extract, and tag PDF files
 dotnet add package DemaConsulting.PdfKit.Layout     # optional: words, lines, blocks, and reading order
 dotnet add package DemaConsulting.PdfKit.Signing    # optional: sign documents and verify signatures
+dotnet add package DemaConsulting.PdfKit.CJK        # optional: CMaps to extract the text of CJK fonts
 dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease   # the pdfkit command
 ```
 
@@ -176,8 +196,9 @@ Copyright (c) DEMA Consulting. Licensed under the MIT License. See [LICENSE][lin
 
 By contributing to this project, you agree that your contributions will be licensed under the MIT License.
 
-The Core package embeds Adobe font metrics and glyph lists, and its license notices ship in the package under
-`licenses/thirdparty/`. See the [third-party notices][link-guide-notices] for the details.
+The Core package embeds Adobe font metrics and glyph lists, and the CJK package Adobe's CMap resources; their license
+notices ship in the packages under `licenses/thirdparty/`. See the [third-party notices][link-guide-notices] for the
+details.
 
 <!-- Image References -->
 [hero]: https://raw.githubusercontent.com/demaconsulting/PdfKit/main/docs/images/hero.png
@@ -194,6 +215,7 @@ The Core package embeds Adobe font metrics and glyph lists, and its license noti
 [badge-nuget-core]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Core?style=plastic&label=PdfKit.Core
 [badge-nuget-layout]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Layout?style=plastic&label=PdfKit.Layout
 [badge-nuget-signing]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Signing?style=plastic&label=PdfKit.Signing
+[badge-nuget-cjk]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.CJK?style=plastic&label=PdfKit.CJK
 [badge-nuget-tool]: https://img.shields.io/nuget/v/DemaConsulting.PdfKit.Tool?style=plastic&label=PdfKit.Tool
 
 <!-- Link References -->
@@ -207,6 +229,7 @@ The Core package embeds Adobe font metrics and glyph lists, and its license noti
 [link-nuget-core]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Core
 [link-nuget-layout]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Layout
 [link-nuget-signing]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Signing
+[link-nuget-cjk]: https://www.nuget.org/packages/DemaConsulting.PdfKit.CJK
 [link-nuget-tool]: https://www.nuget.org/packages/DemaConsulting.PdfKit.Tool
 [link-apimark]: https://github.com/demaconsulting/ApiMark
 [link-continuous-compliance]: https://github.com/demaconsulting/ContinuousCompliance

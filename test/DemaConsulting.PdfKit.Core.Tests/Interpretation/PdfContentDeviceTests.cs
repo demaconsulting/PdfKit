@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Interpretation;
@@ -91,6 +92,98 @@ public class PdfContentDeviceTests
     }
 
     /// <summary>
+    ///     Proves that the state events do nothing by default and carry what they are given: no store or apply, the
+    ///     operator as the cause, and the location, state, and marked content.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_DefaultStateEvents_DoNothing()
+    {
+        // Arrange: a device without overrides and state events
+        PdfContentDevice device = new DefaultDevice();
+        var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+        var location = new PdfContentLocation(scope, 3);
+        var state = PdfGraphicsState.Initial with { LineWidth = 2 };
+        var marked = new PdfMarkedContent(new PdfName("Span"), null, null, null, location);
+        var plain = new PdfStateEvent { State = state };
+        var full = new PdfStateEvent
+        {
+            State = state,
+            Depth = 5,
+            Stored = true,
+            Applied = true,
+            Cause = PdfStateEventCause.FrameEnd,
+            Location = location,
+            MarkedContent = marked,
+        };
+
+        // Act: call both methods
+        var exception = Record.Exception(() =>
+        {
+            device.SaveState(in plain);
+            device.RestoreState(in full);
+        });
+
+        // Assert: nothing happened; the event is not stored or applied by default and holds what it was given
+        Assert.Null(exception);
+        Assert.False(plain.Stored || plain.Applied);
+        Assert.Equal((0, PdfStateEventCause.Operator), (plain.Depth, plain.Cause));
+        Assert.Equal((5, true, true, PdfStateEventCause.FrameEnd, 3), (full.Depth, full.Stored, full.Applied, full.Cause, full.Location.OperationIndex));
+        Assert.Same(state, full.State);
+        Assert.Same(marked, full.MarkedContent);
+        Assert.Equal(0, (int)PdfStateEventCause.Operator);
+        Assert.Equal(1, (int)PdfStateEventCause.FrameEnd);
+    }
+
+    /// <summary>
+    ///     Proves that a clip event has no glyphs unless it is given them, and then holds that very list.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven()
+    {
+        // Arrange: a glyph list
+        var glyphs = new[] { new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = PdfGraphicsState.Initial, Code = 65 } };
+
+        // Act: create a clip event without and with glyphs
+        var without = new PdfClipEvent { Path = PdfPath.Empty, State = PdfGraphicsState.Initial };
+        var with = new PdfClipEvent { Path = PdfPath.Empty, State = PdfGraphicsState.Initial, Kind = PdfClipKind.Text, Glyphs = glyphs };
+
+        // Assert: none by default; the given list otherwise
+        Assert.Null(without.Glyphs);
+        Assert.Same(glyphs, with.Glyphs);
+    }
+
+    /// <summary>
+    ///     Proves that the optional content flag of every event is false unless set, and that the clipped-out members
+    ///     of the glyph and image events follow the clip of their state.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut()
+    {
+        // Arrange: events in the unclipped state, and a glyph and image outside a clipped state
+        var state = PdfGraphicsState.Initial;
+        var clipped = state with { ClipBounds = new PdfRectangle(0, 0, 10, 10) };
+        var outside = new PdfRectangle(100, 100, 105, 110);
+
+        // Act: create the events
+        var glyph = new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = state, Bounds = outside };
+        var clippedGlyph = glyph with { State = clipped, IsOptionalContentHidden = true };
+        var image = new PdfImageEvent { Dictionary = [], State = state, Quad = PdfQuadrilateral.FromRectangle(outside, PdfMatrix.Identity) };
+        var clippedImage = image with { State = clipped };
+
+        // Assert: nothing is hidden or clipped by default, and the flags follow what was set
+        Assert.False(glyph.IsOptionalContentHidden);
+        Assert.False(glyph.IsClippedOut);
+        Assert.True(clippedGlyph.IsOptionalContentHidden);
+        Assert.True(clippedGlyph.IsClippedOut);
+        Assert.False(image.IsOptionalContentHidden);
+        Assert.False(image.IsClippedOut);
+        Assert.True(clippedImage.IsClippedOut);
+        Assert.False(new PdfPathEvent { Path = PdfPath.Empty, State = state }.IsOptionalContentHidden);
+        Assert.False(new PdfShadingEvent { Shading = new PdfDictionary(), ResourceName = new PdfName("Sh1"), State = state }.IsOptionalContentHidden);
+        Assert.False(new PdfClipEvent { Path = PdfPath.Empty, State = state }.IsOptionalContentHidden);
+    }
+
+    /// <summary>
     ///     Proves that events are values with value equality that carry their payload, location, state, and marked
     ///     content, and that the glyph event derives its code length and visibility.
     /// </summary>
@@ -124,6 +217,187 @@ public class PdfContentDeviceTests
         Assert.Equal(4, glyph.Location.OperationIndex);
         Assert.Same(state, glyph.State);
         Assert.Equal(path1, path2);
+    }
+
+    /// <summary>
+    ///     Creates a Type 3 font with one glyph, <c>a</c> (code 97), which draws nothing.
+    /// </summary>
+    /// <param name="world">The world that stores the glyph procedure.</param>
+    /// <param name="resources">The font's own <c>/Resources</c>, or null for none.</param>
+    /// <returns>The font dictionary.</returns>
+    private static PdfDictionary Type3Font(ContentTestWorld world, PdfDictionary? resources)
+    {
+        var procedure = world.Add(ContentTestWorld.Stream("<< >>", "500 0 d0"));
+        var font = ContentTestWorld.Dictionary(
+            "<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 500 500] " +
+            $"/CharProcs << /a {procedure.Id.Number} 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> " +
+            "/FirstChar 97 /LastChar 97 /Widths [500] >>");
+        if (resources is not null)
+        {
+            font[PdfName.Resources] = resources;
+        }
+
+        return font;
+    }
+
+    /// <summary>
+    ///     Proves that the scope of every piece of content holds its effective resources: the resources argument for an
+    ///     operation list, a form's own resources else the invoking content's, and a Type 3 font's resources else the
+    ///     invoking content's.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance()
+    {
+        // Arrange: forms with and without their own resources, and Type 3 fonts with and without their own resources
+        var world = new ContentTestWorld();
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
+        var fontResources = new PdfDictionary();
+        world.AddResource(fontResources, "ColorSpace", "CS2", new PdfName("DeviceCMYK"));
+        var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        own.Dictionary[PdfName.Resources] = formResources;
+        world.AddResource("XObject", "Own", own);
+        world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
+        world.AddResource("Font", "T3Own", Type3Font(world, fontResources));
+        world.AddResource("Font", "T3Inherit", Type3Font(world, null));
+
+        // Act: draw both forms and show a glyph of both fonts
+        var device = world.Run("/Own Do /Inherit Do BT /T3Own 10 Tf (a) Tj /T3Inherit 10 Tf (a) Tj ET");
+
+        // Assert: five scopes: the operation list, the two forms, and the two glyph procedures
+        var scopes = device.ContentBegun.Select(begun => begun.Scope).ToList();
+        Assert.Equal(
+            [PdfContentScopeKind.Operations, PdfContentScopeKind.Form, PdfContentScopeKind.Form, PdfContentScopeKind.Type3Glyph, PdfContentScopeKind.Type3Glyph],
+            scopes.Select(scope => scope.Kind));
+
+        // Assert: the root has the resources argument; every scope resolves through the document
+        Assert.Same(world.Resources, scopes[0].Resources);
+        Assert.All(scopes, scope => Assert.Same(world.Resolver, scope.Resolver));
+
+        // Assert: a form's own resources win, else the invoking content's; likewise for Type 3 fonts
+        Assert.Same(formResources, scopes[1].Resources);
+        Assert.Same(world.Resources, scopes[2].Resources);
+        Assert.Same(fontResources, scopes[3].Resources);
+        Assert.Same(world.Resources, scopes[4].Resources);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a page scope holds the page's resources and its document as the resolver, and that a form run on
+    ///     its own holds its own resources, or none when it has none.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources()
+    {
+        // Arrange: a page, a form with resources, and a form without
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(new PdfRectangle(0, 0, 100, 100));
+        var world = new ContentTestWorld();
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
+        var withResources = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        withResources.Dictionary[PdfName.Resources] = formResources;
+        var without = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        var pageDevice = new RecordingContentDevice();
+        var formDevice = new RecordingContentDevice();
+        var bareDevice = new RecordingContentDevice();
+
+        // Act: run the page, then each form on its own
+        new PdfContentInterpreter(pageDevice).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(formDevice).RunForm(withResources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(bareDevice).RunForm(without, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the page's resources and document; the form's own resources; none for the bare form
+        var pageScope = pageDevice.ContentBegun[0].Scope;
+        Assert.Same(page.Resources, pageScope.Resources);
+        Assert.Same(page.Resolver, pageScope.Resolver);
+        var formScope = formDevice.ContentBegun[0].Scope;
+        Assert.Same(formResources, formScope.Resources);
+        Assert.Same(world.Resolver, formScope.Resolver);
+        Assert.Equal(new PdfName("DeviceRGB"), formScope.GetResource("ColorSpace", new PdfName("CS1")));
+        Assert.Null(bareDevice.ContentBegun[0].Scope.Resources);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfContentScope.GetResource"/> returns the resolved resource, and null — without an
+    ///     issue or an exception — for a missing category, a missing name, an unreadable entry, and a scope without
+    ///     resources.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull()
+    {
+        // Arrange: a pattern resource, and a font entry that is a reference to itself (unreadable)
+        var world = new ContentTestWorld();
+        var pattern = ContentTestWorld.Dictionary("<< /PatternType 2 >>");
+        world.AddResource("Pattern", "P1", pattern);
+        var loop = new PdfObjectId(900, 0);
+        world.Resolver.Add(900, new PdfReference(loop));
+        world.Resources["Font"] = new PdfDictionary { ["Loop"] = new PdfReference(loop) };
+        var device = world.Run("0 0 m");
+        var scope = device.ContentBegun[0].Scope;
+        var noResources = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+
+        // Act / Assert: the resolved resource
+        Assert.Same(pattern, scope.GetResource("Pattern", new PdfName("P1")));
+
+        // Assert: missing name, missing category, and an unreadable entry are null, without an exception or an issue
+        Assert.Null(scope.GetResource("Pattern", new PdfName("P9")));
+        Assert.Null(scope.GetResource("Shading", new PdfName("P1")));
+        Assert.Null(scope.GetResource("Font", new PdfName("Loop")));
+        Assert.Empty(device.Issues);
+
+        // Assert: a scope without resources or a document finds nothing
+        Assert.Null(noResources.Resources);
+        Assert.NotNull(noResources.Resolver);
+        Assert.Null(noResources.GetResource("Pattern", new PdfName("P1")));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfContentScope.GetResource"/> rejects null arguments.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException()
+    {
+        // Arrange: a scope
+        var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+
+        // Act / Assert: each null argument is rejected
+        Assert.Throws<ArgumentNullException>(() => scope.GetResource(null!, new PdfName("P1")));
+        Assert.Throws<ArgumentNullException>(() => scope.GetResource("Pattern", null!));
+    }
+
+    /// <summary>
+    ///     Proves that a scope is not a transparency group unless it is made one, with no flags and no group color
+    ///     space, and that a scope event has no invoking state unless it is given one.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld()
+    {
+        // Arrange: a plain scope, one made a group, and the events of both
+        var plain = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, null);
+        var colorSpace = new PdfName("DeviceRGB");
+        var group = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, null)
+        {
+            IsTransparencyGroup = true,
+            IsIsolated = true,
+            IsKnockout = true,
+            GroupColorSpace = colorSpace,
+        };
+        var invoking = PdfGraphicsState.Initial with { FillAlpha = 0.5 };
+
+        // Act: create the events
+        var withoutInvoking = new PdfContentScopeEvent { Scope = plain, State = PdfGraphicsState.Initial };
+        var withInvoking = new PdfContentScopeEvent { Scope = group, State = PdfGraphicsState.Initial, InvokingState = invoking };
+
+        // Assert: a plain scope is not a group and has no group entries; a group scope holds what it was given
+        Assert.False(plain.IsTransparencyGroup || plain.IsIsolated || plain.IsKnockout);
+        Assert.Null(plain.GroupColorSpace);
+        Assert.True(group.IsTransparencyGroup && group.IsIsolated && group.IsKnockout);
+        Assert.Same(colorSpace, group.GroupColorSpace);
+
+        // Assert: the invoking state is absent by default and held as given
+        Assert.Null(withoutInvoking.InvokingState);
+        Assert.Same(invoking, withInvoking.InvokingState);
     }
 
     /// <summary>

@@ -254,6 +254,146 @@ public class LineGrouperTests
     }
 
     /// <summary>
+    ///     Proves that a smaller raised word is classified as a superscript and a smaller lowered word as a subscript,
+    ///     while the text of the line does not change.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_RaisedAndLoweredSmallWords_SuperscriptAndSubscript()
+    {
+        // Arrange / Act: "E = mc" with a raised 6-point "2", and "H" with a lowered 6-point "2" and "O"
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("E = mc")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .SetFont(PdfStandardFont.Helvetica, 10).SetTextRise(0).ShowText(" and H")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(-2).ShowText("2")
+            .SetFont(PdfStandardFont.Helvetica, 10).SetTextRise(0).ShowText("O")
+            .EndText());
+
+        // Assert: the raised digit is a superscript, the lowered digit a subscript, every other word is not shifted
+        var words = Assert.Single(lines).Words;
+        Assert.Equal(
+            [PdfBaselineShift.Superscript, PdfBaselineShift.Subscript],
+            words.Where(word => word.BaselineShift != PdfBaselineShift.None).Select(word => word.BaselineShift));
+        Assert.Equal(["2", "2"], words.Where(word => word.BaselineShift != PdfBaselineShift.None).Select(word => word.Text));
+        Assert.Equal("E = mc2 and H2O", lines[0].Text);
+    }
+
+    /// <summary>
+    ///     Proves that a word of the same size as its line is never a script, however far it is raised, and that a
+    ///     word that is only slightly smaller is not one either.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_SameSizeOrSlightlySmallerRaisedWord_NoShift()
+    {
+        // Arrange / Act: a 10-point word raised 4 points, and a 9-point word (0.9 of the size) raised 4 points
+        var lines = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("base text ")
+            .SetTextRise(4).ShowText("raised")
+            .SetTextRise(0).ShowText(" more text ")
+            .SetFont(PdfStandardFont.Helvetica, 9).SetTextRise(4).ShowText("nearly")
+            .EndText());
+
+        // Assert: the words are in one line and none is a script
+        var line = Assert.Single(lines);
+        Assert.Contains(line.Words, word => word.Text == "raised");
+        Assert.All(line.Words, word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
+    ///     Proves that a line made only of small text is its own reference (a footnote line has no scripts) and that
+    ///     a word that is smaller but not shifted far enough is not a script.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_SmallTextLineAndSmallShift_NoShift()
+    {
+        // Arrange / Act: a 7-point footnote line, and a line with a 6-point word raised only 1 point
+        var footnote = LayoutTestDocuments.Lines(content => content.TextLines(PdfStandardFont.Helvetica, 7, 72, 700, 9, "1 A footnote line"));
+        var nudged = LayoutTestDocuments.Lines(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("body ")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(1).ShowText("small")
+            .EndText());
+
+        // Assert: no script in either line
+        Assert.All(Assert.Single(footnote).Words, word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+        Assert.All(Assert.Single(nudged).Words, word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
+    ///     Proves that the script thresholds and the switch are options: a stricter size ratio or shift ratio removes
+    ///     the classification, and turning the detection off reports no shift for any word.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_ScriptOptions_ChangeClassification()
+    {
+        // Arrange: a 6-point digit raised 4 points on a 10-point line, grouped into words once
+        var words = LayoutTestDocuments.Words(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("mc")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .EndText());
+        var defaults = PdfLineOptions.Default;
+
+        // Act: group the same words with the defaults, a size ratio below the digit's (0.6), a shift ratio above its (0.5), and the switch off
+        var byDefault = LineGrouper.Group(words, defaults, TestContext.Current.CancellationToken);
+        var shiftsDefault = byDefault[0].Words.Select(word => word.BaselineShift).ToList();
+        var smallRatio = LineGrouper.Group(words, defaults with { ScriptMaxSizeRatio = 0.5 }, TestContext.Current.CancellationToken);
+        var shiftsSmallRatio = smallRatio[0].Words.Select(word => word.BaselineShift).ToList();
+        var largeShift = LineGrouper.Group(words, defaults with { ScriptMinShiftRatio = 0.5 }, TestContext.Current.CancellationToken);
+        var shiftsLargeShift = largeShift[0].Words.Select(word => word.BaselineShift).ToList();
+        var off = LineGrouper.Group(words, defaults with { DetectBaselineShift = false }, TestContext.Current.CancellationToken);
+        var shiftsOff = off[0].Words.Select(word => word.BaselineShift).ToList();
+
+        // Assert: the digit is a superscript only with the default thresholds
+        Assert.Equal([PdfBaselineShift.None, PdfBaselineShift.Superscript], shiftsDefault);
+        Assert.All(shiftsSmallRatio, shift => Assert.Equal(PdfBaselineShift.None, shift));
+        Assert.All(shiftsLargeShift, shift => Assert.Equal(PdfBaselineShift.None, shift));
+        Assert.All(shiftsOff, shift => Assert.Equal(PdfBaselineShift.None, shift));
+
+        // Assert: the thresholds are documented defaults and are validated
+        Assert.Equal((true, 0.85, 0.15), (defaults.DetectBaselineShift, defaults.ScriptMaxSizeRatio, defaults.ScriptMinShiftRatio));
+        (PdfLineOptions Options, string Name)[] invalid =
+        [
+            (defaults with { ScriptMaxSizeRatio = 0 }, nameof(PdfLineOptions.ScriptMaxSizeRatio)),
+            (defaults with { ScriptMaxSizeRatio = 1 }, nameof(PdfLineOptions.ScriptMaxSizeRatio)),
+            (defaults with { ScriptMinShiftRatio = double.NaN }, nameof(PdfLineOptions.ScriptMinShiftRatio)),
+            (defaults with { ScriptMinShiftRatio = 1 }, nameof(PdfLineOptions.ScriptMinShiftRatio)),
+        ];
+        foreach (var (options, name) in invalid)
+        {
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => LineGrouper.Group([], options, TestContext.Current.CancellationToken));
+            Assert.Equal(name, error.ParamName);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that scripts are found in text that runs up the page, where the baseline offset is across the
+    ///     rotated direction.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_RotatedLine_ScriptClassified()
+    {
+        // Arrange / Act: the line of the first script test, drawn rotated a quarter turn counterclockwise
+        var lines = LayoutTestDocuments.Lines(content => content
+            .Transform(PdfMatrix.Translation(300, 300)).Rotate(90)
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(0, 0)
+            .ShowText("E = mc")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .SetFont(PdfStandardFont.Helvetica, 10).SetTextRise(0).ShowText(" and H")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(-2).ShowText("2")
+            .EndText());
+
+        // Assert: the rotated line has a superscript and a subscript
+        var line = Assert.Single(lines);
+        Assert.Equal(270, line.Rotation);
+        Assert.Equal(
+            [PdfBaselineShift.Superscript, PdfBaselineShift.Subscript],
+            line.Words.Where(word => word.BaselineShift != PdfBaselineShift.None).Select(word => word.BaselineShift));
+    }
+
+    /// <summary>
     ///     Proves that a cancelled token stops the grouping: a token that is already cancelled throws before any
     ///     work, a token cancelled while the words are read throws instead of completing, and a token that is not
     ///     cancelled gives the same lines as no token.

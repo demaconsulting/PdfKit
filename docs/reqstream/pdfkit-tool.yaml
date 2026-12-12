@@ -270,6 +270,87 @@ sections:
           - PdfKitTool_TextCommand_PageRange_PrintsSelectedPages
           - PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage
 
+      - id: PdfKitTool-TextCjk
+        title: >-
+          The tool shall decode the text of Japanese, Chinese, and Korean fonts that name a predefined CMap or belong to
+          an Adobe CJK character collection but have no ToUnicode map when run with the `text` command, without any
+          setup, because it carries the DemaConsulting.PdfKit.CJK package.
+        tags: [system]
+        justification: |
+          Users and AI agents run the tool on whatever documents they have; CJK documents commonly omit ToUnicode and
+          would otherwise print placeholders with an unmapped-glyph warning, so the tool ships the CMap data.
+        tests:
+          - PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup
+          - PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup
+
+      - id: PdfKitTool-TextHidden
+        title: >-
+          The tool shall keep, mark, or leave out the text a reader cannot see when run with the `text` command and the
+          `--hidden` option, and warn about each page that has such text when it is marked or left out.
+        tags: [system]
+        justification: |
+          Text extracted from a PDF can contain text no person sees (an OCR text layer, a hidden layer, injected
+          instructions); users and AI agents that read the output need to exclude it or to see it marked.
+        children:
+          - PdfKitTool-Commands-TextHidden
+        tests:
+          - PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText
+
+      - id: PdfKitTool-InfoOptionalContent
+        title: >-
+          The tool shall summarize the optional content (layers) of a PDF file when run with the `info` command, and
+          print nothing about layers for a file without any.
+        tags: [system]
+        justification: |
+          Layers that are off by default hide content; users need to know a file has them before trusting its
+          extracted text.
+        children:
+          - PdfKitTool-Commands-InfoOptionalContent
+        tests:
+          - PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary
+
+      - id: PdfKitTool-InfoForm
+        title: >-
+          The tool shall summarize the interactive form of a PDF file (fields, filled fields, signed fields, and
+          whether the form asks viewers to regenerate the appearances) when run with the `info` command, and print
+          nothing about forms for a file without one.
+        tags: [system]
+        justification: |
+          A filled form keeps its answers in field values and annotation appearances; users need to know a file has a
+          form, and whether its stored appearances may be stale, before reading its text.
+        children:
+          - PdfKitTool-Commands-InfoForm
+        tests:
+          - PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText
+
+      - id: PdfKitTool-InfoDocumentFeatures
+        title: >-
+          The tool shall report the language, examples of the page labels, the embedded files (with their places and
+          whether the document is a portfolio), and the PDF/A and PDF/UA identification of a PDF file when run with the
+          `info` command, and print nothing about a feature a file does not have.
+        tags: [system]
+        justification: |
+          Users and scripts decide how to read, convert, or share a file from what it declares and carries (its
+          language, its numbering, its attachments, and what it claims to conform to) without extracting anything.
+        children:
+          - PdfKitTool-Commands-InfoDocumentFeatures
+        tests:
+          - PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance
+
+      - id: PdfKitTool-TextAnnotations
+        title: >-
+          The tool shall print the text of the selected kinds of annotation (form field values, free text, stamps,
+          others) as labeled lines after the text of each page when run with the `text` command and the
+          `--annotations` option, and leave the output unchanged without it.
+        tags: [system]
+        justification: |
+          The answers of a filled-in form are not part of the page content; users and AI agents that read the output
+          need them, labeled with their field, while scripts keep the output they get today.
+        children:
+          - PdfKitTool-Commands-TextAnnotations
+        tests:
+          - PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText
+
       - id: PdfKitTool-Structure
         title: The tool shall print the tag tree and the artifacts of a PDF file when run with the `structure` command.
         tags: [system]

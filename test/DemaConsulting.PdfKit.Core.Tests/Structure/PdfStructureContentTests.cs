@@ -468,6 +468,30 @@ public class PdfStructureContentTests
     }
 
     /// <summary>
+    ///     Proves that the linking phases after extraction poll the token: with the extraction results already in
+    ///     hand and a token that is already cancelled, grouping the content and matching the references stop with the
+    ///     standard cancellation exception, and a live token links the same results.
+    /// </summary>
+    [Fact]
+    public void PdfStructureContent_LinkExtracted_CancelledToken_ThrowsInLinkingPhases()
+    {
+        // Arrange: a tagged paragraph extracted with a live token, and a cancelled token
+        using var document = Open("<< /S /P /Pg {page0} /K 0 >>", TaggedTestFile.Tagged("P", 0, "Own"));
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var page = document.Pages[0];
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
+        var annotations = page.GetAnnotations();
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+
+        // Act / Assert: the grouping and matching stop; a live token links the same results
+        Assert.Throws<OperationCanceledException>(() => PdfStructureContent.LinkExtracted(tree, page, text, images, annotations, cancelled.Token));
+        var content = PdfStructureContent.LinkExtracted(tree, page, text, images, annotations, TestContext.Current.CancellationToken);
+        Assert.Equal("Own", content.GetText(tree.Children[0]));
+    }
+
+    /// <summary>
     ///     Proves that a hostile fan-out of 100,000 references to one MCID shares one content list, counts the content
     ///     once in the element's letters and text, and reports no empty references.
     /// </summary>

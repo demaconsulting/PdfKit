@@ -65,23 +65,31 @@ The system exposes the following public API to external consumers (namespace `De
   `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
   the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
-  `MaxLettersPerPage`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
-  `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`,
-  `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`,
-  `Dehyphenate`)
+  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, and the step options `Words`, `Lines`,
+  `Blocks`, `Figures`,
+  `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`,
+  `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions`
+  (`LineBreaks`, `Dehyphenate`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and
+  `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
+  `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
+  belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `GetText`),
-  `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`,
-  `Coverage`, `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `GetText`),
-  with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
-  (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`,
-  `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
-  (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`), `PdfLayoutFigure` (`Image`,
-  `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`,
-  `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
-  `IsBold`, `IsItalic`), `PdfFontStatistics`, `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration`
-  (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`,
-  `Margin`, `Artifact`)
+  `UnmappedGlyphCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`,
+  `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
+  `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
+  `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`,
+  `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
+  (`Structure`,
+  `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `StructureType`,
+  `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
+  `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
+  `IsEntirelyHidden`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`,
+  `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`,
+  `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`,
+  `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`), `PdfFontStatistics` (with
+  `MonospaceRatio`, `IsMonospace`),
+  `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`),
+  and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
@@ -131,7 +139,12 @@ throw. These are design measures within the library, not segregated items.
 6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
 7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered
 8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
-   pass's limit issues not already reported, then the layout's own limits), and its unmapped glyph count
+   pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
+   With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
+   `Mark` the word grouping splits at hidden/visible boundaries
+9. **Annotation text (opt-in)**: with `AnnotationAppearances` set, the page's annotations are extracted by a separate
+   PdfKitCore pass (`PdfTextExtractor.ExtractAnnotationAppearances`), grouped per annotation into words and lines by the
+   same units, and reported as `PdfLayoutPage.AnnotationTexts`, apart from the body (see *Annotation text* below)
 
 **Structure path (per page whose structure is usable, `StructureLayout`):**
 
@@ -169,7 +182,8 @@ method is polled between pages and stages and inside the bulk loops of every uni
   iteration depends on hash order, and nothing runs in parallel
 - **Scale independence**: Every distance threshold is a ratio of the local font size (of a glyph, line, or block, or the
   page's body size), never an absolute number of points
-- **Completeness**: Every analyzed letter is in exactly one block, figure, or decoration
+- **Completeness**: Every analyzed letter is in exactly one block, figure, or decoration (the letters of annotations,
+  which are opt-in, are in the items of `AnnotationTexts` instead)
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
 - **Portability**: Compatible across supported .NET platforms
@@ -222,6 +236,61 @@ footers, and page numbers (their score is close to 1).
 
 **De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
 (`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+
+**Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.AnnotationAppearances` the
+text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
+per annotation, instead of being placed in the reading order. Where a form answer belongs in the reading order depends
+on the form's semantics (a field's label may be a distant block, and the answer's position in the form says little
+about reading order); placing the letters in the body would also lower the structure coverage of a tagged page and
+could flip its usable verdict, because the letters of an appearance have no marked content on the page; and the
+consumer wants to label each answer with the field name anyway. The analyzer therefore calls PdfKitCore twice per page
+when asked: the page's own extraction (on both paths) always runs with no annotation selected
+(`PdfLayoutOptions.EffectiveText` strips the kinds, also in caller-supplied logical reading content options), and
+`PdfTextExtractor.ExtractAnnotationAppearances` runs the appearances alone. Each annotation's letters are projected,
+grouped into words and lines by the units of the body, and become the item's `Words` and `Text`; a form-value entry
+(a widget without a usable or current appearance) becomes an item without words. The page keeps its coverage, body,
+decorations, and glyph counts exactly as without the option; the pass's issues join the page's issues, and a limit
+that cut it short sets `IsTruncated`. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
+body before the geometry path and reports them the same way. Placing the items in the reading order is a possible
+follow-up.
+
+**Structured regions: a collection next to the items (decision).** Tables and lists a tagged page declares are
+reported as `PdfLayoutPage.Regions` (`PdfLayoutTable`, `PdfLayoutList`), built by the StructureLayout unit from the
+items and their structure elements. They are not additional item kinds because the items are the unit of reading order
+and of every existing consumer: a new `PdfLayoutItemKind` or a table item among `Items` would break a consumer that
+switches on the kind or sums the blocks, while a table that is one item would hide its cells' blocks from `GetText`.
+A separate collection changes none of the items, blocks, or text (it only groups items that are already there), so the
+default is on; `PdfLayoutOptions.StructuredRegions` skips the work. The reading-order placement is stated by
+`FirstItemIndex`, the item where the region's first content is read, and `GetRegionOf(item)` tells a consumer that walks
+`Items` which items to skip once it emitted the region. A table that continues on another page is one `PdfLayoutTable`
+per page with that page's rows and the same `StructureElementId` and `StructurePath`, the same page range, and rows
+that know their index in the whole table; this is exact when the document's pages are analyzed together, and a page
+analyzed alone counts only what its own reading holds. Tables that producers tag as separate tables per page cannot be
+joined by the structure. Tables found by geometry (untagged ruled or aligned text) are out of scope for now: pages laid
+out by geometry have no regions, and a geometric detector would add regions of the same types.
+
+**Text under a region (decision).** `PdfLayoutPage.GetWordsIn` and `GetTextIn` and the annotation extensions apply
+PdfKitCore's overlap rule to the letters of each word instead of defining a word-level geometry, so one rule and one set
+of edge cases (rotation, boundary, half area) hold for letters and words; the word is selected when at least half of its
+letters are for `Center` and `HalfArea` (a highlight that mostly covers a word quotes it whole and one that grazes it
+does not), when one is for `Any`, and when all are for `Contained`. The body is searched first and the decorations
+after, because links and highlights also lie on running headers and footers, and hidden words are included because the
+caller decides about them with `IsHidden` (or excludes them with the hidden text option).
+
+**Scripts and monospace text (decision).** A word's `BaselineShift` (superscript, subscript, or none) and its
+`IsMonospace` are properties of the existing words, not new items or text markup: `PdfLayoutLine.Text`, `GetText`, and
+every result of 0.1.0-beta.1 stay unchanged, and a converter marks the text up from the word properties. Scripts are
+classified by `LineGrouper` because a script is defined against the other words of its line (smaller than the line's
+dominant size, and clearly above or below its reference baseline: at most 0.85 and at least 0.15 of that size by
+default, adjustable in `PdfLineOptions`), and both analysis paths end in `LineGrouper`, so the tagged-structure path,
+the geometry path, and caller-extracted letters are covered by one rule. There is no text-rise property: the rise
+already moves the letter's origin and so the glyph baseline, and a rise alone cannot tell a script from a same-size
+raised word. Monospace is decided per glyph from the font (descriptor FixedPitch flag, Courier standard fonts, name
+marks, and, for other fonts, the uniformity of the letter widths on the page, which needs at least 16 letters of at
+least 5 distinct characters, a narrow and a wide sample, and a spread of at most 2 percent), and word, line, and block
+report the fraction (`PdfFontStatistics.MonospaceRatio`, an init property so the published constructor is unchanged).
+Both are additive: no existing member changes its value or signature. Details and limits are in the LineGrouper and
+LayoutGeometry designs.
 
 ### Limits
 

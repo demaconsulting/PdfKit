@@ -28,12 +28,14 @@ public sealed class PdfMarkedContent
     /// <param name="propertiesName">The resource name of the property list, or null.</param>
     /// <param name="parent">The enclosing sequence, or null.</param>
     /// <param name="location">Where the sequence begins.</param>
+    /// <param name="optionalContentHidden">Whether the sequence is optional content that is off (<c>/OC</c>).</param>
     internal PdfMarkedContent(
         PdfName tag,
         PdfDictionary? properties,
         PdfName? propertiesName,
         PdfMarkedContent? parent,
-        PdfContentLocation location)
+        PdfContentLocation location,
+        bool optionalContentHidden = false)
     {
         Tag = tag;
         Properties = properties;
@@ -43,6 +45,9 @@ public sealed class PdfMarkedContent
         Depth = parent is null ? 1 : parent.Depth + 1;
         Mcid = ReadMcid(properties);
         NearestMcid = Mcid ?? parent?.NearestMcid;
+
+        // Hidden optional content hides everything inside it, however deep, so the flag is inherited
+        IsOptionalContentHidden = optionalContentHidden || (parent?.IsOptionalContentHidden ?? false);
     }
 
     /// <summary>
@@ -83,6 +88,15 @@ public sealed class PdfMarkedContent
     ///     Gets the number of open sequences from the outermost down to this one (1 for the outermost).
     /// </summary>
     public int Depth { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether this sequence or any enclosing one is optional content that is off: a
+    ///     <c>BDC /OC</c> whose property list is a group (or membership dictionary) that is hidden in the interpreter's
+    ///     <see cref="PdfInterpreterOptions.OptionalContent"/> context. Content inside such a sequence is not visible to
+    ///     a reader. False for every sequence of a document without optional content, and for tags other than
+    ///     <c>/OC</c>.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; }
 
     /// <summary>
     ///     Gets where the sequence begins: the location of its <c>BMC</c> or <c>BDC</c>.

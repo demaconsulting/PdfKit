@@ -59,6 +59,19 @@ public sealed record PdfColorState
     public PdfName? PatternName => Components.Count > 0 ? Components[^1] as PdfName : null;
 
     /// <summary>
+    ///     Gets the pattern the last <c>scn</c> or <c>SCN</c> operand named, looked up in the <c>/Pattern</c>
+    ///     resources of the content that set the color: a dictionary for a shading pattern (<c>/PatternType 2</c>) or
+    ///     a stream for a tiling pattern (<c>/PatternType 1</c>), with its top-level reference resolved. Null when
+    ///     the color has no pattern name or the resources do not define it (the interpreter then reports a
+    ///     <see cref="PdfContentIssueKind.MissingResource"/> issue).
+    /// </summary>
+    /// <remarks>
+    ///     Resolved when the color is set, so a device does not need the resources active at that time: it reads the
+    ///     pattern from the state of a paint event. Any operator that sets a color afterwards replaces it.
+    /// </remarks>
+    public PdfObject? Pattern { get; init; }
+
+    /// <summary>
     ///     Gets the numeric components, in order, without the pattern name.
     /// </summary>
     /// <returns>A new array of the numbers among <see cref="Components"/>.</returns>

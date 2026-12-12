@@ -61,9 +61,10 @@ sections:
 
               - id: PdfKitCore-PdfDocument-OpenSharedBuffer
                 title: >-
-                  The PdfDocument unit shall, when asked to share the buffer of a MemoryStream whose buffer is visible,
-                  read the bytes from the stream's current position to its end in place without copying and leave the
-                  stream open and its position unchanged, and shall copy any other stream.
+                  The PdfDocument unit shall,                   when the open options ask to share the buffer of a
+                  MemoryStream whose buffer is visible, read the bytes from the stream's current position to its end in
+                  place without copying and leave the stream open and its position unchanged, and shall copy any other
+                  stream.
                 justification: |
                   Copying a large file out of a MemoryStream doubles its memory; sharing is only safe when the caller
                   agrees not to modify the buffer, so it is an explicit option and every other stream is copied
@@ -71,6 +72,7 @@ sections:
                 tests:
                   - PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition
                   - PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen
+                  - PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet
 
               - id: PdfKitCore-PdfDocument-Disposal
                 title: >-
@@ -399,11 +401,11 @@ sections:
               - id: PdfKitCore-PdfDocument-XmpWrite
                 title: >-
                   The PdfDocument unit shall set the metadata from XML text, checked to be well-formed without a
-                  document type definition, or from an XML document written without a declaration, as a new unfiltered
-                  /Type /Metadata /Subtype /XML stream in UTF-8 without a byte order mark named by the catalog, which
-                  saves write uncompressed (full saves dropping the replaced stream, incremental saves adding the new
-                  one), remove the catalog's metadata entry, and refuse invalid arguments and a disposed document
-                  without changing the document.
+                  document type definition, or from an XML document without a document type written without a
+                  declaration, as a new unfiltered /Type /Metadata /Subtype /XML stream in UTF-8 without a byte order
+                  mark named by the catalog, which saves write uncompressed (full saves dropping the replaced stream,
+                  incremental saves adding the new one), remove the catalog's metadata entry, and refuse invalid
+                  arguments and a disposed document without changing the document.
                 justification: |
                   Writers must produce metadata every XMP reader accepts and keep it readable by packet scanners; an
                   opened document must be able to carry the change in an incremental update.
@@ -444,7 +446,6 @@ sections:
                   Tagged output is written through one builder per document, which content builders and forms reach
                   through the document; creating it lazily keeps documents that are not tagged unchanged.
                 tests:
-                  - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
                   - PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun
 
               - id: PdfKitCore-PdfDocument-CompleteStructureOnSave
@@ -457,7 +458,135 @@ sections:
                   they are written by the save; a structure with an open element is incomplete, and repeated saves
                   must stay repeatable.
                 tests:
-                  - PdfStructureBuilder_Complete_OpenElement_SaveRefused
-                  - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
                   - PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure
                   - PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile
+                  - PdfDocument_Save_TaggedPage_WritesBookkeepingEntries
+                  - PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects
+
+              - id: PdfKitCore-PdfDocument-Issues
+                title: >-
+                  The PdfDocument unit shall list the damage it tolerated as extraction issues in Issues: the page
+                  tree issues of the tolerant walk that builds the page list, never letting Pages throw for a damaged
+                  or missing tree, and one replaced-object issue, with the object and the offsets of both
+                  definitions, for each object a repaired file defines more than once, with the replacements beyond
+                  the first 100 summarized by a count; a clean document shall have none, and edits that replace
+                  objects or change the page tree shall be reflected.
+                justification: |
+                  A reader that repairs and tolerates damage must still tell the caller what was lost or replaced,
+                  without the caller catching exceptions or parsing text; the structured replacements carry the
+                  object and offsets that the repair notes only describe in text.
+                tests:
+                  - PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues
+                  - PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure
+                  - PdfDocument_Issues_CleanDocument_Empty
+                  - PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject
+                  - PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap
+                  - PdfDocument_Issues_AfterSetObject_WalkedAgain
+                  - PdfDocument_Issues_AfterPageEdit_WalksTreeAgain
+                  - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
+                  - PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues
+
+              - id: PdfKitCore-PdfDocument-ValidatePages
+                title: >-
+                  The PdfDocument unit shall check the contents entries of every page on request and report each
+                  dangling reference, non-stream value, and entry that cannot be loaded with its page, object, and
+                  entry position, recording at most 1000 such issues and then one that says so, returning the same
+                  issues when asked again, and including them in Issues afterwards but not before.
+                justification: |
+                  Pages whose content silently does not exist look blank; a check that costs only a walk of the
+                  content entries lets a caller find them without decoding any content.
+                tests:
+                  - PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents
+                  - PdfDocument_ValidatePages_Idempotent
+                  - PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue
+
+              - id: PdfKitCore-PdfDocument-OpenOptions
+                title: >-
+                  The PdfDocument unit shall open a document from a file path, a byte array, memory, or a stream with
+                  a password and open options, checking the pages and sharing a MemoryStream's buffer when the options
+                  ask for it, refusing null options, and shall keep every call shape of the first release bound to
+                  the same overloads without ambiguity.
+                justification: |
+                  Consumers need the issues complete as soon as a document is opened, and adding the options must
+                  not break or silently rebind any existing call.
+                tests:
+                  - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
+                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
+                  - PdfDocument_Open_BetaOneCallShapes_StillBind
+
+              - id: PdfKitCore-PdfDocument-OptionalContent
+                title: >-
+                  The PdfDocument unit shall give the optional content of the document, read from the catalog's
+                  /OCProperties on first access and cached, or null when the catalog has none or its entry is not a
+                  dictionary, and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  The interpreter, the extractors, and annotations find the layers of a document through the document;
+                  reading them once keeps documents without layers free of cost.
+                tests:
+                  - PdfOptionalContent_Document_NoProperties_IsNull
+                  - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose
+
+              - id: PdfKitCore-PdfDocument-Form
+                title: >-
+                  The PdfDocument unit shall give the interactive form of the document, read from the catalog's
+                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), or null
+                  when the catalog has none or its entry is not a dictionary, and throw the disposed-object exception
+                  once the document is disposed.
+                justification: |
+                  Consumers find the fields of a document through the document; reading the form once keeps documents
+                  without a form free of cost.
+                tests:
+                  - PdfDocument_Form_Lazy_NullWithoutAcroForm
+                  - PdfForm_NoAcroForm_FormIsNull
+                  - PdfForm_Cached_SameInstanceOnSecondAccess
+                  - PdfForm_DisposedDocument_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfDocument-EmbeddedFiles
+                title: >-
+                  The PdfDocument unit shall give the files embedded in the document, read on first access and cached
+                  (the snapshot not following later edits of the document), never null (an empty collection when the
+                  document embeds nothing and one with an issue when the catalog cannot be loaded), and throw the
+                  disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers find the attachments of a document through the document; reading them once keeps documents
+                  without attachments free of cost and spares callers a null check.
+                tests:
+                  - PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached
+                  - PdfEmbeddedFiles_NoNames_Empty
+                  - PdfEmbeddedFiles_Cached_SameInstance
+              - id: PdfKitCore-PdfDocument-Language
+                title: >-
+                  The PdfDocument unit shall give the catalog's language entry (/Lang) as text, and null when it is
+                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, and throw the
+                  disposed-object exception once the document is disposed.
+                justification: |
+                  The document language is the default for text-to-speech and hyphenation; a damaged entry must not
+                  make reading the document properties fail.
+                tests:
+                  - PdfDocument_Language_CatalogLang_TextOrNull
+
+              - id: PdfKitCore-PdfDocument-PageLabels
+                title: >-
+                  The PdfDocument unit shall give the page labels of the document, read on first access and cached,
+                  null when the catalog has no page label tree, give the label of a page by index (the decimal page
+                  number without labels) and find the first page that has a label, refuse an index outside the pages,
+                  and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers ask the document for the label of a page and for the page of a label, whether or not the
+                  file has labels.
+                tests:
+                  - PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches
+                  - PdfPageLabels_Default_NoLabels_DecimalPageNumbers
+
+              - id: PdfKitCore-PdfDocument-GetXmpInfo
+                title: >-
+                  The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each
+                  call from the stream the catalog names, null when the catalog has no metadata stream, with metadata
+                  that cannot be read reported in the result instead of thrown, and throw the disposed-object
+                  exception once the document is disposed.
+                justification: |
+                  The typed view is the convenient counterpart of the XMP text and XML members, and unlike them it
+                  must be safe to call on any document.
+                tests:
+                  - PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed
+                  - PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack

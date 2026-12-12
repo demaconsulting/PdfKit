@@ -39,6 +39,11 @@ namespace DemaConsulting.PdfKit;
 public sealed class PdfImageExtractor : PdfContentDevice
 {
     /// <summary>
+    ///     The largest number of values a <c>/Decode</c> array may have when the image's number of color components
+    ///     is not known: two for each of the 32 components of the largest DeviceN color space.
+    /// </summary>
+    private const int MaxUnknownDecodeValues = 64;
+    /// <summary>
     ///     The page whose images are listed.
     /// </summary>
     private readonly PdfPage _page;
@@ -144,7 +149,8 @@ public sealed class PdfImageExtractor : PdfContentDevice
     public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)
     {
         var extractor = new PdfImageExtractor(page, options);
-        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var interpreterOptions = options?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
+        new PdfContentInterpreter(extractor, interpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
         return extractor.GetResult();
     }
 
@@ -155,8 +161,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// </summary>
     /// <remarks>
     ///     Meant to be read after the run. Fonts are not reported here (the image pass does not decode text); the
-    ///     number of issues is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxIssues"/>. Image
-    ///     data is never decoded, so an undecodable image is not an issue of this list.
+    ///     number of issues from the content is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxIssues"/>.
+    ///     Image data is never decoded, so an undecodable image is not an issue of this list; an image dictionary whose
+    ///     <c>/Decode</c> array cannot be used (it is not an array of numbers, or has the wrong number of values for the
+    ///     color space) gives one <see cref="PdfExtractionIssueKind.ImageDefect"/> warning, with the page and the image
+    ///     object, and the image is listed with <see cref="PdfPageImage.DecodeArray"/> null.
     /// </remarks>
     public IReadOnlyList<PdfExtractionIssue> Issues => _issues;
 
@@ -167,6 +176,14 @@ public sealed class PdfImageExtractor : PdfContentDevice
     public override void ReportIssue(PdfContentIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
+
+        // Fonts are not reported by the image pass, which decodes no text: neither the interpreter's summary nor a
+        // font that cannot be found or loaded (the text pass reports those)
+        if (issue.Kind == PdfContentIssueKind.FontError)
+        {
+            return;
+        }
+
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
             _issues.Add(mapped);
@@ -303,7 +320,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="dictionary">The image dictionary (expanded for inline images).</param>
     /// <param name="stream">The image XObject, or null for an inline image.</param>
     /// <param name="data">The encoded data.</param>
-    /// <param name="resources">The resources of the drawing content, for inline color space names.</param>
+    /// <param name="resources">The resources of the content stream the image came from, or null.</param>
     /// <param name="name">The resource name, or null.</param>
     /// <param name="objectId">The object identifier, or null.</param>
     /// <param name="drawn">The paint event, or null for an undrawn image.</param>
@@ -322,12 +339,21 @@ public sealed class PdfImageExtractor : PdfContentDevice
         var key = new DescriptionKey(dictionary, stream is null ? resources : null);
         if (!_descriptions.TryGetValue(key, out var description))
         {
-            description = Describe(dictionary, key.Resources);
+            description = Describe(dictionary, key.Resources, name, objectId);
             _descriptions.Add(key, description);
         }
 
         var quad = drawn?.Quad;
         PdfDisplayRectangle? displayBounds = quad is { } outline && PdfDisplayRectangle.TryCreate(_display, outline, out var bounds) ? bounds : null;
+
+        // Why a reader cannot see the image: only a drawn image can be hidden
+        var hidden = PdfHiddenReason.None;
+        if (drawn is { } paint)
+        {
+            hidden = ExtractionVisibility.Classify(
+                paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(paint.Quad));
+        }
+
         return new PdfPageImage(_page.Resolver)
         {
             Source = stream is null ? PdfPageImageSource.Inline : PdfPageImageSource.XObject,
@@ -335,6 +361,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             ObjectId = objectId,
             Stream = stream,
             Dictionary = dictionary,
+            Resources = resources,
             Width = description.Width,
             Height = description.Height,
             BitsPerComponent = description.BitsPerComponent,
@@ -346,6 +373,9 @@ public sealed class PdfImageExtractor : PdfContentDevice
             SoftMask = description.SoftMask,
             Mask = description.Mask,
             Interpolate = description.Interpolate,
+            DecodeArray = description.DecodeArray,
+            ComponentCount = description.ComponentCount,
+            Intent = description.Intent,
             EncodedData = data,
             IsDrawn = drawn is not null,
             Placement = drawn?.Placement,
@@ -354,6 +384,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             DisplayBounds = displayBounds,
             Location = drawn?.Location,
             MarkedContent = drawn?.MarkedContent,
+            HiddenReasons = hidden,
         };
     }
 
@@ -364,12 +395,15 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="resources">
     ///     The resources that define the color space names of an inline image, or null for an XObject.
     /// </param>
+    /// <param name="name">The resource name, or null for an inline image, for messages.</param>
+    /// <param name="objectId">The object identifier, or null, for messages.</param>
     /// <returns>The parameters.</returns>
-    private ImageDescription Describe(PdfDictionary dictionary, PdfDictionary? resources)
+    private ImageDescription Describe(PdfDictionary dictionary, PdfDictionary? resources, PdfName? name, PdfObjectId? objectId)
     {
         // Resolve references and an inline image's color space resource name
         var isMask = Resolve(dictionary.Get("ImageMask")) is PdfBoolean { Value: true };
         var (colorSpace, colorSpaceName) = ReadColorSpace(dictionary, resources);
+        var components = GetComponentCount(colorSpace, isMask);
         return new ImageDescription
         {
             Width = Math.Max(ReadInteger(Resolve(dictionary.Get("Width"))) ?? 0, 0),
@@ -383,6 +417,98 @@ public sealed class PdfImageExtractor : PdfContentDevice
             SoftMask = Resolve(dictionary.Get("SMask")) as PdfStream,
             Mask = Resolve(dictionary.Get("Mask")),
             Interpolate = Resolve(dictionary.Get("Interpolate")) is PdfBoolean { Value: true },
+            DecodeArray = ReadDecodeArray(dictionary, components, name, objectId),
+            ComponentCount = components,
+            Intent = Resolve(dictionary.Get("Intent")) as PdfName,
+        };
+    }
+
+    /// <summary>
+    ///     Reads the <c>/Decode</c> array of an image, and reports it when it cannot be used.
+    /// </summary>
+    /// <param name="dictionary">The image dictionary.</param>
+    /// <param name="components">The number of color components of the image, or null when unknown.</param>
+    /// <param name="name">The resource name, or null for an inline image, for the message.</param>
+    /// <param name="objectId">The object identifier, or null, for the issue.</param>
+    /// <returns>
+    ///     The numbers, as stored; null when the entry is absent or not usable (one <see cref="PdfExtractionIssueKind.ImageDefect"/>
+    ///     is recorded then).
+    /// </returns>
+    private IReadOnlyList<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, PdfName? name, PdfObjectId? objectId)
+    {
+        var entry = Resolve(dictionary.Get("Decode"));
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var image = name is null ? "the inline image" : $"image {name}";
+        string? problem = null;
+        var values = new List<double>();
+        if (entry is not PdfArray array)
+        {
+            problem = $"The /Decode entry of {image} is not an array; it is ignored.";
+        }
+        else if (components is { } needed && array.Count != 2 * needed)
+        {
+            problem = $"The /Decode array of {image} has {array.Count} values; {2 * needed} are needed for {needed} component(s); it is ignored.";
+        }
+        else if (components is null && (array.Count < 2 || array.Count % 2 != 0 || array.Count > MaxUnknownDecodeValues))
+        {
+            problem = $"The /Decode array of {image} has {array.Count} values, which is not an even number from 2 to {MaxUnknownDecodeValues}; it is ignored.";
+        }
+        else
+        {
+            foreach (var item in array)
+            {
+                if (Resolve(item) is PdfNumber number && double.IsFinite(number.ToDouble()))
+                {
+                    values.Add(number.ToDouble());
+                    continue;
+                }
+
+                problem = $"The /Decode array of {image} has a value that is not a finite number; it is ignored.";
+                break;
+            }
+        }
+
+        if (problem is null)
+        {
+            return values.AsReadOnly();
+        }
+
+        _issues.Add(ExtractionIssueMapper.CreateImageDefect(problem) with { PageIndex = _page.Index, ObjectId = objectId });
+        return null;
+    }
+
+    /// <summary>
+    ///     Gets the number of color components of an image's samples.
+    /// </summary>
+    /// <param name="colorSpace">The resolved color space, or null.</param>
+    /// <param name="isMask">Whether the image is a stencil mask, whose samples have one component.</param>
+    /// <returns>
+    ///     The number of components: 1 for a stencil mask and for the gray, indexed, and separation spaces, 3 for the RGB
+    ///     and Lab spaces, 4 for CMYK, the <c>/N</c> of an ICC profile, and the number of colorants of a DeviceN space;
+    ///     null when it cannot be told (no color space, a pattern, or a damaged entry).
+    /// </returns>
+    private int? GetComponentCount(PdfObject? colorSpace, bool isMask)
+    {
+        if (isMask)
+        {
+            return 1;
+        }
+
+        return GetFamily(colorSpace)?.Value switch
+        {
+            "DeviceGray" or "CalGray" or "Indexed" or "Separation" => 1,
+            "DeviceRGB" or "CalRGB" or "Lab" => 3,
+            "DeviceCMYK" => 4,
+            "ICCBased" when colorSpace is PdfArray { Count: > 1 } icc &&
+                Resolve(icc[1]) is PdfStream profile &&
+                Resolve(profile.Dictionary.Get("N")) is PdfInteger { Value: 1 or 3 or 4 } count => (int)count.Value,
+            "DeviceN" when colorSpace is PdfArray { Count: > 1 } deviceN &&
+                Resolve(deviceN[1]) is PdfArray { Count: > 0 } colorants => colorants.Count,
+            _ => null,
         };
     }
 
@@ -557,5 +683,20 @@ public sealed class PdfImageExtractor : PdfContentDevice
         ///     Gets a value indicating whether the image is interpolated.
         /// </summary>
         public required bool Interpolate { get; init; }
+
+        /// <summary>
+        ///     Gets the valid <c>/Decode</c> numbers as stored, or null.
+        /// </summary>
+        public required IReadOnlyList<double>? DecodeArray { get; init; }
+
+        /// <summary>
+        ///     Gets the number of color components, or null when unknown.
+        /// </summary>
+        public required int? ComponentCount { get; init; }
+
+        /// <summary>
+        ///     Gets the rendering intent, or null.
+        /// </summary>
+        public required PdfName? Intent { get; init; }
     }
 }

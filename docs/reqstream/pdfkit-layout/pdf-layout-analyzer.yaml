@@ -175,3 +175,137 @@ sections:
             tests:
               - PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws
               - PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenText
+            title: >-
+              The PdfLayoutAnalyzer unit shall handle the text a reader cannot see as the hidden text option says,
+              on the structure path and the geometry path alike: include it exactly as before (the default, with no
+              new issue), keep it with its words and blocks marked and split from visible words, or leave it out of
+              the layout; let a non-default layout handling override the text options' handling, also in
+              caller-supplied logical reading content options; apply the caller's optional content context to the text
+              and image extraction; and reject an undefined handling, naming the option.
+            justification: |
+              Text that is invisible, clipped away, in a layer that is off, or of zero size is read by every text
+              extractor and, when the text goes to a language model, is an injection vector; consumers must be able to
+              exclude it or to see exactly which words are hidden, while existing consumers keep their results.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+              - PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate
+              - PdfLayoutAnalyzer_Options_Defaults_Documented
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
+            title: >-
+              The PdfLayoutAnalyzer unit shall report, for each page, the number of hidden glyphs and the number per
+              single hidden reason (kept or excluded), for the document their sum, for each block the number of its
+              hidden letters, their reasons, and whether it is hidden or entirely hidden, and for each word whether it
+              is hidden and why.
+            justification: |
+              A page whose text is mostly hidden (the text layer of a scan) or that holds a few hidden words is told
+              apart by counts, and a consumer must be able to find the hidden blocks and words without re-reading
+              the letters.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
+            title: >-
+              The PdfLayoutAnalyzer unit shall report one issue of kind hidden text for each page with hidden glyphs
+              when hidden text is marked or excluded (carrying the number of glyphs, saying "page N contains K
+              invisible characters (likely an OCR text layer)" when the invisible render mode accounts for at least half
+              of the glyphs seen and listing the reasons otherwise, and saying that the glyphs were excluded when they
+              were), and report none when hidden text is included.
+            justification: |
+              Hidden text is a warning sign for the whole page; the issue lets a consumer decide without scanning the
+              letters, and the default must not add noise for existing consumers.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+              - PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
+            title: >-
+              The PdfLayoutAnalyzer unit shall apply the hidden text option to caller-extracted letters: count the
+              hidden letters given, keep them when included or marked, leave them out when excluded, and report the
+              hidden text issue as for an analyzed page.
+            justification: |
+              Callers that extract the letters themselves need the same protection and diagnostics as callers that
+              let the analyzer extract.
+            tests:
+              - PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded
+              - PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-AnnotationText
+            title: >-
+              The PdfLayoutAnalyzer unit shall, for the annotation kinds the options select, read the text of the
+              annotations of each page apart from the page's own content and report one item per annotation in
+              /Annots order (annotation, index, field name, source, text built by the word and line grouping of its
+              letters, words, rectangle) in the page's annotation texts, on the structure path and the geometry path
+              alike, without the annotations entering the body, the structure coverage and verdict of a tagged page,
+              the decorations, or the glyph counts, merge the issues of the annotation extraction into the page's
+              issues and mark the page truncated when a limit cut them short, take letters that have a source
+              annotation out of the body of caller-extracted letters and report them as items, and by default (no
+              kind selected) read no annotation and leave the result unchanged.
+            justification: |
+              The answers of a form and the text of notes and stamps are drawn by annotation appearances; consumers
+              want them labeled with their field and apart from the reading order, whose semantics for a form they
+              cannot infer, while a tagged page must keep its usable verdict and existing results must not change.
+            tests:
+              - PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged
+              - PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems
+              - PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems
+              - PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned
+              - PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance
+              - PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt
+              - PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem
+              - PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-AnnotationOptions
+            title: >-
+              The PdfLayoutAnalyzer unit shall let a layout annotation kind selection other than none override the
+              annotation kinds of the text options (which apply when the layout selects none), run the page's own
+              text extraction with no annotation selected on both paths, reject an undefined kind flag naming the
+              option, and stop an analysis that extracts annotations when its cancellation token is cancelled.
+            justification: |
+              The layout option follows the hidden text option's override rule so that one setting decides, an
+              extraction that included annotations in the body would break the structure verdict, and the extra pass
+              must be bounded by the same cancellation as the rest.
+            tests:
+              - PdfLayoutAnalyzer_Options_Defaults_Documented
+              - PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride
+              - PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-RegionOptions
+            title: >-
+              The PdfLayoutAnalyzer unit shall report the structured regions of a tagged page in the page's regions
+              unless the structured regions option (default on) is switched off, leave the page's items, blocks, text,
+              and decorations unchanged by them, report no regions for a page laid out by geometry, and find the
+              outermost region of an item.
+            justification: |
+              Regions are additional information next to the items, so consumers that only read blocks keep their
+              results; the option bounds the work for consumers that do not use them.
+            tests:
+              - PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-TextUnderRegion
+            title: >-
+              The PdfLayoutAnalyzer unit shall give the words and the text of a layout page under a region (a
+              quadrilateral, several quadrilaterals, or a rectangle in page space or in display space) by the overlap
+              rule of PdfKitCore applied to the letters of each word (at least half of them for the center and
+              half-area rules, one for any, all for contained), in reading order with the body first and the
+              decorations after, with a space between the words of a block and a line feed between blocks, exactly for
+              rotated text, regions, and pages, and give the words and the text a text markup annotation marks and a
+              link covers.
+            justification: |
+              Quoting highlights and labeling links with the words the layout found gives the word breaks and the
+              reading order that letter geometry alone cannot.
+            tests:
+              - PdfLayoutPage_GetWordsIn_OverlapRules_ApplyToLettersOfWords
+              - PdfLayoutPage_GetWordsInAndGetTextIn_PageAndDisplayRegions_SameWordsInReadingOrder
+              - PdfLayoutPage_GetWordsIn_RotatedPageAndTiltedQuadrilateral_Exact
+              - PdfLayoutPage_GetWordsIn_DecorationsAndInvalidArguments
+              - PdfLayoutAnnotationExtensions_MarkedAndLinkText_FromLayoutPage

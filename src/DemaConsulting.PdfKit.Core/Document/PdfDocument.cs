@@ -359,21 +359,21 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     The page tree is walked on first access (see <see cref="PdfPage"/> for the inherited attributes). A
-    ///     damaged tree is read as far as it makes sense: kids that are not dictionaries are skipped, a node
-    ///     reached twice is visited once, and <c>/Count</c> is not trusted. Replacing an object with
-    ///     <see cref="SetObject"/> discards the list, so that it is walked again on the next access.
+    ///     damaged tree is read as far as it makes sense and never makes this property throw: kids that are not
+    ///     dictionaries or cannot be loaded are skipped, a node reached twice is visited once, a branch nested deeper
+    ///     than 64 levels (or than the stack allows) is pruned, a missing or unreadable page tree gives no pages, and
+    ///     <c>/Count</c> is not trusted. What was skipped is reported in <see cref="Issues"/>, so a caller that must
+    ///     not accept a damaged document checks that list (or calls <see cref="ValidatePages"/>) instead of catching an
+    ///     exception. Replacing an object with <see cref="SetObject"/> discards the list, so that it is walked again
+    ///     on the next access.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the catalog has no page tree, the tree is nested deeper than 64 levels, or a node cannot be
-    ///     loaded.
-    /// </exception>
     public IReadOnlyList<PdfPage> Pages
     {
         get
         {
             ThrowIfDisposed();
-            return _pages ??= AttachPages(PageTree.Build(Catalog, this));
+            return _pages ??= BuildPages();
         }
     }
 
@@ -381,7 +381,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Gets the number of pages, which is the number of pages in <see cref="Pages"/>.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read (see <see cref="Pages"/>).</exception>
     public int PageCount => Pages.Count;
 
     /// <summary>
@@ -511,61 +510,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
         return Open(new ReadOnlyMemory<byte>(buffer.GetBuffer(), 0, (int)buffer.Length), password);
-    }
-
-    /// <summary>
-    ///     Opens a document from a stream, optionally sharing the buffer of a <see cref="MemoryStream"/> instead of
-    ///     copying it.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         With <paramref name="shareMemoryStreamBuffer"/> <see langword="false"/> this behaves exactly like
-    ///         <see cref="Open(Stream, string?)"/>: the rest of the stream is copied and the stream may be closed or
-    ///         reused as soon as the method returns.
-    ///     </para>
-    ///     <para>
-    ///         With <see langword="true"/> and a <see cref="MemoryStream"/> whose buffer is publicly visible
-    ///         (<see cref="MemoryStream.TryGetBuffer"/> succeeds, which is the case for a stream created without
-    ///         a byte array or with <c>publiclyVisible: true</c>), the document reads the bytes from the stream's
-    ///         current position to its end <b>in place, without copying</b>, which saves a copy of the whole file
-    ///         for large documents. Ownership then works like <see cref="Open(ReadOnlyMemory{byte}, string?)"/>:
-    ///         the caller must not write to the stream, change its length, or otherwise modify its buffer for as
-    ///         long as the document (or anything read from it) is in use. The caller may close the stream. Any
-    ///         other stream, or a <see cref="MemoryStream"/> whose buffer is not visible, is copied as usual.
-    ///     </para>
-    ///     <para>
-    ///         The document never closes or disposes the stream. When the buffer is shared, the stream's position is
-    ///         left unchanged (the copying overloads read it to the end).
-    ///     </para>
-    /// </remarks>
-    /// <param name="stream">The stream holding the PDF file; must be readable.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
-    /// <param name="shareMemoryStreamBuffer">
-    ///     <see langword="true"/> to read a <see cref="MemoryStream"/>'s buffer in place; <see langword="false"/> to
-    ///     copy the stream.
-    /// </param>
-    /// <returns>The opened document.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
-    /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
-    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(Stream stream, string? password, bool shareMemoryStreamBuffer)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        if (shareMemoryStreamBuffer &&
-            stream is MemoryStream { CanRead: true } memory &&
-            memory.TryGetBuffer(out var segment))
-        {
-            // Read from the current position to the end of the stream, in place
-            var start = (int)Math.Min(memory.Position, memory.Length);
-            return Open(
-                new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start),
-                password);
-        }
-
-        return Open(stream, password);
     }
 
     /// <summary>
@@ -708,6 +652,8 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _store = null;
         _pages = null;
         _info = null;
+        _optionalContent = null;
+        DiscardPageIssues();
     }
 
     /// <summary>

@@ -10,7 +10,9 @@ pages, document information, and revisions. It adds and replaces objects, sets t
 moves, and imports pages, and saves the document in full or as an incremental update by assembling the input of the
 *Writing* subsystem. It reads, writes, and removes the document's XMP metadata stream, and finds pages and named
 destinations for the annotation readers. It gives the builder of tagged PDF structure and completes the structure it
-wrote every time the document is saved. It also contains `PdfRevision`,
+wrote every time the document is saved. It reports the damage it tolerates (a damaged page tree, page content entries
+that are not streams, objects a repaired file defines twice) as `PdfExtractionIssue` values in `Issues`, with
+`ValidatePages` and the `Open` overloads that take `PdfOpenOptions`. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
@@ -19,8 +21,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import with its options),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
-structure builder and its completion at save), and `Document/PdfRevision.cs`. The six
-`PdfDocument` files are one partial class.
+structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
+`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
+`Document/PdfRevision.cs`, `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and
+`Document/PdfDocument.PageLabels.cs` (the page labels members). The `PdfDocument`
+files are one partial class.
 
 #### Data Model
 
@@ -36,6 +41,10 @@ structure builder and its completion at save), and `Document/PdfRevision.cs`. Th
 - the revisions, built from the store's cross-reference sections when the document is opened (none when created);
 - the page list and the document information, built on first access and cached; `SetObject` discards both, and
   every page operation replaces the page list with the one rebuilt after the edit;
+- the document issues: the page tree issues found by the tolerant walk that built the page list (null after a page
+  operation replaced the list without a tolerant walk, so that they are found again on demand), and the content issues
+  recorded by `ValidatePages` (null until the pages are validated); `SetObject` and every page operation discard
+  both, and `Dispose` clears them;
 - the import mappings: a `ConditionalWeakTable` from each source document instance to the mapping of its objects to
   their copies in this document, so that later imports from the same source reuse the copies without keeping the
   source alive;
@@ -58,13 +67,13 @@ before the header. The two lists let signature verification tell which objects a
 **Open(Stream, password)**: checks that the stream is readable, copies it from its current position to its end into a
 memory buffer, and opens the buffer. The stream is never closed.
 
-**Open(Stream, password, shareMemoryStreamBuffer)**: an opt-in overload; the existing overloads are unchanged. With the
-flag false it is `Open(Stream, password)`. With the flag true and a readable `MemoryStream` whose `TryGetBuffer`
-succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to its length, without
-copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream, change its length,
-or otherwise modify its buffer while the document is in use (the same rule as `Open(ReadOnlyMemory<byte>)`), and may
-close the stream; the document never does. Any other stream, or a `MemoryStream` with a hidden buffer (created over a
-byte array without `publiclyVisible`), is copied as usual.
+**Open(Stream, password, PdfOpenOptions)** with `ShareMemoryStreamBuffer`: an opt-in; the existing overloads are
+unchanged. With the option false it is `Open(Stream, password)`. With the option true and a readable `MemoryStream`
+whose `TryGetBuffer` succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to
+its length, without copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream,
+change its length, or otherwise modify its buffer while the document is in use (the same rule as
+`Open(ReadOnlyMemory<byte>)`), and may close the stream; the document never does. Any other stream, or a `MemoryStream`
+with a hidden buffer (created over a byte array without `publiclyVisible`), is copied as usual.
 
 **Open(string path, password)**: reads the file with `File.ReadAllBytes`, which closes it, and opens the bytes.
 
@@ -88,10 +97,35 @@ with `/Root 1 0 R`. No `/Info` is added until information is set.
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
 when opening or creating when `/Root` no longer leads to a dictionary.
 
-**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker, the resource cache, and the document set
-on every page so that its content methods can add objects, its content builders share resources, and its annotations
-resolve destinations; cached (every rebuilt page list gets the same tracker, cache, and document). **PageCount** is
+**Pages**: on first access, the tolerant `PageTree.Build(Catalog, this, issues)`, with the tracker, the resource cache,
+and the document set on every page so that its content methods can add objects, its content builders share resources,
+and its annotations resolve destinations; cached (every rebuilt page list gets the same tracker, cache, and document).
+It keeps the issues of the walk and never throws for a damaged tree: a missing or unreadable page tree gives no pages
+and a `PageAccessFailure` issue (a catalog that cannot be read at all is caught as a `PdfException` and reported the
+same way). The strict walk stays for page editing, so a structural edit of a damaged tree still throws. **PageCount** is
 `Pages.Count`.
+
+**Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked
+again for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has
+run, and the repair issues. The repair issues come from the object store's structured replacements: one
+`ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
+`laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
+string repair notes, which stay unchanged). A created document has no store and so no repair issues.
+
+**ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.GetContentStreams(out issues)` and
+keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name
+`PageContentIssues`); it does not decode any content. The result is cached, so calling it again returns the same issues
+(idempotent), and `Issues` includes them afterwards; `SetObject` and page operations discard the result. It returns
+`Issues`.
+
+**Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
+**Open(Stream, ...)** (options overloads, all additive): each rejects null options, calls the matching overload
+without options, and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages` before returning, so `Issues` is
+complete at once. The `Stream` overload also honors `PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the other
+overloads ignore it, since they already read their data without a further copy. There are no two-argument overloads with
+options: `Open(path, null)` would become ambiguous with the existing `Open(string, string?)`. The first release has
+only the overloads with an optional password, so no call shape of it binds to a three-argument overload, and a test
+compiles every first-release call shape.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
@@ -207,7 +241,8 @@ its mark, otherwise UTF-8 (invalid sequences become U+FFFD); the mark is dropped
 loading the `XDocument` with whitespace preserved; an `XmlException` becomes `PdfFormatException`.
 
 **SetXmpMetadata(xml)**: parses the text the same way to check it (`XmlException` becomes `ArgumentException`), then
-encodes it as UTF-8 without a byte order mark. **SetXmpMetadata(XDocument)** writes the document with an `XmlWriter`
+encodes it as UTF-8 without a byte order mark. **SetXmpMetadata(XDocument)** refuses a document that has a document
+type (`ArgumentException`, the same rule as the text), then writes the document with an `XmlWriter`
 that omits the declaration and keeps whitespace (writer failures become `ArgumentException`). Both create a stream with
 `PdfStream.Create` (no filters) and a dictionary `/Type /Metadata /Subtype /XML`, add it with `AddObject`, and set the
 catalog's `/Metadata` to the reference. Saving never compresses streams of type `/Metadata` (`ObjectSerializer`), so
@@ -224,13 +259,44 @@ looked up first in the catalog's `/Dests` dictionary (by a name with the same by
 name tree with `NameTreeReader.Find`; a string in the reverse order. Entries are resolved tolerantly and the null object
 is not a value.
 
+**OptionalContent** (property, in `PdfDocument.OptionalContent.cs`): throws `ObjectDisposedException` when disposed; on
+first access reads the catalog with `PdfOptionalContent.Read` (a `PdfException` while loading the catalog reads as no
+optional content) and caches the result, null included; `Dispose` clears it. The snapshot does not follow later edits of
+the catalog. The interpreter and the extractors reach it through the page's resolver, which is the document.
+
+**Form** (property, in `PdfDocument.Form.cs`): throws `ObjectDisposedException` when disposed; on first access reads the
+catalog with `PdfForm.Read` (a `PdfException` while loading the catalog reads as no form) and caches the result, null
+included. The snapshot does not follow later edits of the catalog.
+
+**EmbeddedFiles** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed; on
+first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the result; a `PdfException` while loading the
+catalog gives an empty snapshot with one `EmbeddedFileDefect` issue (never null). The snapshot does not follow later
+edits of the document.
+
+**PageLabels** (property, in `PdfDocument.PageLabels.cs`): throws `ObjectDisposedException` when disposed; on first
+access reads the catalog with `PdfPageLabels.Read` and caches the result, which is null when the catalog has no
+`/PageLabels` dictionary; a `PdfException` while loading the catalog gives null. **GetPageLabel(pageIndex)** and
+**TryGetPageIndex(label, out pageIndex)** use the snapshot when there is one; without one the label is the decimal
+one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
+is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
+
+**Language** (property, in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; resolves the
+catalog's `/Lang` and returns its text (`PdfString.ToText`) when it is a non-empty string; absent, empty, or non-string
+values and a `PdfException` while loading the catalog give null. The value is read on each call and not checked to be a
+language tag.
+
+**GetXmpInfo()** (in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; returns null when the
+catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDecodedData`, decodes the text as
+`GetXmpMetadata` does, parses it with `ParseXml`, and gives the result to `PdfXmpInfo.Read`. A `PdfException` or an
+`XmlException` becomes `PdfXmpInfo.CreateUnreadable`, so unreadable metadata never throws; each call reads afresh.
+
 #### Error Handling
 
 - `ArgumentNullException` and `ArgumentException` for a null stream, path, or array, an empty path, or an unreadable
   stream.
 - `IOException` (including `FileNotFoundException`) and `UnauthorizedAccessException` propagate from the file system.
 - `PdfFormatException` for a missing header or version, or when no catalog is found; and from lazy members when an
-  object cannot be read or the page tree has no root or is too deep.
+  object cannot be read (a damaged page tree is no longer one of these: `Pages` records it in `Issues`).
 - `PdfPasswordException` and `PdfUnsupportedFeatureException` propagate from the security handler.
 - `ArgumentOutOfRangeException` for a version that is not a PDF version, for object number 0, and for page positions
   outside the page lists; `ArgumentNullException` for null values; `ArgumentException` for importing from the same
@@ -256,6 +322,8 @@ is not a value.
   unchanged.
 - The destination lookups throw only what `Pages` and `Catalog` throw; their callers treat `PdfException` as an
   unresolved destination.
+- `Issues` and `ValidatePages` throw `ObjectDisposedException` after `Dispose` and otherwise never throw for damage;
+  the `Open` overloads with options add `ArgumentNullException` for null options.
 
 The class is not thread-safe: object loading updates shared caches.
 
@@ -265,7 +333,10 @@ The class is not thread-safe: object loading updates shared caches.
   its public `PdfEncryptionInfo`, which `Encryption` returns after the disposal check), and repair state.
 - **ChangeTracker** — added and replaced objects, number allocation, the changes of an incremental save, and the
   replacement of completed font streams.
-- **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
+- **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list (built with the tolerant walk) and document
+  information.
+- **PdfTextExtractor** (*Extraction* subsystem) — owns `PdfExtractionIssue`, its kinds, severities, and the issue
+  context helper, which the document-level issues use.
 - **PageEditor**, **ObjectImporter**, and **PageFeatureEditor** — page operations, page import, and the outline items,
   form fields, structure, and information that go with imported and removed pages.
 - **PdfImportOptions** — the choices of an import.
@@ -274,6 +345,8 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
+- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
+  creates (both report their defects as `MetadataDefect` issues of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

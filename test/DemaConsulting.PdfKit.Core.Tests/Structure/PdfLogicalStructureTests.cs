@@ -11,8 +11,43 @@ namespace DemaConsulting.PdfKit.Core.Tests.Structure;
 ///     unit reads them through <see cref="PdfStructureTree"/> and <see cref="PdfStructureContent"/>, its documented
 ///     dependencies, which in turn use the Extraction subsystem.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class PdfLogicalStructureTests
 {
+    /// <summary>
+    ///     Proves that a token cancelled while a later page is being read stops the read of the document with the
+    ///     standard cancellation exception, so that no result is returned.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws()
+    {
+        // Arrange: page 1 is plain; page 2 draws a form that uses a CJK font, whose predefined CMap is requested from
+        // a provider that cancels the token when it is asked
+        PdfPredefinedCMaps.Reset();
+        using var source = new CancellationTokenSource();
+        var provider = new CancelingCMapProvider(source);
+        PdfPredefinedCMaps.Register(provider);
+        try
+        {
+            using var document = TaggedTestFile.Open(
+                $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+                [TaggedTestFile.Tagged("P", 0, "A"), TaggedTestFile.Tagged("P", 0, "B") + "/Fm1 Do\n"],
+                builder => builder.Stream(
+                    110,
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancelingCMapProvider.CjkFontResource} >> >>",
+                    PdfTestFileBuilder.Latin1("BT /Cjk 12 Tf 72 600 Td <00410042> Tj ET")),
+                resources: "/XObject << /Fm1 110 0 R >>");
+
+            // Act / Assert: the read stops with the cancellation, after the first page was read
+            Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, null, source.Token));
+            Assert.Equal(1, provider.Requests);
+        }
+        finally
+        {
+            PdfPredefinedCMaps.Reset();
+        }
+    }
+
     /// <summary>
     ///     Proves that a token that is already cancelled stops reading the logical structure of a document and of a
     ///     page, and that a live token reads them.
@@ -68,6 +103,28 @@ public class PdfLogicalStructureTests
         // Assert: page 2 is clean
         Assert.Equal(0, second.UnmappedGlyphCount);
         Assert.Empty(second.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a logical page reports the hidden glyphs of its text extraction and their reasons, and that a
+    ///     page without hidden text reports none.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalPage_HiddenGlyphs_CountedWithReasons()
+    {
+        // Arrange: page 1 has visible tagged text and two invisible glyphs; page 2 has visible text only
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+            [TaggedTestFile.Tagged("P", 0, "A") + "BT /F1 10 Tf 3 Tr 72 500 Td (xy) Tj ET\n", TaggedTestFile.Tagged("P", 0, "B")]);
+
+        // Act: read the logical structure of both pages
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: page 1 counts two glyphs hidden by render mode; page 2 has none
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
+        Assert.Empty(structure.Pages[1].HiddenGlyphReasonCounts);
     }
 
     /// <summary>

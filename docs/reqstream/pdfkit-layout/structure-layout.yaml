@@ -159,3 +159,26 @@ sections:
               a page is laid out from, and the letter limit must be explained by an issue.
             tests:
               - StructureLayout_PagesOf_ElementObjects_PagesWithContent
+
+          - id: PdfKitLayout-StructureLayout-Regions
+            title: >-
+              The StructureLayout unit shall build, for the tables and lists of a page it lays out from the structure
+              (unless the setting is off), regions that group the page's items by their structure elements: a table
+              with its caption, rows (with their section and header flag), and cells (with grid column, row and column
+              spans, header flags, scope, identifier, header identifiers, items, text, and bounds), and a list with its
+              items (label, body, and nested regions); place each region where its first item is read, give each part
+              the identity of its structure element and the position of its rows or items in the whole table or list so
+              that parts on several pages can be joined, report nested tables and lists as regions of the cell or item
+              they are in down to a fixed depth, cut a grid at a fixed number of columns, and use explicit stacks and
+              the cancellation token so that a large or hostile structure is bounded.
+            justification: |
+              The row, column, and list structure that Markdown tables and lists need is declared by the tags but is
+              flattened by the items; rebuilding it from the structure types and parents is work every consumer would
+              repeat, and the grouping needs the layout's own items.
+            tests:
+              - StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting
+              - StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit
+              - StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExcludeIt
+              - StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags
+              - StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable
+              - StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion

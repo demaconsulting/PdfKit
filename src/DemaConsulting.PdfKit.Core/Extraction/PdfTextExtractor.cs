@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using DemaConsulting.PdfKit.Objects;
 
@@ -46,7 +47,8 @@ namespace DemaConsulting.PdfKit;
 ///         by <see cref="PdfTextExtractionOptions.MaxTextLength"/>: when the next letter or replacement would exceed
 ///         it, no further letters or text are recorded, <see cref="PdfPageText.IsTruncated"/> is set, and the
 ///         extractor asks the interpreter to stop the run (<see cref="PdfContentDevice.RequestStop"/>), since nothing
-///         more would be recorded. The number of
+///         more would be recorded. A replacement is counted when a kept letter of its span or the end of the span
+///         brings it into the text, so one whose letters are all excluded as hidden costs nothing. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
 ///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>. Every truncation is explained by an
 ///         issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
@@ -58,6 +60,27 @@ namespace DemaConsulting.PdfKit;
 ///         earlier page), the limits that were reached, and, per font, a summary of the glyphs that have no Unicode
 ///         text (<see cref="PdfPageText.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
 ///         issues is bounded by <see cref="PdfTextExtractionOptions.MaxIssues"/>.
+///     </para>
+///     <para>
+///         <b>Hidden text.</b> Every letter reports why a reader cannot see it, if so
+///         (<see cref="PdfLetter.HiddenReasons"/>: invisible render mode, zero alpha, clipped out, outside the crop
+///         box, in optional content that is off, zero size), and the page counts its hidden glyphs
+///         (<see cref="PdfPageText.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
+///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them as
+///         <c>0.1.0-beta.1</c> did. Detection is conservative and from the content alone: text with the color of its
+///         background, text covered by other content, and soft-masked text are not detected.
+///     </para>
+///     <para>
+///         <b>Annotation text.</b> The text of filled-in form fields, free text notes, and stamps is drawn by the
+///         annotations' appearance streams, not by the page's content, so it is not extracted by default. With
+///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the extractor runs the normal appearance of the
+///         selected annotations after the page's content, in <c>/Annots</c>
+///         order and placed in each annotation's rectangle, tags their letters with the annotation
+///         (<see cref="PdfLetter.SourceAnnotation"/>), and lists the text of each annotation in
+///         <see cref="PdfPageText.AnnotationTexts"/>. Hidden and no-view annotations and annotations in optional
+///         content that is off are skipped. The value of a form field that has no usable appearance is reported without
+///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>
+///         extracts the annotations alone, for a caller that handles the page's own text itself.
 ///     </para>
 ///     <para>
 ///         <b>Cancellation.</b> <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> honors a
@@ -101,7 +124,7 @@ namespace DemaConsulting.PdfKit;
 ///     // use PdfLayoutAnalyzer in the DemaConsulting.PdfKit.Layout package
 ///     </code>
 /// </example>
-public sealed class PdfTextExtractor : PdfContentDevice
+public sealed partial class PdfTextExtractor : PdfContentDevice
 {
     /// <summary>
     ///     The page whose text is extracted.
@@ -186,6 +209,35 @@ public sealed class PdfTextExtractor : PdfContentDevice
     private int _unmappedCount;
 
     /// <summary>
+    ///     The number of glyphs classified so far, hidden or not (those <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
+    ///     dropped and those after a limit are not seen).
+    /// </summary>
+    private int _glyphsSeen;
+
+    /// <summary>
+    ///     The number of hidden glyphs found so far.
+    /// </summary>
+    private int _hiddenCount;
+
+    /// <summary>
+    ///     The number of hidden glyphs found so far for each single reason.
+    /// </summary>
+    private readonly Dictionary<PdfHiddenReason, int> _hiddenReasonCounts = [];
+
+    /// <summary>
+    ///     The single flags of <see cref="PdfHiddenReason"/>, in order, that the tallies iterate.
+    /// </summary>
+    private static readonly PdfHiddenReason[] SingleReasons =
+    [
+        PdfHiddenReason.InvisibleRenderMode,
+        PdfHiddenReason.Transparent,
+        PdfHiddenReason.ClippedOut,
+        PdfHiddenReason.OutsideCropBox,
+        PdfHiddenReason.OptionalContentHidden,
+        PdfHiddenReason.ZeroSize,
+    ];
+
+    /// <summary>
     ///     The number of issues of <see cref="_issues"/> that count against the issue budget (limit issues do not).
     /// </summary>
     private int _budgetedIssues;
@@ -206,7 +258,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
+    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative, or
+    ///     <see cref="PdfTextExtractionOptions.HiddenText"/> is not a defined value, or
+    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> has an undefined flag.
     /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
@@ -225,6 +279,16 @@ public sealed class PdfTextExtractor : PdfContentDevice
         if (options.MaxIssues < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The issue limit must not be negative.");
+        }
+
+        if (!Enum.IsDefined(options.HiddenText))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The hidden text handling is not a defined value.");
+        }
+
+        if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The annotation appearance kinds contain an undefined flag.");
         }
 
         _page = page;
@@ -291,8 +355,12 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
     {
+        // The optional content context of the options is the interpreter's, so hidden layers are recognized; the
+        // annotation pass (when the options select annotations) reuses the interpreter, so fonts are shared
         var extractor = new PdfTextExtractor(page, options);
-        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var interpreter = new PdfContentInterpreter(extractor, CreateInterpreterOptions(options));
+        interpreter.Run(page, PdfMatrix.Identity, cancellationToken);
+        extractor.AddAnnotationAppearances(interpreter, cancellationToken);
         return extractor.GetResult();
     }
 
@@ -320,12 +388,50 @@ public sealed class PdfTextExtractor : PdfContentDevice
             }
         }
 
+        // The hidden-text summary, one per page, when the options ask for hidden text to be marked or excluded; it
+        // counts against the issue budget like the other summaries
+        if (_options.HiddenText != PdfHiddenTextHandling.Include && _hiddenCount > 0)
+        {
+            if (budgeted < _options.MaxIssues)
+            {
+                issues.Add(ExtractionIssueMapper.CreateHiddenText(
+                    _page.Index, _hiddenCount, _hiddenReasonCounts, _glyphsSeen, _options.HiddenText == PdfHiddenTextHandling.Exclude));
+                budgeted++;
+            }
+            else
+            {
+                dropped = true;
+            }
+        }
+
+        // The summary of annotations skipped by the annotation pass, one per page
+        if (_skippedHidden + _skippedOptionalContent + _skippedNoAppearance > 0)
+        {
+            if (budgeted < _options.MaxIssues)
+            {
+                issues.Add(ExtractionIssueMapper.CreateAnnotationSkips(_page.Index, _skippedHidden, _skippedOptionalContent, _skippedNoAppearance));
+            }
+            else
+            {
+                dropped = true;
+            }
+        }
+
         if (dropped)
         {
             issues.Add(ExtractionIssueMapper.CreateIssueLimitReached(_options.MaxIssues, _page.Index));
         }
 
-        return new PdfPageText([.. _letters], _text.ToString(), _truncated, issues, _unmappedCount);
+        return new PdfPageText(
+            [.. _letters],
+            _text.ToString(),
+            _truncated,
+            issues,
+            _unmappedCount,
+            _hiddenCount,
+            new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
+            [.. _annotationTexts],
+            _page.DisplayTransform);
     }
 
     /// <summary>
@@ -350,7 +456,7 @@ public sealed class PdfTextExtractor : PdfContentDevice
 
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
-            AddIssue(mapped, always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
+            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
         }
     }
 
@@ -447,8 +553,11 @@ public sealed class PdfTextExtractor : PdfContentDevice
 
         // Marked content inside a Type 3 glyph procedure belongs to the glyph's drawing, whose glyphs are not
         // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
-        // Once the text limit is reached nothing more is read
-        if (_truncated || _span is not null || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
+        // Once the text limit is reached nothing more is read; optional content that is off is not read when hidden
+        // text is excluded, so its replacement text does not appear. The replacement is read here but counted against
+        // the limit only when a kept letter of the span or the end of the span uses it
+        var excludedHidden = _options.HiddenText == PdfHiddenTextHandling.Exclude && node.IsOptionalContentHidden;
+        if (_truncated || _span is not null || excludedHidden || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
         {
             return;
         }
@@ -473,8 +582,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return;
         }
 
-        // The replacement was counted when the span opened; after a limit nothing more is written
-        if (_options.ApplyActualText && !_span.Written && !_truncated)
+        // The replacement is counted when the first kept letter or this end writes it; after a limit nothing more is
+        // written, and a span whose letters were excluded as hidden does not bring its replacement text back
+        if (_options.ApplyActualText && !_span.Written && !_span.HiddenExcluded && !_truncated && ChargeSpan(_span, e.Location))
         {
             _text.Append(_span.Text);
         }
@@ -495,24 +605,46 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return;
         }
 
+        // Find out whether the glyph is hidden from a reader and tally it; hidden glyphs are counted whether or not
+        // they are kept
+        var matrix = e.TextRenderingMatrix;
+        var pointSize = double.Hypot(matrix.C, matrix.D);
+        var hidden = ExtractionVisibility.Classify(e.State, e.Bounds, e.IsOptionalContentHidden, _page.CropBox, e.RenderingMode, pointSize <= double.Epsilon);
+        _glyphsSeen++;
+        if (hidden != PdfHiddenReason.None)
+        {
+            TallyHidden(hidden);
+            if (_options.HiddenText == PdfHiddenTextHandling.Exclude)
+            {
+                // Replacement text of the span must not bring the excluded text back at the span's end
+                _span?.ExcludeHidden();
+                return;
+            }
+        }
+
         // A font is reported with its warnings the first time the page shows one of its glyphs, also when the shared
         // interpreter loaded it on an earlier page
         ReportFontWarnings(e.Font, e.State.FontResourceName, e.Location);
 
-        // Count the letter's text against the limit, then find its replacement-text span (which counts its own)
+        // Find the glyph's replacement-text span and count its replacement text (once, now that a letter of the span is
+        // kept), then count the letter's text against the limit
+        var span = FindSpan(e.MarkedContent);
+        if (span is not null && !ChargeSpan(span, e.Location))
+        {
+            return;
+        }
+
         if (!TryCountText((e.Unicode ?? _options.UnmappedCharacter).Length, e.Location))
         {
             return;
         }
 
-        var span = FindSpan(e.MarkedContent);
         if (_truncated)
         {
             return;
         }
 
         // Build the letter with its page-space and display-space geometry and its replacement-text span
-        var matrix = e.TextRenderingMatrix;
         var letter = new PdfLetter
         {
             Text = e.Unicode,
@@ -522,7 +654,7 @@ public sealed class PdfTextExtractor : PdfContentDevice
             GlyphName = e.GlyphName,
             Font = e.Font,
             FontSize = e.FontSize,
-            PointSize = double.Hypot(matrix.C, matrix.D),
+            PointSize = pointSize,
             Origin = e.Origin,
             EndPoint = (e.Origin.X + e.Advance.X, e.Origin.Y + e.Advance.Y),
             Quad = e.Quad,
@@ -531,6 +663,7 @@ public sealed class PdfTextExtractor : PdfContentDevice
             Rotation = GetDisplayAngle(matrix),
             RenderingMode = e.RenderingMode,
             IsVertical = e.IsVertical,
+            HiddenReasons = hidden,
             FillColor = e.State.FillColor,
             StrokeColor = e.State.StrokeColor,
             MarkedContent = e.MarkedContent,
@@ -538,6 +671,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
             ActualTextSpan = span?.Index,
             Location = e.Location,
             IndexInOperation = e.IndexInOperation,
+            SourceAnnotation = _currentAnnotation,
+            SourceAnnotationIndex = _currentAnnotation?.Index,
+            SourceFieldName = _currentFieldName,
         };
         _letters.Add(letter);
 
@@ -559,6 +695,22 @@ public sealed class PdfTextExtractor : PdfContentDevice
         else
         {
             _text.Append(letter.Text ?? _options.UnmappedCharacter);
+        }
+    }
+
+    /// <summary>
+    ///     Counts a hidden glyph, in total and once for each reason that applies.
+    /// </summary>
+    /// <param name="reasons">The reasons the glyph is hidden; not <see cref="PdfHiddenReason.None"/>.</param>
+    private void TallyHidden(PdfHiddenReason reasons)
+    {
+        _hiddenCount++;
+        foreach (var reason in SingleReasons)
+        {
+            if ((reasons & reason) != 0)
+            {
+                _hiddenReasonCounts[reason] = _hiddenReasonCounts.GetValueOrDefault(reason) + 1;
+            }
         }
     }
 
@@ -624,12 +776,36 @@ public sealed class PdfTextExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     Opens a replacement-text span, reading its replacement text and counting it against the text limit.
+    ///     Opens a replacement-text span, reading its replacement text; the text is counted against the text limit when
+    ///     the span first contributes (see <see cref="ChargeSpan"/>), not here.
     /// </summary>
     /// <param name="node">The sequence with the <c>/ActualText</c> entry.</param>
-    /// <returns>The span, or null when the replacement cannot be read or exceeds the text limit.</returns>
+    /// <returns>The span, or null when the replacement cannot be read.</returns>
     private ActualTextSpan? OpenSpan(PdfMarkedContent node) =>
-        ReadActualText(node) is { } text && TryCountText(text.Length) ? new ActualTextSpan(node, text, _spanCount++) : null;
+        ReadActualText(node) is { } text ? new ActualTextSpan(node, text, _spanCount++) : null;
+
+    /// <summary>
+    ///     Counts the replacement text of a span against the text limit, once, when the span first contributes a kept
+    ///     letter or writes its replacement.
+    /// </summary>
+    /// <param name="span">The span.</param>
+    /// <param name="location">Where the text is shown, for the issue of the limit, or null when unknown.</param>
+    /// <returns><see langword="true"/> when the replacement is counted; <see langword="false"/> after the limit.</returns>
+    private bool ChargeSpan(ActualTextSpan span, PdfContentLocation? location = null)
+    {
+        if (span.Counted)
+        {
+            return true;
+        }
+
+        if (!TryCountText(span.Text.Length, location))
+        {
+            return false;
+        }
+
+        span.Counted = true;
+        return true;
+    }
 
     /// <summary>
     ///     Counts text about to be kept against the text limit, marking the result truncated when it would exceed it.
@@ -800,5 +976,23 @@ public sealed class PdfTextExtractor : PdfContentDevice
         ///     Gets or sets a value indicating whether the replacement has been written to the plain text.
         /// </summary>
         public bool Written { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the replacement text has been counted against the text limit,
+        ///     which happens when the span first contributes a kept letter or its replacement is written, not when it
+        ///     opens (a span whose letters are all hidden and excluded costs nothing).
+        /// </summary>
+        public bool Counted { get; set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether a hidden letter of the span was excluded, so that the replacement text
+        ///     is not written when the span ends.
+        /// </summary>
+        public bool HiddenExcluded { get; private set; }
+
+        /// <summary>
+        ///     Notes that a hidden letter of the span was excluded.
+        /// </summary>
+        public void ExcludeHidden() => HiddenExcluded = true;
     }
 }

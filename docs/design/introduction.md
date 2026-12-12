@@ -20,32 +20,34 @@ This document is intended for:
 
 ## Scope
 
-This document covers the detailed design of the four PdfKit systems and their constituent software items. PdfKitCore
-reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the
-outline items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides
-the 14 standard fonts
-and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
-glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
-page and form XObject content with checked operators and shared resources, parses existing content into editable content
-operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
-paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
-a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
-reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure tree
-linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF (the structure
-elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a valid Tagged PDF,
-with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure). PdfKitLayout, built on the
-public API of PdfKitCore, groups the letters of a page into words, lines, and
-blocks, detects columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together
-for reading, laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry
-elsewhere. PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline
-and adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
+This document covers the detailed design of the five PdfKit systems and their constituent software items. PdfKitCore
+reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the outline
+items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides the 14
+standard fonts and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
+shows shaped glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel
+data, and builds page and form XObject content with checked operators and shared resources, parses existing content into
+editable content operations that it writes back, decodes the fonts of existing documents, interprets content, reporting
+the glyphs, paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts
+the text of a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP
+metadata, and reads the annotations of pages with their links, and reads the logical structure of tagged documents (the
+structure tree linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF
+(the structure elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a
+valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure).
+PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into words, lines, and blocks, detects
+columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together for reading,
+laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry elsewhere.
+PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline and
+adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
 certificates or external asynchronous signers, and RFC 3161 signature and document timestamps) and verifies the
 signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
-changes made after each signature); long-term validation data is planned. PdfKit does not shape text (no OpenType
+changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK data package built
+on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
+collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
 `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
-pages, and does not include the predefined CJK character maps. PdfKitTool provides the PDF commands `info`, `text`,
-`structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, its standard options, built-in help, and
-self-validation; signing and image extraction with the tool are planned.
+pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
+PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
+`check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
+planned.
 
 Test projects and test fixtures are outside the scope of this document: they are not software items and have no design
 here.
@@ -70,6 +72,14 @@ here.
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
+      evaluation of whether content in a layer is visible
+    - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
+    - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
+      files, and the portfolio description
+    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
+      of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -185,8 +195,9 @@ here.
   - **FigureDetector (Unit)** — figures among the drawn images, with their public model and options
   - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
-  - **StructureLayout (Unit)** — the layout of a page from the tagged structure
-  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
+  - **StructureLayout (Unit)** — the layout of a page from the tagged structure, with the table and list regions
+  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, the result model, the opt-in
+    annotation text items, and the text under regions and annotations
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
   - **PdfSigningTypes (Unit)** — the shared signing exception, certification levels, and field lock
   - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
@@ -200,6 +211,9 @@ here.
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
   - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
+- **PdfKitCjk (System)** — the `DemaConsulting.PdfKit.CJK` package, the optional CJK CMap data of PdfKitCore
+  - **CjkCMapData (Unit)** — the unmodified Adobe CMap files, embedded compressed and served by name
+  - **CjkRegistration (Unit)** — `PdfKitCjk`, the registration of the provider with the PdfKitCore registry
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -272,30 +286,31 @@ items listed in Scope never ship, so they are the parts of the `Toolchain` in `d
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing,
 Fonts, Images, Content, Interpretation, Extraction, Structure, and StructureWriting subsystems. Applications use the
-Document subsystem,
-the object model, the fonts, the images, the content builder and parser, the content interpreter with their own devices,
-the text and image extractors, and the structure reader and writer; the Parsing, Filters, and Security subsystems are
-internal, and
-so is the Writing subsystem apart from its save options and result types; they are reached through the Document
-subsystem (see *System Design*). The planned capabilities will add further subsystems. PdfKitLayout is structured as
-nine units directly under the system: the public `PdfLayoutAnalyzer` facade, `StructureLayout` for tagged pages, and the
-geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
-`ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore; its units name the
-PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitSigning is
-structured as twelve units directly under the system: the public `PdfDocumentSigner` and `PdfSignatureVerifier` facades,
-the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with their implementations
-(`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`, `CmsSignatureReader`), the PDF
-structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`),
-and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
-part of the system that its CMS and timestamp units depend on. PdfKitTool is structured as the `Program` entry point
-plus the Cli, Commands, and SelfTest subsystems. The tool project references the PdfKitCore, PdfKitLayout,
-and PdfKitSigning projects so that the libraries ship inside the tool package, and the model shows the dependency of
-PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
-modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through the Shared Package
-FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO file-system types
-out of the tool, with no exception and no suppression (the `--log` stream is opened with `Scope.CreateOrReplace`; see
-*Shared Package Integration Design*). The Core, Layout, and
-Signing libraries do not use FileScope, so they stay free of it.
+Document subsystem, the object model, the fonts, the images, the content builder and parser, the content interpreter
+with their own devices, the text and image extractors, and the structure reader and writer; the Parsing, Filters, and
+Security subsystems are internal, and so is the Writing subsystem apart from its save options and result types; they are
+reached through the Document subsystem (see *System Design*). The planned capabilities will add further subsystems.
+PdfKitLayout is structured as nine units directly under the system: the public `PdfLayoutAnalyzer` facade,
+`StructureLayout` for tagged pages, and the geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`,
+`BlockSegmenter`, `FigureDetector`, `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public
+API of PdfKitCore; its units name the PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing
+of PdfKitLayout. PdfKitSigning is structured as twelve units directly under the system: the public `PdfDocumentSigner`
+and `PdfSignatureVerifier` facades, the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with
+their implementations (`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`,
+`CmsSignatureReader`), the PDF structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`,
+`SignatureAppearanceBuilder`), and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the
+runtime OTS item CryptographyPkcs, a part of the system that its CMS and timestamp units depend on. PdfKitCjk is two
+units directly under the system: `CjkCMapData` (the unmodified Adobe CMap files, embedded compressed) and
+`CjkRegistration` (the public `PdfKitCjk` class and the provider); it depends only on the public provider contract and
+registry of PdfKitCore, which in turn finds the package by name at run time and has no reference to it. PdfKitTool is
+structured as the `Program` entry point plus the Cli, Commands, and SelfTest subsystems. The tool project references the
+PdfKitCore, PdfKitLayout, PdfKitSigning, and PdfKitCjk projects so that the libraries ship inside the tool package, and
+the model shows the dependency of PdfKitTool on the four systems; the runtime OTS item CryptographyPkcs reaches the tool
+through PdfKitSigning and is modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through
+the Shared Package FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO
+file-system types out of the tool, with no exception and no suppression (the `--log` stream is opened with
+`Scope.CreateOrReplace`; see *Shared Package Integration Design*). The Core, Layout, and Signing libraries do not use
+FileScope, so they stay free of it.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
@@ -315,7 +330,7 @@ src/
 │   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
-│   │                               PdfDocument.Structure.cs,
+│   │                               PdfDocument.Structure.cs, PdfDocument.Issues.cs, PdfOpenOptions.cs,
 │   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
 │   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
@@ -325,13 +340,27 @@ src/
 │   │                               PdfImportOptions.cs, PdfDocumentInfo.cs,
 │   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
 │   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
+│   │                               PdfOptionalContent.cs, PdfOptionalContent.Reader.cs, PdfOptionalContentGroup.cs,
+│   │                               PdfOptionalContentUsage.cs, PdfOptionalContentConfiguration.cs,
+│   │                               PdfOptionalContentContext.cs, PdfOptionalContentOrderItem.cs,
+│   │                               PdfOptionalContentAutoState.cs, PdfOptionalContentEvent.cs,
+│   │                               PdfOptionalContentBaseState.cs, PdfDocument.OptionalContent.cs,
+│   │                               PdfForm.cs, PdfForm.Reader.cs, PdfFormField.cs, PdfFormWidget.cs,
+│   │                               PdfFormChoiceOption.cs, PdfFormFieldType.cs, PdfFormFieldFlag.cs,
+│   │                               PdfDocument.Form.cs,
+│   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
+│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
+│   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabelRange.cs,
+│   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfXmpInfo.cs,
+│   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
-│   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
+│   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, RepairReplacement.cs, and their
+│   │                               data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
 │   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,
@@ -362,17 +391,24 @@ src/
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
 │   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
-│   │                               .Text, .XObjects, and .MarkedContent parts, PdfInterpreterOptions.cs,
-│   │                               OperatorTable.cs, PdfContentDevice.cs, the event files PdfGlyphEvent.cs,
+│   │                               .Text, .XObjects, .MarkedContent, and .OptionalContent parts, PdfInterpreterOptions.cs,
+│   │                               PdfInterpreterCache.cs,
+│   │                               OperatorTable.cs, ResourceLookup.cs, PdfContentDevice.cs, the event files
+│   │                               PdfGlyphEvent.cs,
 │   │                               PdfPathEvent.cs, PdfClipEvent.cs, PdfClipKind.cs, PdfImageEvent.cs,
 │   │                               PdfShadingEvent.cs, PdfMarkedContentEvent.cs, PdfOperationEvent.cs,
+│   │                               PdfStateEvent.cs, PdfStateEventCause.cs,
 │   │                               PdfContentScopeEvent.cs, PdfContentScope.cs, PdfContentScopeKind.cs,
 │   │                               PdfContentLocation.cs, PdfMarkedContent.cs, PdfGraphicsState.cs,
-│   │                               PdfColorState.cs, PdfDashPattern.cs, PdfPath.cs, PdfPathSegment.cs,
+│   │                               PdfColorState.cs, PdfDashPattern.cs, PdfSoftMask.cs, PdfSoftMaskSubtype.cs,
+│   │                               PdfPath.cs, PdfPathSegment.cs,
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,
-│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, PdfImageExtractor.cs,
+│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, ExtractionIssueLog.cs,
+│   │                               ExtractionVisibility.cs,
+│   │                               PdfHiddenReason.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
+│   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
@@ -391,8 +427,8 @@ src/
 ├── DemaConsulting.PdfKit.Layout/ — PdfKitLayout library (one folder; units by file)
 │   ├── LayoutGeometry.cs         — LayoutGeometry unit (also LayoutGlyph.cs, TextFrame.cs, SpatialGrid.cs,
 │   │                               PdfFontStatistics.cs)
-│   ├── WordGrouper.cs            — WordGrouper unit (also PdfLayoutWord.cs, PdfWordOptions.cs)
-│   ├── LineGrouper.cs            — LineGrouper unit (also PdfLayoutLine.cs, PdfLineOptions.cs)
+│   ├── WordGrouper.cs            — WordGrouper unit (also PdfLayoutWord.cs, PdfBaselineShift.cs, PdfWordOptions.cs)
+│   ├── LineGrouper.cs            — LineGrouper unit (also LineGrouper.Scripts.cs, PdfLayoutLine.cs, PdfLineOptions.cs)
 │   ├── BlockSegmenter.cs         — BlockSegmenter unit (also BlockSegmenter.Columns.cs, LayoutContentKey.cs,
 │   │                               PdfLayoutItem.cs, PdfLayoutItemKind.cs, PdfLayoutBlock.cs, PdfLayoutColumn.cs,
 │   │                               PdfBlockOptions.cs, PdfBlockTextOptions.cs)
@@ -402,9 +438,13 @@ src/
 │   │                               PdfReadingOrderOptions.cs)
 │   ├── HeaderFooterDetector.cs   — HeaderFooterDetector unit (also HeaderFooterPage.cs, HeaderFooterResult.cs,
 │   │                               PdfLayoutDecoration.cs, PdfLayoutDecorationKind.cs, PdfHeaderFooterOptions.cs)
-│   ├── StructureLayout.cs        — StructureLayout unit (also StructurePage.cs, LayoutSettings.cs)
-│   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also PdfLayoutOptions.cs, PdfLayoutMode.cs,
-│                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs)
+│   ├── StructureLayout.cs        — StructureLayout unit (also StructureRegions.cs, PdfLayoutRegion.cs,
+│   │                               PdfLayoutRegionKind.cs, PdfLayoutTable.cs, PdfLayoutTableRow.cs,
+│   │                               PdfLayoutTableCell.cs, PdfLayoutList.cs, PdfLayoutListItem.cs, StructurePage.cs,
+│   │                               LayoutSettings.cs)
+│   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also AnnotationLayout.cs, PdfLayoutAnnotationText.cs,
+│                                   PdfLayoutAnnotationExtensions.cs, PdfLayoutOptions.cs, PdfLayoutMode.cs,
+│                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs, PdfLayoutPage.Text.cs)
 ├── DemaConsulting.PdfKit.Signing/ — PdfKitSigning library (one folder; units by file)
 │   ├── PdfSigningException.cs    — PdfSigningTypes unit (also PdfCertificationLevel.cs, PdfFieldLock.cs,
 │   │                               PdfFieldLockAction.cs)
@@ -476,11 +516,11 @@ Throughout this document:
 Each local software item has corresponding artifacts in parallel directory trees:
 
 - Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
-  `pdfkit-signing`, or `pdfkit-tool`)
+  `pdfkit-signing`, `pdfkit-cjk`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 - SysML2 model: `docs/sysml2/model/{system}/.../{item}.sysml` (kebab-case)
 
 OTS items have integration and usage documentation parallel to the system folders:

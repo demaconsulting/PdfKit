@@ -65,6 +65,29 @@ are:
   annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
   indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
   `PdfKitCoreTests.Annotations.cs`.
+- **Optional content, clips, and hidden content**: hand-written one-page files from the `OptionalContentTestFile` helper
+  (written in PDF syntax by the independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with
+  `PdfDocument`: a layered file with three layers and two configurations, a page with layers, forms, and images, a page
+  with clips, and a page that looks like a scan with an invisible text layer. Expected values are the hand-evaluated
+  truth tables of the policies and expressions, the clip bounds computed by hand from the rectangles written, and the
+  counts of the glyphs written. The tests reside in `PdfKitCoreTests.OptionalContent.cs`.
+- **Forms**: a hand-written two-page application form from the `FormTestFile` helper (written in PDF syntax by the
+  independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with `PdfDocument`. Expected values
+  are the field names, values, export values, and rectangles written. The test resides in `PdfKitCoreTests.Forms.cs`.
+- **Embedded files**: a hand-written file from the `EmbeddedFileTestFile` helper (written in PDF syntax by the
+  independent `PdfTestFileBuilder`, so each entry is visible in the test) with a compressed attachment in the name
+  tree, opened with `PdfDocument`. Expected values are the name, description, media type, size, and bytes written. The
+  test resides in `PdfKitCoreTests.EmbeddedFiles.cs`.
+- **Page labels and typed metadata**: hand-written files from the `PageLabelTestFile` and `XmpTestPackets` helpers
+  (written in PDF syntax and XML text by the independent `PdfTestFileBuilder`, so each entry is visible in the test),
+  opened with `PdfDocument`: a book with Roman front matter and a decimal body, and a PDF/A-2b file with element-form
+  metadata. Expected values are the labels and the properties written. The tests reside in
+  `PdfKitCoreTests.Metadata.cs`.
+- **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
+  (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
+  a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
+  and a filled text field. Expected values are the states, the hand-computed matrices, and the letters, texts, and tags
+  written. The tests reside in `PdfKitCoreTests.Forms.cs`.
 - **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
   a form XObject with its own MCIDs, and images), their structure tree added as low-level objects with the
   `TestStructureBuilder` test helper, independent of the structure writer so that the reader is verified on its own, and
@@ -315,6 +338,14 @@ of whatever opens, and asserts that no exception other than a `PdfException` occ
 **Test**: `PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging`
 
 Counts the pages of the cyclic page tree fixture within the timeout and asserts zero.
+
+### Document Issues: Damage Reported
+
+**Test**: `PdfKitCore_DocumentIssues_DamagedFiles_ReportedAsIssues`
+
+Opens the cyclic page tree fixture and asserts that its issues contain a page tree cycle; opens a page whose `/Contents`
+names a missing object and asserts that it has no issues until the pages are validated, then exactly one invalid page
+contents issue naming page 0 and object 9, and that the page's user unit is 2.
 
 ### Creating: Empty Document
 
@@ -886,6 +917,117 @@ Extracts a saved page with a shaped Open Sans glyph run ("office Å" with the fi
 Helvetica "hy-" inside a span whose replacement is "hy". Asserts the plain text with each replacement once, one letter
 per glyph in two numbered spans, the ligature letter's own text "fi" and the hyphen kept on the letters, and the
 glyphs' own text when replacement text is not applied.
+
+### Optional Content: Layered File
+
+**Test**: `PdfKitCore_OptionalContent_LayeredFile_GroupsConfigurationsAndAnnotations`
+
+Opens a hand-written file with three layers (one off by default, one that prints, one that never prints), a default
+and an alternate configuration with a display order, and a note annotation in the off layer, and a file without layers.
+Asserts the group names, the usage print states, the default states, the configuration names and order, no issues, the
+annotation's reference, and no optional content for the plain file.
+
+### Optional Content Evaluation: Groups, Membership, and Expressions
+
+**Test**: `PdfKitCore_OptionalContentEvaluation_LayeredFile_GroupsMembershipAndExpressions`
+
+Evaluates the layered file's groups for viewing, printing, and an alternate configuration, the four membership
+policies over an on and an off layer, an expression that holds for viewing and not for printing, and a malformed
+expression. Asserts the hand-evaluated truth tables, that the malformed expression is visible and gives one issue of
+the optional content kind, and that nothing else is reported.
+
+### Form: Filled File
+
+**Test**: `PdfKitCore_Form_FilledFile_FieldsValuesAndWidgets`
+
+Opens a hand-written two-page application form with a text field, a checked and an unchecked check box, an editable
+combo box with export and display pairs, a radio group whose states index `/Opt`, a multiple selection list, a push
+button, and a signed signature field, and a file without a form. Asserts the eight fields in tree order, the counts
+(five filled, one signed), the form-level default appearance and signature flags, no issues, the text and maximum
+length, the export values of the check box and of the radio group, the selected export and display values, the pages
+and rectangle of the widgets, the push button caption, the signature, and no form for the plain file.
+
+### Embedded Files: Attached File Listed and Extracted
+
+**Test**: `PdfKitCore_EmbeddedFiles_AttachedFile_ListedAndExtracted`
+
+Opens a hand-written document with a `FlateDecode` compressed XML invoice in the embedded-files name tree (with a
+description, a media type written as `application#2Fxml`, the relationship `Data`, and a stated size) and a file without
+attachments. Asserts the file found by name with its description, media type, relationship, and size, the name tree as
+its only source, the decoded bytes equal to the bytes written (also through `OpenRead`), a limit of ten bytes refused
+with `PdfFormatException`, no issues, and an empty list for the plain file.
+
+### Page Labels: Roman Then Decimal Resolved Both Ways
+
+**Test**: `PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays`
+
+Opens a hand-written six-page document whose labels are lowercase Roman numerals for the first two pages and decimal
+numbers from the third, and one without labels. Asserts the labels `i ii 1 2 3 4` read from the pages, the label `2`
+found at index 3 and `ii` at index 1, the decimal labels `1 2`, and no page label snapshot for the plain document.
+
+### Typed Metadata: PDF/A File Read Through Typed Accessors
+
+**Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`
+
+Opens a hand-written file with an element-form XMP packet (a PDF/A-2u claim, a title, two creators, a date, a creator
+tool, a producer) and the catalog language `en-US`, and one whose metadata is not XML. Asserts the identification
+`PDF/A-2u`, the title, tool, producer, creators, and date, the language, no issues, and for the damaged file an
+information that is not well-formed with issues and no exception.
+
+### Annotation Appearance: Widget States Selected and Mapped
+
+**Test**: `PdfKitCore_AnnotationAppearance_WidgetStates_SelectedAndMapped`
+
+Opens a hand-written file with a checked and an unchecked check box that have states, a check box that has only a field
+value, and a stamp whose form is turned 90 degrees. Asserts the states Yes, Off, and Yes, that the missing rollover
+appearance is the normal one flagged as a fallback, and that the stamp's page map is the hand-computed matrix that puts
+the form's right end at the top of its rectangle.
+
+### Annotation Text: Filled Form Opt-In
+
+**Test**: `PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters`
+
+Extracts a page with the text "Name:" and a text field named "applicant.name" with the appearance "Ann", by default and
+with every annotation kind selected. Asserts that by default only "Name:" is extracted with no annotation text, and with
+the option the text is "Name:" and "Ann" on separate lines, the letters of "Ann" are tagged with the field name, the
+first lies at the hand-computed box in the widget's rectangle, and one entry has the field name, the text, and the
+source Appearance.
+
+### Text Under a Region: Highlight and Link on a Rotated Page
+
+**Test**: `PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage`
+
+Builds a page rotated 90 degrees with the sentence "Quote this phrase now", adds a highlight over "this phrase" and a
+link with a web address over "now" as low-level annotations, saves, reopens, and extracts the text. Asserts the
+highlight quotes "this phrase", the link label and address make `[now](https://example.com/now)`, and the display-space
+region of the highlight selects the same letters.
+
+### Interpret Optional Content: Flagged and Skipped
+
+**Test**: `PdfKitCore_InterpretOptionalContent_LayeredPage_FlaggedAndSkipped`
+
+Runs a page with a glyph, a path, and a clip in the off layer, a glyph in the on layer, and an image whose own entry
+names the off layer, three times: by default, for printing, and with hidden content skipped. Asserts the flags of each
+event kind, that printing shows the layer that prints, and that skipping delivers the visible glyph and the clip but no
+path or image.
+
+### Clip Tracking: Bounds in the State
+
+**Test**: `PdfKitCore_ClipTracking_ClippedPage_BoundsInState`
+
+Runs a page with nested clips, a clip saved and restored, a form with a bounding box, text, an image outside the clip,
+and a clip with no area. Asserts the clip bounds of each path event (the intersection, the saved clip, the restored
+clip, the form's box inside the clip), the empty clip, the clipped-out flags of the far glyph and the image, and that
+the glyph inside the clip is not clipped out.
+
+### Hidden Content: Scanned and Layered Page
+
+**Test**: `PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded`
+
+Extracts a page that looks like a scan: an image, an invisible text layer ("scanned words"), visible text, text in the
+off layer, and clipped text. Asserts the counts of 13 invisible, 6 optional content, and 7 clipped glyphs (26 hidden),
+the full text by default with no issue, the same text with one `HiddenText` issue of 26 glyphs when marking, only the
+visible text when excluding, and that the scanned image is not hidden.
 
 ### Extract Images: Built and Other Producer Files
 

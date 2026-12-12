@@ -11,27 +11,30 @@
 - **technologies**: `.NET`
 - **packages**: NuGet `DemaConsulting.PdfKit.Core` (library), `DemaConsulting.PdfKit.Layout` (layout analysis
   library built on Core), `DemaConsulting.PdfKit.Signing` (digital signature library built on Core, with the
-  runtime OTS dependency System.Security.Cryptography.Pkcs), and `DemaConsulting.PdfKit.Tool` (dotnet tool, command
+  runtime OTS dependency System.Security.Cryptography.Pkcs), `DemaConsulting.PdfKit.CJK` (optional predefined CJK CMap
+  data for Core, Adobe BSD-3-Clause resources), and `DemaConsulting.PdfKit.Tool` (dotnet tool, command
   `pdfkit`)
-- **dotnet**: Core, Layout, and Signing target `net8.0`, `net9.0`, `net10.0` and `net11.0` (users need .NET 8 or later);
-  Tool targets `net10.0` and `net11.0` with `RollForward` `LatestMajor` (users need .NET 10 or later)
+- **dotnet**: Core, Layout, Signing, and CJK target `net8.0`, `net9.0`, `net10.0` and `net11.0` (users need .NET 8 or
+  later); Tool targets `net10.0` and `net11.0` with `RollForward` `LatestMajor` (users need .NET 10 or later)
 - **tests**: xUnit v3 on Microsoft.Testing.Platform (`global.json` `test.runner`):
   `test/DemaConsulting.PdfKit.Core.Tests/` (`net8.0` to `net11.0`; `PdfKitCoreTests.cs` system tests,
   `*SubsystemTests.cs` subsystem tests, and unit tests per class), `test/DemaConsulting.PdfKit.Layout.Tests/`
   (`net8.0` to `net11.0`; `PdfKitLayoutTests.cs` system tests and unit tests per class),
   `test/DemaConsulting.PdfKit.Signing.Tests/` (`net8.0` to `net11.0`; `PdfKitSigningTests*.cs` system tests and unit
   tests per class),
+  `test/DemaConsulting.PdfKit.CJK.Tests/` (`net8.0` to `net11.0`; `PdfKitCjkTests.cs` system tests and unit tests
+  per class; one collection, because the tests share the process-wide CMap provider registry),
   `test/DemaConsulting.PdfKit.Tool.Tests/`
   (`net10.0` and `net11.0`; `PdfKitToolTests.cs` system tests, `*SubsystemTests.cs` subsystem tests, and unit tests
   per class), and `test/OtsSoftwareTests/` (`net10.0` and `net11.0`; runtime OTS integration tests, one
   `{OtsName}Tests.cs` per item)
 - **naming**: requirement IDs `{System}-{Item}-{Feature}` with systems `PdfKitCore`, `PdfKitLayout`, `PdfKitSigning`,
-  and `PdfKitTool` (e.g., `PdfKitCore-PdfDate-Format`, `PdfKitLayout-WordGrouper-ExplicitSpaces`,
+  `PdfKitCjk`, and `PdfKitTool` (e.g., `PdfKitCore-PdfDate-Format`, `PdfKitLayout-WordGrouper-ExplicitSpaces`,
   `PdfKitTool-Cli-Help`), OTS requirement IDs `PdfKit-OTS-{Tool}-{Feature}` (e.g., `PdfKit-OTS-xUnit-Execute`), Shared
-  Package requirement IDs `PdfKit-Shared-{Package}-{Feature}` (e.g., `PdfKit-Shared-FileScope-AtomicWrite`); test
-  names `{Prefix}_{Functionality}_{Scenario}_{ExpectedBehavior}` with prefix `PdfKitCore`, `PdfKitLayout`,
-  `PdfKitSigning`, or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), the class name (unit, e.g., `PdfDate`),
-  or the OTS item name (runtime OTS integration tests, e.g., `HelpCards`)
+  Package requirement IDs `PdfKit-Shared-{Package}-{Feature}` (e.g., `PdfKit-Shared-FileScope-AtomicWrite`); test names
+  `{Prefix}_{Functionality}_{Scenario}_{ExpectedBehavior}` with prefix `PdfKitCore`, `PdfKitLayout`, `PdfKitSigning`,
+  `PdfKitCjk`, or `PdfKitTool` (system), `{Subsystem}Subsystem` (subsystem), the class name (unit, e.g., `PdfDate`), or
+  the OTS item name (runtime OTS integration tests, e.g., `HelpCards`)
 
 # Project Structure
 
@@ -53,11 +56,13 @@
 │   ├── DemaConsulting.PdfKit.Core/
 │   ├── DemaConsulting.PdfKit.Layout/
 │   ├── DemaConsulting.PdfKit.Signing/
+│   ├── DemaConsulting.PdfKit.CJK/
 │   └── DemaConsulting.PdfKit.Tool/
 └── test/
     ├── DemaConsulting.PdfKit.Core.Tests/
     ├── DemaConsulting.PdfKit.Layout.Tests/
     ├── DemaConsulting.PdfKit.Signing.Tests/
+    ├── DemaConsulting.PdfKit.CJK.Tests/
     ├── DemaConsulting.PdfKit.Tool.Tests/
     └── OtsSoftwareTests/
 ```

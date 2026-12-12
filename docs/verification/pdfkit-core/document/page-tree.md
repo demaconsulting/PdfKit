@@ -21,6 +21,10 @@ N/A - standard test environment.
 - Invalid attributes and kids are ignored; cycles and repeated kids end the walk without repeating pages.
 - A tree at the depth limit is walked; a deeper tree, a missing root, and null arguments are refused.
 - A tree within the limit is refused when the stack is nearly exhausted.
+- The tolerant walk never throws for a damaged tree: it reports revisited nodes, skipped kids (once per parent, with
+  counts), pruned branches (depth and stack), and a missing root or one that cannot be loaded, caps its issues, reads
+  an intact tree
+  exactly like the strict walk, and rejects null arguments.
 
 #### Test Scenarios
 
@@ -76,3 +80,42 @@ is tested by `PageTree_Build_NullArgument_ThrowsArgumentNullException`.
 direct node records all three with identifiers 1, 20, and null; after its media box shrinks to 100 by 100, the
 inherited root crop box is limited to the new media box. This scenario is tested by
 `PageTree_Build_NestedTree_RecordsAncestry`.
+
+**PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle** (error path): a node listing itself, the root, and a page
+already listed gives the page once and three `PageTreeCycle` issues naming the repeated nodes and, for the first, the
+enclosing node, within the timeout. This scenario is tested by `PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle`.
+
+**PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode** (error path): a number, a dangling reference, and a null
+kid give one `SkippedPageTreeNode` issue for the root with `Count` 3 and the context counts; a node whose `/Kids` is a
+name is not an issue. This scenario is tested by `PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode`.
+
+**PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode** (error path): a kid that leads into a reference cycle is
+counted as failing to load and the next page is still found. This scenario is tested by
+`PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode`.
+
+**PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue** (error path): a page whose `/MediaBox`,
+`/CropBox`, `/Rotate`, and `/Resources` lead into a reference cycle is kept with the root's values and gives four
+`PageAccessFailure` issues, while the strict walk still throws. This scenario is tested by
+`PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue`.
+
+**PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit** (boundary): a page 65 levels below the root is not
+listed and one `LimitReached` issue names `PageTreeDepth` and 64. This scenario is tested by
+`PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit`.
+
+**PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit** (boundary): a two-level tree walked with the
+stack nearly exhausted is pruned at the root with the limit recorded and nothing thrown. This scenario is tested by
+`PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit`.
+
+**PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure** (error path): a catalog without `/Pages`, one whose
+`/Pages` is a number, and one whose `/Pages` cannot be loaded each give no pages and one `PageAccessFailure` error.
+This scenario is tested by `PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure`.
+
+**PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue** (boundary): a page listed 151 times gives 100 cycle issues
+and an `IssueLimitReached` issue naming `PageTreeIssues`. This scenario is tested by
+`PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue`.
+
+**PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues**: an intact nested tree gives the same pages as the strict
+walk and no issues. This scenario is tested by `PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues`.
+
+**PageTree_BuildTolerant_NullArgument_ThrowsArgumentNullException** (error path): the catalog, the resolver, and the
+issue list are required. This scenario is tested by `PageTree_BuildTolerant_NullArgument_ThrowsArgumentNullException`.

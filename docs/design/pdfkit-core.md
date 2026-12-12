@@ -203,7 +203,17 @@ the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`,
 `PdfStructurePlacement`, `PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`,
 `PdfMarkedContentScope`, `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and
 `PdfUaIssueKind`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
-`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction`,
+`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, the appearance types
+`PdfAppearance` and `PdfAppearanceKind`, the annotation text types `PdfAnnotationAppearanceKinds`, `PdfAnnotationText`,
+and `PdfAnnotationTextSource`, the optional content types
+`PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
+`PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
+and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
+types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`, the
+embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
+`PdfPortfolioField`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfXmpInfo`, and
+`PdfAIdentification`,
+`PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
@@ -266,7 +276,7 @@ The system exposes the following public API to external consumers:
   `LimitName`, and `LimitValue` that the interpreter sets), and `PdfContentIssueKind`
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
   `Run` for an operation list, each also with a trailing `CancellationToken`, and `Options`), `PdfInterpreterOptions`
-  (`SkipInvisibleText`, `InterpretType3Glyphs`,
+  (`SkipInvisibleText`, `InterpretType3Glyphs`, `OptionalContent`, `SkipHiddenOptionalContent`,
   `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`,
   `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`),
   `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
@@ -274,17 +284,26 @@ The system exposes the following public API to external consumers:
   `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`, and the protected `RequestStop`), the event values,
   scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
   and `PdfPathSegmentKind`
-- **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device),
+- **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device,
+  `ExtractAnnotationAppearances` for annotation text), the text-under-region helpers (`PdfPageText.GetLettersIn` and
+  `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`),
   `PdfTextExtractionOptions` (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`,
-  `MaxIssues`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`, `UnmappedGlyphCount`), `PdfLetter`
+  `MaxIssues`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`,
+  `IsTruncated`, `Issues`,
+  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `AnnotationTexts`), `PdfLetter`
   (text, `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked
-  content, replacement text, location), `PdfExtractionIssue` (`Kind`, `Severity`, `Message`, and optional page,
+  content, replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
+  `IsInHiddenOptionalContent`, and `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`),
+  `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfExtractionIssue` (`Kind`, `Severity`, `Message`,
+  and optional page,
   location,
   font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`,
   `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
   `PdfImageExtractionOptions`
-  (`IncludeUndrawnImages`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`, placement, bounds,
-  location), and `PdfPageImageSource`
+  (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source, names, parameters, masks, `DecodeArray`,
+  `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and the hidden members of the letter), and
+  `PdfPageImageSource`
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
@@ -297,7 +316,8 @@ The system exposes the following public API to external consumers:
   `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure` (`Read`, `ReadPage`, also with a `CancellationToken`,
   `Elements`, `Pages`, `Coverage`,
   `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`, `Content`, `GetText`),
-  `PdfLogicalContent`, `PdfLogicalPage` (with `Issues` and `UnmappedGlyphCount`), and `PdfLogicalReadingOptions`
+  `PdfLogicalContent`, `PdfLogicalPage` (with `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, and
+  `HiddenGlyphReasonCounts`), and `PdfLogicalReadingOptions`
   (`MaxTextLength`, `MinimumCoverage`,
   `IncludeArtifacts`)
 - **Structure writing**: `PdfDocument.StructureBuilder`, `PdfStructureBuilder` (`BeginElement` of a standard or a custom
@@ -309,13 +329,45 @@ The system exposes the following public API to external consumers:
   table scopes, list numbering, artifacts, and untagged content handling
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
   `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
-  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`), `PdfLinkAnnotation` (`Action`, `Destination`,
+  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`,
+  `GetAppearance`), `PdfAppearance` (stream, kind, state, box, matrix, rectangle, `FitMatrix`, `FormToPageMatrix`,
+  `TransformedBox`) with `PdfAppearanceKind`,
+  `PdfLinkAnnotation` (`Action`, `Destination`,
   `QuadPoints`), `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`),
   `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
   `IsMap`), `PdfGoToAction` (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileSpecification`,
   `FileName`, `NewWindow`; remote `Destination`), `PdfNamedAction` (`Name`), `PdfDestination` (`Name`, `Kind`,
   `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`, `ExplicitDestination`, `IsResolved`), and
   `PdfDestinationKind`
+- **Optional content**: `PdfDocument.OptionalContent`, `PdfOptionalContent` (`Groups`, `DefaultConfiguration`,
+  `AlternateConfigurations`, `Issues`, `FindGroup`, `IsOn`, `IsVisible`), `PdfOptionalContentGroup` (name, intents,
+  usage, dictionary, object identifier, `IsOnByDefault`, `HasIntent`), `PdfOptionalContentUsage` (typed and raw),
+  `PdfOptionalContentConfiguration` (base state, on, off, and locked lists, order, radio button groups, automatic
+  states), `PdfOptionalContentContext` (`Default`, `ForPrint`, configuration, intent, event, automatic states), the
+  records `PdfOptionalContentOrderItem` and `PdfOptionalContentAutoState`, and the enumerations
+  `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfHiddenReason` and `PdfHiddenTextHandling` of
+  extraction
+- **Forms**: `PdfDocument.Form` (null without `/AcroForm`), `PdfForm` (`Fields`, `RootFields`, `TerminalFields`,
+  `NeedAppearances`, `DefaultAppearance`, `Quadding`, `DefaultResources`, `SignatureFlags`, `FilledFieldCount`,
+  `SignedFieldCount`, `IsTruncated`, `Issues`, `FindField`, `FindWidget`), `PdfFormField` (full and partial name, type,
+  flags, parent, children, raw and text value, selected export and display values, options, checked state, export
+  value, default value, tooltip, maximum length, default appearance, quadding, widgets), `PdfFormWidget` (field,
+  page index, rectangle and display rectangle, flags, appearance and on-state, checked state, export value, captions,
+  `GetAnnotation`), the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
+  `PdfFormFieldFlag`; the issue kinds `FormDefect` and `AnnotationAppearance` of extraction
+- **Embedded files**: `PdfDocument.EmbeddedFiles` (never null), `PdfEmbeddedFiles` (a read-only list of files with
+  `Portfolio`, `IsTruncated`, `Issues`, and `Find`), `PdfEmbeddedFile` (source flags, name, tree name, page index,
+  annotation, object identifier, file specification, stream, description, media type, relationship, stated and stored
+  size, dates, checksum, collection item, `GetBytes()`, `GetBytes(maxBytes)`, `OpenRead`, and `VerifyCheckSum`),
+  `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
+  enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
+  extraction
+- **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`,
+  `TryGetPageIndex`, and `PdfPage.Label`; `PdfPageLabels` (a read-only list of `PdfPageLabelRange` records with
+  `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and the enumeration `PdfPageLabelStyle`;
+  `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema
+  properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
+  `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

@@ -44,6 +44,7 @@ public class PdfGraphicsStateTests
         Assert.Equal(1.0, state.FillAlpha);
         Assert.Equal(new PdfName("Normal"), state.BlendMode);
         Assert.Null(state.SoftMask);
+        Assert.Null(state.SoftMaskInfo);
         Assert.False(state.AlphaIsShape);
         Assert.True(state.TextKnockout);
         Assert.False(state.StrokeAdjustment);
@@ -146,6 +147,71 @@ public class PdfGraphicsStateTests
     }
 
     /// <summary>
+    ///     Proves that a color state holds the resolved pattern object it is given, has none by default, and keeps it
+    ///     out of the numeric values.
+    /// </summary>
+    [Fact]
+    public void PdfColorState_Pattern_HeldAsGivenNullByDefault()
+    {
+        // Arrange: the resolved shading pattern, and the colors with and without it
+        var shading = new PdfDictionary { ["PatternType"] = new PdfInteger(2) };
+        var color = new PdfColorState
+        {
+            ColorSpaceName = new PdfName("Pattern"),
+            ColorSpace = new PdfName("Pattern"),
+            Components = [new PdfName("P1")],
+            Pattern = shading,
+        };
+        var plain = PdfColorState.Initial;
+
+        // Act: copy the color with other components
+        var copy = color with { Components = [new PdfInteger(1), new PdfName("P2")] };
+
+        // Assert: the pattern is held as given, absent by default, and carried by a copy until replaced
+        Assert.Same(shading, color.Pattern);
+        Assert.Equal("P1", color.PatternName?.Value);
+        Assert.Null(plain.Pattern);
+        Assert.Same(shading, copy.Pattern);
+        Assert.Equal([1.0], copy.GetValues());
+        Assert.Null((copy with { Pattern = null }).Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that a graphics state holds the typed soft mask it is given next to the raw one, has none by default,
+    ///     and that the typed mask keeps its entries and transformation.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_SoftMaskInfo_HeldAsGiven()
+    {
+        // Arrange: a soft-mask dictionary, its typed value with entries, and a transformation
+        var dictionary = new PdfDictionary { ["S"] = new PdfName("Alpha") };
+        var group = new PdfStream(new PdfDictionary(), Array.Empty<byte>());
+        var transform = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
+        var mask = new PdfSoftMask(dictionary, transform)
+        {
+            Subtype = PdfSoftMaskSubtype.Alpha,
+            Group = group,
+            Backdrop = [1.0],
+            TransferFunction = new PdfName("Identity"),
+        };
+
+        // Act: set both views, and copy the state with other values
+        var state = PdfGraphicsState.Initial with { SoftMask = dictionary, SoftMaskInfo = mask };
+        var copy = state with { LineWidth = 3 };
+
+        // Assert: the state holds both as given, none by default, and the typed value its entries
+        Assert.Same(dictionary, state.SoftMask);
+        Assert.Same(mask, state.SoftMaskInfo);
+        Assert.Same(dictionary, state.SoftMaskInfo.Dictionary);
+        Assert.Null(PdfGraphicsState.Initial.SoftMaskInfo);
+        Assert.Same(mask, copy.SoftMaskInfo);
+        Assert.Equal(transform, mask.Transform);
+        Assert.Equal((PdfSoftMaskSubtype.Alpha, 1), (mask.Subtype, mask.Backdrop.Count));
+        Assert.Same(group, mask.Group);
+        Assert.Equal(PdfSoftMaskSubtype.Unknown, new PdfSoftMask(dictionary, transform).Subtype);
+    }
+
+    /// <summary>
     ///     Proves that the shared initial color cannot be changed through its component list.
     /// </summary>
     [Fact]
@@ -179,5 +245,45 @@ public class PdfGraphicsStateTests
         Assert.True(PdfDashPattern.Solid.IsSolid);
         Assert.Equal("[3 2] 1", pattern.ToString());
         Assert.Throws<ArgumentNullException>(() => new PdfDashPattern(null!, 0));
+    }
+
+    /// <summary>
+    ///     Proves that the initial state has no clip, that a box outside the clip bounds is reported outside, and that a
+    ///     box that overlaps or only touches the bounds is not.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_IsOutsideClip_BoundsOverlap_ConservativeAtEdges()
+    {
+        // Arrange: the unclipped state, and a state clipped to [0 0 100 100]
+        var unclipped = PdfGraphicsState.Initial;
+        var clipped = unclipped with { ClipBounds = new PdfRectangle(0, 0, 100, 100) };
+
+        // Act / Assert: nothing is outside without a clip
+        Assert.Null(unclipped.ClipBounds);
+        Assert.False(unclipped.IsClipEmpty);
+        Assert.False(unclipped.IsOutsideClip(new PdfRectangle(1000, 1000, 1001, 1001)));
+
+        // Assert: inside, partly inside, touching each edge, and outside on each side
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(10, 10, 20, 20)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(90, 90, 110, 110)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(100, 0, 110, 10)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(-10, -10, 0, 0)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(100.5, 0, 110, 10)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(-10, 0, -0.5, 10)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(0, 100.5, 10, 110)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(0, -10, 10, -0.5)));
+    }
+
+    /// <summary>
+    ///     Proves that an empty clip puts everything outside, whatever the bounds say.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_IsOutsideClip_EmptyClip_EverythingOutside()
+    {
+        // Arrange: a state whose clip is empty
+        var empty = PdfGraphicsState.Initial with { IsClipEmpty = true };
+
+        // Act / Assert: even a box at the origin is outside
+        Assert.True(empty.IsOutsideClip(new PdfRectangle(0, 0, 1, 1)));
     }
 }

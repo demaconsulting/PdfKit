@@ -30,6 +30,13 @@ fonts of the `SyntheticFontBuilder` test helper.
 - Forms run at each placement with their clip and the page's color and alpha; images are placed in page space; marked
   content carries its MCID.
 - Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
+- A device finds the active resources of every event from its scope: the pattern a color names resolves to the same
+  object the color state carries, on the page and in a form with its own resources.
+- A device reads transparency groups and soft masks without tracking anything: the page scope is an isolated group, the
+  soft mask keeps the matrix of its `gs` operator while the CTM moves on, a group form starts reset, and its scope event
+  holds the page's alpha and soft mask.
+- A device mirrors the saved states of a page from the state events alone, including the states a form leaves saved,
+  and a second interpreter that shares a cache, started from the device's paint callback, reuses the fonts of the first.
 - Invisible text is flagged, or skipped on request.
 - A device overriding only the glyph event receives the glyphs and nothing fails.
 - Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
@@ -78,9 +85,31 @@ inline image with its expanded color space in a 10 by 10 box at (50, 50), and a 
 scaled by the CTM and font size to (50, 50) to (100, 100), in that order, with no issues. This scenario is tested by
 `InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3`.
 
+**InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns**: a hand-written page and a form with
+its own `/Pattern` resources each fill with a pattern named `/P1`, defined differently in the page's and the form's
+resources; the two fills carry different pattern objects in their color state, and for each the scope of the event
+(page, then form) resolves `GetResource("Pattern", /P1)` to the very object the color state carries; no issues. This
+scenario is tested by `InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns`.
+
+**InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking**: a hand-written page with an isolated
+`/Group` sets `/ca 0.5`, `/Multiply`, and a luminosity soft mask with backdrop [0] under a scaling by 0.5, scales by 2,
+fills, and draws a group form: the page scope is an isolated group with `/DeviceRGB` and no invoking state; the fill's
+soft mask is a luminosity mask with the group form and backdrop, and its transformation is the scaling of the `gs`
+operator [0.5 0 0 0.5 10 10] while the fill's CTM is [1 0 0 1 10 10]; the form is a knockout group scope whose fill sees
+alpha 1, `/Normal`, and no soft mask, and whose scope event holds alpha 0.5 and the very soft mask; no issues. This
+scenario is tested by `InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking`.
+
 **InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
 with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by
 `InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped`.
+
+**InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts**: a hand-written page
+saves, draws a form whose content saves twice and paints without restoring, restores, shows "A" in a Type 1 font, and
+paints; a device that counts the saved states from the events alone holds 3 at the form's paint and 0 at the page's, and
+0 at the end (the form's two states unwound); at the page's paint the device runs the page again with a second
+interpreter that shares the cache of the first: it paints twice, and its glyph has the very font instance of the first
+run's; no issues. This scenario is tested by
+`InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts`.
 
 **InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived**: a device overriding only the glyph event
 receives the three glyphs of a page that also has marked content, a clip, and an image, without an exception. This
@@ -141,3 +170,11 @@ shows all 410 operations. This scenario is tested by `InterpretationSubsystem_Ca
 `/Widths` holds names, interpreted with a glyph limit of 2, reports a font issue that carries the font the glyphs are
 shown in and its resource name `F1`, and a limit issue that names `MaxGlyphs` and the value 2. This scenario is tested
 by `InterpretationSubsystem_IssueContext_LimitAndFontReported`.
+
+**InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked**: a page with a glyph in the off layer, a
+clip to a box set inside that layer, a glyph inside and one outside the clip in the on layer, and a form in the off
+layer is run by default and with hidden content skipped. By default all four glyphs arrive, the glyph of the off layer
+and the form's glyph flagged hidden, only the far glyph clipped out (the clip set in the hidden layer applies to what
+follows), and the hidden form scope flagged; skipping delivers only the two visible glyphs, the clip event, and no
+hidden form scope. This scenario is tested by
+`InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked`.

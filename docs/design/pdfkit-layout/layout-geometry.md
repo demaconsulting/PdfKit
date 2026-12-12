@@ -26,7 +26,8 @@ frame values), `ContentIndex` (position in content order), `Text` (null when unm
 box `U0` ≤ `U1` and `V0` ≤ `V1`, `Baseline`, `Size`, `FontName` (subset tag removed), `IsBold`, `IsItalic`,
 `ArtifactSequence` (number of the outermost `/Artifact` sequence, in content order) and `ArtifactSubtype`,
 `DisplayBounds`, `IsWhitespace` (own text non-empty and all whitespace), `IsCombiningMark` (own text non-empty and all
-Unicode non-spacing or enclosing marks), and the derived `IsArtifact`, `Width`, and `Height`.
+Unicode non-spacing or enclosing marks), `IsMonospace` (the font is monospace, see below), and the derived
+`IsArtifact`, `Width`, and `Height`.
 
 Invariants of every glyph: coordinates are finite and within ±`MaxCoordinate` (10,000,000 display units); the box is
 ordered; `Size` is within [`MinSize`, `MaxSize`] = [0.1, 100,000] points.
@@ -37,8 +38,9 @@ covers more than `MaxCellsPerItem` = 64 cells); and the occupied cells sorted by
 `DefaultMaxCandidates` is 64 and `ScanBudgetFactor` is 16.
 
 `PdfFontStatistics` (public sealed record): `FontName`, `FontSize` (most common size rounded to 0.1 point),
-`AverageFontSize`, `BoldRatio`, `ItalicRatio`, `LetterCount`, and the derived `IsBold` and `IsItalic` (ratio above 0.5);
-`Empty` for no letters.
+`AverageFontSize`, `BoldRatio`, `ItalicRatio`, `LetterCount`, an init property `MonospaceRatio` (default 0; an init
+property rather than a constructor parameter, so the published positional constructor is unchanged), and the derived
+`IsBold`, `IsItalic`, and `IsMonospace` (ratio above 0.5); `Empty` for no letters.
 
 `LayoutGeometry` (internal static class) holds no state; `ModeDigits` (1) is the rounding of the weighted mode.
 
@@ -50,9 +52,25 @@ direction (non-finite as 0), rounds it to the nearest multiple of the tolerance 
 **ToDisplayRectangle(u0, v0, u1, v1)** maps the four corners and returns their bounding display rectangle.
 
 **LayoutGlyph.Project(page, letters, tolerance)**: numbers the outermost `/Artifact` sequences by reference identity
-in content order and calls `From` for each letter with its list index as content index.
+in content order, finds the fonts of the page that are monospace only by letter widths (`FindMonospaceByWidth`), and
+calls `From` for each letter with its list index as content index.
 
-**LayoutGlyph.From(letter, contentIndex, display, tolerance, artifactSequence)**: maps the origin and end point through
+**Monospace** (`LayoutGlyph.IsMonospaceFont` and `FindMonospaceByWidth`): a glyph is monospace when, in this order,
+(1) the font descriptor's FixedPitch flag (bit 1) is set; (2) the font is one of the four Courier standard fonts;
+(3) the font name, with its subset tag, its spaces, and the foundry name `Monotype` removed, contains (ignoring case)
+`Courier`, `Mono`, `Consolas`, `Menlo`, `Typewriter`, `Inconsolata`, `LucidaConsole`, `SourceCode`, `FiraCode`,
+`Cousine`, `Andale`, or `LetterGothic`; or (4) as a fallback decided once per font (by reference) per page for fonts
+rules 1 to 3 do not recognize: the font's letters with one visible character and a positive advance (the distance from
+origin to end point divided by the point size, so scaling, character spacing, and horizontal scaling cancel) number at
+least 16 (`MonospaceMinLetters`), have at least 5 distinct characters (`MonospaceMinDistinct`), include at least one
+narrow character (`i l j I 1 . , : ; ' |` and `!`) and at least one wide character (`m w M W @`), and
+`(max − min) / median ≤ 0.02` (`MonospaceMaxSpread`). A font without both a narrow and a wide sample is never
+promoted, so a run of digits (tabular figures) or of full-width text is not guessed. Rules 1 to 3 need no page context;
+rule 4 only adds fonts. A glyph built without a letter is not monospace unless `Create` is given `isMonospace`. The
+thresholds are constants, not options: there is nothing to turn off, and the cost is one pass over the letters.
+
+**LayoutGlyph.From(letter, contentIndex, display, tolerance, artifactSequence, monospaceByWidth)**: maps the origin and
+end point through
 the page's display transformation; the direction is `ResolveDirection(dx, dy, size, letter.Rotation)`, which takes
 `atan2(dy, dx)` of the display advance when its length exceeds `MinAdvanceRatio` (10⁻⁶) times the size and the letter's
 rotation otherwise (a zero-width glyph). The frame is `FromDirection(direction, tolerance)`; the box is the frame
@@ -91,7 +109,7 @@ for none); **RequirePositive** and **RequireOption** throw `ArgumentOutOfRangeEx
 
 **PdfFontStatistics.From(glyphs)**: counts the non-whitespace glyphs (all glyphs when there are only spaces); the font
 name with the highest count (the first in ordinal order on a tie), the weighted mode of the sizes with weight 1, the
-mean size, and the fractions of bold and italic glyphs.
+mean size, and the fractions of bold, italic, and monospace glyphs.
 
 ### Error Handling
 
@@ -104,7 +122,7 @@ the unit reads only properties of already extracted letters, which do not throw.
 **Cancellation.** `LayoutGlyph.Project` takes an optional `CancellationToken` (default none) and polls it before its
 work and after every 1,024 letters (letter indexes 1,023, 2,047, and so on), so a token cancelled while a page of
 hundreds of thousands of letters is projected ends the projection at the next check and throws
-`OperationCanceledException` without projecting the rest.
+`OperationCanceledException` without projecting the rest; the width test of monospace fonts polls at the same interval.
 
 ### Dependencies
 

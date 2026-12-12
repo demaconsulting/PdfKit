@@ -40,6 +40,7 @@ internal static class TestGlyphs
     /// <param name="isItalic">Whether the font is italic.</param>
     /// <param name="actualText">The replacement text of the glyph's span, or null.</param>
     /// <param name="actualTextSpan">The span number, or null.</param>
+    /// <param name="hiddenReasons">The reasons the glyph is hidden from a reader.</param>
     /// <returns>The glyph.</returns>
     public static LayoutGlyph At(
         string? text,
@@ -53,7 +54,8 @@ internal static class TestGlyphs
         bool isBold = false,
         bool isItalic = false,
         string? actualText = null,
-        int? actualTextSpan = null) =>
+        int? actualTextSpan = null,
+        PdfHiddenReason hiddenReasons = PdfHiddenReason.None) =>
         LayoutGlyph.Create(
             text,
             frame ?? TextFrame.Horizontal,
@@ -68,7 +70,8 @@ internal static class TestGlyphs
             isBold: isBold,
             isItalic: isItalic,
             actualText: actualText,
-            actualTextSpan: actualTextSpan);
+            actualTextSpan: actualTextSpan,
+            hiddenReasons: hiddenReasons);
 
     /// <summary>
     ///     Creates one glyph per character of a text, spaces included, advancing by the glyph width plus a spacing.

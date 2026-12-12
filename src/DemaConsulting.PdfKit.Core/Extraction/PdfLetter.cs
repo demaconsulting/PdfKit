@@ -154,6 +154,42 @@ public sealed record PdfLetter
     public bool IsInvisible => RenderingMode == PdfTextRenderingMode.Invisible;
 
     /// <summary>
+    ///     Gets the reasons the glyph is hidden from a reader (see <see cref="PdfHiddenReason"/>);
+    ///     <see cref="PdfHiddenReason.None"/> for a visible glyph.
+    /// </summary>
+    /// <remarks>
+    ///     Computed for every letter, whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says; the option only
+    ///     decides whether hidden letters are kept. Detection is conservative and from the content alone, so it does not
+    ///     cover text with the color of its background or text covered by other content. <see cref="IsInvisible"/>
+    ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReason.InvisibleRenderMode"/>.
+    /// </remarks>
+    public PdfHiddenReason HiddenReasons { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph is hidden for any reason (<see cref="HiddenReasons"/> is not
+    ///     <see cref="PdfHiddenReason.None"/>).
+    /// </summary>
+    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph box lies entirely outside the clipping region
+    ///     (<see cref="PdfHiddenReason.ClippedOut"/>).
+    /// </summary>
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph box lies entirely outside the page's crop box
+    ///     (<see cref="PdfHiddenReason.OutsideCropBox"/>).
+    /// </summary>
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph is in optional content that is off
+    ///     (<see cref="PdfHiddenReason.OptionalContentHidden"/>).
+    /// </summary>
+    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
+
+    /// <summary>
     ///     Gets a value indicating whether the font writes vertically.
     /// </summary>
     public bool IsVertical { get; internal init; }
@@ -220,6 +256,71 @@ public sealed record PdfLetter
     ///     Gets the zero-based index of the glyph among the glyphs of its operation.
     /// </summary>
     public int IndexInOperation { get; internal init; }
+
+    /// <summary>
+    ///     Gets the annotation whose appearance stream drew the glyph, or null for a glyph of the page's own content.
+    ///     Only set when <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selected the annotation's kind.
+    /// </summary>
+    /// <remarks>
+    ///     For such a letter <see cref="Location"/> is inside the appearance stream (a scope without a page), and the
+    ///     marked content and <see cref="Mcid"/> belong to the appearance, not to the page's structure tree.
+    /// </remarks>
+    public PdfAnnotation? SourceAnnotation { get; internal init; }
+
+    /// <summary>
+    ///     Gets the zero-based position of <see cref="SourceAnnotation"/> in the page's <c>/Annots</c> array, or null
+    ///     for a glyph of the page's own content.
+    /// </summary>
+    public int? SourceAnnotationIndex { get; internal init; }
+
+    /// <summary>
+    ///     Gets the full name of the form field of the widget whose appearance drew the glyph
+    ///     (<see cref="PdfFormField.FullName"/>); null for other glyphs.
+    /// </summary>
+    public string? SourceFieldName { get; internal init; }
+
+    /// <summary>
+    ///     Decides whether the letter lies in a region of the page, by an overlap rule.
+    /// </summary>
+    /// <remarks>
+    ///     The glyph box (<see cref="Quad"/>) and the region are both in page space and both may be rotated; the
+    ///     region is treated as a convex polygon, and a region whose corners are twisted or dented is replaced by its
+    ///     axis-aligned bounds. A region without area contains no letter. See <see cref="PdfOverlapRule"/> for the
+    ///     rules and their edge cases (the boundary belongs to the region).
+    /// </remarks>
+    /// <param name="region">The region in page space, for example one of <see cref="PdfTextMarkupAnnotation.QuadPoints"/>.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.Matches(Quad, PdfRegionGeometry.Prepare(region), rule);
+    }
+
+    /// <summary>
+    ///     Decides whether the letter lies in an axis-aligned region of the page, by an overlap rule.
+    /// </summary>
+    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        IsIn(PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity), rule);
+
+    /// <summary>
+    ///     Decides whether the letter lies in at least one of several regions of the page, by an overlap rule.
+    /// </summary>
+    /// <param name="regions">The regions in page space, for example the quadrilaterals of a highlight; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter for some region; false for an empty list.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="regions"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(IReadOnlyList<PdfQuadrilateral> regions, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.MatchesAny(this, PdfRegionGeometry.PrepareAll(regions), rule);
+    }
 
     /// <summary>
     ///     Describes the letter, for diagnostics.

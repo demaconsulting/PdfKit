@@ -152,6 +152,11 @@ without sections. This scenario is tested by `ObjectStore_Open_MissingCrossRefer
 defines an object twice opens as repaired with the later definition, and the store's internal `RepairNotes` holds one
 note for the object. This scenario is tested by `ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote`.
 
+**ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement**: the same file also exposes one
+structured replacement through the store's internal `RepairReplacements` with the object and the offsets of both
+definitions, and no unrecorded replacements. This scenario is tested by
+`ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement`.
+
 **ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
 by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
 

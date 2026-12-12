@@ -50,15 +50,18 @@ public sealed partial class PdfContentInterpreter
         frame.InText = false;
         if (frame.TextClip.Count > 0)
         {
-            var segments = frame.TextClip.Select(quad => new PdfPathSegment
+            // The path holds the estimated glyph boxes; the clip event also carries the glyphs themselves, so a
+            // renderer that has the glyph outlines can clip with those
+            var glyphs = frame.TextClip.ToArray();
+            var segments = glyphs.Select(glyph => new PdfPathSegment
             {
                 Kind = PdfPathSegmentKind.Rectangle,
-                Point1 = quad.BottomLeft,
-                Point2 = quad.BottomRight,
-                Point3 = quad.TopRight,
-                Point4 = quad.TopLeft,
+                Point1 = glyph.Quad.BottomLeft,
+                Point2 = glyph.Quad.BottomRight,
+                Point3 = glyph.Quad.TopRight,
+                Point4 = glyph.Quad.TopLeft,
             });
-            ReportClip(new PdfPath(segments), PdfFillRule.NonZeroWinding, PdfClipKind.Text);
+            ReportClip(new PdfPath(segments), PdfFillRule.NonZeroWinding, PdfClipKind.Text, glyphs);
             frame.TextClip.Clear();
         }
     }
@@ -158,30 +161,45 @@ public sealed partial class PdfContentInterpreter
     private PdfDocumentFont GetFont(PdfDictionary dictionary, PdfObjectId? objectId, PdfName? name)
     {
         var resolver = Frame.Resolver;
-        if (objectId is { } id ? _fontsById.TryGetValue((resolver, id), out var cached) : _fontsByDictionary.TryGetValue(dictionary, out cached))
+        var cache = _cache;
+        if (objectId is { } id ? cache.FontsById.TryGetValue((resolver, id), out var cached) : cache.FontsByDictionary.TryGetValue(dictionary, out cached))
         {
             return cached;
         }
 
-        // Loading a font parses its streams, which cannot be interrupted, so poll before starting
+        // Loading a font parses its streams, which cannot be interrupted, so poll before starting. The streams are
+        // decoded within this run's font budget: the cache is shared, so the budget is set for this load only and the
+        // previous one (of a run this one is nested in) is restored
         _cancellationToken.ThrowIfCancellationRequested();
-        var refusals = _fontStreams.BudgetRefusals;
-        var font = PdfDocumentFont.Load(dictionary, resolver, _fontStreams);
-        var limited = _fontStreams.BudgetRefusals != refusals;
+        var streams = cache.FontStreams;
+        var refusals = streams.BudgetRefusals;
+        var previousBudget = streams.Budget;
+        streams.Budget = _fontBytes;
+        PdfDocumentFont font;
+        try
+        {
+            font = PdfDocumentFont.Load(dictionary, resolver, streams);
+        }
+        finally
+        {
+            streams.Budget = previousBudget;
+        }
+
+        var limited = streams.BudgetRefusals != refusals;
         if (objectId is { } key)
         {
-            _fontsById[(resolver, key)] = font;
+            cache.FontsById[(resolver, key)] = font;
             if (limited)
             {
-                _limitedFontsById.Add((resolver, key));
+                cache.LimitedFontsById.Add((resolver, key));
             }
         }
         else
         {
-            _fontsByDictionary[dictionary] = font;
+            cache.FontsByDictionary[dictionary] = font;
             if (limited)
             {
-                _limitedFontsByDictionary.Add(dictionary);
+                cache.LimitedFontsByDictionary.Add(dictionary);
             }
         }
 
@@ -408,13 +426,25 @@ public sealed partial class PdfContentInterpreter
             if (frame.Text.TryGetRenderingMatrix(_state, out var renderingMatrix) &&
                 TryCreateGlyphEvent(font, new GlyphCode(bytes, code, glyphIndex), renderingMatrix, (width, vx, vy), (tx, ty), out var glyphEvent))
             {
-                _device.ShowGlyph(in glyphEvent);
-                if (mode >= PdfTextRenderingMode.FillClip)
+                // Glyphs in hidden optional content are flagged; with SkipHiddenOptionalContent they are not delivered
+                // and their Type 3 procedure is not run, but a text clip still collects them (the clip is state)
+                var hidden = InHiddenOptionalContent;
+                glyphEvent = glyphEvent with { IsOptionalContentHidden = hidden };
+                var skipped = SkipsHiddenContent(hidden);
+                if (!skipped)
                 {
-                    frame.TextClip.Add(glyphEvent.Quad);
+                    _device.ShowGlyph(in glyphEvent);
                 }
 
-                RunType3Glyph(font, code, renderingMatrix);
+                if (mode >= PdfTextRenderingMode.FillClip)
+                {
+                    frame.TextClip.Add(glyphEvent);
+                }
+
+                if (!skipped)
+                {
+                    RunType3Glyph(font, code, renderingMatrix);
+                }
             }
             else
             {
@@ -585,12 +615,13 @@ public sealed partial class PdfContentInterpreter
         }
 
         var glyphName = font.GetGlyphName(code) is { } name ? new PdfName(name) : null;
-        var glyphScope = new PdfContentScope(PdfContentScopeKind.Type3Glyph, scope, Frame.OperationIndex, glyphName, null, procedure) { Font = font };
+        var glyphScope = new PdfContentScope(
+            PdfContentScopeKind.Type3Glyph, scope, Frame.OperationIndex, glyphName, null, procedure, font.Type3Resources ?? Frame.Resources, Frame.Resolver)
+        { Font = font };
         RunNested(new NestedContent
         {
             Scope = glyphScope,
             Stream = procedure,
-            Resources = font.Type3Resources ?? Frame.Resources,
             Matrix = glyphMatrix,
             Transform = transform,
             BoundingBox = font.Type3BoundingBox,
@@ -600,12 +631,23 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Executes <c>d0</c> or <c>d1</c>, which only belong in Type 3 glyph procedures; elsewhere they are reported.
     /// </summary>
+    /// <remarks>
+    ///     <c>d1</c> declares the glyph uncolored: the rest of the procedure takes the color of the text, so its color
+    ///     operators are ignored (ISO 32000-2 §9.6.5). Only the procedure's own content stream is locked; a form it
+    ///     draws starts unlocked.
+    /// </remarks>
     /// <param name="operator">The operator.</param>
     private void ExecuteGlyphMetrics(string @operator)
     {
         if (Frame.Scope.Kind != PdfContentScopeKind.Type3Glyph)
         {
             Report(PdfContentIssueKind.OperatorOutOfContext, $"{@operator} outside a Type 3 glyph procedure; it is ignored.");
+            return;
+        }
+
+        if (@operator == "d1")
+        {
+            Frame.ColorsLocked = true;
         }
     }
 

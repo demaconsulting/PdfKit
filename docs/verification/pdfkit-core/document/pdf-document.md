@@ -9,12 +9,12 @@ of files whose section offsets the builder records. Saved output is opened again
 reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
 documented dependency, used as is.
 
-The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) have no
-test file of their own: they are verified by the tests named below, which live in the unit tests of the
-*StructureWriting* subsystem (`StructureWriting/PdfStructureBuilderTests.cs`), because the scenarios belong to the
-structure builder that the document creates and completes. They drive a created document through its public
-members and read the saved result back, the structure writing subsystem and the Content subsystem being documented
-dependencies used as they are.
+The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) are verified
+by the tests named below in the unit tests of this unit (`Document/PdfDocumentTests.cs`); the *StructureWriting*
+subsystem verifies the structure builder itself, and its tests (`StructureWriting/PdfStructureBuilderTests.cs`) cover
+the same saves in more detail but are not the evidence for the requirements of this unit. The tests drive a created or
+opened document through its public members and read the saved result back, the structure writing subsystem and the
+Content subsystem being documented dependencies used as they are.
 
 Likewise the import options of the page import and the features that leave with a removed page have no test of their
 own here: the `PageFeatureEditor` tests (`Document/PageFeatureEditorTests.cs`) drive them through the public members of
@@ -66,6 +66,15 @@ it; otherwise N/A - standard test environment.
   preference, and the page and catalog entries of the structure it was given; a save while an element is open is
   refused and works once the element has ended; saving twice reuses the objects of the trees, so the file does not
   grow.
+- A damaged page tree does not make `Pages` throw: the pages that can be read are returned and the damage is in
+  `Issues`; a document without a page tree has no pages and a page access failure; a clean document has no issues.
+- A repaired file's replaced objects are reported with their identity and offsets, and replacements beyond the
+  recording cap are summarized with a count.
+- `ValidatePages` reports dangling and non-stream `/Contents` entries with their page, is idempotent, caps its issues,
+  and is discarded by edits; `Issues` omits the content check until it runs.
+- The `Open` overloads with options validate the pages for every source when asked and refuse null options; the call
+  shapes of the first release still compile and bind to the same overloads.
+- The issue kinds added for document-level issues have their explicit numeric values.
 
 #### Test Scenarios
 
@@ -73,10 +82,10 @@ it; otherwise N/A - standard test environment.
 stream's position, and the stream remains usable. This scenario is tested by
 `PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen`.
 
-**PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition**: with sharing requested, a growable memory stream
-after a consumed prefix is read in place from its position; a change made in the stream's buffer before an object is
-first read is seen by the document, the stream stays open, and its position is unchanged. This scenario is tested by
-`PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition`.
+**PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition**: with sharing requested through the options, a
+growable memory stream after a consumed prefix is read in place from its position; a change made in the stream's buffer
+before an object is first read is seen by the document, the stream stays open, and its position is unchanged. This
+scenario is tested by `PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition`.
 
 **PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen** (boundary): a memory stream over an array
 (hidden buffer), a buffered stream, and a growable memory stream opened without sharing are all copied: a later change
@@ -326,7 +335,8 @@ its packet instruction, and parses back to the same root. This scenario is teste
 `PdfDocument_SetXmpMetadata_XDocument_Written`.
 
 **PdfDocument_SetXmpMetadata_InvalidArguments_Refused** (error path): null text and documents, an unclosed element, a
-DTD, and a document with a control character are refused and leave no `/Metadata`. This scenario is tested by
+DTD in text, a document with a document type, and a document with a control character are refused and leave no
+`/Metadata`. This scenario is tested by
 `PdfDocument_SetXmpMetadata_InvalidArguments_Refused`.
 
 **PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent**: removing twice leaves no metadata in memory or after saving.
@@ -356,17 +366,114 @@ files of the same size. This scenario is tested by `PdfDocument_Save_StructureSa
 after it is moved to the front; an unrelated dictionary is not found. This scenario is tested by
 `PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder`.
 
-**PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
-tagged page with an identified paragraph, saved, has a parent tree whose key 0 holds the paragraph's reference, the next
-key 1, an identifier tree, the page's `/StructParents` 0 and `/Tabs /S`, the catalog's `/Lang`, and the title preference
-`DisplayDocTitle` true. This scenario is tested by `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`, a test
-of the *StructureWriting* subsystem that drives the document's structure builder and save.
+**PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues** (error path): a tree listing a page, a dangling
+reference, its own root, and a second page gives two pages and, in tree order, a `PageTreeCycle` issue for object 2 and
+a `SkippedPageTreeNode` issue with count 1. This scenario is tested by
+`PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues`.
 
-**PdfStructureBuilder_Complete_OpenElement_SaveRefused** (error path): saving a document with an element still open
-throws `InvalidOperationException`, and saving works once the element has ended. This scenario is tested by
-`PdfStructureBuilder_Complete_OpenElement_SaveRefused`, a test of the *StructureWriting* subsystem.
+**PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure** (error path): a catalog without `/Pages` has no
+pages, `PageCount` is 0 without an exception, and one `PageAccessFailure` issue is reported. This scenario is tested
+by `PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure`.
 
-**PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects** (boundary): a document of 40 tagged pages with
+**PdfDocument_Issues_CleanDocument_Empty**: a well-formed document has no issues, before and after `ValidatePages`.
+This scenario is tested by `PdfDocument_Issues_CleanDocument_Empty`.
+
+**PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject**: a file without cross-reference data that
+defines object 3 twice reports one `ReplacedObject` issue with the object and the two offsets. This scenario is tested
+by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.
+
+**PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap** (boundary): 149 replacements give 100 individual
+issues and one summary with count 49 and no object. This scenario is tested by
+`PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap`.
+
+**PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents** (error path): a page listing a
+stream, a dangling reference, and a dictionary, and a page with a dangling `/Contents`, give three
+`InvalidPageContents` issues with page index, object, and entry position; `Issues` has none before the check. This
+scenario is tested by `PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents`.
+
+**PdfDocument_ValidatePages_Idempotent**: validating twice returns the same issues and `Issues` holds them once. This
+scenario is tested by `PdfDocument_ValidatePages_Idempotent`.
+
+**PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue** (boundary): 1005 dangling entries give 1000
+issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenario is tested by
+`PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue`.
+
+**PdfDocument_Open_ValidatePagesOption_IssuesAvailable**: opening from a path, an array, memory, and a stream with
+`ValidatePages` set makes the content issues available at once. This scenario is tested by
+`PdfDocument_Open_ValidatePagesOption_IssuesAvailable`.
+
+**PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException** (error path): default options leave the
+content check to the caller; every overload refuses null options. This scenario is tested by
+`PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException`.
+
+**PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`, `Open(path, password:
+null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`, `Open(stream, password: null)`,
+and the method groups converted to `Func<Stream, string?, PdfDocument>` and `Func<string, string?, PdfDocument>` compile
+unambiguously and open the document. This scenario is tested by `PdfDocument_Open_BetaOneCallShapes_StillBind`.
+
+**PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet**: with `ShareMemoryStreamBuffer` set (and
+`ValidatePages`), a growable memory stream is read in place (a change in its buffer is seen), with default options it
+is copied, the default of the option is false, and the stream stays open at its position. This scenario is tested by
+`PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet`.
+
+**PdfDocument_Issues_AfterSetObject_WalkedAgain**: replacing the page tree root discards the page list and the content
+check; the new tree's skipped kid is reported. This scenario is tested by
+`PdfDocument_Issues_AfterSetObject_WalkedAgain`.
+
+**PdfDocument_Issues_AfterPageEdit_WalksTreeAgain**: after a page is added the issues are found by walking the edited
+tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit_WalksTreeAgain`.
+
+**PdfDocument_Issues_Disposed_ThrowsObjectDisposedException** (error path): `Issues` and `ValidatePages` throw after
+disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
+
+**PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
+values 11 to 15. This scenario is tested by `PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues`.
+
+**PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
+tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the
+next key 1, an identifier tree, the page's `/StructParents` 0 and `/Tabs /S`, and the catalog's `/Lang`. This scenario
+is tested by `PdfDocument_Save_TaggedPage_WritesBookkeepingEntries`; the builder's own scenarios (a test of the
+*StructureWriting* subsystem, `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`) verify the entries in more
+detail.
+
+**PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects** (boundary): a document of 40 tagged pages with
 identified paragraphs, so that both trees have several nodes, keeps the same parent tree and identifier tree root
 references after a second and a third save, and the saved size does not change. This scenario is tested by
-`PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects`, a test of the *StructureWriting* subsystem.
+`PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects`.
+
+**PdfOptionalContent_Document_NoProperties_IsNull** and
+**PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a
+document is null without `/OCProperties` or when the entry is not a dictionary, is the same instance on every access,
+and throws `ObjectDisposedException` after disposal. These scenarios are tested by
+`PdfOptionalContent_Document_NoProperties_IsNull` and
+`PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.
+
+**PdfDocument_Form_Lazy_NullWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNull**,
+**PdfForm_Cached_SameInstanceOnSecondAccess**, and **PdfForm_DisposedDocument_ThrowsObjectDisposedException** (boundary,
+error path): the form of a document is null without `/AcroForm` or when the entry is not a dictionary, is read on first
+access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`
+after disposal. These scenarios are tested by the tests of the same names, which belong to the *PdfDocument* and
+*PdfForm* units.
+
+**PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached**, **PdfEmbeddedFiles_NoNames_Empty**, and
+**PdfEmbeddedFiles_Cached_SameInstance** (boundary, error path): the embedded files of a created document are an empty
+collection (never null), those of a file with an attachment are read on first access and are the same instance on every
+access, and the member throws `ObjectDisposedException` after disposal. These scenarios are tested by the tests of the
+same names, which belong to the *PdfDocument* and *PdfEmbeddedFiles* units.
+
+**PdfDocument_Language_CatalogLang_TextOrNull** (boundary, error path): the language of a document is the catalog's
+`/Lang` text, also written as UTF-16, and null when the entry is absent, empty, a number, or a reference to a missing
+object; the member throws `ObjectDisposedException` after disposal. This scenario is tested by
+`PdfDocument_Language_CatalogLang_TextOrNull`.
+
+**PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
+**PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
+instance on every access, null for a document without a label tree, and throws `ObjectDisposedException` after disposal;
+the label of a page index outside the pages is refused, with and without labels, and without labels the labels are the
+decimal page numbers. These scenarios are tested by the tests of the same names, which belong to the *PdfPageLabels*
+unit.
+
+**PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed** and
+**PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack** (boundary, error path): the typed XMP member gives a new object on
+each call from the stream of the XMP text member, reads metadata written with `SetXmpMetadata`, and throws
+`ObjectDisposedException` after disposal. These scenarios are tested by the tests of the same names.

@@ -113,6 +113,7 @@ words:
   - Filespec
   - findresource
   - Flate
+  - freetext
   - fpgm
   - glyf
   - glyphlist
@@ -122,6 +123,7 @@ words:
   - Helv
   - hhea
   - hmtx
+  - Hodgman
   - IDAT
   - IEND
   - IHDR
@@ -151,6 +153,7 @@ words:
   - OBJR
   - O'Gorman
   - ogonek
+  - OCMD
   - Paeth
   - Parms
   - PLTE
@@ -182,6 +185,8 @@ words:
   - Trise
   - undrawn
   - Undrawn
+  - unclipped
+  - Unclipped
   - unrotated
   - ttcf
   - Warichu
@@ -198,6 +203,12 @@ words:
   - Hzre
   - Tczkc
   - pdfuaid
+  - pdfaid
+  - DCCC
+  - LXXX
+  - XLIX
+  - MCMXCIV
+  - MMMCMXCIX
   - schéma
   - yamlfix
   - YCCK
@@ -215,6 +226,9 @@ words:
   - pyhanko
   - pyHanko
   - qpdf
+  - RKSJ
+  - Tenms
+  - XUID
 
 # Exclude common build artifacts, dependencies, and vendored third-party code
 ignorePaths:

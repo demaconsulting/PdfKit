@@ -46,6 +46,10 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
 - `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
   kind of feature out when its flag is given.
 - A failed command prints one `Error:` line and exits with code 1.
+- `text --hidden` keeps, marks, or excludes hidden text and warns per page for `mark` and `exclude`; `info` lists the
+  layers of a file that has some.
+- `info` summarizes the interactive form of a file that has one, and `text --annotations` prints the answers of its
+  fields as labeled lines only when asked for.
 
 ## Test Scenarios
 
@@ -164,6 +168,45 @@ a file with an unknown operator and three glyphs without Unicode text. The exit 
 the option has the separator, the text, `page 1: [Warning] ContentOperation:`, and
 `page 1: 3 glyphs had no Unicode mapping`; the output without it has no warning. This scenario is tested by
 `PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage`.
+
+**PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup**: `text cjk.pdf --show-issues` is run on a file that
+shows 日本語 in Shift-JIS through a Type 0 font naming the predefined CMap `90ms-RKSJ-H` of Adobe-Japan1 without a
+ToUnicode map. The exit code is 0, the output holds 日本語, and no glyph is reported without Unicode mapping, because
+the tool carries the CJK package, which PdfKitCore discovers by itself. This scenario is tested by
+`PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup`.
+
+**PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup**: `text <file> --show-issues` is run on
+a file that shows 中文 in GBK through `GBK-EUC-H` of Adobe-GB1, on one that shows 한국어 in UHC through `KSCms-UHC-H` of
+Adobe-Korea1, and on one whose Identity-H font of Adobe-Japan1 shows the CIDs 843 and 845, each without a ToUnicode map.
+The exit codes are 0, the outputs hold 中文, 한국어, and あい, and no glyph is reported without Unicode mapping. This
+scenario is tested by `PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup`.
+
+**PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText**: `text hidden.pdf` is run on a file with a
+visible line and an invisible text layer line by default, with `--hidden mark`, `--hidden exclude`, and `--hidden drop`.
+The default output has both lines and no warning; `mark` has `[hidden: Secret instructions]` and the warning
+`page 1: 19 hidden glyphs (invisible render mode: 19)`; `exclude` has no trace of the hidden line and the warning;
+`drop` exits with code 1 and names the valid values. This scenario is tested by
+`PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText`.
+
+**PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary**: `info` is run on a file with a layer that is off by
+default and on a file without layers; the first output has `Optional content: 2 groups (1 off by default)` and the line
+of the hidden layer with its print state, the second no optional content line. This scenario is tested by
+`PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary`.
+
+**PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText**: `info` is run on a filled form and on a
+plain file, and `text` on the form by default, with `--annotations widgets`, and with `--annotations drop`. The form's
+summary has `Form: 5 fields (4 filled, 0 signed), NeedAppearances no` and the plain file's none; the default text has no
+answer; the text with the option has `[field name] Ada Lovelace` and never the password field's value; the invalid
+value exits with code 1 and names the valid kinds. This scenario is tested by
+`PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText`.
+
+**PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance**: `info` is run on a file with
+a language, page labels, an embedded file in the name tree, an attachment annotation, and PDF/A-2b and PDF/UA-1
+metadata, and on a plain file; the first output has `Language: en-US`,
+`Page labels: page 1 = "i", page 3 = "1", page 5 = "7"`,
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no`, `PDF/A: PDF/A-2b`, and
+`PDF/UA: PDF/UA-1`; the second has none of these lines. This scenario is tested by
+`PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance`.
 
 **PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by

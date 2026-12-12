@@ -54,6 +54,30 @@ sections:
                   - PdfColorState_Components_PatternNameAndValues
                   - PdfColorState_Initial_Components_CannotBeMutated
 
+              - id: PdfKitCore-PdfGraphicsState-Pattern
+                title: >-
+                  The PdfGraphicsState unit shall let a color hold the resolved pattern object its pattern name
+                  selects, with none by default, carried unchanged by copies of the color until replaced.
+                justification: |
+                  A renderer paints with the pattern object; the state is where the interpreter records it so that a
+                  device needs no resource lookup of its own.
+                tests:
+                  - PdfColorState_Pattern_HeldAsGivenNullByDefault
+
+              - id: PdfKitCore-PdfGraphicsState-SoftMask
+                title: >-
+                  The PdfGraphicsState unit shall hold a soft mask as a typed value — the mask dictionary, the
+                  transformation in effect when it was set, and its subtype, group form, backdrop, and transfer
+                  function — next to the unchanged raw soft-mask dictionary, with none by default and carried
+                  unchanged by copies of the state.
+                justification: |
+                  A renderer needs the transformation of the gs operator that set the mask, which the painting state
+                  no longer holds; the raw dictionary stays so that code written against the first release keeps
+                  working.
+                tests:
+                  - PdfGraphicsState_SoftMaskInfo_HeldAsGiven
+                  - PdfGraphicsState_Initial_StandardInitialValues
+
               - id: PdfKitCore-PdfGraphicsState-Dash
                 title: >-
                   The PdfGraphicsState unit shall describe a dash pattern as a copy of its lengths and its phase,
@@ -62,3 +86,16 @@ sections:
                   Equal patterns must compare equal whatever list they were made from.
                 tests:
                   - PdfDashPattern_Values_CopiedAndComparedByValue
+
+              - id: PdfKitCore-PdfGraphicsState-Clip
+                title: >-
+                  The PdfGraphicsState unit shall hold the page-space bounds of the intersection of the clips applied
+                  (null when nothing clips) and whether that intersection is empty, false initially, and tell whether a
+                  box is entirely outside the clip — never for an unclipped state, always for an empty clip, and not for
+                  a box that overlaps or touches the bounds.
+                justification: |
+                  A glyph or image is clipped out only when nothing of it can be inside the clip; the answer must never
+                  err towards hiding visible content.
+                tests:
+                  - PdfGraphicsState_IsOutsideClip_BoundsOverlap_ConservativeAtEdges
+                  - PdfGraphicsState_IsOutsideClip_EmptyClip_EverythingOutside

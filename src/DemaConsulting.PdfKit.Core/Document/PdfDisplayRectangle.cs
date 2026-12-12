@@ -13,7 +13,8 @@ namespace DemaConsulting.PdfKit;
 ///         cropped or rotated. <see cref="PdfPage.DisplayTransform"/> maps page space into it, accounting for the crop
 ///         box and <c>/Rotate</c>; <see cref="PdfPage.ToDisplay(PdfRectangle)"/> and
 ///         <see cref="PdfPage.ToDisplay(PdfQuadrilateral)"/> give the display rectangle of page-space shapes. Units are
-///         the page's default user space units (1/72 inch; <c>/UserUnit</c> is not applied).
+///         the page's default user space units (1/72 inch, before <c>/UserUnit</c>; see
+///         <see cref="PdfPage.UserUnit"/> and <see cref="PdfPage.GetDisplayTransform(bool)"/> for the scaled variant).
 ///     </para>
 ///     <para>
 ///         A <see cref="PdfRectangle"/> cannot hold such a rectangle because it orders its corners for a y-up space;

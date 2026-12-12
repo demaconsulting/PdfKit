@@ -15,6 +15,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Fonts;
 ///     every entry and its expected effect is visible in the test. The CMap parser, simple-font encodings, standard
 ///     encodings, and standard fonts are documented dependencies and are used for real.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class PdfDocumentFontTests
 {
     /// <summary>
@@ -184,7 +185,9 @@ public class PdfDocumentFontTests
     [Fact]
     public void PdfDocumentFont_GetUnmappedReason_Variants()
     {
-        // Arrange: the fonts of each variant; the unavailable CMap's CIDFont names its character collection
+        // Arrange: no provider of predefined CMaps is registered (the CJK package is not referenced), so the fonts of
+        // the unavailable variants suggest it; the unavailable CMap's CIDFont names its character collection
+        PdfPredefinedCMaps.Reset();
         var resolver = new TestObjectResolver();
         var simple = PdfDocumentFont.Load(SimpleFont("Type1", "Test"), resolver);
         var mapped = SimpleFont("Type1", "Test");
@@ -205,9 +208,11 @@ public class PdfDocumentFontTests
         Assert.Equal("the ToUnicode map has no entry for these codes", withMap.GetUnmappedReason());
         Assert.Equal("CID font without ToUnicode", identity.GetUnmappedReason());
         Assert.Equal(
-            "CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available",
+            "CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available; reference DemaConsulting.PdfKit.CJK",
             unavailable.GetUnmappedReason());
-        Assert.Equal("CID font without ToUnicode; predefined CMap UniKS-UCS2-H is not available", unnamed.GetUnmappedReason());
+        Assert.Equal(
+            "CID font without ToUnicode; predefined CMap UniKS-UCS2-H is not available; reference DemaConsulting.PdfKit.CJK",
+            unnamed.GetUnmappedReason());
         Assert.NotEmpty(PdfDocumentFont.Fallback.GetUnmappedReason());
     }
 

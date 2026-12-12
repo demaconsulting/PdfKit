@@ -116,7 +116,9 @@ internal static class CrossReferenceRepair
             isRepaired: true,
             state.ObjectStreams,
             catalogIds: catalogIds,
-            repairNotes: state.GetNotes());
+            repairNotes: state.GetNotes(),
+            repairReplacements: state.GetReplacements(),
+            unrecordedReplacements: state.UnrecordedReplacements);
     }
 
     /// <summary>
@@ -176,7 +178,9 @@ internal static class CrossReferenceRepair
             isRepaired: true,
             table.ObjectStreamIds,
             catalogIds: table.CatalogIds,
-            repairNotes: table.RepairNotes);
+            repairNotes: table.RepairNotes,
+            repairReplacements: table.RepairReplacements,
+            unrecordedReplacements: table.UnrecordedReplacements);
     }
 
     /// <summary>
@@ -548,7 +552,7 @@ internal static class CrossReferenceRepair
         // Record the newest location of the object number and classify the object
         if (state.Entries.TryGetValue(parsed.Id.Number, out var replaced))
         {
-            state.NoteReplacement(parsed.Id.Number, replaced.Offset, headerStart);
+            state.NoteReplacement(parsed.Id, replaced.Offset, headerStart);
         }
 
         state.Entries[parsed.Id.Number] = CrossReferenceEntry.InUse(headerStart, parsed.Id.Generation);
@@ -788,6 +792,12 @@ internal static class CrossReferenceRepair
         private readonly List<string> _notes = [];
 
         /// <summary>
+        ///     The structured replacements recorded so far, at most <see cref="MaxRepairNotes"/>, in the same order
+        ///     as the replacement notes.
+        /// </summary>
+        private readonly List<RepairReplacement> _records = [];
+
+        /// <summary>
         ///     The number of replacements seen, including those beyond the note cap.
         /// </summary>
         private int _replacements;
@@ -815,17 +825,29 @@ internal static class CrossReferenceRepair
         /// <summary>
         ///     Records that a later definition replaced an earlier one of the same object number.
         /// </summary>
-        /// <param name="number">The object number.</param>
+        /// <param name="id">The identity of the replacing definition.</param>
         /// <param name="earlier">The offset of the replaced definition.</param>
         /// <param name="later">The offset of the replacing definition.</param>
-        public void NoteReplacement(int number, long earlier, long later)
+        public void NoteReplacement(PdfObjectId id, long earlier, long later)
         {
             _replacements++;
             if (_notes.Count < MaxRepairNotes)
             {
-                _notes.Add($"Object {number} at offset {earlier} was defined again at offset {later}; the later definition replaces it.");
+                _notes.Add($"Object {id.Number} at offset {earlier} was defined again at offset {later}; the later definition replaces it.");
+                _records.Add(new RepairReplacement(id, earlier, later));
             }
         }
+
+        /// <summary>
+        ///     Gets the structured replacements recorded, in file order, without those beyond the cap.
+        /// </summary>
+        /// <returns>The recorded replacements.</returns>
+        public IReadOnlyList<RepairReplacement> GetReplacements() => _records.ToList();
+
+        /// <summary>
+        ///     Gets the number of replacements seen beyond those recorded.
+        /// </summary>
+        public int UnrecordedReplacements => _replacements - _records.Count;
 
         /// <summary>
         ///     Gets the repair notes: the recorded replacements, then a summary of those beyond the cap.

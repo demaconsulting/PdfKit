@@ -141,6 +141,52 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the text under a highlight and a link is quoted from a built document after saving and reopening,
+    ///     on a rotated page: the highlight over two words gives them, the link over the last word gives its label, and
+    ///     a display-space region over the same place gives the same letters.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage()
+    {
+        // Arrange: a rotated page with a sentence, and the page-space boxes of the letters of "this phrase" and "now"
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.Letter);
+        page.Rotation = 90;
+        page.BeginContent()
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 20).MoveText(100, 500).ShowText("Quote this phrase now").EndText()
+            .Finish();
+        var letters = PdfTextExtractor.Extract(built.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        static PdfRectangle Union(IEnumerable<PdfLetter> part) => part.Select(letter => letter.Bounds).Aggregate((a, b) =>
+            new PdfRectangle(Math.Min(a.Left, b.Left), Math.Min(a.Bottom, b.Bottom), Math.Max(a.Right, b.Right), Math.Max(a.Top, b.Top)));
+        var phrase = Union(letters.Skip(6).Take(11));
+        var last = Union(letters.Skip(18));
+
+        // Arrange: a highlight over "this phrase" and a link to a web address over "now"
+        var highlight = AnnotationTestFile.Annotation("Highlight", phrase.Left, phrase.Bottom, phrase.Right, phrase.Top);
+        highlight["QuadPoints"] = AnnotationTestFile.Numbers(phrase.Left, phrase.Top, phrase.Right, phrase.Top, phrase.Left, phrase.Bottom, phrase.Right, phrase.Bottom);
+        AnnotationTestFile.Add(built, built.Pages[0], highlight);
+        var action = AnnotationTestFile.Action("URI");
+        action["URI"] = PdfString.FromText("https://example.com/now");
+        var link = AnnotationTestFile.LinkWithAction(action);
+        link["Rect"] = AnnotationTestFile.Numbers(last.Left, last.Bottom, last.Right, last.Top);
+        AnnotationTestFile.Add(built, built.Pages[0], link);
+
+        // Act: save, reopen, extract, and quote
+        using var document = PdfDocument.Open(built.ToArray());
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
+        var annotations = document.Pages[0].GetAnnotations();
+        var marked = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]).GetMarkedText(text);
+        var label = Assert.IsType<PdfLinkAnnotation>(annotations[1]);
+        var markdown = $"[{label.GetLinkText(text)}]({((PdfUriAction)label.Action!).Uri})";
+        var displayLetters = text.GetLettersIn(document.Pages[0].ToDisplay(phrase));
+
+        // Assert: the quoted phrase, the link label, and the same letters from the display-space region
+        Assert.Equal("this phrase", marked);
+        Assert.Equal("[now](https://example.com/now)", markdown);
+        Assert.Equal("this phrase", string.Concat(displayLetters.Select(letter => letter.Text)));
+    }
+
+    /// <summary>
     ///     Proves that links added as low-level objects to a built document are read back after saving and reopening:
     ///     URI, explicit go-to, and named destinations from the <c>/Dests</c> dictionary and from a name tree with kids
     ///     resolve to page indexes and positions, and remote and launch actions are reported as written.

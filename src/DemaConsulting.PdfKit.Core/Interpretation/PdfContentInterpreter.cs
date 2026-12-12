@@ -40,8 +40,10 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
 ///     </para>
 ///     <para>
-///         <b>Reuse.</b> Decoded fonts are cached by the interpreter, keyed by the font object, so one interpreter
-///         should run all pages of a document. An interpreter is not thread-safe and runs one content at a time.
+///         <b>Reuse.</b> Decoded fonts are cached by the interpreter (or by the <see cref="PdfInterpreterCache"/> it
+///         shares with other interpreters), keyed by the font object, so one interpreter should run all pages of a
+///         document. An interpreter is not thread-safe and runs one content at a time; a device that needs a nested
+///         run from one of its callbacks creates a second interpreter with the same cache.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -124,32 +126,16 @@ public sealed partial class PdfContentInterpreter
     private readonly PdfInterpreterOptions _options;
 
     /// <summary>
-    ///     The decoded fonts of indirect font dictionaries, keyed by their document and object identifier.
+    ///     The cache of decoded fonts and font streams: the interpreter's own, or one shared with other interpreters.
     /// </summary>
-    private readonly Dictionary<(IPdfObjectResolver Resolver, PdfObjectId Id), PdfDocumentFont> _fontsById = [];
+    private readonly PdfInterpreterCache _cache;
 
     /// <summary>
-    ///     The decoded fonts of direct font dictionaries, keyed by the dictionary instance.
+    ///     The budget of bytes the current run decodes from font streams
+    ///     (<see cref="PdfInterpreterOptions.MaxFontBytes"/>); charged through the cache while this interpreter loads
+    ///     a font, so another interpreter sharing the cache cannot replace it.
     /// </summary>
-    private readonly Dictionary<PdfDictionary, PdfDocumentFont> _fontsByDictionary = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>
-    ///     The font streams read by the fonts of this interpreter, so a stream several fonts share is decoded once,
-    ///     with the budget of the current run (<see cref="PdfInterpreterOptions.MaxFontBytes"/>).
-    /// </summary>
-    private readonly PdfDocumentFont.StreamCache _fontStreams = new(null);
-
-    /// <summary>
-    ///     The indirect fonts loaded without a stream the run's font limit refused, removed from the cache when the
-    ///     next run begins so that they load again with its limit.
-    /// </summary>
-    private readonly List<(IPdfObjectResolver Resolver, PdfObjectId Id)> _limitedFontsById = [];
-
-    /// <summary>
-    ///     The direct fonts loaded without a stream the run's font limit refused, removed from the cache when the
-    ///     next run begins.
-    /// </summary>
-    private readonly List<PdfDictionary> _limitedFontsByDictionary = [];
+    private Filters.FilterPipeline.DecodeBudget _fontBytes = new(0);
 
     /// <summary>
     ///     The graphics states saved by <c>q</c> and by the content runs of forms and glyphs.
@@ -184,7 +170,7 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     The named resources looked up in the current run, keyed by resource dictionary, category, and name.
     /// </summary>
-    private readonly Dictionary<ResourceKey, ResourceEntry> _resources = [];
+    private readonly Dictionary<ResourceKey, ResourceLookup.Entry> _resources = [];
 
     /// <summary>
     ///     The drawing parameters of the form XObjects drawn in the current run, keyed by stream.
@@ -284,8 +270,39 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
     public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)
+        : this(device, options, new PdfInterpreterCache())
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class that shares its decoded fonts
+    ///     with other interpreters through a <see cref="PdfInterpreterCache"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         For content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
+    ///         a soft-mask group, an annotation appearance, or a nested form from inside one of its callbacks creates
+    ///         a second interpreter with the same cache, so the fonts the outer run loaded are not decoded again (a
+    ///         nested run of a new interpreter without the cache loads every font afresh). The interpreters keep
+    ///         their own options, budgets, and per-run state; only the decoded fonts and the font streams they read
+    ///         are shared, and a font a nested run loads is found by the outer run afterwards.
+    ///     </para>
+    ///     <para>
+    ///         The cache is not thread-safe: interpreters that share it must not run at the same time on different
+    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread. The
+    ///         third argument has no default, so <c>new PdfContentInterpreter(device)</c> and
+    ///         <c>new PdfContentInterpreter(device, null)</c> keep selecting the constructor with a private cache.
+    ///     </para>
+    /// </remarks>
+    /// <param name="device">The device that receives the events; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
+    /// <param name="cache">The cache of decoded fonts to share; must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> or <paramref name="cache"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
+    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)
     {
         ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cache);
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
             options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
@@ -296,6 +313,7 @@ public sealed partial class PdfContentInterpreter
 
         _device = device;
         _options = options;
+        _cache = cache;
     }
 
     /// <summary>
@@ -312,7 +330,9 @@ public sealed partial class PdfContentInterpreter
     ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied). The page's
     ///     content counts against <see cref="PdfInterpreterOptions.MaxContentBytes"/> and
     ///     <see cref="PdfInterpreterOptions.MaxContentValues"/>; content beyond them is reported and runs as empty
-    ///     content.
+    ///     content. A <c>/Contents</c> entry that is a dangling reference or not a stream is skipped and reported as
+    ///     one <see cref="PdfContentIssueKind.UnreadableContent"/> issue (operation index -1) per entry, before the
+    ///     issues of the content itself.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
@@ -368,18 +388,37 @@ public sealed partial class PdfContentInterpreter
         {
             // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
             // parsed is reported and runs as empty content
-            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null) { Page = page };
+            SelectOptionalContent(page.Resolver);
+            var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
+            var groupInfo = ReadTransparencyGroup(group, page.Resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null, page.Resources, page.Resolver)
+            {
+                Page = page,
+                IsTransparencyGroup = groupInfo.IsGroup,
+                IsIsolated = groupInfo.IsIsolated,
+                IsKnockout = groupInfo.IsKnockout,
+                GroupColorSpace = groupInfo.ColorSpace,
+            };
             ParsedContent content;
+            var problems = new List<PdfExtractionIssue>();
             try
             {
-                content = ParseCharged(page.GetContentData(_contentBytes));
+                content = ParseCharged(page.GetContentData(_contentBytes, problems));
             }
             catch (PdfException ex)
             {
                 content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
             }
 
-            var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
+            // Each /Contents entry that is a dangling reference or not a stream is reported before the parser's issues
+            if (problems.Count > 0)
+            {
+                var skipped = problems
+                    .Select(problem => new PdfContentIssue(PdfContentIssueKind.UnreadableContent, problem.Message, -1, -1))
+                    .ToList();
+                content = content with { Issues = [.. skipped, .. content.Issues] };
+            }
+
             RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);
         }
         finally
@@ -442,7 +481,8 @@ public sealed partial class PdfContentInterpreter
         BeginRun(cancellationToken);
         try
         {
-            var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+            SelectOptionalContent(resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null, resources, resolver);
             RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform, null, null);
         }
         finally
@@ -492,10 +532,31 @@ public sealed partial class PdfContentInterpreter
         {
             // A form run on its own is the root scope; a placeholder frame with no operations holds its resolver so
             // that defects found before its operations run are reported at the form's scope
-            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form);
+            var setup = GetFormSetup(form, resolver);
+            SelectOptionalContent(resolver);
+
+            // A form with an /OC entry that is off is hidden; with SkipHiddenOptionalContent it is not run
+            var formHidden = IsHiddenByOptionalContent(setup.OptionalContent, resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver)
+            {
+                IsTransparencyGroup = setup.Transparency.IsGroup,
+                IsIsolated = setup.Transparency.IsIsolated,
+                IsKnockout = setup.Transparency.IsKnockout,
+                GroupColorSpace = setup.Transparency.ColorSpace,
+                IsOptionalContentHidden = formHidden,
+            };
+            if (SkipsHiddenContent(formHidden))
+            {
+                return;
+            }
+
             _state = PdfGraphicsState.Initial with { Transform = initialTransform };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
-            RunFormContent(scope, form);
+
+            // The cell of an uncolored tiling pattern (/PaintType 2) takes the color of the pattern's use
+            var uncolored = TryResolve(resolver, form.Dictionary.Get("PatternType")) is PdfInteger { Value: 1 } &&
+                TryResolve(resolver, form.Dictionary.Get("PaintType")) is PdfInteger { Value: 2 };
+            RunFormContent(scope, form, setup, uncolored);
         }
         finally
         {
@@ -515,7 +576,9 @@ public sealed partial class PdfContentInterpreter
     {
         if (_running)
         {
-            throw new InvalidOperationException("The interpreter is already running content; a device cannot start another run of the same interpreter.");
+            throw new InvalidOperationException(
+                "The interpreter is already running content; a device cannot start another run of the same interpreter. " +
+                "Create a second PdfContentInterpreter that shares a PdfInterpreterCache to run content from a device callback.");
         }
 
         // A token that is already cancelled stops the run before anything is delivered or any state is touched
@@ -531,21 +594,13 @@ public sealed partial class PdfContentInterpreter
         _extGStates.Clear();
         _resources.Clear();
         _forms.Clear();
+        _hiddenByOptionalContent.Clear();
         _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
         _contentValues = 0;
-        _fontStreams.Budget = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
-        foreach (var key in _limitedFontsById)
-        {
-            _fontsById.Remove(key);
-        }
+        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
 
-        foreach (var dictionary in _limitedFontsByDictionary)
-        {
-            _fontsByDictionary.Remove(dictionary);
-        }
-
-        _limitedFontsById.Clear();
-        _limitedFontsByDictionary.Clear();
+        // Fonts loaded without a stream the limit of an earlier run refused load again with this run's limit
+        _cache.RemoveLimitedFonts();
         _state = PdfGraphicsState.Initial;
         _frame = null;
         _operationCount = 0;
@@ -572,6 +627,7 @@ public sealed partial class PdfContentInterpreter
         _extGStates.Clear();
         _resources.Clear();
         _forms.Clear();
+        ReleaseOptionalContent();
         _frame = null;
         _cancellationToken = CancellationToken.None;
         _running = false;
@@ -643,12 +699,15 @@ public sealed partial class PdfContentInterpreter
             Step(frame, index);
         }
 
-        // Close marked content the stream left open and restore states it saved without restoring
+        // Close marked content the stream left open and restore states it saved without restoring; each restored
+        // state is reported, so a device that mirrors the saves sees the stack unwind
         frame.OperationIndex = -1;
         CloseOpenMarkedContent(frame);
         while (_savedStates.Count > frame.StateBaseDepth)
         {
-            _savedStates.Pop();
+            var restored = _savedStates.Pop();
+            _state = restored;
+            RaiseStateEvent(restored, restore: true, stored: false, applied: true, PdfStateEventCause.FrameEnd);
         }
 
         _frame = outer;
@@ -859,7 +918,13 @@ public sealed partial class PdfContentInterpreter
                 break;
 
             case OperatorFamily.Color:
-                ExecuteColor(operation.Operator, operands);
+                // Uncolored content (after d1, in a PaintType 2 cell) takes its color from the invoker: the
+                // operators are ignored by definition, not as a defect
+                if (!Frame.ColorsLocked)
+                {
+                    ExecuteColor(operation.Operator, operands);
+                }
+
                 break;
 
             case OperatorFamily.PathConstruction:
@@ -1004,11 +1069,19 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <param name="value">The value, or null.</param>
     /// <returns>The resolved value, or <see cref="PdfNull.Instance"/> when it is absent or unreadable.</returns>
-    private PdfObject TryResolve(PdfObject? value)
+    private PdfObject TryResolve(PdfObject? value) => TryResolve(Frame.Resolver, value);
+
+    /// <summary>
+    ///     Resolves a value through a given document, without throwing for damaged objects.
+    /// </summary>
+    /// <param name="resolver">The document.</param>
+    /// <param name="value">The value, or null.</param>
+    /// <returns>The resolved value, or <see cref="PdfNull.Instance"/> when it is absent or unreadable.</returns>
+    private static PdfObject TryResolve(IPdfObjectResolver resolver, PdfObject? value)
     {
         try
         {
-            return Frame.Resolver.Resolve(value);
+            return resolver.Resolve(value);
         }
         catch (PdfException)
         {
@@ -1034,7 +1107,7 @@ public sealed partial class PdfContentInterpreter
         var key = new ResourceKey(frame.Resources, category, name);
         if (!_resources.TryGetValue(key, out var resource))
         {
-            resource = ReadResource(frame, category, name);
+            resource = ResourceLookup.Read(frame.Resources, frame.Resolver, category, name);
             _resources[key] = resource;
         }
 
@@ -1046,30 +1119,6 @@ public sealed partial class PdfContentInterpreter
 
         Report(PdfContentIssueKind.MissingResource, resource.Problem!);
         return null;
-    }
-
-    /// <summary>
-    ///     Reads a named resource of the running content.
-    /// </summary>
-    /// <param name="frame">The running content.</param>
-    /// <param name="category">The resource category.</param>
-    /// <param name="name">The resource name.</param>
-    /// <returns>The resource, or the reason it is missing.</returns>
-    private static ResourceEntry ReadResource(ExecutionFrame frame, string category, PdfName name)
-    {
-        try
-        {
-            var entry = frame.Resources?.Get<PdfDictionary>(category, frame.Resolver)?.Get(name);
-            var objectId = (entry as PdfReference)?.Id;
-            var value = frame.Resolver.Resolve(entry);
-            return value is not PdfNull
-                ? new ResourceEntry(value, objectId, null)
-                : new ResourceEntry(null, objectId, $"The resources define no {category} named {name}.");
-        }
-        catch (PdfException ex)
-        {
-            return new ResourceEntry(null, null, $"The {category} resource {name} cannot be read: {ex.Message}");
-        }
     }
 
     /// <summary>
@@ -1095,14 +1144,6 @@ public sealed partial class PdfContentInterpreter
         public override int GetHashCode() =>
             HashCode.Combine(Resources is null ? 0 : RuntimeHelpers.GetHashCode(Resources), StringComparer.Ordinal.GetHashCode(Category), Name);
     }
-
-    /// <summary>
-    ///     A resource looked up: its value, or the reason it is missing.
-    /// </summary>
-    /// <param name="Value">The resolved resource, or null when it is missing.</param>
-    /// <param name="ObjectId">The identifier of the resource object when the entry is a reference; otherwise null.</param>
-    /// <param name="Problem">The description of a missing resource, or null.</param>
-    private sealed record ResourceEntry(PdfObject? Value, PdfObjectId? ObjectId, string? Problem);
 
     /// <summary>
     ///     Gets the operations of a form XObject or glyph procedure, parsing the stream once per run.
@@ -1331,14 +1372,20 @@ public sealed partial class PdfContentInterpreter
         public PdfFillRule? PendingClip { get; set; }
 
         /// <summary>
-        ///     Gets the glyph boxes of text shown in a clipping rendering mode in the current text object.
+        ///     Gets the glyph events of text shown in a clipping rendering mode in the current text object.
         /// </summary>
-        public List<PdfQuadrilateral> TextClip { get; } = [];
+        public List<PdfGlyphEvent> TextClip { get; } = [];
 
         /// <summary>
         ///     Gets or sets the number of <c>q</c> beyond the depth limit not yet restored.
         /// </summary>
         public int ExcessSaves { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the color operators are ignored: after <c>d1</c> in a Type 3
+        ///     glyph procedure and in an uncolored tiling pattern cell run directly (ISO 32000-2 §9.6.5, §8.7.3.3).
+        /// </summary>
+        public bool ColorsLocked { get; set; }
 
         /// <summary>
         ///     Gets or sets the number of marked-content sequences beyond the depth limit not yet ended.

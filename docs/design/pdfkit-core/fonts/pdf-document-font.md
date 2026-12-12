@@ -121,11 +121,18 @@ default with a warning), `/CharProcs`, `/Resources`, and `/FontBBox`.
 **ReadCode(bytes, out length)** and **ReadCodes(bytes)**: one byte for simple fonts; `CMap.ReadCode` for composite
 fonts. An empty span throws in `ReadCode` and yields an empty list in `ReadCodes`.
 
-**GetUnicode(code)**: the ToUnicode text; else for simple fonts the encoding's text, then the program's text (the
-lowest Unicode value the program's Unicode subtable gives the code's glyph); else for composite fonts the text of the
-glyph's name in a name-keyed CFF program (`GlyphNames.ToUnicode` without producer conventions). **GetCid(code)**: null
-for simple fonts and unknown predefined CMaps; otherwise `CMap.GetCid(code) ?? 0`. **GetGlyphName(code)**: the
-encoding's glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed CFF glyph.
+**GetUnicode(code)**: the ToUnicode text; else for simple fonts the encoding's text, then the program's text (the lowest
+Unicode value the program's Unicode subtable gives the code's glyph); else for composite fonts the text the code's CID
+(not 0) has in the CID to Unicode map of the font's Adobe CJK character collection when the font has one, else the text
+of the glyph's name in a name-keyed CFF program (`GlyphNames.ToUnicode` without producer conventions). The collection
+map is found when the composite font is loaded (`LoadCollectionUnicode`), only for a font without a ToUnicode map whose
+encoding CMap is not an unavailable predefined one and whose descendant's `/CIDSystemInfo` has registry Adobe and the
+ordering Japan1, GB1, CNS1, Korea1, or KR: it is the CMap `Adobe-{ordering}-UCS2` from `PdfPredefinedCMaps` (a
+ToUnicode-style CMap whose codes are CIDs), or, when no provider has it, the name is remembered for the reason.
+**GetCid(code)**: null for simple fonts and unavailable predefined CMaps; otherwise `CMap.GetCid(code) ?? 0`. A
+composite font's predefined encoding CMap comes from `PdfPredefinedCMaps.TryGetCMap` (shared and immutable; its warnings
+are copied into the font's), else the stand-in `CMap.CreateUnknownPredefined`. **GetGlyphName(code)**: the encoding's
+glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed CFF glyph.
 
 **GetGlyphId(code)**: composite fonts map the CID through the CIDToGIDMap (0 past its end); CIDFontType0 fonts without
 one use a CID-keyed CFF charset (glyph 0 for CIDs it lacks), or the CID itself in a name-keyed program (0 at or beyond
@@ -153,10 +160,13 @@ null or empty, never throws. It answers by inspecting the font, not a code: `the
 codes`
 when the font has a ToUnicode map; for a simple font `no ToUnicode map, and the encoding and glyph names give no text
 for these codes`; for a composite font `CID font without ToUnicode`, or, when the encoding CMap is a predefined CMap
-the library does not have, `CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection
-Adobe-Japan1) is not available` (naming the CMap and, when its descendant font's `/CIDSystemInfo` gives both
-`/Registry` and `/Ordering`, the character collection, read lazily by the private `DescribeCharacterCollection` through
-`ResolveDescendant`; a `PdfException` from a damaged entry only drops the collection from the text).
+no provider has, `CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not
+available` (naming the CMap and, when its descendant font's `/CIDSystemInfo` gives both `/Registry` and `/Ordering`,
+the character collection, read lazily by the private `DescribeCharacterCollection` through `ResolveDescendant`; a
+`PdfException` from a damaged entry only drops the collection from the text), or, when the collection's CID to Unicode
+map is not available, `CID font without ToUnicode; the CID to Unicode map Adobe-Japan1-UCS2 is not available`. Both
+unavailable forms end with `; reference DemaConsulting.PdfKit.CJK` while `PdfPredefinedCMaps.HasProvider()` is false,
+that is while no provider (which includes the CJK package that discovery would have registered) is registered.
 
 **GetType3CharProc(code)**: the `/CharProcs` stream named by the code's glyph name; null when absent or unreadable.
 

@@ -15,7 +15,7 @@ namespace DemaConsulting.PdfKit;
 ///         document is disposed.
 ///     </para>
 ///     <para>
-///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams"/>,
+///         The content streams are loaded from the document when requested, so <see cref="GetContentStreams()"/>,
 ///         <see cref="GetContentData()"/>, and <see cref="GetContentOperations()"/> throw
 ///         <see cref="ObjectDisposedException"/> once the document is disposed. Like the document, a page is not
 ///         thread-safe; the dictionaries it returns are the document's own mutable objects.
@@ -156,12 +156,97 @@ public sealed partial class PdfPage
         _declaredCropBox = declaredCropBox;
         Resources = resources;
         Ancestors = ancestors ?? [];
+        UserUnit = ReadUserUnit(dictionary, resolver);
+    }
+
+    /// <summary>
+    ///     Gets the size of one default user space unit as a multiple of 1/72 inch: the page's <c>/UserUnit</c>, or 1.0
+    ///     when the page has none or its value is not a positive finite number.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         ISO 32000-2 §14.11.2 defines <c>/UserUnit</c> (PDF 1.6) as a property of the page dictionary only: it
+    ///         is not inherited from the page tree. Only the physical size of the page changes; coordinates in content
+    ///         streams, the media box, and <see cref="DisplayTransform"/> stay in default user space units, so the
+    ///         physical size of the displayed page is <see cref="DisplayWidth"/> × <see cref="UserUnit"/> × 1/72 inch
+    ///         wide (and likewise <see cref="DisplayHeight"/> high). Use
+    ///         <see cref="GetDisplayTransform(bool)"/> with <see langword="true"/> to get a transformation whose
+    ///         display units are the scaled units.
+    ///     </para>
+    ///     <para>
+    ///         The value is read when the page list is built, like the other effective values, and remains readable
+    ///         after the document is disposed.
+    ///     </para>
+    /// </remarks>
+    public double UserUnit { get; }
+
+    /// <summary>
+    ///     Reads the <c>/UserUnit</c> of a page dictionary.
+    /// </summary>
+    /// <param name="dictionary">The page dictionary.</param>
+    /// <param name="resolver">The resolver that follows a reference value.</param>
+    /// <returns>The value when it is a positive finite number; otherwise 1.0.</returns>
+    private static double ReadUserUnit(PdfDictionary dictionary, IPdfObjectResolver resolver)
+    {
+        try
+        {
+            if (resolver.Resolve(dictionary.Get("UserUnit")) is PdfNumber number)
+            {
+                var value = number.ToDouble();
+                return double.IsFinite(value) && value > 0 ? value : 1.0;
+            }
+
+            return 1.0;
+        }
+        catch (Exception exception) when (exception is PdfException or ObjectDisposedException)
+        {
+            // A /UserUnit that cannot be loaded is as good as none
+            return 1.0;
+        }
     }
 
     /// <summary>
     ///     Gets the zero-based position of the page in the document.
     /// </summary>
     public int Index { get; }
+
+    /// <summary>
+    ///     Gets the page's label, as a viewer shows it: for example <c>iv</c>, <c>A-12</c>, or <c>7</c>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The label is looked up in the document's page labels (<see cref="PdfDocument.GetPageLabel(int)"/>) each
+    ///         time the property is read, so it is the decimal one-based page number, <c>Index + 1</c>, for a document
+    ///         without page labels, for a page that does not belong to a document, and for a page that is no longer in
+    ///         its document (after pages were removed). Never null.
+    ///     </para>
+    ///     <para>
+    ///         Unlike the geometry of the page, the label needs the document, so reading it after the document is
+    ///         disposed throws.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the document's page tree cannot be read.</exception>
+    public string Label
+    {
+        get
+        {
+            if (Document is not { } document)
+            {
+                return PdfPageLabels.DefaultLabel(Index);
+            }
+
+            try
+            {
+                return document.GetPageLabel(Index);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // A page that has left the document has the default label
+                return PdfPageLabels.DefaultLabel(Index);
+            }
+        }
+    }
 
     /// <summary>
     ///     Gets the identifier of the page object, or <see langword="null"/> when the page dictionary is written
@@ -327,7 +412,9 @@ public sealed partial class PdfPage
     ///     <para>
     ///         The visible page then spans 0 to <see cref="DisplayWidth"/> and 0 to <see cref="DisplayHeight"/>;
     ///         content outside the crop box has coordinates outside that range. Units are default user space units
-    ///         (<c>/UserUnit</c> is not applied). The value is computed from the current <see cref="CropBox"/> and
+    ///         (1/72 inch, before <c>/UserUnit</c>): this transformation does not apply <see cref="UserUnit"/>, because
+    ///         scaling the display is a rendering policy; <see cref="GetDisplayTransform(bool)"/> returns the scaled
+    ///         variant. The value is computed from the current <see cref="CropBox"/> and
     ///         <see cref="Rotation"/>, so it follows edits of either.
     ///     </para>
     /// </remarks>
@@ -344,6 +431,24 @@ public sealed partial class PdfPage
                 _ => new PdfMatrix(1, 0, 0, -1, -box.Left, box.Top),
             };
         }
+    }
+
+    /// <summary>
+    ///     Gets the transformation from page space to display space, optionally scaled by <see cref="UserUnit"/>.
+    /// </summary>
+    /// <remarks>
+    ///     With <paramref name="applyUserUnit"/> <see langword="false"/> this is <see cref="DisplayTransform"/>. With
+    ///     <see langword="true"/> every display coordinate is multiplied by <see cref="UserUnit"/>, so the display
+    ///     units are 1/72 inch again and the visible page spans 0 to <see cref="DisplayWidth"/> × <see cref="UserUnit"/>
+    ///     and 0 to <see cref="DisplayHeight"/> × <see cref="UserUnit"/>. For a page without <c>/UserUnit</c> both
+    ///     variants are equal.
+    /// </remarks>
+    /// <param name="applyUserUnit"><see langword="true"/> to scale the display by <see cref="UserUnit"/>.</param>
+    /// <returns>The transformation from page space to display space (origin top-left, y downward).</returns>
+    public PdfMatrix GetDisplayTransform(bool applyUserUnit)
+    {
+        var transform = DisplayTransform;
+        return applyUserUnit ? transform.Multiply(PdfMatrix.Scaling(UserUnit, UserUnit)) : transform;
     }
 
     /// <summary>
@@ -396,16 +501,79 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <c>/Contents</c> may be a single stream or an array of streams (ISO 32000-2 §7.7.3.3), written directly
     ///     or through references. A page without <c>/Contents</c> is blank and has no streams; entries that are not
-    ///     streams are skipped. Each call builds a new list.
+    ///     streams are skipped silently (use <see cref="GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>
+    ///     to learn about them). Each call builds a new list.
     /// </remarks>
     /// <returns>The content streams; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when loading a content stream fails.</exception>
-    public IReadOnlyList<PdfStream> GetContentStreams()
+    public IReadOnlyList<PdfStream> GetContentStreams() => ReadContentParts(null, tolerateLoadFailures: false).AsReadOnly();
+
+    /// <summary>
+    ///     Gets the page's content streams in order, and reports the <c>/Contents</c> entries that are not usable
+    ///     streams.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The streams are those of <see cref="GetContentStreams()"/>. Every entry that is skipped is reported as a
+    ///         <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue instead of silently: a reference to a
+    ///         missing object (a dangling reference), a value that is not a stream, or an object that cannot be loaded.
+    ///         A page without <c>/Contents</c>, or with an explicit null, is blank and has no issue. The issues have the
+    ///         page's <see cref="PdfExtractionIssue.PageIndex"/>, the reference's
+    ///         <see cref="PdfExtractionIssue.ObjectId"/> when the entry is a reference, and the context key
+    ///         <c>entry</c> with the zero-based position of the entry in the <c>/Contents</c> array (0 when
+    ///         <c>/Contents</c> is a single value). A content stream that exists but cannot be decoded is not reported
+    ///         here: decoding happens when the content is read.
+    ///     </para>
+    ///     <para>
+    ///         Unlike <see cref="GetContentStreams()"/>, this method does not throw for an entry that cannot be loaded;
+    ///         the entry is reported and skipped.
+    ///     </para>
+    /// </remarks>
+    /// <param name="issues">Receives the issues in entry order; empty when every entry is a stream.</param>
+    /// <returns>The content streams that could be read; empty for a blank page.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)
+    {
+        var found = new List<PdfExtractionIssue>();
+        var streams = ReadContentParts(found, tolerateLoadFailures: true);
+        issues = found.AsReadOnly();
+        return streams.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Reads the content streams named by <c>/Contents</c>, optionally recording the entries that are not
+    ///     streams.
+    /// </summary>
+    /// <param name="problems">
+    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each entry
+    ///     that is skipped, or <see langword="null"/> to skip non-stream entries silently.
+    /// </param>
+    /// <param name="tolerateLoadFailures">
+    ///     <see langword="true"/> to report an entry that cannot be loaded (requires <paramref name="problems"/>) and
+    ///     go on; <see langword="false"/> to let the <see cref="PdfException"/> propagate.
+    /// </param>
+    /// <returns>The streams in order.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when an entry cannot be loaded and failures are not tolerated.
+    /// </exception>
+    internal List<PdfStream> ReadContentParts(List<PdfExtractionIssue>? problems, bool tolerateLoadFailures)
     {
         // Resolve /Contents, which may be a stream, an array, or a reference to either
-        var contents = _resolver.Resolve(Dictionary.Get(PdfName.Contents));
         var streams = new List<PdfStream>();
+        var entry = Dictionary.Get(PdfName.Contents);
+        PdfObject contents;
+        try
+        {
+            contents = _resolver.Resolve(entry);
+        }
+        catch (PdfException exception) when (problems is not null && tolerateLoadFailures)
+        {
+            problems.Add(CreateContentsIssue(entry, 0, $"cannot be loaded ({exception.Message}) and is skipped"));
+            return streams;
+        }
+
         switch (contents)
         {
             case PdfStream stream:
@@ -413,12 +581,107 @@ public sealed partial class PdfPage
                 break;
 
             case PdfArray array:
-                streams.AddRange(array.Select(_resolver.Resolve).OfType<PdfStream>());
+                for (var index = 0; index < array.Count; index++)
+                {
+                    ReadContentEntry(array[index], index, streams, problems, tolerateLoadFailures);
+                }
+
+                break;
+
+            case PdfNull:
+                // A missing /Contents or an explicit null is a blank page; a reference to nothing is a dangling one
+                if (entry is PdfReference)
+                {
+                    problems?.Add(CreateContentsIssue(entry, 0, "refers to a missing object and is skipped"));
+                }
+
+                break;
+
+            default:
+                problems?.Add(CreateContentsIssue(entry, 0, $"is not a stream (it is {Describe(contents)}) and is skipped"));
                 break;
         }
 
-        return streams.AsReadOnly();
+        return streams;
     }
+
+    /// <summary>
+    ///     Reads one entry of a <c>/Contents</c> array.
+    /// </summary>
+    /// <param name="entry">The entry as written in the array.</param>
+    /// <param name="index">The position of the entry in the array.</param>
+    /// <param name="streams">Receives the stream when the entry is one.</param>
+    /// <param name="problems">The list that receives an issue when the entry is skipped, or <see langword="null"/>.</param>
+    /// <param name="tolerateLoadFailures">Whether an entry that cannot be loaded is reported instead of thrown.</param>
+    /// <exception cref="PdfFormatException">Thrown when the entry cannot be loaded and failures are not tolerated.</exception>
+    private void ReadContentEntry(
+        PdfObject entry,
+        int index,
+        List<PdfStream> streams,
+        List<PdfExtractionIssue>? problems,
+        bool tolerateLoadFailures)
+    {
+        PdfObject value;
+        try
+        {
+            value = _resolver.Resolve(entry);
+        }
+        catch (PdfException exception) when (problems is not null && tolerateLoadFailures)
+        {
+            problems.Add(CreateContentsIssue(entry, index, $"cannot be loaded ({exception.Message}) and is skipped"));
+            return;
+        }
+
+        switch (value)
+        {
+            case PdfStream stream:
+                streams.Add(stream);
+                break;
+
+            case PdfNull when entry is PdfReference:
+                problems?.Add(CreateContentsIssue(entry, index, "refers to a missing object and is skipped"));
+                break;
+
+            default:
+                problems?.Add(CreateContentsIssue(entry, index, $"is not a stream (it is {Describe(value)}) and is skipped"));
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     Creates the issue for a <c>/Contents</c> entry that is skipped.
+    /// </summary>
+    /// <param name="entry">The entry as written, or <see langword="null"/>.</param>
+    /// <param name="index">The position of the entry.</param>
+    /// <param name="reason">What is wrong with it, as a predicate: <c>is not a stream and is skipped</c>.</param>
+    /// <returns>An <see cref="PdfExtractionIssueKind.InvalidPageContents"/> warning.</returns>
+    private PdfExtractionIssue CreateContentsIssue(PdfObject? entry, int index, string reason)
+    {
+        var id = (entry as PdfReference)?.Id;
+        var subject = id is { } value ? $"The /Contents entry {index} (object {value})" : $"The /Contents entry {index}";
+        return new PdfExtractionIssue(PdfExtractionIssueKind.InvalidPageContents, PdfExtractionIssueSeverity.Warning, $"{subject} {reason}.")
+        {
+            PageIndex = Index,
+            ObjectId = id,
+            Context = ExtractionIssueMapper.CreateContext("entry", index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        };
+    }
+
+    /// <summary>
+    ///     Describes the type of an object for a message.
+    /// </summary>
+    /// <param name="value">The object.</param>
+    /// <returns>A phrase such as <c>a dictionary</c>.</returns>
+    private static string Describe(PdfObject value) => value switch
+    {
+        PdfNull => "null",
+        PdfDictionary => "a dictionary",
+        PdfArray => "an array",
+        PdfName => "a name",
+        PdfString => "a string",
+        PdfNumber => "a number",
+        _ => "another kind of object",
+    };
 
     /// <summary>
     ///     Gets the page's decoded content: all content streams decoded and joined in order.
@@ -466,7 +729,7 @@ public sealed partial class PdfPage
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
-        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeCompletely(_resolver, room), out var length);
+        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeCompletely(_resolver, room), out var length, null);
         return JoinContent(parts, length);
     }
 
@@ -478,6 +741,11 @@ public sealed partial class PdfPage
     ///     Content held in one stream is returned as decoded, without the copy that joining needs.
     /// </remarks>
     /// <param name="budget">The budget; its limit also limits the joined size.</param>
+    /// <param name="problems">
+    ///     The list that receives an <see cref="PdfExtractionIssueKind.InvalidPageContents"/> issue for each
+    ///     <c>/Contents</c> entry that is a dangling reference or not a stream (an entry that cannot be loaded still
+    ///     throws), or <see langword="null"/> to skip such entries silently.
+    /// </param>
     /// <returns>The decoded content; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
@@ -485,9 +753,9 @@ public sealed partial class PdfPage
     ///     exceeds what the budget has left.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget)
+    internal ReadOnlyMemory<byte> GetContentData(Filters.FilterPipeline.DecodeBudget budget, List<PdfExtractionIssue>? problems = null)
     {
-        var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length);
+        var parts = DecodeContentParts(Math.Min(budget.Limit, Array.MaxLength), (stream, _) => stream.DecodeCompletely(_resolver, budget), out var length, problems);
         return parts.Count == 1 ? parts[0] : JoinContent(parts, length);
     }
 
@@ -498,16 +766,21 @@ public sealed partial class PdfPage
     /// <param name="maxBytes">The largest joined content accepted, separators included.</param>
     /// <param name="decode">Decodes one part, given the room left for it.</param>
     /// <param name="length">Receives the joined length, separators included.</param>
+    /// <param name="problems">The list that receives the skipped <c>/Contents</c> entries, or <see langword="null"/>.</param>
     /// <returns>The decoded parts in order.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a part cannot be decoded or the joined content is too large.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    private List<ReadOnlyMemory<byte>> DecodeContentParts(long maxBytes, Func<PdfStream, long, ReadOnlyMemory<byte>> decode, out long length)
+    private List<ReadOnlyMemory<byte>> DecodeContentParts(
+        long maxBytes,
+        Func<PdfStream, long, ReadOnlyMemory<byte>> decode,
+        out long length,
+        List<PdfExtractionIssue>? problems)
     {
         // Decode the parts one at a time, each limited to the room left after the earlier parts and separators
         var parts = new List<ReadOnlyMemory<byte>>();
         length = 0L;
-        foreach (var stream in GetContentStreams())
+        foreach (var stream in ReadContentParts(problems, tolerateLoadFailures: false))
         {
             var separator = parts.Count > 0 ? 1 : 0;
             var room = maxBytes - length - separator;

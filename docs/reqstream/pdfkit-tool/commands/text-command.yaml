@@ -53,7 +53,50 @@ sections:
                 tests:
                   - TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout
                   - TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount
+                  - TextCommand_Run_ShowIssues_Raw_ReportsDocumentIssuesBeforePagesOnce
                   - TextCommand_Run_ShowIssuesAbsent_NoIssueOutput
+
+              - id: PdfKitTool-TextCommand-Hidden
+                title: >-
+                  The TextCommand class shall, with the --hidden option, print the text a reader cannot see as it is
+                  (include, the default, with no extra output), print it with the hidden parts of the reading-order
+                  text wrapped in "[hidden: ...]" (mark), or leave it out (exclude), in reading order and with --raw
+                  (where mark only adds the warning), write for mark and exclude one warning per page with hidden
+                  glyphs ("page N: K hidden glyphs (reasons)") to stderr whether or not --show-issues is given,
+                  and report any other value as an argument error that lists the valid values.
+                justification: |
+                  Text that is invisible, clipped away, or in a layer that is off is read by every extractor and is an
+                  injection vector when the output goes to a language model; users must be able to drop it or see
+                  exactly which words are hidden, while the default output stays what scripts already get.
+                tests:
+                  - TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning
+                  - TextCommand_Run_HiddenMark_WrapsHiddenTextAndWarns
+                  - TextCommand_Run_HiddenMark_MixedLine_WrapsOnlyHiddenWords
+                  - TextCommand_Run_HiddenExclude_OmitsHiddenTextAndWarns
+                  - TextCommand_Run_HiddenMark_Raw_KeepsPlainTextAndWarns
+                  - TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced
+                  - TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException
+
+              - id: PdfKitTool-TextCommand-Annotations
+                title: >-
+                  The TextCommand class shall, with the --annotations option (a comma-separated list of widgets,
+                  freetext, stamps, others, or all), print after the text of each page, following a blank line, one
+                  line for each annotation of the selected kinds that has text ("[field NAME] text" for a form field,
+                  "[Subtype] text" for another annotation), showing line breaks and other control characters of the
+                  file as spaces, never print the value of a password field, print the annotation text of the raw
+                  extraction as plain lines, print nothing extra without the option, and report an invalid value as an
+                  argument error that lists the valid kinds.
+                justification: |
+                  The answers of a form and the text of notes and stamps are not page content; users need them labeled
+                  with their field, one annotation per line so that a value cannot forge another line, while the default
+                  output stays what scripts already get.
+                tests:
+                  - TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText
+                  - TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines
+                  - TextCommand_Run_AnnotationsKinds_SelectByKind
+                  - TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind
+                  - TextCommand_Run_AnnotationsRaw_UsesTextOption
+                  - TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException
 
               - id: PdfKitTool-TextCommand-PageSelection
                 title: >-

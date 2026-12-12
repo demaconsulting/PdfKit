@@ -15,7 +15,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     </para>
 ///     <para>
 ///         Bounds and font values are computed from the visible letters, so a trailing space does not widen the word.
-///         Instances are immutable and safe to share between threads.
+///         Instances are immutable to callers and safe to share between threads; only layout analysis sets
+///         <see cref="BaselineShift"/>, once, while it builds the lines of a page.
 ///     </para>
 /// </remarks>
 public sealed class PdfLayoutWord
@@ -43,6 +44,11 @@ public sealed class PdfLayoutWord
         V1 = measured.Max(glyph => glyph.V1);
         Baseline = LayoutGeometry.Median(measured.Select(glyph => glyph.Baseline));
         DisplayBounds = LayoutGeometry.Union(measured.Select(glyph => glyph.DisplayBounds));
+
+        // The word is hidden when any measured letter is; with PdfLayoutOptions.HiddenText Mark the letters of a word
+        // are all hidden or all visible
+        HiddenReasons = measured.Aggregate(PdfHiddenReason.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
+        IsHidden = HiddenReasons != PdfHiddenReason.None;
 
         // The font of the word is the dominant font of its visible glyphs
         Font = PdfFontStatistics.From(glyphs);
@@ -93,10 +99,46 @@ public sealed class PdfLayoutWord
     public bool IsItalic => Font.IsItalic;
 
     /// <summary>
+    ///     Gets a value indicating whether most of the word's visible letters (more than half) are in a monospace font
+    ///     (see <see cref="PdfFontStatistics.MonospaceRatio"/> for how a font is recognized as monospace).
+    /// </summary>
+    public bool IsMonospace => Font.IsMonospace;
+
+    /// <summary>
+    ///     Gets whether the word is a superscript or subscript of its line: smaller than the line's dominant size and
+    ///     raised or lowered from its baseline (see <see cref="PdfLineOptions.ScriptMaxSizeRatio"/> and
+    ///     <see cref="PdfLineOptions.ScriptMinShiftRatio"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Set when the word is placed in a line, so it is <see cref="PdfBaselineShift.None"/> for a word that is not in
+    ///     a line yet and when <see cref="PdfLineOptions.DetectBaselineShift"/> is off. The text of the word and of
+    ///     its line are not changed by the classification.
+    /// </remarks>
+    public PdfBaselineShift BaselineShift { get; internal set; }
+
+    /// <summary>
     ///     Gets the content-order position of the word's first letter (the smallest letter index), which orders words
     ///     the way the page content draws them.
     /// </summary>
     public int ContentIndex { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the word has a letter that a reader cannot see (explicit spaces do not
+    ///     count; see <see cref="HiddenReasons"/>).
+    /// </summary>
+    /// <remarks>
+    ///     With <see cref="PdfLayoutOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, a word never
+    ///     mixes hidden and visible letters, so this value describes the whole word. With the default
+    ///     <see cref="PdfHiddenTextHandling.Include"/>, a word can hold both, and this value only says that it holds a
+    ///     hidden letter.
+    /// </remarks>
+    public bool IsHidden { get; }
+
+    /// <summary>
+    ///     Gets the union of the reasons the word's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
+    ///     <see cref="PdfHiddenReason.None"/> when every letter is visible.
+    /// </summary>
+    public PdfHiddenReason HiddenReasons { get; }
 
     /// <summary>
     ///     Gets the glyphs of the word in the order their text is written, spaces included.
