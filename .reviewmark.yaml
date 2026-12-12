@@ -744,14 +744,20 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Appearance.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Review.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationReviewState.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearance.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearanceKind.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextAnnotation.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFreeTextAnnotation.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextJustification.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationReviewTests.cs"  # unit tests (review state)
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
 
   # PdfKitCore-Document-PdfOptionalContent Review (one per unit)

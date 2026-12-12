@@ -84,7 +84,8 @@ namespace DemaConsulting.PdfKit;
 ///         <item>
 ///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
-///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
+///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
+///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
 ///                 <see cref="PdfDestination"/>. <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/> selects
 ///                 the appearance stream an annotation shows (<see cref="PdfAppearance"/>) and maps it into the
 ///                 annotation's rectangle.

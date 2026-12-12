@@ -14,14 +14,17 @@ namespace DemaConsulting.PdfKit;
 ///         (<see cref="Contents"/>), unique name, modification date, and flags, and the entries of markup annotations
 ///         (author, subject, popup, and reply relationships), which are <see langword="null"/> for other types. Links
 ///         are <see cref="PdfLinkAnnotation"/>; highlight, underline, squiggly, and strikeout annotations are
-///         <see cref="PdfTextMarkupAnnotation"/>; popups are <see cref="PdfPopupAnnotation"/>. Every other type, known
-///         or not, is a <see cref="PdfAnnotation"/> whose <see cref="Dictionary"/> gives access to the remaining
+///         <see cref="PdfTextMarkupAnnotation"/>; popups are <see cref="PdfPopupAnnotation"/>; notes and state changes
+///         are <see cref="PdfTextAnnotation"/>; free text is <see cref="PdfFreeTextAnnotation"/>. Every other type,
+///         known or not, is a <see cref="PdfAnnotation"/> whose <see cref="Dictionary"/> gives access to the remaining
 ///         entries.
 ///     </para>
 ///     <para>
 ///         The popup and reply relationships are resolved among the annotations of the same page: <see cref="Popup"/>
 ///         and <see cref="InReplyTo"/> are the annotations <see cref="PopupId"/> and <see cref="InReplyToId"/> refer to
-///         when those are on the page; the identifiers are kept either way.
+///         when those are on the page; the identifiers are kept either way. <see cref="Replies"/> is the inverse of
+///         <see cref="InReplyTo"/>, and <see cref="GetReviewState"/> resolves a reviewer's decision from the
+///         replies that record a state.
 ///     </para>
 ///     <para>
 ///         Reading never throws for malformed data. An entry of <c>/Annots</c> that is not a dictionary, has no valid
@@ -78,6 +81,11 @@ public partial class PdfAnnotation
     ///     The name of the reply type entry of markup annotations.
     /// </summary>
     private static readonly PdfName ReplyTypeKey = new("RT");
+
+    /// <summary>
+    ///     The name of the creation date entry of markup annotations.
+    /// </summary>
+    private static readonly PdfName CreationDateKey = new("CreationDate");
 
     /// <summary>
     ///     The name of the optional content entry.
@@ -151,6 +159,8 @@ public partial class PdfAnnotation
         PopupId = (source.Dictionary.Get(PopupKey) as PdfReference)?.Id;
         InReplyToId = (source.Dictionary.Get(InReplyToKey) as PdfReference)?.Id;
         ReplyType = source.Resolve(ReplyTypeKey) as PdfName;
+        CreationDateText = source.ReadText(CreationDateKey);
+        CreationDate = PdfDate.TryParse(CreationDateText, out var created) ? created : null;
 
         // Optional content: the entry as stored, and the document that evaluates it
         OptionalContent = source.Dictionary.Get(OptionalContentKey);
@@ -259,6 +269,18 @@ public partial class PdfAnnotation
     ///     <see langword="null"/> when absent (a reply by default when <see cref="InReplyToId"/> is set).
     /// </summary>
     public PdfName? ReplyType { get; }
+
+    /// <summary>
+    ///     Gets the creation date of a markup annotation as written (<c>/CreationDate</c>), which may be a date string
+    ///     or free text; or <see langword="null"/>.
+    /// </summary>
+    public string? CreationDateText { get; }
+
+    /// <summary>
+    ///     Gets the creation date of a markup annotation parsed from <see cref="CreationDateText"/>, or
+    ///     <see langword="null"/> when it is missing or not a PDF date.
+    /// </summary>
+    public DateTimeOffset? CreationDate { get; }
 
     /// <summary>
     ///     Gets the optional content entry (<c>/OC</c>) as stored, a reference to an optional content group or
@@ -426,6 +448,8 @@ public partial class PdfAnnotation
             {
                 "Link" => new PdfLinkAnnotation(source),
                 "Popup" => new PdfPopupAnnotation(source),
+                "Text" => new PdfTextAnnotation(source),
+                "FreeText" => new PdfFreeTextAnnotation(source),
                 { } subtype when TextMarkupSubtypes.Contains(subtype) => new PdfTextMarkupAnnotation(source),
                 _ => new PdfAnnotation(source),
             };
@@ -460,6 +484,12 @@ public partial class PdfAnnotation
             {
                 popup.SetParent(Find(popup.ParentId));
             }
+        }
+
+        // The replies of each annotation, in /Annots order, indexed once for the whole page
+        foreach (var group in annotations.Where(annotation => annotation.InReplyTo is not null).GroupBy(annotation => annotation.InReplyTo!))
+        {
+            group.Key.Replies = group.ToArray();
         }
     }
 

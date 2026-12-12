@@ -48,7 +48,8 @@ consumer needs a single `using` directive for the common types. It contains twen
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
-  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`), their flags (`PdfAnnotationFlag`), the defects found reading
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of
+  an annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlag`), the defects found reading
   them (`PdfAnnotationIssue`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
   selected appearance stream mapped into the annotation's rectangle.
 - **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
@@ -197,9 +198,9 @@ the document reports.
 **PdfAnnotation, PdfAction, PdfDestination, and their companions**: the annotations of a page and their targets.
 
 - *Type*: Public classes with internal constructors (`PdfAnnotation` and its subclasses `PdfLinkAnnotation`,
-  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`; `PdfAction` and its subclasses `PdfUriAction`, `PdfGoToAction`,
-  `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed `PdfDestination`), the enumerations
-  `PdfAnnotationFlag` and `PdfDestinationKind`, and the record `PdfAnnotationIssue`.
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`; `PdfAction` and its
+  subclasses `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed
+  `PdfDestination`), the enumerations `PdfAnnotationFlag` and `PdfDestinationKind`, and the record `PdfAnnotationIssue`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: Immutable snapshots taken when `GetAnnotations` runs: common, markup, and type-specific entries;
   rectangles in page and display space; QuadPoints oriented along the text; popup and reply relationships among the

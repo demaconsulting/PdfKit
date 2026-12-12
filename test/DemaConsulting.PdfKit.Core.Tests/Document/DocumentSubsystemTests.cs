@@ -1198,7 +1198,7 @@ public class DocumentSubsystemTests
         Assert.All(annotations.Take(6), annotation => Assert.IsType<PdfLinkAnnotation>(annotation));
         var highlight = Assert.IsType<PdfTextMarkupAnnotation>(annotations[6]);
         var popup = Assert.IsType<PdfPopupAnnotation>(annotations[7]);
-        Assert.Equal(typeof(PdfAnnotation), annotations[8].GetType());
+        var reply = Assert.IsType<PdfTextAnnotation>(annotations[8]);
 
         // Assert: display placement on the page cropped to (36, 36)-(576, 756) and rotated 90
         Assert.Equal(new PdfDisplayRectangle(664, 36, 20, 100), annotations[0].DisplayRectangle);
@@ -1211,7 +1211,8 @@ public class DocumentSubsystemTests
         Assert.Same(popup, highlight.Popup);
         Assert.Same(highlight, popup.Parent);
         Assert.True(popup.IsOpen);
-        Assert.Same(highlight, annotations[8].InReplyTo);
+        Assert.Same(highlight, reply.InReplyTo);
+        Assert.Same(reply, Assert.Single(highlight.Replies));
     }
 
     /// <summary>

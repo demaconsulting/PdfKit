@@ -597,6 +597,8 @@ sections:
               - PdfKitCore-PdfAnnotation-QuadPoints
               - PdfKitCore-PdfAnnotation-DisplayRectangle
               - PdfKitCore-PdfAnnotation-Relationships
+              - PdfKitCore-PdfAnnotation-TextAndFreeText
+              - PdfKitCore-PdfAnnotation-ReviewState
               - PdfKitCore-PdfAnnotation-Malformed
             tests:
               - DocumentSubsystem_Annotations_HandWrittenFile_TypedPlacedAndLinked

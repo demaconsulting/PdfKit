@@ -3,8 +3,9 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfAnnotation unit of the Document subsystem: the typed, read-only annotations of a
-#   page (PdfAnnotation, PdfLinkAnnotation, PdfTextMarkupAnnotation, PdfPopupAnnotation) with their flags
-#   (PdfAnnotationFlag) and the defects found while reading them (PdfAnnotationIssue)
+#   page (PdfAnnotation, PdfLinkAnnotation, PdfTextMarkupAnnotation, PdfPopupAnnotation, PdfTextAnnotation,
+#   PdfFreeTextAnnotation) with their flags (PdfAnnotationFlag), the review state resolved from state-change replies
+#   (PdfAnnotationReviewState), and the defects found while reading them (PdfAnnotationIssue)
 
 sections:
   - title: PdfKitCore Requirements
@@ -18,14 +19,15 @@ sections:
                   The PdfAnnotation unit shall expose each annotation's subtype, dictionary, object identifier, position
                   in /Annots, normalized rectangle, text (/Contents), unique name (/NM), modification date as written
                   and parsed (/M), flags (/F, undefined bits kept, unsigned 32-bit values accepted), whether its subtype
-                  is a markup type, and the markup author (/T), subject (/Subj), and reply type (/RT), reading entries
-                  of the wrong type as absent.
+                  is a markup type, and the markup author (/T), subject (/Subj), reply type (/RT), and creation date
+                  as written and parsed (/CreationDate), reading entries of the wrong type as absent.
                 justification: |
                   These entries are common to every annotation type (ISO 32000-2 §12.5.2, §12.5.6.2); a free-text date
                   or a wrongly typed entry must not hide the rest.
                 tests:
                   - PdfAnnotation_CommonEntries_Read
                   - PdfAnnotation_InvalidEntryTypes_ReadAsNull
+                  - PdfAnnotation_CreationDate_ParsedOrKeptAsText
                   - PdfAnnotation_Flags_UndefinedBitsKept
                   - PdfAnnotation_Rectangle_SwappedCorners_Normalized
 
@@ -33,8 +35,9 @@ sections:
                 title: >-
                   The PdfAnnotation unit shall read Link annotations with their action, destination, and quadrilaterals,
                   Highlight, Underline, Squiggly, and StrikeOut annotations as text markup with their quadrilaterals,
-                  Popup annotations with their parent and open state, and annotations of every other or a missing
-                  subtype generically with their dictionary.
+                  Popup annotations with their parent and open state, Text and FreeText annotations as typed notes (see
+                  the text and free text requirement), and annotations of every other or a missing subtype generically
+                  with their dictionary.
                 justification: |
                   Links and text markup carry the data conversion and review tools use most; unknown and vendor types
                   must still be listed so nothing on the page is silently lost.
@@ -77,6 +80,38 @@ sections:
                 tests:
                   - PdfAnnotation_PopupAndReply_RelationshipsLinked
                   - PdfAnnotation_RelationshipsOffPageOrSelf_IdentifiersOnly
+
+              - id: PdfKitCore-PdfAnnotation-TextAndFreeText
+                title: >-
+                  The PdfAnnotation unit shall read Text annotations with their open flag (/Open), icon name (/Name,
+                  Note by default), state (/State), and state model (/StateModel, implied from the state when absent:
+                  Marked for Marked and Unmarked, otherwise Review), and FreeText annotations with their default
+                  appearance (/DA), rich text (/RC, from a string or a UTF-8 or UTF-16 stream), intent (/IT), and
+                  justification (/Q, left when absent or out of range), without throwing for a malformed entry.
+                justification: |
+                  Sticky notes and free text are the annotations reviewers write most; consumers need their entries
+                  typed instead of read from raw dictionary keys.
+                tests:
+                  - PdfAnnotation_Text_EntriesAndDefaults_Read
+                  - PdfAnnotation_Text_StateWithoutModel_ModelImplied
+                  - PdfAnnotation_FreeText_Entries_Read
+                  - PdfAnnotation_FreeText_MalformedEntries_Defaults
+
+              - id: PdfKitCore-PdfAnnotation-ReviewState
+                title: >-
+                  The PdfAnnotation unit shall list the annotations of the page that reply to an annotation (Replies,
+                  indexed once per page) and resolve its review state, the latest Review state and Marked state of its
+                  state-change replies with their authors and dates, choosing the latest by modification (else
+                  creation) date and by position in /Annots when dates are missing or equal, ignoring replies without
+                  a state or of another state model, and giving an empty state when there is none.
+                justification: |
+                  A reviewer's final decision about a comment is written in hidden reply annotations; every consumer
+                  should get it from one resolution instead of walking reply chains over a page with many comments.
+                tests:
+                  - PdfAnnotation_GetReviewState_LatestPerModelByDate_Resolved
+                  - PdfAnnotation_GetReviewState_NoDatesOrTies_LaterReplyWins
+                  - PdfAnnotation_GetReviewState_NoStateReplies_Empty
+                  - PdfAnnotation_GetReviewState_ManyAnnotations_RepliesIndexedOncePerPage
 
               - id: PdfKitCore-PdfAnnotation-Malformed
                 title: >-

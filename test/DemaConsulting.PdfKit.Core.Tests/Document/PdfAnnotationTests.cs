@@ -35,7 +35,7 @@ public class PdfAnnotationTests
         var annotation = AnnotationTestFile.SingleAnnotation(document);
 
         // Assert: the base class with every value
-        Assert.Equal(typeof(PdfAnnotation), annotation.GetType());
+        Assert.IsType<PdfTextAnnotation>(annotation);
         Assert.Equal(new PdfName("Text"), annotation.Subtype);
         Assert.Same(note, annotation.Dictionary);
         Assert.Equal(reference.Id, annotation.ObjectId);

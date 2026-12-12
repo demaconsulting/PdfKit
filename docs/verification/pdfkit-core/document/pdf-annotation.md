@@ -2,15 +2,16 @@
 
 #### Verification Approach
 
-The `PdfAnnotation` unit is verified with unit tests in `Document/PdfAnnotationTests.cs` and, for the appearance helper,
-`Document/PdfAnnotationAppearanceTests.cs`. Annotations are written as
-low-level objects (with the `AnnotationTestFile` helper) into pages of a document created with `PdfDocument.Create`,
-which supplies the resolver, the page geometry, and the destination lookups; nothing is mocked, because the unit's
-purpose is to interpret those real objects. Malformed entries are produced directly: values of the wrong type, missing
-and short rectangles, references to missing objects, and an object that is a reference to itself. The appearance tests
-open hand-written one-page files from the `AppearanceTestFile` helper (written in PDF syntax by the independent
-`PdfTestFileBuilder`), so the annotation, its states, and its form's box and matrix are visible in each test, and the
-expected geometry is computed by hand from them.
+The `PdfAnnotation` unit is verified with unit tests in `Document/PdfAnnotationTests.cs`,
+`Document/PdfAnnotationReviewTests.cs` (text and free text annotations, creation dates, replies, and the review state)
+and, for the appearance helper, `Document/PdfAnnotationAppearanceTests.cs`. Annotations are written as low-level objects
+(with the `AnnotationTestFile` helper) into pages of a document created with `PdfDocument.Create`, which supplies the
+resolver, the page geometry, and the destination lookups; nothing is mocked, because the unit's purpose is to interpret
+those real objects. Malformed entries are produced directly: values of the wrong type, missing and short rectangles,
+references to missing objects, and an object that is a reference to itself. The appearance tests open hand-written
+one-page files from the `AppearanceTestFile` helper (written in PDF syntax by the independent `PdfTestFileBuilder`), so
+the annotation, its states, and its form's box and matrix are visible in each test, and the expected geometry is
+computed by hand from them.
 
 #### Test Environment
 
@@ -25,6 +26,12 @@ N/A - standard test environment.
   skipped.
 - Display rectangles equal the page's display mapping of the rectangle for every rotation of a cropped page.
 - Popup, parent, and reply relationships link annotations on the same page and keep only identifiers otherwise.
+- Text annotations read their open flag, icon, state, and state model (implied from the state when absent); free text
+  reads its default appearance, rich text (string or stream), intent, and justification, with defaults for absent or
+  malformed entries; the creation date is parsed or kept as text.
+- The review state is the latest `Review` and `Marked` state of the replies, chosen by date and else by position, with
+  author and date; other replies and state models are ignored; a page with many comments is resolved from one reply
+  index.
 - Malformed entries and `/Annots` values are skipped and reported in order without exceptions; a disposed document
   throws `ObjectDisposedException`.
 - The appearance of an annotation is selected by kind and state (stream, `/AS`, field value, Off, fallback to normal),
@@ -76,6 +83,43 @@ This scenario is tested by `PdfAnnotation_PopupAndReply_RelationshipsLinked`.
 **PdfAnnotation_RelationshipsOffPageOrSelf_IdentifiersOnly** (boundary): a reply to another page, a popup that is its
 own parent, and a popup reference to a non-popup keep identifiers only. This scenario is tested by
 `PdfAnnotation_RelationshipsOffPageOrSelf_IdentifiersOnly`.
+
+**PdfAnnotation_Text_EntriesAndDefaults_Read**: a note with `/Open`, `/Name`, `/State`, `/StateModel`, and
+`/CreationDate` reads each; a bare note is closed, has the icon `Note`, and no state. This scenario is tested by
+`PdfAnnotation_Text_EntriesAndDefaults_Read`.
+
+**PdfAnnotation_Text_StateWithoutModel_ModelImplied** (boundary): `Marked` and `Unmarked` imply the model `Marked`;
+`Accepted`, `Rejected`, and a vendor state imply `Review`. This scenario is tested by
+`PdfAnnotation_Text_StateWithoutModel_ModelImplied`.
+
+**PdfAnnotation_FreeText_Entries_Read**: `/DA`, `/IT`, `/Q`, and a rich text written as a string, as UTF-8 with a
+non-ASCII letter, and as UTF-16 with a byte order mark are read; a bare annotation has the defaults. This scenario is
+tested by `PdfAnnotation_FreeText_Entries_Read`.
+
+**PdfAnnotation_FreeText_MalformedEntries_Defaults** (error path): a justification of 7, a rich text that is a number,
+and a stream of invalid data read as the defaults or an empty text without throwing. This scenario is tested by
+`PdfAnnotation_FreeText_MalformedEntries_Defaults`.
+
+**PdfAnnotation_CreationDate_ParsedOrKeptAsText**: a PDF date with an offset is parsed, free text is kept as text only,
+and a missing date is null, for annotations of three subtypes. This scenario is tested by
+`PdfAnnotation_CreationDate_ParsedOrKeptAsText`.
+
+**PdfAnnotation_GetReviewState_LatestPerModelByDate_Resolved**: a comment with six state replies written out of date
+order, a chat reply, and a reply of another model resolves to the later `Review` state, the later `Marked` state, their
+authors and dates, and the later change overall; `Replies` lists all seven replies. This scenario is tested by
+`PdfAnnotation_GetReviewState_LatestPerModelByDate_Resolved`.
+
+**PdfAnnotation_GetReviewState_NoDatesOrTies_LaterReplyWins** (boundary): without dates the later reply wins; a creation
+date stands in for a missing modification date; equal dates fall back to position. This scenario is tested by
+`PdfAnnotation_GetReviewState_NoDatesOrTies_LaterReplyWins`.
+
+**PdfAnnotation_GetReviewState_NoStateReplies_Empty** (error path): an annotation without replies, one with only a
+stateless reply, and one with a reply of another state model have the same empty state. This scenario is tested by
+`PdfAnnotation_GetReviewState_NoStateReplies_Empty`.
+
+**PdfAnnotation_GetReviewState_ManyAnnotations_RepliesIndexedOncePerPage** (boundary): 300 comments with one state reply
+each on one page resolve to their own replies' states. This scenario is tested by
+`PdfAnnotation_GetReviewState_ManyAnnotations_RepliesIndexedOncePerPage`.
 
 **PdfAnnotation_UnknownSubtype_ExposedGenerically**: a vendor subtype and a missing subtype, written directly in
 `/Annots`, are base annotations with their dictionary. This scenario is tested by

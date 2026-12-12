@@ -1968,7 +1968,8 @@ reads the metadata afresh; use `GetXmpMetadataDocument` for properties this view
 
 `GetAnnotations` reads the annotations of a page in the order of its `/Annots` array, as typed, read-only objects:
 `PdfLinkAnnotation` for links, `PdfTextMarkupAnnotation` for highlights, underlines, squiggly underlines, and
-strike-outs, `PdfPopupAnnotation` for popups, and `PdfAnnotation` for every other subtype:
+strike-outs, `PdfPopupAnnotation` for popups, `PdfTextAnnotation` for sticky notes and state changes,
+`PdfFreeTextAnnotation` for free text, and `PdfAnnotation` for every other subtype:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -2006,9 +2007,10 @@ foreach (var page in document.Pages)
 Every annotation has its `Subtype`, `Dictionary`, `ObjectId`, `Index` in `/Annots`, `Rectangle` (page space) and
 `DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `Modified` (the parsed `/M` date,
 with the text in `ModifiedText`), `Flags` (`PdfAnnotationFlag`, for example `Hidden` or `Print`), and, for markup
-annotations (`IsMarkup`), `Title`, `Subject`, the linked `Popup`, and the `InReplyTo` annotation with its `ReplyType`.
-`QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so that `BottomLeft`
-to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
+annotations (`IsMarkup`), `Title` (the author), `Subject`, `CreationDate` (the parsed `/CreationDate`, with the text in
+`CreationDateText`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that refer
+to the annotation. `QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so
+that `BottomLeft` to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
 
 A link has an `Action` (`/A`) or a `Destination` (`/Dest`). The actions are `PdfUriAction` (`Uri`), `PdfGoToAction`
 (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileName`, `FileSpecification`, and `NewWindow`; the
@@ -2022,6 +2024,41 @@ Reading never throws for malformed annotations: an `/Annots` entry that is not a
 skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `PdfAnnotationIssue` with its `Index` and
 a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
+
+### Review Comments and Their State
+
+Reviewers write sticky notes (`PdfTextAnnotation`: `Contents`, `Title`, `CreationDate`, `IsOpen`, and `Icon`, `Note` by
+default) and free text (`PdfFreeTextAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and `Justification`). What
+they decided about a comment is not in the comment but in hidden replies: text annotations that name the comment in
+`/IRT` and carry a `State` of a `StateModel` (`Review`: `None`, `Accepted`, `Rejected`, `Cancelled`, `Completed`;
+`Marked`: `Marked`, `Unmarked`; the model is implied from the state when the file leaves it out).
+`GetReviewState` resolves them:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("reviewed.pdf");
+foreach (var page in document.Pages)
+{
+    // Comments are the annotations with text that do not reply to another annotation
+    foreach (var comment in page.GetAnnotations().Where(a => a is PdfTextAnnotation { State: null } or PdfFreeTextAnnotation && a.InReplyTo is null))
+    {
+        var state = comment.GetReviewState();
+        Console.WriteLine($"{comment.Title}: {comment.Contents}");
+        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewDate:d}, marked: {state.Marked}");
+    }
+}
+
+// Reviewer: Please use the term "shall".
+//   Accepted by Alice on 5/6/2024, marked: True
+```
+
+`ReviewState` is the state of the latest `Review` reply (compare with `PdfAnnotationReviewState.Accepted` and the other
+constants; a producer's own state is returned as written), and `Marked` is true for `Marked` and false for `Unmarked`;
+each is null when there is no such reply. The latest reply is the one with the later modification date (else creation
+date), and, when dates are missing or equal, the later one in `/Annots`. `Author` and `Date` are those of the most
+recent change of either model, and `HasState` is false for a comment nobody acted on. The replies of a page are indexed
+once, so resolving every comment of a large page is cheap.
 
 ### Appearance Streams
 
@@ -5353,6 +5390,12 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 - `public sealed class PdfLinkAnnotation : PdfAnnotation`: `Action`, `Destination`, and `QuadPoints`.
 - `public sealed class PdfTextMarkupAnnotation : PdfAnnotation`: `QuadPoints`.
 - `public sealed class PdfPopupAnnotation : PdfAnnotation`: `ParentId`, `Parent`, and `IsOpen`.
+- `public sealed class PdfTextAnnotation : PdfAnnotation`: `IsOpen`, `Icon`, `State`, and `StateModel`.
+- `public sealed class PdfFreeTextAnnotation : PdfAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and
+  `Justification` (`PdfTextJustification`: `Left`, `Center`, `Right`).
+- `PdfAnnotation` also has `CreationDate` and `CreationDateText`, `Replies`, and `GetReviewState()`, which returns the
+  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewDate`, `Marked`, `MarkedAuthor`, `MarkedDate`,
+  `Author`, `Date`, and `HasState`).
 
 `public sealed record PdfAnnotationIssue(int Index, PdfObjectId? ObjectId, string Message)`: a skipped `/Annots` entry.
 
