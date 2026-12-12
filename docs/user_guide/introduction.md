@@ -333,7 +333,9 @@ same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The only option 
 the pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*). There is
 no overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
 their meaning, including the call `Open(stream, password, default)`, which still selects the `shareMemoryStreamBuffer`
-overload.
+overload; this relies on `OverloadResolutionPriorityAttribute`, which needs a C# 13 or later compiler. An older
+compiler reports the ambiguity error CS0121 for that call, so write `Open(stream, password, false)` (or pass a
+`PdfOpenOptions` variable) there.
 
 ## Pages
 
@@ -342,7 +344,10 @@ access, and each page carries the effective values of the inheritable attributes
 `/MediaBox`, `/CropBox`, `/Rotate`, or `/Resources` takes it from the nearest ancestor that does. A damaged page tree
 does not make `Pages` throw (the first release threw `PdfFormatException`): the pages that can be read are returned, a
 document without a usable page tree has none, and `Issues` says what was skipped. Code that caught the exception to
-detect an invalid document should check `Issues` (or call `ValidatePages`) instead.
+detect an invalid document should check `Issues` (or call `ValidatePages`) instead. The signature library does so
+for the revisions it analyzes (a damaged page tree makes the analysis of that revision truncated, as it was when
+reading the pages threw). `PdfLayoutAnalyzer`, and the `pdfkit` commands that read pages (`text`, `info`, `merge`)
+work with the pages that can be read and do not report the damage; check `Issues` first when that matters.
 
 ### Page Geometry
 

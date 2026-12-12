@@ -233,7 +233,9 @@ public sealed partial class PdfDocument
     ///         The overload resolution priority of this overload is lowered so that the call
     ///         <c>Open(stream, password, default)</c>, which an earlier release binds to
     ///         <see cref="Open(Stream, string?, bool)"/>, keeps binding to it; pass an explicit
-    ///         <see cref="PdfOpenOptions"/> (or a variable of that type) to select this overload.
+    ///         <see cref="PdfOpenOptions"/> (or a variable of that type) to select this overload. The lowered priority
+    ///         takes effect only with a C# 13 or later compiler; an older compiler reports the call as ambiguous
+    ///         (error CS0121), so write <c>Open(stream, password, false)</c> there.
     ///     </para>
     /// </remarks>
     /// <param name="stream">The stream holding the PDF file; must be readable.</param>

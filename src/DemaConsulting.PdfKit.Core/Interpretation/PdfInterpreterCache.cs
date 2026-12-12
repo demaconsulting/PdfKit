@@ -25,6 +25,14 @@ namespace DemaConsulting.PdfKit;
 ///         from.
 ///     </para>
 ///     <para>
+///         <b>Font limits and nested runs.</b> A font that a run could not load with its stream because of the run's
+///         font budget is kept in the cache without the stream, so that the run does not try again. When any run
+///         begins, including a nested one, those fonts are dropped from the cache (the internal
+///         <c>RemoveLimitedFonts</c>) and load again with the budget of the run that begins. A nested run's start can
+///         therefore evict fonts the outer run loaded without a stream, and the outer run reloads them, with the
+///         nested run's budget, the next time it needs them.
+///     </para>
+///     <para>
 ///         <b>Lifetime.</b> Fonts are keyed by the document they belong to, so one cache can serve several documents,
 ///         but it keeps the fonts it decoded alive and its entries belong to documents that must not be disposed while
 ///         the cache is used: create a cache for the work on a document and drop it afterwards.

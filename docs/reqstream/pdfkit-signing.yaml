@@ -441,6 +441,7 @@ sections:
           - PdfKitSigning-SignatureByteRange-Malformed
           - PdfKitSigning-CmsSignatureReader-Malformed
           - PdfKitSigning-RevisionChangeAnalyzer-Limits
+          - PdfKitSigning-RevisionChangeAnalyzer-PageTreeDamage
           - PdfKitSigning-SignatureFieldReader-Bounded
           - PdfKitSigning-PdfSignatureVerifier-ChangeOptions
         tests:

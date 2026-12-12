@@ -130,7 +130,7 @@ internal static class RevisionChangeAnalyzer
         {
             using var before = PdfDocument.Open(data[..(int)beforeEnd], password);
             using var after = PdfDocument.Open(data[..(int)revision.EndOffset], password);
-            if (before.IsRepaired || after.IsRepaired)
+            if (before.IsRepaired || after.IsRepaired || HasPageTreeDamage(after))
             {
                 return Truncated(index);
             }
@@ -143,6 +143,24 @@ internal static class RevisionChangeAnalyzer
             return Truncated(index);
         }
     }
+
+    /// <summary>
+    ///     Determines whether the page tree of a document is damaged, so that its page list is partial.
+    /// </summary>
+    /// <remarks>
+    ///     Reading the pages of a damaged tree no longer throws; the damage is reported in
+    ///     <see cref="PdfDocument.Issues"/>. The analysis needs every page (to recognize page objects and their
+    ///     annotation arrays), so a partial page list is treated as the failure it used to be.
+    /// </remarks>
+    /// <param name="document">The document ending at the analyzed revision.</param>
+    /// <returns><see langword="true"/> when pages were skipped or could not be read.</returns>
+    private static bool HasPageTreeDamage(PdfDocument document) =>
+        document.Issues.Any(issue =>
+            issue.Kind is PdfExtractionIssueKind.PageTreeCycle
+                or PdfExtractionIssueKind.SkippedPageTreeNode
+                or PdfExtractionIssueKind.PageAccessFailure
+                or PdfExtractionIssueKind.IssueLimitReached ||
+            (issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "PageTreeDepth"));
 
     /// <summary>
     ///     Counts the values visited while comparing and traversing one revision, so that a single hostile object

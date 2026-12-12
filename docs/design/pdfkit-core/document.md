@@ -57,7 +57,9 @@ consumer needs a single `using` directive for the common types. It contains sixt
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
-`Interpretation` and `Extraction` subsystems' (they use the page, not the other way round); the meaning of XMP
+`Interpretation` and `Extraction` subsystems' (they use the page, not the other way round, except that `PdfDocument` and
+`PdfPage` depend on the `Extraction` subsystem's `PdfTextExtractor` unit, which owns `PdfExtractionIssue`, to report
+document and page damage); the meaning of XMP
 properties (the metadata is exchanged as XML text or an XML document, without schema modeling); writing annotations
 other than links; the logical structure of a tagged document, which is the `StructureWriting` subsystem's (the document
 only gives its builder and completes it at save, and imports and removes the structure of whole pages with the
