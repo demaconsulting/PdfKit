@@ -238,6 +238,14 @@ Opens the verbatim 774-byte repro of the issue (a readable cross-reference table
 `/Encrypt`, and a bare trailer for the same root after `%%EOF`) and asserts that the document is repaired, is not
 encrypted, returns the content `10 10 40 40 re f`, and reports a `ConflictingTrailers` issue.
 
+### Repair: Wrong Offset of the Content and a Later Trailer Without Encrypt
+
+**Test**: `PdfKitCore_Repair_WrongOffsetOfContentAndLaterTrailerWithoutEncrypt_ReadsPlainContent`
+
+Opens the same file with every offset right except the content stream's, so the catalog and the encryption dictionary
+load at their offsets, and asserts that the document is still repaired, not encrypted, returns the content
+`10 10 40 40 re f` rather than garbage, and reports a `ConflictingTrailers` issue.
+
 ### Repair: Unusable Length With a False Endstream
 
 **Test**: `PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent`

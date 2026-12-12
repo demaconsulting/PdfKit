@@ -198,6 +198,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
     private bool _usedFallback;
 
     /// <summary>
+    ///     A value indicating whether the scan made while the store was opened showed trailers for the same root
+    ///     that disagree on <c>/Encrypt</c>, although the table of the file stays in use.
+    /// </summary>
+    private bool _scanShowsConflict;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="ObjectStore"/> class and sets up decryption.
     /// </summary>
     /// <param name="data">The complete file data.</param>
@@ -305,33 +311,11 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public bool IsRepaired => _table.IsRepaired || _usedFallback;
 
     /// <summary>
-    ///     Gets the table of the scan made for the per-object fallback when it shows that the file's own trailer
-    ///     applies an encryption that the trailer deciding for the same root does not.
+    ///     Gets a value indicating whether trailers for one root disagree on <c>/Encrypt</c>: the repair scan found
+    ///     it, or the scan made before the encryption was chosen showed it; the trailer that decided is reported by
+    ///     <see cref="IsEncrypted"/>.
     /// </summary>
-    /// <remarks>
-    ///     A file whose cross-reference table reads but gives wrong offsets is repaired object by object, and the
-    ///     trailer of that table (with its <c>/Encrypt</c>) stays in force, although a later trailer for the same
-    ///     root may have dropped the encryption, which would decrypt plain data into garbage. Only a fallback that
-    ///     has already been used, as the catalog and the encryption dictionary are loaded, is noticed here: the
-    ///     scan exists then at no extra cost.
-    /// </remarks>
-    /// <returns>The scanned table, or <see langword="null"/> when the table of the file stays in use.</returns>
-    private CrossReferenceTable? GetScanWithoutEncryption() =>
-        IsEncrypted &&
-        _usedFallback &&
-        _scan is not null &&
-        !_scan.Trailer.ContainsKey(PdfName.Encrypt) &&
-        _scan.Trailer.Get(PdfName.Root) is PdfReference scanRoot &&
-        Trailer.Get(PdfName.Root) is PdfReference root &&
-        scanRoot.Id == root.Id
-            ? _scan
-            : null;
-
-    /// <summary>
-    ///     Gets a value indicating whether the repair scan found trailers for the same root that disagree on
-    ///     <c>/Encrypt</c>; the trailer that decided is reported by <see cref="IsEncrypted"/>.
-    /// </summary>
-    internal bool HasConflictingEncrypt => _table.HasConflictingEncrypt;
+    internal bool HasConflictingEncrypt => _table.HasConflictingEncrypt || _scanShowsConflict;
 
     /// <summary>
     ///     Gets the notes the repair scan made about tolerated damage, such as an object defined more than once
@@ -446,15 +430,23 @@ internal sealed class ObjectStore : IPdfObjectResolver
         {
             try
             {
+                // An encrypted table is checked before anything is decrypted: when its offsets are wrong, a scan
+                // may show that a trailer for the same root decides the encryption differently
+                var (scan, overrules) = JudgeEncryptedTable(data, table);
+                if (overrules)
+                {
+                    var plain = TryOpenScanned(data, scan!, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+                    if (plain is not null)
+                    {
+                        return plain;
+                    }
+                }
+
                 var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+                store.NoteScan(scan, overrules);
                 if (store.TryFindCatalog())
                 {
-                    // Per-object repair was needed while opening: a scan may show that the file's trailer names an
-                    // encryption that a later trailer for the same root does not
-                    var plain = store.GetScanWithoutEncryption() is { } scan
-                        ? new ObjectStore(data, scan, password, maxObjectStreamCacheBytes, decodes, maxParsedValues)
-                        : null;
-                    return plain is not null && plain.TryFindCatalog() ? plain : store;
+                    return store;
                 }
             }
             catch (PdfFormatException)
@@ -607,6 +599,156 @@ internal sealed class ObjectStore : IPdfObjectResolver
             // Any failure to read the cross-reference data is handled by rebuilding the table
             return null;
         }
+    }
+
+    /// <summary>
+    ///     Decides, before any object is decrypted, whether the scan of the file overrules the encryption of a
+    ///     cross-reference table whose trailer names <c>/Encrypt</c>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         A table that reads but gives wrong offsets is repaired object by object, and the trailer of that
+    ///         table, with its <c>/Encrypt</c>, would stay in force although the trailer that decides for the same
+    ///         root, as the repair scan sees it, may name another encryption dictionary or none, which would
+    ///         decrypt plain data into garbage. The decision is therefore made up front, so the security handler
+    ///         is fixed before any object is decrypted and never changes afterwards: the table's offsets are
+    ///         checked (see <see cref="HasWrongOffset"/>), and only when one is wrong is the file scanned. A file
+    ///         whose table is sound costs one check of each header, and an unencrypted table costs nothing.
+    ///     </para>
+    ///     <para>
+    ///         The scan is only considered when its root is the table's root; it overrules the table when the
+    ///         <c>/Encrypt</c> setting of its trailer differs from the table's (see
+    ///         <see cref="CrossReferenceRepair.SameEncrypt"/>), not only when it has none.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="table">The table read from the file.</param>
+    /// <returns>
+    ///     The scan, or <see langword="null"/> when none was made or its root differs; and whether its encryption
+    ///     setting overrules the table's.
+    /// </returns>
+    private static (CrossReferenceTable? Scan, bool Overrules) JudgeEncryptedTable(
+        ReadOnlyMemory<byte> data,
+        CrossReferenceTable table)
+    {
+        if (!table.Trailer.ContainsKey(PdfName.Encrypt) || !HasWrongOffset(data, table))
+        {
+            return (null, false);
+        }
+
+        CrossReferenceTable scan;
+        try
+        {
+            scan = CrossReferenceRepair.Scan(data);
+        }
+        catch (PdfFormatException)
+        {
+            // A file without any object has nothing to overrule the table
+            return (null, false);
+        }
+
+        return scan.Trailer.Get(PdfName.Root) is PdfReference scanRoot &&
+               table.Trailer.Get(PdfName.Root) is PdfReference root &&
+               scanRoot.Id == root.Id
+            ? (scan, !CrossReferenceRepair.SameEncrypt(table.Trailer.Get(PdfName.Encrypt), scan.Trailer.Get(PdfName.Encrypt)))
+            : (null, false);
+    }
+
+    /// <summary>
+    ///     Determines whether any in-use entry of a table points at something other than the header of its object.
+    /// </summary>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="table">The table.</param>
+    /// <returns><see langword="true"/> when an offset is outside the file or does not hold <c>n g obj</c> for the entry's number.</returns>
+    private static bool HasWrongOffset(ReadOnlyMemory<byte> data, CrossReferenceTable table) =>
+        table.Entries.Any(item =>
+            item.Value.Type == CrossReferenceEntryType.InUse && !IsHeaderAt(data, item.Value.Offset, item.Key));
+
+    /// <summary>
+    ///     Determines whether the header of an object stands at an offset.
+    /// </summary>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="offset">The offset.</param>
+    /// <param name="number">The object number.</param>
+    /// <returns><see langword="true"/> when the offset holds <c>number g obj</c>.</returns>
+    private static bool IsHeaderAt(ReadOnlyMemory<byte> data, long offset, int number)
+    {
+        if (offset < 0 || offset >= data.Length)
+        {
+            return false;
+        }
+
+        try
+        {
+            var lexer = new Lexer(data, (int)offset);
+            var first = lexer.NextToken();
+            var generation = lexer.NextToken();
+            return first.Kind == TokenKind.Integer &&
+                   first.IntegerValue == number &&
+                   generation.Kind == TokenKind.Integer &&
+                   lexer.NextToken().IsKeyword("obj");
+        }
+        catch (Exception exception) when (exception is PdfException || IsUnexpectedFailure(exception))
+        {
+            // Bytes that cannot be read as tokens are not a header
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///     Sets up a store from the scan that overruled the table's encryption, if it leads to a catalog.
+    /// </summary>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="scan">The scanned table.</param>
+    /// <param name="password">The password; null for the empty password.</param>
+    /// <param name="maxObjectStreamCacheBytes">The largest total decoded size of the cached object streams.</param>
+    /// <param name="decodes">The decode allowance of the document.</param>
+    /// <param name="maxParsedValues">The largest number of values parsed for the document.</param>
+    /// <returns>The store, or <see langword="null"/> when the scan's table does not lead to a catalog.</returns>
+    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
+    private static ObjectStore? TryOpenScanned(
+        ReadOnlyMemory<byte> data,
+        CrossReferenceTable scan,
+        string? password,
+        long maxObjectStreamCacheBytes,
+        DecodeAllowance decodes,
+        long maxParsedValues)
+    {
+        try
+        {
+            var store = new ObjectStore(data, scan, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+            if (!store.TryFindCatalog())
+            {
+                return null;
+            }
+
+            // The trailers for the root disagree on /Encrypt, which is what made the scan overrule the table
+            store._scanShowsConflict = true;
+            return store;
+        }
+        catch (PdfFormatException)
+        {
+            // The scan's table does not work either: the file's own table is used as it is
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Keeps the scan made before the encryption was chosen, for the per-object fallback and the issues.
+    /// </summary>
+    /// <param name="scan">The scan, or <see langword="null"/> when none was made.</param>
+    /// <param name="overrules">Whether the scan's encryption setting differs from the table's.</param>
+    private void NoteScan(CrossReferenceTable? scan, bool overrules)
+    {
+        if (scan is null)
+        {
+            return;
+        }
+
+        _scan = scan;
+        _scanned = true;
+        _scanShowsConflict = overrules || scan.HasConflictingEncrypt;
     }
 
     /// <summary>

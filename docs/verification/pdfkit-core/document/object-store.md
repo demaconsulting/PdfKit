@@ -23,8 +23,10 @@ N/A - standard test environment.
   stale.
 - Compressed objects are loaded, including through `/Extends`.
 - Wrong offsets fall back to the scan and mark the repair; objects that cannot be parsed are reported.
-- When the fallback was needed while opening an encrypted file and a later trailer for the same root has no
-  `/Encrypt`, the store is built from the scan and reads the file as plain.
+- Before any object is decrypted, an encrypted table with a wrong offset is checked against a scan: when the scan's
+  trailer for the same root names another `/Encrypt` setting (none, or another dictionary), the store is built from the
+  scan, whichever object has the wrong offset; the disagreement is recorded also when the file's table stays in use,
+  and a sound encrypted table is opened as it is without a scan.
 - Self-referencing lengths are read by searching for `endstream`; self-containing object streams are reported.
 - A chain of 5000 streams whose lengths refer to the next stream is read completely without exhausting the stack,
   also on a 256 KB thread with every cross-reference offset wrong.
@@ -74,6 +76,26 @@ object, and the store then reports a repair. This scenario is tested by
 with wrong offsets whose trailer names `/Encrypt`, followed by a bare trailer for the same root, opens as repaired and
 not encrypted, records the disagreement, and its trailer has no `/Encrypt`. This scenario is tested by
 `ObjectStore_Open_WrongOffsetsAndLaterTrailerWithoutEncrypt_UsesScanWithoutEncryption`.
+
+**ObjectStore_Open_WrongOffsetsAndLaterTrailerWithOtherEncrypt_UsesScanEncryption** (error path): a readable table with
+wrong offsets whose trailer names encryption dictionary 5, followed by a trailer for the same root naming dictionary
+6, opens as repaired and encrypted with dictionary 6, and records the disagreement. This scenario is tested by
+`ObjectStore_Open_WrongOffsetsAndLaterTrailerWithOtherEncrypt_UsesScanEncryption`.
+
+**ObjectStore_Open_WrongOffsetOfLaterObjectAndLaterTrailerWithoutEncrypt_ReadsRecoveredObjectPlain** (error path): only
+a page object has a wrong offset, so the catalog and the encryption dictionary load at their offsets; a later bare
+trailer still makes the store plain, the page is loaded plain by the scan, and the disagreement is recorded. This
+scenario is tested by
+`ObjectStore_Open_WrongOffsetOfLaterObjectAndLaterTrailerWithoutEncrypt_ReadsRecoveredObjectPlain`.
+
+**ObjectStore_Open_WrongOffsetsAndOlderTrailerWithoutEncrypt_KeepsTableAndRecordsConflict** (boundary): when the scan
+decides the same encryption as the table (an older bare trailer disagrees), the store stays encrypted with the
+table's dictionary and the disagreement is recorded. This scenario is tested by
+`ObjectStore_Open_WrongOffsetsAndOlderTrailerWithoutEncrypt_KeepsTableAndRecordsConflict`.
+
+**ObjectStore_Open_EncryptedFileWithCorrectOffsets_KeepsTableWithoutConflict** (boundary): a sound encrypted table with
+a bare trailer after it opens as it is, not repaired and with no disagreement recorded. This scenario is tested by
+`ObjectStore_Open_EncryptedFileWithCorrectOffsets_KeepsTableWithoutConflict`.
 
 **ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException** (error path): an unterminated dictionary at its
 correct offset is reported. This scenario is tested by `ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException`.

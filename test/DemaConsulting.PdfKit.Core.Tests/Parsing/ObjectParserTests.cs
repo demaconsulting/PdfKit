@@ -520,6 +520,51 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that the text <c>stream</c> in a decoy object after a false <c>endstream</c> (in a string, or
+    ///     following text that looks like a dictionary end inside a string) is not taken for a stream object, so
+    ///     the real <c>endstream</c> still ends the payload.
+    /// </summary>
+    /// <param name="decoy">The decoy object body.</param>
+    [Theory]
+    [InlineData("<< /Bogus (stream) >>")]
+    [InlineData("<< /Bogus (>> stream\n) >>")]
+    [InlineData("<< /Bogus 1 >> (stream)")]
+    public void ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyStreamKeyword_TakesEndstreamBeforeEndobj(string decoy)
+    {
+        // Arrange: a payload with a false endstream, then a plain decoy object containing the word stream
+        var data = $"X\nendstream\n3 0 obj\n{decoy}\nendobj\nY";
+        var parser = CreateParser($"4 0 obj\n<< /Length 9999 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");
+
+        // Act: parse the object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the whole payload, flagged as repaired, and the next object is untouched
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.True(parsed.IsStreamLengthRepaired);
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that a stream whose own <c>endobj</c> is missing keeps its first <c>endstream</c> when a plain
+    ///     object and then a genuine stream object follow it.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainThenStreamObject_KeepsFirstEndstream()
+    {
+        // Arrange: no usable length, no endobj, a plain object, and an object with its own stream
+        var parser = CreateParser(
+            "4 0 obj\n<< /Length 1 >>\nstream\nfirst\nendstream\n5 0 obj\n(x)\nendobj\n" +
+            "6 0 obj\n<< >>\nstream\nsecond\nendstream\nendobj\n");
+
+        // Act: parse the first object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: only the first stream's data, and the next header is next
+        Assert.Equal("first", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
     ///     Proves that a stream whose own <c>endobj</c> is missing keeps its first <c>endstream</c> when a plain
     ///     object, not a stream, follows and no <c>endstream</c> is followed by <c>endobj</c>.
     /// </summary>

@@ -62,14 +62,15 @@ internal sealed class ObjectParser
     private const int EndLookAheadBytes = 4096;
 
     /// <summary>
+    ///     The number of value units that may be read after an earlier <c>endstream</c> candidate to see whether a
+    ///     stream object follows it: 65,536.
+    /// </summary>
+    private const long StreamSearchValues = 65536;
+
+    /// <summary>
     ///     The keyword that ends stream data.
     /// </summary>
     private static readonly byte[] EndStreamKeyword = "endstream"u8.ToArray();
-
-    /// <summary>
-    ///     The keyword that starts stream data.
-    /// </summary>
-    private static readonly byte[] StreamKeyword = "stream"u8.ToArray();
 
     /// <summary>
     ///     The keyword that ends an indirect object.
@@ -476,7 +477,7 @@ internal sealed class ObjectParser
         }
 
         // Otherwise the data ends at the end-of-line marker before the endstream keyword that ends the object
-        var found = FindEndStream(span, dataStart);
+        var found = FindEndStream(Lexer.Data, dataStart);
         if (found < 0)
         {
             throw new PdfFormatException("The stream has no 'endstream' keyword.", dataStart);
@@ -499,9 +500,11 @@ internal sealed class ObjectParser
     ///     </para>
     ///     <para>
     ///         An earlier <c>endstream</c> that is followed by another plausible end of the object (an <c>n g obj</c>
-    ///         header, <c>xref</c>, <c>trailer</c>, or <c>startxref</c>) is preferred only when a later object
-    ///         starts a stream of its own before the chosen one: that is a stream whose <c>endobj</c> is missing,
-    ///         and it must not swallow the next object. Without such a stream the header after the earlier
+    ///         header, <c>xref</c>, <c>trailer</c>, or <c>startxref</c>) is preferred only when the text up to the
+    ///         chosen one reads as objects, one of which is a stream object (its dictionary directly followed by
+    ///         <c>stream</c> and an end-of-line marker; see <see cref="ChooseEndStream"/>): that is a stream whose
+    ///         <c>endobj</c> is missing, and it must not swallow the next object. Without such a stream the header
+    ///         after the earlier
     ///         <c>endstream</c> is object text inside the payload, which must not start an object. When no
     ///         <c>endstream</c> is followed by <c>endobj</c>, the first plausible one that starts a token is used,
     ///         then the first plausible one glued to the data (a malformed stream with no end-of-line before the
@@ -509,11 +512,12 @@ internal sealed class ObjectParser
     ///         search stays linear.
     ///     </para>
     /// </remarks>
-    /// <param name="span">The data.</param>
+    /// <param name="data">The data.</param>
     /// <param name="dataStart">The offset of the first data byte.</param>
     /// <returns>The offset of the chosen <c>endstream</c> keyword, or -1 when there is none.</returns>
-    private static int FindEndStream(ReadOnlySpan<byte> span, int dataStart)
+    private static int FindEndStream(ReadOnlyMemory<byte> data, int dataStart)
     {
+        var span = data.Span;
         var first = -1;
         var glued = -1;
         var weak = -1;
@@ -532,7 +536,7 @@ internal sealed class ObjectParser
             {
                 if (atToken)
                 {
-                    return ChooseEndStream(span, dataStart, weak, found);
+                    return ChooseEndStream(data, weak, found);
                 }
 
                 glued = glued < 0 ? found : glued;
@@ -566,24 +570,76 @@ internal sealed class ObjectParser
     ///     Chooses between an <c>endstream</c> followed by <c>endobj</c> and an earlier one followed by another
     ///     plausible end of the object.
     /// </summary>
-    /// <param name="span">The data.</param>
-    /// <param name="dataStart">The offset of the first data byte.</param>
+    /// <remarks>
+    ///     The text between the candidates must read as objects (<c>n g obj</c>, a value, optionally
+    ///     <c>endobj</c>) up to one whose dictionary is directly followed by a <c>stream</c> keyword and an
+    ///     end-of-line marker. A <c>stream</c> token anywhere else, such as a string <c>(stream)</c> in a plain
+    ///     object or in the payload, does not count. The reading is limited to <see cref="StreamSearchValues"/>
+    ///     values, so the cost stays bounded.
+    /// </remarks>
+    /// <param name="data">The data.</param>
     /// <param name="weak">The offset of the earlier candidate, or -1 when there is none.</param>
     /// <param name="strict">The offset of the candidate followed by <c>endobj</c>.</param>
     /// <returns>
-    ///     <paramref name="weak"/> when a <c>stream</c> keyword stands between it and <paramref name="strict"/>
-    ///     (the next object has a stream of its own, so the earlier <c>endstream</c> belongs to a stream without
+    ///     <paramref name="weak"/> when a stream object starts between it and <paramref name="strict"/> (the next
+    ///     object has a stream of its own, so the earlier <c>endstream</c> belongs to a stream without
     ///     <c>endobj</c>); otherwise <paramref name="strict"/>.
     /// </returns>
-    private static int ChooseEndStream(ReadOnlySpan<byte> span, int dataStart, int weak, int strict)
+    private static int ChooseEndStream(ReadOnlyMemory<byte> data, int weak, int strict)
     {
         if (weak < 0)
         {
             return strict;
         }
 
-        var lastStream = Lexer.LastIndexOfKeyword(span[dataStart..strict], StreamKeyword);
-        return lastStream >= 0 && dataStart + lastStream > weak ? weak : strict;
+        // Read the objects after the earlier candidate, never beyond the later one
+        var parser = new ObjectParser(
+            new Lexer(data[..strict], weak + EndStreamKeyword.Length),
+            budget: new ValueBudget(StreamSearchValues));
+        return parser.StartsStreamObject() ? weak : strict;
+    }
+
+    /// <summary>
+    ///     Determines whether the objects from the current position start a stream object before the data ends or
+    ///     stops reading as objects.
+    /// </summary>
+    /// <returns>
+    ///     <see langword="true"/> when an object's dictionary is followed directly by <c>stream</c> and an
+    ///     end-of-line marker; <see langword="false"/> when the text is not a sequence of objects, ends, or
+    ///     exceeds the value limit first.
+    /// </returns>
+    private bool StartsStreamObject()
+    {
+        try
+        {
+            while (true)
+            {
+                Lexer.SkipWhitespaceAndComments();
+                ParseObjectHeader(Lexer.Position, null);
+                var token = Lexer.NextToken();
+                if (token.IsKeyword("endobj"))
+                {
+                    continue;
+                }
+
+                var value = ParseValue(token, 0);
+                if (value is PdfDictionary && Lexer.PeekToken().IsKeyword("stream"))
+                {
+                    Lexer.NextToken();
+                    return SkipStreamEndOfLine(Lexer.Data.Span, Lexer.Position) > Lexer.Position;
+                }
+
+                if (Lexer.PeekToken().IsKeyword("endobj"))
+                {
+                    Lexer.NextToken();
+                }
+            }
+        }
+        catch (PdfFormatException)
+        {
+            // Not a sequence of objects: the text before the later candidate is stream data
+            return false;
+        }
     }
 
     /// <summary>

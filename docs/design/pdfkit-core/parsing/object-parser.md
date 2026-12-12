@@ -63,16 +63,18 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
      ends just before `endstream`; whitespace and `%` comments may lie between the data and the keyword.
   5. Otherwise the data ends at the `endstream` keyword chosen by the search below, less one end-of-line marker. An
      unresolvable reference, a missing object, a cycle, and a direct length that does not end at `endstream` all fall
-     back this way, by the same rule. The search takes the first `endstream` that starts a token (the byte before it
-     is whitespace, a delimiter, or the start of the data, so the tail of a longer word is not taken) and is followed
+     back this way, by the same rule. The search takes the first `endstream` that starts a token (the byte before it is
+     whitespace, a delimiter, or the start of the data, so the tail of a longer word is not taken) and is followed
      (after whitespace and comments, within 4,096 bytes) by `endobj` or the end of the data. An earlier `endstream`
-     followed by `xref`, `trailer`, `startxref`, or an `n g obj` header is preferred only when a `stream` keyword
-     stands between it and the chosen one, which means that the next object has a stream of its own and the earlier
-     stream lacks its `endobj`; otherwise the header after the earlier `endstream` is object text inside the data and
-     does not start an object. When no `endstream` is followed by `endobj`, the first one followed by those other
-     ends is taken (so a stream whose own `endobj` is missing does not swallow the next object); failing that, the
-     first such candidate glued to the data (a malformed stream with no end-of-line before the keyword); failing
-     that, the first `endstream`.
+     followed by `xref`, `trailer`, `startxref`, or an `n g obj` header is preferred only when the text between it and
+     the chosen one reads as objects (`n g obj`, a value, an optional `endobj`) up to one whose dictionary is directly
+     followed by `stream` and an end-of-line marker, which means that a following object has a stream of its own and the
+     earlier stream lacks its `endobj` (the reading is limited to 65,536 value units and stops at text that is not an
+     object, so a `stream` inside a string or other value never counts); otherwise the header after the earlier
+     `endstream` is object text inside the data and does not start an object. When no `endstream` is followed by
+     `endobj`, the first one followed by those other ends is taken (so a stream whose own `endobj` is missing does not
+     swallow the next object); failing that, the first such candidate glued to the data (a malformed stream with no
+     end-of-line before the keyword); failing that, the first `endstream`.
   6. Consume `endobj` when present.
 - *Postconditions*: stream data is a slice of the lexer memory; nothing is decrypted.
 

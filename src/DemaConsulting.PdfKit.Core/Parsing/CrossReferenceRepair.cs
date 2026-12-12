@@ -756,7 +756,7 @@ internal static class CrossReferenceRepair
     ///     <see langword="true"/> when both are absent, or both are present and, if both are references, name the
     ///     same object.
     /// </returns>
-    private static bool SameEncrypt(PdfObject? left, PdfObject? right) =>
+    internal static bool SameEncrypt(PdfObject? left, PdfObject? right) =>
         left is null || right is null
             ? left is null && right is null
             : left is not PdfReference a || right is not PdfReference b || a.Id == b.Id;

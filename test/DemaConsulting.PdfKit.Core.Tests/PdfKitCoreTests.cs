@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using DemaConsulting.FileScope;
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
@@ -427,6 +428,44 @@ public partial class PdfKitCoreTests
         Assert.False(document.IsEncrypted);
         Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
         Assert.Contains(issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+    }
+
+    /// <summary>
+    ///     Proves that the encryption is decided before any object is decrypted: only the content stream has a wrong
+    ///     offset in a readable table, so the catalog and the encryption dictionary load normally, and a later bare
+    ///     trailer for the same root still makes the document plain, with the content intact and the disagreement
+    ///     reported.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Repair_WrongOffsetOfContentAndLaterTrailerWithoutEncrypt_ReadsPlainContent()
+    {
+        // Arrange: every offset is right except object 4's, and a bare trailer follows %%EOF
+        var objects =
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+            "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <2055C756C72E1AD702608E8196ACAD447AD32D17CFF583235F6DD15FED7DAB67> " +
+            "/U <ADDF9B12364980BC9F7B53B24C9C804C6078666D88B05B9F78C94907DCF0AEBD> /P -3904 >>\nendobj\n";
+        string Entry(string header, bool wrong) =>
+            string.Create(CultureInfo.InvariantCulture, $"{(wrong ? 5 : objects.IndexOf(header, StringComparison.Ordinal)):D10} 00000 n \n");
+        var data = PdfTestFileBuilder.Latin1(
+            objects +
+            "xref\n0 6\n0000000000 65535 f \n" +
+            Entry("1 0 obj", false) + Entry("2 0 obj", false) + Entry("3 0 obj", false) + Entry("4 0 obj", true) + Entry("5 0 obj", false) +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>] >>\n" +
+            $"startxref\n{objects.Length}\n%%EOF\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: open the file and read the page content and the issues
+        using var document = PdfDocument.Open(data);
+
+        // Assert: repaired and plain, the content intact, and one issue about the trailers
+        Assert.True(document.IsRepaired);
+        Assert.False(document.IsEncrypted);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Contains(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
     }
 
     /// <summary>

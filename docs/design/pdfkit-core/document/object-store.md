@@ -29,7 +29,8 @@ An instance per document holds:
 - the set of object numbers being loaded, whose size is the current nesting depth of loads;
 - the value budget (`ObjectParser.ValueBudget`) shared by all its parsers, and the units kept by the loads completed
   inside the current load;
-- the lazily computed scan table for the per-object fallback, and whether it was used;
+- the scan table for the per-object fallback, made when the encryption was decided or on first need, whether it was
+  used, and whether that scan showed trailers disagreeing on `/Encrypt`;
 - the catalog found when the store was opened.
 
 Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the handler's `PdfEncryptionInfo`, null when
@@ -37,7 +38,8 @@ not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
 used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
 budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as an object defined more than once, and
 `RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes, and
-`HasConflictingEncrypt` (internal) forwards the repair scan's finding that trailers for one root disagree on `/Encrypt`;
+`HasConflictingEncrypt` (internal) forwards the finding of the repair scan, or of the scan made before the encryption
+was chosen, that trailers for one root disagree on `/Encrypt`;
 `PdfDocument.Issues` reports them as issues.
 
 Limits:
@@ -88,14 +90,20 @@ a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory
 **Open(data, password)**: creates the store.
 
 1. Read the table with `CrossReferenceReader.Read`; any `PdfException` or unexpected exception means no table.
-2. With a table, construct the store and look for the catalog: the trailer's `/Root` must resolve to a dictionary.
-   A `PdfFormatException` while doing so, or no catalog, abandons the table. When the store is encrypted, the
-   per-object fallback was used while it was opened (so the scan table exists), and the scan's trailer names the same
-   `/Root` but has no `/Encrypt` (a later trailer without it decided), a second store is constructed from the scan
-   table instead, so that plain data is not decrypted into garbage; the scan reports the disagreement as
-   `HasConflictingEncrypt`. A fallback first needed after opening is not noticed: the scan is not made for every
-   encrypted document.
-3. Otherwise construct the store from `CrossReferenceRepair.Scan` and look for the catalog again; without one, throw
+2. With a table whose trailer names `/Encrypt`, decide the encryption before any object is decrypted: check that
+   every in-use entry's offset holds `n g obj` for its number (an unencrypted table costs nothing, and a sound
+   encrypted table costs one header check per entry). Only when an offset is wrong is the file scanned, once; the
+   scan is kept for the per-object fallback. When the scan's trailer names the same `/Root` but another `/Encrypt`
+   setting (none, or a different encryption dictionary, as `CrossReferenceRepair.SameEncrypt` judges), a store is
+   constructed from the scan table instead, so that plain data is not decrypted into garbage or with another
+   dictionary; the scan reports the disagreement as `HasConflictingEncrypt`. When the scan decides the same setting,
+   the file's table stays in use, and a disagreement the scan saw between other trailers is still recorded
+   (`HasConflictingEncrypt` also reports the scan made here). The security handler is thus fixed before any object is
+   decrypted and never replaced afterwards, however late a wrong offset would otherwise have been noticed.
+3. Construct the store from the table (a scan table that leads to no catalog is dropped for it) and look for the
+   catalog: the trailer's `/Root` must resolve to a dictionary. A `PdfFormatException` while doing so, or no catalog,
+   abandons the table.
+4. Otherwise construct the store from `CrossReferenceRepair.Scan` and look for the catalog again; without one, throw
    `PdfFormatException`.
 
 Construction calls `StandardSecurityHandler.FromTrailer(trailer, password, this)`; while it runs the handler field is

@@ -270,6 +270,92 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that when the table's offsets are wrong, a scan whose trailer for the same root names another
+    ///     encryption dictionary (not merely none) overrules the table's, and the disagreement is recorded.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_WrongOffsetsAndLaterTrailerWithOtherEncrypt_UsesScanEncryption()
+    {
+        // Arrange: the table's trailer names encryption dictionary 5, a later trailer for the root names 6
+        var data = BuildWrongOffsetFile(
+            "/Encrypt 5 0 R",
+            "trailer\n<< /Size 7 /Root 1 0 R /Encrypt 6 0 R /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>] >>\n",
+            3);
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: repaired, encrypted with the scan's dictionary, and the disagreement recorded
+        Assert.True(store.IsRepaired);
+        Assert.True(store.IsEncrypted);
+        Assert.Equal(6, Assert.IsType<PdfReference>(store.Trailer.Get(PdfName.Encrypt)).Id.Number);
+        Assert.True(store.HasConflictingEncrypt);
+    }
+
+    /// <summary>
+    ///     Proves that the encryption is chosen before any object is decrypted: when the catalog and the
+    ///     encryption dictionary load at their offsets and only a later object has a wrong offset, a later trailer
+    ///     without <c>/Encrypt</c> still decides, so the object recovered by the scan is not decrypted into garbage.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_WrongOffsetOfLaterObjectAndLaterTrailerWithoutEncrypt_ReadsRecoveredObjectPlain()
+    {
+        // Arrange: only object 3 has a wrong offset, and a bare trailer for the same root follows
+        var data = BuildWrongOffsetFile("/Encrypt 5 0 R", "trailer\n<< /Size 7 /Root 1 0 R >>\n", 3);
+
+        // Act: open the store, then load the object with the wrong offset
+        var store = ObjectStore.Open(data, null);
+        var page = store.GetObject(new PdfObjectId(3, 0));
+
+        // Assert: plain, the recovered object intact, and the disagreement recorded
+        Assert.False(store.IsEncrypted);
+        Assert.True(store.HasConflictingEncrypt);
+        Assert.Equal(new PdfName("Page"), Assert.IsType<PdfDictionary>(page).Get(PdfName.Type));
+    }
+
+    /// <summary>
+    ///     Proves that when the table's offsets are wrong and the scan decides the same encryption, the file's table
+    ///     stays in use, and an older trailer without <c>/Encrypt</c> is still recorded as a disagreement.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_WrongOffsetsAndOlderTrailerWithoutEncrypt_KeepsTableAndRecordsConflict()
+    {
+        // Arrange: a bare trailer for the root comes first, then the table's trailer and a final one with /Encrypt
+        var encrypt = "/Encrypt 5 0 R /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>]";
+        var data = BuildWrongOffsetFile(
+            "/Encrypt 5 0 R",
+            $"trailer\n<< /Size 7 /Root 1 0 R {encrypt} >>\n",
+            3,
+            "trailer\n<< /Size 7 /Root 1 0 R >>\n");
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: still encrypted with the table's dictionary, and the disagreement recorded
+        Assert.True(store.IsEncrypted);
+        Assert.Equal(5, Assert.IsType<PdfReference>(store.Trailer.Get(PdfName.Encrypt)).Id.Number);
+        Assert.True(store.HasConflictingEncrypt);
+    }
+
+    /// <summary>
+    ///     Proves that a well-formed encrypted file is opened with its own table and reports no disagreement.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_EncryptedFileWithCorrectOffsets_KeepsTableWithoutConflict()
+    {
+        // Arrange: the same file with every offset correct and a bare trailer after it
+        var data = BuildWrongOffsetFile("/Encrypt 5 0 R", "trailer\n<< /Size 7 /Root 1 0 R >>\n", 0);
+
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: encrypted, not repaired, and no disagreement is looked for
+        Assert.True(store.IsEncrypted);
+        Assert.False(store.IsRepaired);
+        Assert.False(store.HasConflictingEncrypt);
+    }
+
+    /// <summary>
     ///     Proves that an object that cannot be parsed at its entry or anywhere else is reported.
     /// </summary>
     [Fact]
@@ -926,6 +1012,60 @@ public class ObjectStoreTests
         Assert.False(ObjectStore.IsUnexpectedFailure(new PdfFormatException("damaged")));
         Assert.False(ObjectStore.IsUnexpectedFailure(new ObjectDisposedException("document")));
         Assert.False(ObjectStore.IsUnexpectedFailure(new OutOfMemoryException()));
+    }
+
+    /// <summary>
+    ///     Builds a file whose encryption dictionaries (5 and 6) are stored in the clear, whose page (3) is a plain
+    ///     dictionary, and whose cross-reference table may give a wrong offset for one object; the table's trailer
+    ///     names <c>/Encrypt</c>.
+    /// </summary>
+    /// <param name="tableTrailerEntries">The entries of the table's trailer after <c>/Root</c>.</param>
+    /// <param name="finalTrailer">The bare trailer text after <c>%%EOF</c>.</param>
+    /// <param name="wrongObject">The object number given a wrong offset, or 0 for none.</param>
+    /// <param name="olderTrailer">The text between the objects and the table, or empty.</param>
+    /// <returns>The file bytes.</returns>
+    private static byte[] BuildWrongOffsetFile(
+        string tableTrailerEntries,
+        string finalTrailer,
+        int wrongObject,
+        string olderTrailer = "")
+    {
+        const string encryption =
+            "<< /Filter /Standard /V 1 /R 2 /O <2055C756C72E1AD702608E8196ACAD447AD32D17CFF583235F6DD15FED7DAB67> " +
+            "/U <ADDF9B12364980BC9F7B53B24C9C804C6078666D88B05B9F78C94907DCF0AEBD> /P -3904 >>";
+        var objects = new StringBuilder("%PDF-1.7\n");
+        var offsets = new Dictionary<int, int>();
+        foreach (var (number, body) in new[]
+                 {
+                     (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                     (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+                     (3, "<< /Type /Page /Parent 2 0 R >>"),
+                     (5, encryption),
+                     (6, encryption),
+                 })
+        {
+            offsets[number] = objects.Length;
+            objects.Append(CultureInfo.InvariantCulture, $"{number} 0 obj\n{body}\nendobj\n");
+        }
+
+        objects.Append(olderTrailer);
+        var xref = new StringBuilder("xref\n0 7\n0000000000 65535 f \n");
+        foreach (var number in new[] { 1, 2, 3, 4, 5, 6 })
+        {
+            if (number == 4)
+            {
+                xref.Append("0000000000 00000 f \n");
+                continue;
+            }
+
+            var offset = number == wrongObject ? 5 : offsets[number];
+            xref.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        var text = objects.ToString() + xref +
+            $"trailer\n<< /Size 7 /Root 1 0 R {tableTrailerEntries} /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>] >>\n" +
+            $"startxref\n{objects.Length}\n%%EOF\n" + finalTrailer;
+        return PdfTestFileBuilder.Latin1(text);
     }
 
     /// <summary>
