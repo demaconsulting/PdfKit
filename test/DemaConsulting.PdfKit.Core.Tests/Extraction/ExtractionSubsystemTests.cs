@@ -496,4 +496,37 @@ public class ExtractionSubsystemTests
         Assert.Equal(10, filled.Letters.Count);
         Assert.Equal(1, Assert.Single(filled.Issues).Count);
     }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem gives the typed image parameters: a CMYK JPEG's inverted decode array
+    ///     is returned as stored with four components and an intent, and an image with a decode array of the wrong
+    ///     length is listed without it and reported once as an image defect with the page.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported()
+    {
+        // Arrange: an inverted CMYK image with an intent, and an RGB image with only two decode values
+        var data = new byte[] { 0, 0, 0, 0 };
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0] /Intent /Saturation", data)
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Decode [0 1]", data));
+
+        // Act: list the images through the extractor and read its issues
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+
+        // Assert: the CMYK image's parameters as stored
+        Assert.Equal([1.0, 0, 1, 0, 1, 0, 1, 0], images[0].DecodeArray);
+        Assert.Equal((4, "Saturation"), (images[0].ComponentCount, images[0].Intent!.Value));
+
+        // Assert: the RGB image is listed without the unusable array, which is reported once for the page
+        Assert.Null(images[1].DecodeArray);
+        Assert.Equal(3, images[1].ComponentCount);
+        var issue = Assert.Single(extractor.Issues);
+        Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
+    }
 }

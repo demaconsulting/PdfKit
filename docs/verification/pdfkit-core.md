@@ -78,6 +78,11 @@ are:
   independent `PdfTestFileBuilder`, so each entry is visible in the test) with a compressed attachment in the name
   tree, opened with `PdfDocument`. Expected values are the name, description, media type, size, and bytes written. The
   test resides in `PdfKitCoreTests.EmbeddedFiles.cs`.
+- **Page labels and typed metadata**: hand-written files from the `PageLabelTestFile` and `XmpTestPackets` helpers
+  (written in PDF syntax and XML text by the independent `PdfTestFileBuilder`, so each entry is visible in the test),
+  opened with `PdfDocument`: a book with Roman front matter and a decimal body, and a PDF/A-2b file with element-form
+  metadata. Expected values are the labels and the properties written. The tests reside in
+  `PdfKitCoreTests.Metadata.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -951,6 +956,23 @@ description, a media type written as `application#2Fxml`, the relationship `Data
 attachments. Asserts the file found by name with its description, media type, relationship, and size, the name tree as
 its only source, the decoded bytes equal to the bytes written (also through `OpenRead`), a limit of ten bytes refused
 with `PdfFormatException`, no issues, and an empty list for the plain file.
+
+### Page Labels: Roman Then Decimal Resolved Both Ways
+
+**Test**: `PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays`
+
+Opens a hand-written six-page document whose labels are lowercase Roman numerals for the first two pages and decimal
+numbers from the third, and one without labels. Asserts the labels `i ii 1 2 3 4` read from the pages, the label `2`
+found at index 3 and `ii` at index 1, the decimal labels `1 2`, and no page label snapshot for the plain document.
+
+### Typed Metadata: PDF/A File Read Through Typed Accessors
+
+**Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`
+
+Opens a hand-written file with an element-form XMP packet (a PDF/A-2u claim, a title, two creators, a date, a creator
+tool, a producer) and the catalog language `en-US`, and one whose metadata is not XML. Asserts the identification
+`PDF/A-2u`, the title, tool, producer, creators, and date, the language, no issues, and for the damaged file an
+information that is not well-formed with issues and no exception.
 
 ### Annotation Appearance: Widget States Selected and Mapped
 

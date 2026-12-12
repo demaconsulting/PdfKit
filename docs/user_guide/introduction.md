@@ -370,6 +370,48 @@ for the revisions it analyzes (a damaged page tree makes the analysis of that re
 reading the pages threw). `PdfLayoutAnalyzer`, and the `pdfkit` commands that read pages (`text`, `info`, `merge`)
 work with the pages that can be read and do not report the damage; check `Issues` first when that matters.
 
+### Page Labels
+
+Printed page numbers rarely equal the position of a page in the file: front matter is numbered with Roman numerals, the
+body restarts at 1, an appendix has a prefix. `GetPageLabel(index)` gives the label of a page as a viewer shows it, and
+`PdfPage.Label` gives the same for a page you hold; `TryGetPageIndex(label, out index)` finds the first page that has a
+label. A document without page labels labels its pages with their decimal page numbers, so the calls work for every
+document:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("book.pdf");
+foreach (var page in document.Pages)
+{
+    Console.WriteLine($"page {page.Index + 1}: {page.Label}");
+}
+
+if (document.TryGetPageIndex("iv", out var index))
+{
+    Console.WriteLine($"label iv is page {index + 1}"); // label iv is page 4
+}
+
+// page 1: i
+// page 2: ii
+// ...
+```
+
+`PageLabels` is the snapshot (null when the catalog has no `/PageLabels` number tree): a read-only list of
+`PdfPageLabelRange` records in order of start page, each with the `StartPageIndex`, the `Style`
+(`PdfPageLabelStyle`: `DecimalArabic`, `UpperRoman`, `LowerRoman`, `UpperLetters`, `LowerLetters`, or `None`), the
+`Prefix`, and the `FirstNumber`. The number of a page is the range's first number plus the page's distance from the
+start of the range. Roman numerals use the subtractive notation; letters count A to Z, then AA to ZZ. A range without a
+style labels each of its pages with its prefix alone, so labels can repeat, and the reverse lookup returns the first
+page. A page before the first range (a file whose first range does not start at the first page) has its decimal page
+number. Comparisons are ordinal.
+
+Reading never throws for a damaged tree: a range that cannot be read is skipped or read with defaults and reported in
+`PageLabels.Issues` (kind `MetadataDefect`), and the number tree, the number of ranges (100,000), the prefix length
+(1,024 characters), and the length of a Roman or letter numeral (a larger number is written in decimal digits) are
+bounded, with `IsTruncated` and a `LimitReached` issue when a limit cuts the reading short. The snapshot does not
+follow later edits of the document, in particular not the insertion or removal of pages.
+
 ### Page Geometry
 
 `MediaBox` and `CropBox` are `PdfRectangle` values in points (1/72 inch). The crop box defaults to the media box and
@@ -464,6 +506,13 @@ if (PdfDate.TryParse("D:20240131154500+01'00'", out var date))
 {
     Console.WriteLine(date.ToString("O")); // 2024-01-31T15:45:00.0000000+01:00
 }
+```
+
+`Language` is the document language, the catalog's `/Lang` entry (for example `en-US`), or `null` when the entry is
+absent, empty, or not a string; the value is not checked to be a valid language tag:
+
+```csharp
+Console.WriteLine(document.Language ?? "(no language)"); // en-US
 ```
 
 ## Low-Level Objects
@@ -1237,6 +1286,17 @@ page draws, a form's own resources (else those of the content that draws it) for
 dictionary an undrawn image was listed from. A consumer that decodes an inline image reads the color spaces its
 `/ColorSpace` name refers to from `Resources` (`ColorSpace` is already resolved through them).
 
+`DecodeArray` is the image's `/Decode` array as numbers, exactly as stored (a CMYK JPEG that some producers invert has
+`[1 0 1 0 1 0 1 0]`), or `null` when the image has none or the array cannot be used: it must have two finite numbers for
+each color component. `ComponentCount` is the number of color components of the samples (1 for a stencil mask and for
+gray, indexed, and separation spaces, 3 for RGB and Lab, 4 for CMYK, the profile's `/N` for ICC based spaces, the number
+of colorants for DeviceN; `null` when it cannot be told, for example JPEG 2000 data without a color space), and `Intent`
+is the rendering intent name (`/Perceptual`, `/Saturation`, `/RelativeColorimetric`, or `/AbsoluteColorimetric`), or
+`null`. The raw entry stays in `Dictionary` (the property cannot be named `Decode`, which is the method that decodes the
+data). An unusable `/Decode` array is not hidden silently: the image is still listed, and a `PdfImageExtractor` you ran
+yourself has one `ImageDefect` warning in `Issues` for each such image dictionary, with the page and the image object;
+the static `Extract` returns only the images.
+
 `EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, ASCII hex, ASCII 85,
 and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
 and Filters*): JPEG data comes back as the bytes of a JPEG file, and JPEG 2000, CCITT fax, and JBIG2 data stay encoded
@@ -1665,6 +1725,50 @@ resources; metadata that is not well-formed XML throws `PdfFormatException`.
 writes it as a new, uncompressed UTF-8 metadata stream named by the catalog; saving never compresses metadata, so tools
 that scan files for XMP packets find it. `RemoveXmpMetadata` removes the catalog's entry. PdfKit does not keep the XMP
 metadata and the document information (`Info`) in step: update both when both should change.
+
+### Typed XMP Properties
+
+`GetXmpInfo` reads the properties applications ask for most and gives them typed, so you do not have to walk the RDF
+yourself, and unlike the two methods above it never throws for metadata it cannot read:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("archive.pdf");
+if (document.GetXmpInfo() is { } info)
+{
+    Console.WriteLine(info.Title);                      // Quarterly Report
+    Console.WriteLine(string.Join(", ", info.Creators)); // Ada Lovelace, Grace Hopper
+    Console.WriteLine(info.CreateDate);                 // 3/5/2024 10:20:30 AM +02:00
+    Console.WriteLine(info.PdfA?.ToString() ?? "not PDF/A"); // PDF/A-2b
+    Console.WriteLine(info.PdfUaPart);                  // 1
+    foreach (var issue in info.Issues)
+    {
+        Console.WriteLine($"{issue.Severity}: {issue.Message}");
+    }
+}
+```
+
+`GetXmpInfo` returns `null` only when the document has no metadata stream. The `PdfXmpInfo` has the Dublin Core
+`Title`, `Description`, `Rights`, `Creators`, `Subjects`, `Languages`, and `Date`; the XMP Basic `CreatorTool`,
+`CreateDate`, and `ModifyDate`; the PDF schema `Producer` and `Keywords`; and the identification `PdfA`
+(`PdfAIdentification` with `Part`, `Conformance`, `Revision`, and `Amendment`, and a `ToString` such as `PDF/A-2b`),
+`PdfUaPart`, and `PdfUaRevision`. A property the metadata does not have is `null` (a list is empty). The values are what
+the metadata claims; PdfKit does not check that the file conforms to PDF/A or PDF/UA.
+
+Each property is read from either form writers produce: an attribute of an `rdf:Description`, or a child element that is
+simple text or an `rdf:Alt`, `rdf:Seq`, or `rdf:Bag` of `rdf:li` items. Every description of the packet is searched, and
+the `x:xmpmeta` wrapper is not required. A language alternative (`Title`, `Description`, `Rights`) is its `x-default`
+item, or its first item when there is none. A property that occurs more than once uses its first occurrence. Dates are
+XMP dates (`2024`, `2024-03`, `2024-03-05`, or with a time, a fraction of a second, and `Z` or `+hh:mm`); an absent
+field is the earliest value and an absent offset is UTC, as for `PdfDate`.
+
+Metadata in real files is often damaged, so the object reports what it could not read instead of throwing: a stream that
+cannot be decoded, text that is not XML, or a document type definition gives `IsWellFormed` `false`, no properties, and
+one `MetadataDefect` issue; a value that is not a number or a date, a repeated property, and a cut value are issues too,
+and the property is read as absent. The reading is bounded: 1,000 descriptions, 1,000 items of a property, and 65,536
+characters of a value, with `IsTruncated` and a `LimitReached` issue when the description limit is reached. Each call
+reads the metadata afresh; use `GetXmpMetadataDocument` for properties this view does not have.
 
 ## Annotations and Links
 
@@ -4471,6 +4575,12 @@ new.
   when there is none.
 - `void SetXmpMetadata(string xml)` and `void SetXmpMetadata(XDocument document)`: write new, uncompressed metadata.
 - `void RemoveXmpMetadata()`: removes the catalog's `/Metadata` entry.
+- `PdfXmpInfo? GetXmpInfo()`: the typed view of the XMP metadata; `null` when there is none; never throws for metadata
+  it cannot read (see *Typed XMP Properties*).
+- `string? Language`: the catalog's `/Lang` text, or `null`.
+- `PdfPageLabels? PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
+  pageIndex)`: the page label snapshot (`null` without labels), the label of a page (the decimal page number without
+  labels), and the first page that has a label (see *Page Labels*).
 - `void Dispose()`: releases the file data and the cached objects.
 
 ### PdfPage
@@ -4478,6 +4588,8 @@ new.
 `public sealed class PdfPage`: one page with its effective attributes.
 
 - `int Index`: the zero-based position of the page.
+- `string Label`: the label of the page as a viewer shows it (see *Page Labels*); the decimal page number without
+  labels.
 - `PdfObjectId? ObjectId`: the identifier of the page object, or `null` for a direct page dictionary.
 - `PdfDictionary Dictionary`: the page dictionary as stored, without inherited entries.
 - `PdfRectangle MediaBox { get; set; }` and `PdfRectangle CropBox { get; set; }`: the effective page boundaries;
@@ -4936,8 +5048,10 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `public sealed class PdfPageImage`: one image; `Source` (`PdfPageImageSource`: `XObject` or `Inline`), `ResourceName`,
 `ObjectId`, `Stream`, `Dictionary`, `Resources` (the resources of the content stream the image came from, or `null`),
 `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
-`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `EncodedData`, `IsDrawn`, `Placement`, `Quad`,
-`Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and `PdfStreamDecodeResult Decode()`.
+`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray` (`IReadOnlyList<double>?`, the usable
+`/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
+`Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
+`PdfStreamDecodeResult Decode()`.
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 
@@ -5003,6 +5117,19 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
 (`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
 string? FieldType, int? Order, bool IsVisible, bool IsEditable)`.
+
+### PdfPageLabels and PdfXmpInfo
+
+`public sealed class PdfPageLabels : IReadOnlyList<PdfPageLabelRange>`: `Count`, the indexer, `string GetLabel(int
+pageIndex)`, `bool TryGetPageIndex(string label, out int pageIndex)`, `IsTruncated`, and `Issues`.
+`public sealed record PdfPageLabelRange(int StartPageIndex, PdfPageLabelStyle Style, string? Prefix, int FirstNumber)`.
+`public enum PdfPageLabelStyle`: `None`, `DecimalArabic`, `UpperRoman`, `LowerRoman`, `UpperLetters`, `LowerLetters`.
+
+`public sealed class PdfXmpInfo`: `IsWellFormed`, `IsTruncated`, `Issues`, `Title`, `Description`, `Rights`,
+`IReadOnlyList<string> Creators`, `Subjects`, and `Languages`, `DateTimeOffset? Date`, `CreatorTool`,
+`DateTimeOffset? CreateDate` and `ModifyDate`, `Producer`, `Keywords`, `PdfAIdentification? PdfA`, `int? PdfUaPart`, and
+`int? PdfUaRevision`. `public sealed record PdfAIdentification(int Part, string? Conformance, int? Revision, string?
+Amendment)` with a `ToString` such as `PDF/A-2b`.
 
 ### PdfAction and PdfDestination
 

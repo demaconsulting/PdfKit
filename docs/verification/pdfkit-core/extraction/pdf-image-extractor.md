@@ -28,6 +28,9 @@ N/A - standard test environment; all inputs are created in memory.
 - Images are listed per draw, in forms too, with marked content; undrawn images are listed only when asked.
 - The parameters of an image drawn many times, the filter list and an inline image's dictionary included, are read
   once and shared by its draws.
+- The /Decode array is returned as stored when it has the right number of finite numbers, the number of color
+  components is told for each color space family, and the rendering intent is returned; an unusable /Decode array is
+  not returned and is reported once per image dictionary with the page and the object.
 - A null page is refused.
 - An image limit of the interpreter is reported as one limit issue that names the option and its value, with the page
   index and the operation; a page within its limits has no issues.
@@ -131,3 +134,18 @@ straddling the edge are not outside and one beyond is. This scenario is tested b
 **PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged**: an image drawn with fill alpha 0 is transparent,
 one flattened to a line is zero-sized, and an opaque one is visible. This scenario is tested by
 `PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged`.
+
+**PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues**: eight images give their decode arrays as stored
+(an inverted RGB array, the CMYK array `[1 0 1 0 1 0 1 0]`, a stencil mask's `[1 0]`, real numbers, a DeviceN array, and
+the array of an image whose component count is unknown), no array for an indexed image and for JPEG 2000 data without a
+color space, the component counts 3, 4, 1, 3, 2, 1 for RGB, CMYK, a stencil mask, an ICC profile with `/N 3`, DeviceN
+with two colorants, and an indexed space, null for the JPEG 2000 image and for an ICC profile with `/N 2`, the intent
+`Perceptual` for the one image that has it and none for the others, and no issues. This scenario is tested by
+`PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues`.
+
+**PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage** (error path): an RGB image with two decode
+values (drawn twice), a gray image whose `/Decode` is a number, an RGB image with a name among its decode values, JPEG
+2000 data with three values, and an inline image with four values for one component are all listed with no decode
+array, and five `ImageDefect` warnings are recorded, one for each image dictionary (the one drawn twice once), each
+with page index 0, the image object (none for the inline image), and a message that names the image and the problem.
+This scenario is tested by `PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage`.

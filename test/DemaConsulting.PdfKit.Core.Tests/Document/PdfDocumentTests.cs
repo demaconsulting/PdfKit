@@ -64,6 +64,75 @@ public class PdfDocumentTests
         Assert.Same(files, again);
         Assert.Throws<ObjectDisposedException>(() => document.EmbeddedFiles);
     }
+
+    /// <summary>
+    ///     Proves that the language member is the catalog's <c>/Lang</c> text, null when it is absent, empty, or not a
+    ///     string, never throws for a damaged value, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Language_CatalogLang_TextOrNull()
+    {
+        // Arrange: documents with a language, a UTF-16 language, an empty one, a number, a missing reference, and none
+        using var english = PageLabelTestFile.Open(1, "/Lang (en-US)");
+        using var utf16 = PageLabelTestFile.Open(1, $"/Lang {EmbeddedFileTestFile.Utf16("de-\u00C4")}");
+        using var empty = PageLabelTestFile.Open(1, "/Lang ()");
+        using var number = PageLabelTestFile.Open(1, "/Lang 5");
+        using var missing = PageLabelTestFile.Open(1, "/Lang 99 0 R");
+        using var none = PageLabelTestFile.Open(1, string.Empty);
+        var disposed = PageLabelTestFile.Open(1, "/Lang (en)");
+        disposed.Dispose();
+
+        // Act and assert: the text, or null
+        Assert.Equal("en-US", english.Language);
+        Assert.Equal("de-\u00C4", utf16.Language);
+        Assert.Null(empty.Language);
+        Assert.Null(number.Language);
+        Assert.Null(missing.Language);
+        Assert.Null(none.Language);
+        Assert.Throws<ObjectDisposedException>(() => disposed.Language);
+    }
+
+    /// <summary>
+    ///     Proves that the typed XMP member reads the same metadata stream as the XMP text member, returns a new object
+    ///     on each call, and throws once the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed()
+    {
+        // Arrange: a document whose metadata is an element-form packet
+        var document = XmpTestPackets.Open(XmpTestPackets.ElementForm);
+
+        // Act: read twice, and read the text form
+        var first = document.GetXmpInfo()!;
+        var second = document.GetXmpInfo()!;
+        var text = document.GetXmpMetadata();
+
+        // Assert: equal content in separate objects, from the same stream
+        Assert.NotSame(first, second);
+        Assert.Equal(first.Title, second.Title);
+        Assert.Contains("<dc:title>", text, StringComparison.Ordinal);
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => document.GetXmpInfo());
+    }
+
+    /// <summary>
+    ///     Proves that metadata written with <see cref="PdfDocument.SetXmpMetadata(string)"/> is read by the typed view.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack()
+    {
+        // Arrange: a created document with PDF/A-1b metadata set
+        using var document = AnnotationTestFile.CreateDocument(1);
+        document.SetXmpMetadata(XmpTestPackets.Wrap(
+            "<rdf:Description xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" pdfaid:part=\"1\" pdfaid:conformance=\"B\"/>"));
+
+        // Act: read the typed view
+        var info = document.GetXmpInfo()!;
+
+        // Assert: the claim
+        Assert.Equal("PDF/A-1b", info.PdfA!.ToString());
+    }
+
     /// <summary>
     ///     Proves that opening from a stream reads from the current position and leaves the stream open.
     /// </summary>

@@ -203,6 +203,11 @@ the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` 
 a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when a mapped value
 is not finite.
 
+**Label**: without an owning `Document`, the decimal one-based page number (`Index + 1`); otherwise
+`Document.GetPageLabel(Index)` at each read (nothing is cached on the page). An `ArgumentOutOfRangeException` from the
+document, which means the page has left the document, gives the decimal page number; `ObjectDisposedException` and
+`PdfFormatException` propagate.
+
 **GetAnnotations()** and **GetAnnotations(out issues)**: delegate to `PdfAnnotation.ReadPage(this, out issues)` (see
 *PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
 resolves link destinations through `Document`; each call reads afresh.

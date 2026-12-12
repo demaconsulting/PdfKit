@@ -149,6 +149,43 @@ public sealed class PdfPageImage
     public bool Interpolate { get; internal init; }
 
     /// <summary>
+    ///     Gets the <c>/Decode</c> array of the image as numbers, exactly as stored (so the inverted array
+    ///     <c>[1 0 1 0 1 0 1 0]</c> of a CMYK JPEG is returned as it is), or null when the image has none or the array is
+    ///     not usable.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The array maps the samples to color component values: a pair of numbers for each of the image's
+    ///         <see cref="ComponentCount"/> components (a stencil mask has one pair, <c>[0 1]</c> or <c>[1 0]</c>). It
+    ///         is usable when it has exactly that many finite numbers; when the number of components is not known, when
+    ///         it has an even number of values from 2 to 64. An array that is not usable is not returned, and
+    ///         <see cref="PdfImageExtractor.Issues"/> has an <see cref="PdfExtractionIssueKind.ImageDefect"/> warning
+    ///         for it. A property cannot be named <c>Decode</c> because <see cref="Decode"/> is the method that decodes
+    ///         the data; <see cref="Dictionary"/> has the raw entry.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<double>? DecodeArray { get; internal init; }
+
+    /// <summary>
+    ///     Gets the number of color components of the image's samples, or null when it cannot be told.
+    /// </summary>
+    /// <remarks>
+    ///     1 for a stencil mask and for the <c>DeviceGray</c>, <c>CalGray</c>, <c>Indexed</c>, and <c>Separation</c>
+    ///     color spaces; 3 for <c>DeviceRGB</c>, <c>CalRGB</c>, and <c>Lab</c>; 4 for <c>DeviceCMYK</c>; the <c>/N</c> of
+    ///     an <c>ICCBased</c> color space's profile (1, 3, or 4); the number of colorants of a <c>DeviceN</c> color
+    ///     space. Null when the image has no color space (JPEG 2000 data, which carries its own), the color space is a
+    ///     pattern or a name that is not defined, or the entry is damaged.
+    /// </remarks>
+    public int? ComponentCount { get; internal init; }
+
+    /// <summary>
+    ///     Gets the rendering intent of the image (<c>/Intent</c>): <c>AbsoluteColorimetric</c>,
+    ///     <c>RelativeColorimetric</c>, <c>Saturation</c>, or <c>Perceptual</c>, as written; null when the image has
+    ///     none.
+    /// </summary>
+    public PdfName? Intent { get; internal init; }
+
+    /// <summary>
     ///     Gets the image data as stored, with its filters still applied.
     /// </summary>
     public ReadOnlyMemory<byte> EncodedData { get; internal init; }

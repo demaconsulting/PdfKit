@@ -211,7 +211,8 @@ and `PdfAnnotationTextSource`, the optional content types
 and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
 types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`, the
 embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
-`PdfPortfolioField`,
+`PdfPortfolioField`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfXmpInfo`, and
+`PdfAIdentification`,
 `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
@@ -300,8 +301,9 @@ The system exposes the following public API to external consumers:
   font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`,
   `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
   `PdfImageExtractionOptions`
-  (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`,
-  placement, bounds, location, and the hidden members of the letter), and `PdfPageImageSource`
+  (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source, names, parameters, masks, `DecodeArray`,
+  `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and the hidden members of the letter), and
+  `PdfPageImageSource`
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
@@ -360,6 +362,12 @@ The system exposes the following public API to external consumers:
   `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
   enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
   extraction
+- **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`,
+  `TryGetPageIndex`, and `PdfPage.Label`; `PdfPageLabels` (a read-only list of `PdfPageLabelRange` records with
+  `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and the enumeration `PdfPageLabelStyle`;
+  `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema
+  properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
+  `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

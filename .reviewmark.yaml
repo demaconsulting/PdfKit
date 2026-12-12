@@ -78,6 +78,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.OptionalContent.cs"  # optional content system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs"      # form system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFiles.cs"  # embedded file system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Metadata.cs"   # metadata system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
@@ -563,6 +564,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -815,6 +817,41 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPortfolio.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfEmbeddedFilesTests.cs"  # unit tests
 
+  # PdfKitCore-Document-PdfPageLabels Review (one per unit)
+  - id: PdfKitCore-Document-PdfPageLabels
+    title: Review that PdfKitCore Document PdfPageLabels Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-page-labels.yaml"            # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-page-labels.md"                 # unit design
+      - "docs/verification/pdfkit-core/document/pdf-page-labels.md"           # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.Reader.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelRange.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelStyle.cs"        # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
+  - id: PdfKitCore-Document-PdfXmpInfo
+    title: Review that PdfKitCore Document PdfXmpInfo Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-xmp-info.md"                    # unit design
+      - "docs/verification/pdfkit-core/document/pdf-xmp-info.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfXmpInfo.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfXmpInfo.Reader.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAIdentification.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/XmpDate.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfXmpInfoTests.cs"   # unit tests
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction
     title: Review that PdfKitCore Document PdfAction Implementation is Correct

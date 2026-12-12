@@ -63,6 +63,9 @@ not software items, and have no verification design here.
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
       files, and the portfolio description
+    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
+      of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs

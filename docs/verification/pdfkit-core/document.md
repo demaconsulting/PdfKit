@@ -355,6 +355,12 @@ annotation's file has the page index 1, the associated file its `Data` relations
 decoded bytes, and a matching MD5 checksum; the portfolio has the tile view and its field; and nothing is reported. This
 scenario is tested by `DocumentSubsystem_EmbeddedFiles_Document_Read`.
 
+**DocumentSubsystem_PageLabelsAndXmp_Document_Read**: a document of three pages with lowercase Roman numbering from the
+first page and prefixed decimal numbering (`Ch-` from 7) from the second, the catalog language `en-GB`, and PDF/A-2b
+metadata with a title gives the labels `i`, `Ch-7`, and `Ch-8`, the page of `Ch-8` as index 2, no page label
+issues, the language, the identification `PDF/A-2b`, the title, and no metadata issues. This scenario is tested by
+`DocumentSubsystem_PageLabelsAndXmp_Document_Read`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

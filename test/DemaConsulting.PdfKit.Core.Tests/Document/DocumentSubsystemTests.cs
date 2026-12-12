@@ -1694,4 +1694,43 @@ public class DocumentSubsystemTests
         Assert.Equal(("T", "Size"), (files.Portfolio!.View, Assert.Single(files.Portfolio.Schema).Key));
         Assert.Empty(files.Issues);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the page labels, the language, and the typed XMP metadata of a
+    ///     document end to end: the labels of three pages in two ranges and both lookups, the catalog language, and the
+    ///     PDF/A identification and title of the metadata stream, with no issues.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageLabelsAndXmp_Document_Read()
+    {
+        // Arrange: three pages with Roman then prefixed decimal labels, a language, and PDF/A-2b metadata
+        var xmp = Encoding.UTF8.GetBytes(XmpTestPackets.Wrap(
+            "<rdf:Description xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" pdfaid:part=\"2\" pdfaid:conformance=\"B\">" +
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Annual report</rdf:li></rdf:Alt></dc:title></rdf:Description>"));
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) /Metadata 6 0 R /PageLabels << /Nums [0 << /S /r >> 1 << /S /D /P (Ch-) /St 7 >>] >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Stream(6, "/Type /Metadata /Subtype /XML", xmp);
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+
+        // Act: read the labels, the language, and the typed metadata
+        var labels = document.Pages.Select(page => page.Label).ToArray();
+        var found = document.TryGetPageIndex("Ch-8", out var index);
+        var info = document.GetXmpInfo()!;
+
+        // Assert: the labels both ways
+        Assert.Equal(["i", "Ch-7", "Ch-8"], labels);
+        Assert.True(found);
+        Assert.Equal(2, index);
+        Assert.Empty(document.PageLabels!.Issues);
+
+        // Assert: the language and the typed metadata
+        Assert.Equal("en-GB", document.Language);
+        Assert.Equal("PDF/A-2b", info.PdfA!.ToString());
+        Assert.Equal("Annual report", info.Title);
+        Assert.Empty(info.Issues);
+    }
 }

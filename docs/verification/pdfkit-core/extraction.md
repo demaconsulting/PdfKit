@@ -45,6 +45,8 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   value, and a hidden field is skipped and counted.
 - Letters under a region are selected by the overlap rule exactly for tilted text and rotated pages, and hidden letters
   stay selectable with their reasons.
+- An image gives its decode array as stored, its component count, and its intent, and an image whose decode array has
+  the wrong length is listed without it and reported once as an image defect.
 
 ### Test Scenarios
 
@@ -122,3 +124,9 @@ both. This scenario is tested by `ExtractionSubsystem_RegionText_TiltedAndRotate
 **ExtractionSubsystem_RegionText_HiddenLetters_StillSelected**: a visible letter and an invisible one beside it are both
 selected by a region over the page, the second still reporting the invisible render mode as its reason. This scenario is
 tested by `ExtractionSubsystem_RegionText_HiddenLetters_StillSelected`.
+
+**ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported**: a hand-written page draws a
+CMYK image with the inverted decode array `[1 0 1 0 1 0 1 0]` and the intent `Saturation`, and an RGB image whose decode
+array has two values; the first gives the array as stored, four components, and the intent, the second is listed with
+three components and no decode array, and the extractor reports one `ImageDefect` issue for page 0. This scenario is
+tested by `ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported`.

@@ -1,0 +1,95 @@
+---
+# PdfPageLabels Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfPageLabels unit of the Document subsystem: the snapshot of the page label ranges of a
+#   document, the label of each page, and the reverse lookup, read within bounds and without failing on damage
+#   (PdfPageLabels, PdfPageLabelRange, and PdfPageLabelStyle)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfPageLabels Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfPageLabels-Ranges
+                title: >-
+                  The PdfPageLabels unit shall read the ranges of the catalog's /PageLabels number tree (flat or with
+                  kids) ordered by start page whatever the order of the tree, number the pages of a range from the
+                  range's first number (/St, 1 by default) at its start page, and end at the next range.
+                justification: |
+                  The number tree's keys are the zero-based start pages of the ranges; writers store the tree in
+                  several shapes, and a reader must number every page from the right range.
+                tests:
+                  - PdfPageLabels_Ranges_RomanDecimalAndPrefixed_PagesLabeledFromRangeStart
+                  - PdfPageLabels_Ranges_KidsOutOfOrderAndCycle_SortedAndTerminates
+
+              - id: PdfKitCore-PdfPageLabels-Styles
+                title: >-
+                  The PdfPageLabels unit shall write the page number in the range's style: decimal Arabic, uppercase and
+                  lowercase Roman with the subtractive notation (M repeated from 4000), and uppercase and lowercase
+                  letters (A to Z, then AA to ZZ, then AAA), and write a number whose Roman or letter form would be
+                  longer than about 1,024 characters in decimal digits.
+                justification: |
+                  These are the five numbering styles of ISO 32000-2 §12.4.2; the length bound keeps a hostile first
+                  number from producing labels of millions of characters.
+                tests:
+                  - PdfPageLabels_GetLabel_Styles_NumbersWrittenInStyle
+                  - PdfPageLabels_GetLabel_HugeFirstNumber_DecimalDigitsWithIssue
+
+              - id: PdfKitCore-PdfPageLabels-Prefix
+                title: >-
+                  The PdfPageLabels unit shall put the range's prefix (/P, decoded as a PDF text string) before the
+                  number, and give the prefix alone as the label of each page of a range that has no style, so that
+                  labels can repeat.
+                justification: |
+                  Appendices and chapters are labeled with prefixes such as A- or Ch-, and a range without a numbering
+                  style labels all its pages the same.
+                tests:
+                  - PdfPageLabels_GetLabel_PrefixOnlyRange_LabelsRepeat
+
+              - id: PdfKitCore-PdfPageLabels-Reverse
+                title: >-
+                  The PdfPageLabels unit shall find the first page that has a label (ordinal comparison), report a
+                  label that no page has, follow a change of the page count, and refuse a null label.
+                justification: |
+                  A citation or a table of contents names a page by its label; the reverse lookup must agree with the
+                  forward one, and with repeated labels the first page is the answer.
+                tests:
+                  - PdfPageLabels_TryGetPageIndex_Labels_FoundOrdinalAndFollowsPageCount
+
+              - id: PdfKitCore-PdfPageLabels-Default
+                title: >-
+                  The PdfPageLabels unit shall give the decimal one-based page number as the label of a page before the
+                  first range (reporting a defect when the first range does not start at the first page), and of every
+                  page of a document without a page label tree, and find a page by its decimal page number in such a
+                  document.
+                justification: |
+                  A viewer numbers pages by their position when the file gives no label, so a consumer can always ask
+                  for a label.
+                tests:
+                  - PdfPageLabels_Default_NoLabels_DecimalPageNumbers
+                  - PdfPageLabels_GetLabel_FirstRangeNotAtZero_EarlierPagesDecimalWithIssue
+
+              - id: PdfKitCore-PdfPageLabels-Bounds
+                title: >-
+                  The PdfPageLabels unit shall read the number tree within the bounds of the number tree reader, keep
+                  at most 100,000 ranges (those with the lowest start pages) and cut a prefix at 1,024 characters,
+                  reporting each cut, and report a limit as a limit-reached issue with the truncated flag set.
+                justification: |
+                  A hostile file must not make the label snapshot grow without bound or hide that it was cut short.
+                tests:
+                  - PdfPageLabels_Bounds_TooManyRanges_TruncatedWithLimitIssue
+                  - PdfPageLabels_Bounds_LongPrefix_CutWithIssue
+
+              - id: PdfKitCore-PdfPageLabels-Issues
+                title: >-
+                  The PdfPageLabels unit shall skip a range with a negative key or without a dictionary, read an
+                  unknown style as none, a first number that is not a positive integer as 1, and a prefix that is not a
+                  string as absent, and report each as one metadata defect warning without throwing.
+                justification: |
+                  Page label trees in real files are often damaged; the rest of the labels must stay usable and the
+                  damage visible.
+                tests:
+                  - PdfPageLabels_Issues_DamagedEntries_SkippedOrAbsentAndReported

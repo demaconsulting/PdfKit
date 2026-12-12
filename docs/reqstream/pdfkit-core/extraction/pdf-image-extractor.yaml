@@ -186,3 +186,39 @@ sections:
                   - PdfImageExtractor_Extract_ClippedImage_EntirelyOutsideOnly
                   - PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly
                   - PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged
+
+              - id: PdfKitCore-PdfImageExtractor-DecodeArray
+                title: >-
+                  The PdfImageExtractor unit shall give the /Decode array of each image as numbers exactly as stored (an
+                  inverted CMYK array included) when it has two finite numbers for each color component of the image
+                  (an even number from 2 to 64 when the components are unknown), give null for an absent array, and for
+                  an array that is not usable (not an array, a value that is not a finite number, or the wrong length)
+                  give null and record one image defect warning per image dictionary with the page and the image
+                  object, without hiding the image.
+                justification: |
+                  Imaging libraries need the decode array to interpret samples (CMYK JPEGs from some producers are
+                  inverted); a damaged entry must be visible to the caller, but must not make the image disappear.
+                tests:
+                  - PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues
+                  - PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage
+
+              - id: PdfKitCore-PdfImageExtractor-ComponentCount
+                title: >-
+                  The PdfImageExtractor unit shall give the number of color components of each image: 1 for a stencil
+                  mask and for the gray, calibrated gray, indexed, and separation color spaces, 3 for the RGB,
+                  calibrated RGB, and Lab spaces, 4 for CMYK, the /N of the profile of an ICC based space when it is 1,
+                  3, or 4, and the number of colorants of a DeviceN space, and null when it cannot be told.
+                justification: |
+                  The component count says how many numbers the decode array must have and how many samples make a
+                  pixel, which a consumer needs before it reads the data.
+                tests:
+                  - PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues
+
+              - id: PdfKitCore-PdfImageExtractor-Intent
+                title: >-
+                  The PdfImageExtractor unit shall give the rendering intent (/Intent) of each image as the name
+                  written, and null when the image has none.
+                justification: |
+                  The intent tells a color management system how to convert the image's colors.
+                tests:
+                  - PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues

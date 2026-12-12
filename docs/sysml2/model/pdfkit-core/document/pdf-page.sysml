@@ -13,9 +13,10 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfContentParser::*;
     private import PdfKitCore_PdfContentOperation::*;
     private import PdfKitCore_PdfMatrix::*;
+    private import PdfKitCore_PdfPageLabels::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, the page's user unit and the display transformation scaled by it on request, the content streams reported with the entries it skips as issues, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, the page's user unit and the display transformation scaled by it on request, the content streams reported with the entries it skips as issues, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document, and its page label as a viewer shows it, asked of its owning document at each read with the decimal page number as the fallback. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -42,6 +43,9 @@ package PdfKitCore_PdfPage {
 
     // Adds new content streams and link annotations to the owning document
     dependency PdfPage to ChangeTracker;
+
+    // Gives the decimal page number a page has without a label
+    dependency PdfPage to PdfPageLabels;
 
     // Hands out content builders over a page content target and names resources in the page's own dictionary
     dependency PdfPage to PdfContentBuilder;

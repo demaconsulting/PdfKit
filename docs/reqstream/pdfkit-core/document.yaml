@@ -833,6 +833,55 @@ sections:
             tests:
               - DocumentSubsystem_EmbeddedFiles_Document_Read
 
+          - id: PdfKitCore-Document-PageLabels
+            title: >-
+              The Document subsystem shall read the page labels of a document from the catalog's number tree on first
+              use and cache them, give the label of each page (decimal, Roman, and letter numbering from the start of
+              its range, with the range's prefix and first number; the decimal page number for a page before the first
+              range and for a document without labels) and the first page that has a label, bounded in ranges and
+              prefix length and safe against cycles, and report each defect it tolerates as an issue without failing.
+            justification: |
+              Page labels are what readers and citations use; reading the tree once and answering both ways from the
+              ranges lets every consumer share one numbering, and a damaged or hostile tree must not prevent reading
+              the document.
+            children:
+              - PdfKitCore-PdfPageLabels-Ranges
+              - PdfKitCore-PdfPageLabels-Styles
+              - PdfKitCore-PdfPageLabels-Prefix
+              - PdfKitCore-PdfPageLabels-Reverse
+              - PdfKitCore-PdfPageLabels-Default
+              - PdfKitCore-PdfPageLabels-Bounds
+              - PdfKitCore-PdfPageLabels-Issues
+              - PdfKitCore-PdfDocument-PageLabels
+              - PdfKitCore-PdfPage-Label
+            tests:
+              - DocumentSubsystem_PageLabelsAndXmp_Document_Read
+
+          - id: PdfKitCore-Document-XmpInfo
+            title: >-
+              The Document subsystem shall give the language of the document and a typed view of its XMP metadata —
+              Dublin Core, XMP Basic, and PDF schema properties from attributes or elements of any description, with
+              language alternatives, sequences, and bags, the PDF/A and PDF/UA identification, and XMP dates — without
+              throwing for metadata that cannot be decoded, parsed, or interpreted, with a typed issue for each defect
+              and fixed bounds on descriptions, items, and value length.
+            justification: |
+              Tools need the title, the conformance claims, and the language of a document without parsing RDF; real
+              metadata is damaged or written in several equivalent forms, and hostile metadata must stay bounded.
+            children:
+              - PdfKitCore-PdfXmpInfo-DublinCore
+              - PdfKitCore-PdfXmpInfo-LanguageAlternatives
+              - PdfKitCore-PdfXmpInfo-Basic
+              - PdfKitCore-PdfXmpInfo-PdfSchema
+              - PdfKitCore-PdfXmpInfo-PdfA
+              - PdfKitCore-PdfXmpInfo-PdfUa
+              - PdfKitCore-PdfXmpInfo-Dates
+              - PdfKitCore-PdfXmpInfo-Tolerant
+              - PdfKitCore-PdfXmpInfo-Bounds
+              - PdfKitCore-PdfDocument-Language
+              - PdfKitCore-PdfDocument-GetXmpInfo
+            tests:
+              - DocumentSubsystem_PageLabelsAndXmp_Document_Read
+
           - id: PdfKitCore-Document-AnnotationAppearance
             title: >-
               The Document subsystem shall select the appearance stream an annotation shows (normal, rollover, or down,

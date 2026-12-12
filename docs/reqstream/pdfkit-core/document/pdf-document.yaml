@@ -555,3 +555,39 @@ sections:
                   - PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached
                   - PdfEmbeddedFiles_NoNames_Empty
                   - PdfEmbeddedFiles_Cached_SameInstance
+              - id: PdfKitCore-PdfDocument-Language
+                title: >-
+                  The PdfDocument unit shall give the catalog's language entry (/Lang) as text, and null when it is
+                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, and throw the
+                  disposed-object exception once the document is disposed.
+                justification: |
+                  The document language is the default for text-to-speech and hyphenation; a damaged entry must not
+                  make reading the document properties fail.
+                tests:
+                  - PdfDocument_Language_CatalogLang_TextOrNull
+
+              - id: PdfKitCore-PdfDocument-PageLabels
+                title: >-
+                  The PdfDocument unit shall give the page labels of the document, read on first access and cached,
+                  null when the catalog has no page label tree, give the label of a page by index (the decimal page
+                  number without labels) and find the first page that has a label, refuse an index outside the pages,
+                  and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  Consumers ask the document for the label of a page and for the page of a label, whether or not the
+                  file has labels.
+                tests:
+                  - PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches
+                  - PdfPageLabels_Default_NoLabels_DecimalPageNumbers
+
+              - id: PdfKitCore-PdfDocument-GetXmpInfo
+                title: >-
+                  The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each
+                  call from the stream the catalog names, null when the catalog has no metadata stream, with metadata
+                  that cannot be read reported in the result instead of thrown, and throw the disposed-object
+                  exception once the document is disposed.
+                justification: |
+                  The typed view is the convenient counterpart of the XMP text and XML members, and unlike them it
+                  must be safe to call on any document.
+                tests:
+                  - PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed
+                  - PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack

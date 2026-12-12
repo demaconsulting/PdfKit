@@ -1265,6 +1265,30 @@ public class PdfPageTests
     private static PdfArray Numbers(params int[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
 
     /// <summary>
+    ///     Proves that the page label is the page's decimal number for a page without a document, comes from the
+    ///     document's labels otherwise, and is the decimal number again for a page that has left the document.
+    /// </summary>
+    [Fact]
+    public void PdfPage_Label_DocumentLabels_FromDocumentOrDecimal()
+    {
+        // Arrange: a page without a document, and a document with Roman then decimal labels
+        var standalone = new PdfPage(new TestObjectResolver(), 2, null, new PdfDictionary(), new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 10, 10), 0, new PdfDictionary());
+        using var document = PageLabelTestFile.Open(3, PageLabelTestFile.Labels("0 << /S /r >> 1 << /S /D /P (p) >>"));
+        using var plain = PageLabelTestFile.Open(2, string.Empty);
+        var last = document.Pages[2];
+
+        // Act: read the labels, then remove the last page, which no longer has a place in the document
+        var labels = document.Pages.Select(page => page.Label).ToArray();
+        document.RemovePage(2);
+
+        // Assert: the default for a page without a document, the document's labels, the default without labels
+        Assert.Equal("3", standalone.Label);
+        Assert.Equal(["i", "p1", "p2"], labels);
+        Assert.Equal(["1", "2"], plain.Pages.Select(page => page.Label).ToArray());
+        Assert.Equal("3", last.Label);
+    }
+
+    /// <summary>
     ///     A resolver that behaves like a disposed document: every request throws.
     /// </summary>
     private sealed class DisposedResolver : IPdfObjectResolver

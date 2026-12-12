@@ -28,9 +28,11 @@ package PdfKitCore_PdfDocument {
     private import PdfKitCore_PdfOptionalContent::*;
     private import PdfKitCore_PdfForm::*;
     private import PdfKitCore_PdfEmbeddedFiles::*;
+    private import PdfKitCore_PdfPageLabels::*;
+    private import PdfKitCore_PdfXmpInfo::*;
 
     part def PdfDocument {
-        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, with the outline items, form fields, and structure of the imported pages as the import options choose, and removes pages with theirs, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts and the tagged structure its builder wrote before every save and completing its embedded fonts before its pages are imported elsewhere; gives the builder of tagged PDF structure on first access; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers; lists the damage it tolerated (a damaged page tree, page content entries that are not streams, and objects a repaired file defines twice) as extraction issues, checks the pages' content entries on request or when opened with options, and opens documents with open options; gives its optional content (layers) read from the catalog on first access and cached; gives its interactive form (AcroForm) read from the catalog on first access and cached; gives the files embedded in it read from the catalog and the pages on first access and cached. */
+        doc /* Public entry point: opens a document from a stream, file, or memory or creates an empty one, reports its versions, trailer, catalog, revisions (with the objects each revision defines and frees), encryption, and repair, resolves, adds, and replaces objects, sets the version, edits and imports pages, with the outline items, form fields, and structure of the imported pages as the import options choose, and removes pages with theirs, creates form XObjects and the per-document resource cache shared by its pages and forms, builds the page list and document information on first access, and saves the document in full or incrementally, completing its embedded fonts and the tagged structure its builder wrote before every save and completing its embedded fonts before its pages are imported elsewhere; gives the builder of tagged PDF structure on first access; reads its XMP metadata stream as text decoded from its filters and encoding and as safely parsed XML, writes checked XML as a new uncompressed metadata stream named by the catalog, removes it, and finds the index of a page by its dictionary and the value of a named destination in the catalog's destinations dictionary and name tree for the annotation readers; lists the damage it tolerated (a damaged page tree, page content entries that are not streams, and objects a repaired file defines twice) as extraction issues, checks the pages' content entries on request or when opened with options, and opens documents with open options; gives its optional content (layers) read from the catalog on first access and cached; gives its interactive form (AcroForm) read from the catalog on first access and cached; gives the files embedded in it read from the catalog and the pages on first access and cached; gives its page labels read from the catalog on first access and cached, the label of a page and the first page that has a label, its language from the catalog, and a typed view of its XMP metadata that never throws for metadata it cannot read. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -44,6 +46,7 @@ package PdfKitCore_PdfDocument {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"
             );
@@ -117,4 +120,10 @@ package PdfKitCore_PdfDocument {
 
     // Reads the embedded files of the catalog and the pages on first access
     dependency PdfDocument to PdfEmbeddedFiles;
+
+    // Reads the page labels of the catalog on first access and answers label lookups
+    dependency PdfDocument to PdfPageLabels;
+
+    // Gives the typed view of the XMP metadata stream
+    dependency PdfDocument to PdfXmpInfo;
 }

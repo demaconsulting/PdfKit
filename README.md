@@ -48,6 +48,9 @@ The diagram below shows how an application calls the libraries and how a user or
 - 📎 **Embedded Files**: List the attachments, file attachment annotations, and associated files of a document, with
   names, media types, dates, relationships, and portfolio descriptions, and extract their data safely within size
   limits
+- 🏷️ **Page Labels and Typed Metadata**: Give each page its label (`iv`, `A-12`) and find pages by label, read
+  the document language, and read the XMP title, creators, dates, and PDF/A and PDF/UA identification as typed values
+  without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
 - 🧰 **Command-Line Tool**: `pdfkit` inspects, merges, edits, decrypts, and verifies PDFs

@@ -1,0 +1,118 @@
+---
+# PdfXmpInfo Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfXmpInfo unit of the Document subsystem: the typed view of the XMP metadata of a
+#   document (Dublin Core, XMP Basic, PDF schema, PDF/A and PDF/UA identification), read from either RDF form and
+#   tolerant of damage and hostile input (PdfXmpInfo and PdfAIdentification)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfXmpInfo Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfXmpInfo-DublinCore
+                title: >-
+                  The PdfXmpInfo unit shall give the Dublin Core properties title, description, and rights as text, the
+                  creators in sequence order, the subjects and languages as lists, and the first date, reading each
+                  from an attribute of any rdf:Description or from a child element (simple text, or the rdf:li items of
+                  an rdf:Alt, rdf:Seq, or rdf:Bag) and skipping items without text.
+                justification: |
+                  Titles and authors are what catalogs and citations need; writers use both RDF forms.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
+                  - PdfXmpInfo_GetXmpInfo_PdfUa1_PartRevisionAndTitle
+
+              - id: PdfKitCore-PdfXmpInfo-LanguageAlternatives
+                title: >-
+                  The PdfXmpInfo unit shall read a language alternative as its x-default item, or its first item when
+                  it has none, and use the first occurrence of a property that occurs more than once, reporting the
+                  repeat once.
+                justification: |
+                  A reader that does not know the user's language shows the default item; ambiguous packets must give
+                  a stable answer.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
+                  - PdfXmpInfo_Read_SeveralDescriptions_FirstOccurrenceWins
+
+              - id: PdfKitCore-PdfXmpInfo-Basic
+                title: >-
+                  The PdfXmpInfo unit shall give the XMP Basic creator tool as text and the creation and modification
+                  dates as dates with their offsets.
+                justification: |
+                  The tool and the dates say which software made the file and when.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_PdfA2bAttributeForm_TypedProperties
+                  - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
+
+              - id: PdfKitCore-PdfXmpInfo-PdfSchema
+                title: >-
+                  The PdfXmpInfo unit shall give the PDF schema producer and keywords as text.
+                justification: |
+                  The producer and keywords of the PDF schema complement the document information dictionary.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_PdfA2bAttributeForm_TypedProperties
+                  - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
+
+              - id: PdfKitCore-PdfXmpInfo-PdfA
+                title: >-
+                  The PdfXmpInfo unit shall give the PDF/A identification (part, conformance level, revision, and
+                  amendment) when pdfaid:part is a positive integer, null otherwise, and name it in the usual short
+                  form such as PDF/A-2b.
+                justification: |
+                  Archiving workflows must know which PDF/A conformance a file claims before they accept it.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_PdfA2bAttributeForm_TypedProperties
+                  - PdfXmpInfo_GetXmpInfo_ElementForm_AlternativesSequencesAndBags
+                  - PdfXmpInfo_PdfAIdentification_ToStringAndEquality_ByValue
+
+              - id: PdfKitCore-PdfXmpInfo-PdfUa
+                title: >-
+                  The PdfXmpInfo unit shall give the PDF/UA part and revision (pdfuaid:part and pdfuaid:rev) as
+                  integers.
+                justification: |
+                  Accessibility workflows must know whether a file claims PDF/UA.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_PdfUa1_PartRevisionAndTitle
+
+              - id: PdfKitCore-PdfXmpInfo-Dates
+                title: >-
+                  The PdfXmpInfo unit shall read XMP dates in the forms YYYY, YYYY-MM, YYYY-MM-DD, and with a time to
+                  the minute, second, and fraction of a second, with a Z or hh:mm offset, taking an absent field as its
+                  earliest value and an absent offset as UTC, and refuse anything else without throwing.
+                justification: |
+                  XMP dates are the ISO 8601 profile, which differs from PDF dates; the same absent-field rules as
+                  for PDF dates keep the values comparable.
+                tests:
+                  - PdfXmpInfo_XmpDate_ValidForms_Parsed
+                  - PdfXmpInfo_XmpDate_InvalidText_Refused
+
+              - id: PdfKitCore-PdfXmpInfo-Tolerant
+                title: >-
+                  The PdfXmpInfo unit shall, for a metadata stream that cannot be decoded, is not well-formed XML, or
+                  has a document type definition, give an information that is not well-formed, has no properties, and
+                  has one metadata defect issue, and for a value that is not an integer or date, a PDF/A part that is
+                  not positive, or a packet without descriptions, report the defect and read the property as absent;
+                  return null only when the catalog has no metadata stream.
+                justification: |
+                  Metadata in real files is often damaged, and a consumer asking for the title must not have to handle
+                  parse exceptions.
+                tests:
+                  - PdfXmpInfo_GetXmpInfo_NoMetadataStream_Null
+                  - PdfXmpInfo_GetXmpInfo_MalformedOrDtd_NotWellFormedWithIssue
+                  - PdfXmpInfo_GetXmpInfo_UndecodableStream_NotWellFormedWithIssue
+                  - PdfXmpInfo_GetXmpInfo_Utf16Packet_Read
+                  - PdfXmpInfo_Read_BadValues_ReportedAndAbsent
+                  - PdfXmpInfo_Read_NoDescription_IssueAndNullArgumentRefused
+
+              - id: PdfKitCore-PdfXmpInfo-Bounds
+                title: >-
+                  The PdfXmpInfo unit shall read at most 1,000 descriptions (reporting the limit and setting the
+                  truncated flag), at most 1,000 items of a property, and at most 65,536 characters of a value,
+                  reporting each cut.
+                justification: |
+                  A hostile packet must not make the typed view grow without bound or hide that it was cut short.
+                tests:
+                  - PdfXmpInfo_Read_HostilePackets_BoundedWithIssues

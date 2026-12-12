@@ -462,3 +462,20 @@ after disposal. These scenarios are tested by the tests of the same names, which
 collection (never null), those of a file with an attachment are read on first access and are the same instance on every
 access, and the member throws `ObjectDisposedException` after disposal. These scenarios are tested by the tests of the
 same names, which belong to the *PdfDocument* and *PdfEmbeddedFiles* units.
+
+**PdfDocument_Language_CatalogLang_TextOrNull** (boundary, error path): the language of a document is the catalog's
+`/Lang` text, also written as UTF-16, and null when the entry is absent, empty, a number, or a reference to a missing
+object; the member throws `ObjectDisposedException` after disposal. This scenario is tested by
+`PdfDocument_Language_CatalogLang_TextOrNull`.
+
+**PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
+**PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
+instance on every access, null for a document without a label tree, and throws `ObjectDisposedException` after disposal;
+the label of a page index outside the pages is refused, with and without labels, and without labels the labels are the
+decimal page numbers. These scenarios are tested by the tests of the same names, which belong to the *PdfPageLabels*
+unit.
+
+**PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed** and
+**PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack** (boundary, error path): the typed XMP member gives a new object on
+each call from the stream of the XMP text member, reads metadata written with `SetXmpMetadata`, and throws
+`ObjectDisposedException` after disposal. These scenarios are tested by the tests of the same names.

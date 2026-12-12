@@ -131,6 +131,22 @@ sections:
             tests:
               - ExtractionSubsystem_BuiltPage_TextAndImages
 
+          - id: PdfKitCore-Extraction-ImageParameters
+            title: >-
+              The Extraction subsystem shall give each image the numbers of its /Decode array as stored, the number of
+              color components of its color space, and its rendering intent, and report an unusable /Decode array (not
+              an array of numbers, or of the wrong length for the components) once per image dictionary as an image
+              defect while listing the image without it.
+            justification: |
+              Interpreting samples correctly needs the decode array and the component count (an inverted CMYK JPEG
+              stores [1 0 1 0 1 0 1 0]); a damaged entry must not hide the image.
+            children:
+              - PdfKitCore-PdfImageExtractor-DecodeArray
+              - PdfKitCore-PdfImageExtractor-ComponentCount
+              - PdfKitCore-PdfImageExtractor-Intent
+            tests:
+              - ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported
+
           - id: PdfKitCore-Extraction-Limits
             title: >-
               The Extraction subsystem shall bound the text it keeps for a page by a configurable text length limit

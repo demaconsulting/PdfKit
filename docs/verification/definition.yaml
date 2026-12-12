@@ -21,6 +21,8 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-optional-content.md
   - docs/verification/pdfkit-core/document/pdf-form.md
   - docs/verification/pdfkit-core/document/pdf-embedded-files.md
+  - docs/verification/pdfkit-core/document/pdf-page-labels.md
+  - docs/verification/pdfkit-core/document/pdf-xmp-info.md
   - docs/verification/pdfkit-core/document/pdf-action.md
   - docs/verification/pdfkit-core/document/name-tree-reader.md
   - docs/verification/pdfkit-core/document/number-tree-reader.md

@@ -403,6 +403,99 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that the typed image parameters are read: the <c>/Decode</c> numbers exactly as stored (including a CMYK
+    ///     inverted array and real numbers), the number of color components of each color space family (stencil mask,
+    ///     ICC profile, DeviceN, indexed, and unknown), and the rendering intent.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues()
+    {
+        // Arrange: eight images with different color spaces, decode arrays, and intents, and one ICC profile
+        var data = new byte[] { 0, 0, 0 };
+        const string Image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do /Im5 Do /Im6 Do /Im7 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R /Im4 9 0 R /Im5 10 0 R /Im6 11 0 R /Im7 12 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceRGB /Decode [1 0 1 0 1 0] /Intent /Perceptual", data)
+                .Stream(6, $"{Image} /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0] /Filter /DCTDecode", data)
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /Decode [1 0]", data)
+                .Stream(8, $"{Image} /ColorSpace [/ICCBased 20 0 R] /Decode [0 0.5 0 1 0 1]", data)
+                .Stream(9, $"{Image} /ColorSpace [/DeviceN [/A /B] /DeviceRGB << /FunctionType 2 /Domain [0 1] /N 1 >>] /Decode [0 1 0 1]", data)
+                .Stream(10, $"{Image} /ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>]", data)
+                .Stream(11, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode", data)
+                .Stream(12, $"{Image} /ColorSpace [/ICCBased 21 0 R] /Decode [0 1 0 1]", data)
+                .Stream(20, "/N 3", data)
+                .Stream(21, "/N 2", data));
+
+        // Act: list the images
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+
+        // Assert: the decode arrays as stored, the component counts, and the intents
+        Assert.Equal(8, images.Count);
+        Assert.Equal([1.0, 0, 1, 0, 1, 0], images[0].DecodeArray);
+        Assert.Equal([1.0, 0, 1, 0, 1, 0, 1, 0], images[1].DecodeArray);
+        Assert.Equal([1.0, 0], images[2].DecodeArray);
+        Assert.Equal([0.0, 0.5, 0, 1, 0, 1], images[3].DecodeArray);
+        Assert.Equal([0.0, 1, 0, 1], images[4].DecodeArray);
+        Assert.Null(images[5].DecodeArray);
+        Assert.Null(images[6].DecodeArray);
+        Assert.Equal([0.0, 1, 0, 1], images[7].DecodeArray);
+        Assert.Equal([3, 4, 1, 3, 2, 1], images.Take(6).Select(image => image.ComponentCount ?? -1).ToArray());
+        Assert.Null(images[6].ComponentCount);
+        Assert.Null(images[7].ComponentCount);
+        Assert.True(images[2].IsImageMask);
+        Assert.Equal(new PdfName("Perceptual"), images[0].Intent);
+        Assert.All(images.Skip(1), image => Assert.Null(image.Intent));
+        Assert.Empty(extractor.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/Decode</c> array that cannot be used is not returned and is reported once per image
+    ///     dictionary as an image defect with the page and the image object: a wrong number of values, an entry that is
+    ///     not an array, a value that is not a number, an odd number of values for an unknown color space, and an inline
+    ///     image.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage()
+    {
+        // Arrange: four damaged XObjects (the first drawn twice) and a damaged inline image
+        var data = new byte[] { 0, 0, 0 };
+        const string Image = "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im0 Do /Im1 Do /Im2 Do /Im3 Do BI /W 1 /H 1 /CS /G /BPC 8 /D [0 1 0 1] /F /AHx ID 00> EI",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceRGB /Decode [0 1]", data)
+                .Stream(6, $"{Image} /ColorSpace /DeviceGray /Decode 5", data)
+                .Stream(7, $"{Image} /ColorSpace /DeviceRGB /Decode [0 1 0 /a 0 1]", data)
+                .Stream(8, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /Filter /JPXDecode /Decode [0 1 0]", data));
+
+        // Act: list the images
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+        var issues = extractor.Issues;
+
+        // Assert: every image is listed, none with a decode array
+        Assert.Equal(6, images.Count);
+        Assert.All(images, image => Assert.Null(image.DecodeArray));
+
+        // Assert: one defect per damaged image dictionary, with the page and the object
+        Assert.Equal(5, issues.Count);
+        Assert.All(issues, issue => Assert.Equal((PdfExtractionIssueKind.ImageDefect, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex)));
+        Assert.Equal(new PdfObjectId(5, 0), issues[0].ObjectId);
+        Assert.Contains("image /Im0 has 2 values; 6 are needed for 3 component(s)", issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im1 is not an array", issues[1].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im2 has a value that is not a finite number", issues[2].Message, StringComparison.Ordinal);
+        Assert.Contains("image /Im3 has 3 values, which is not an even number", issues[3].Message, StringComparison.Ordinal);
+        Assert.Contains("the inline image has 4 values; 2 are needed for 1 component(s)", issues[4].Message, StringComparison.Ordinal);
+        Assert.Null(issues[4].ObjectId);
+    }
+
+    /// <summary>
     ///     Proves that the extractor refuses a null page.
     /// </summary>
     [Fact]

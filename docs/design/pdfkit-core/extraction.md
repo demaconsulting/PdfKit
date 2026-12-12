@@ -83,12 +83,14 @@ structure tree is not applied (marked-content `/ActualText` is).
   constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
   the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
   cancellation token. `PdfPageImage` gives the source, names, dictionary,
-  parameters, masks, data, placement, bounds, location, and marked content, and `Decode()`.
+  parameters, masks, decode array, component count, rendering intent, data, placement, bounds, location, and marked
+  content, and `Decode()`.
   `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false) and `OptionalContent` (null, viewing). `PdfPageImage`
   also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`; images are
   always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
-  `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues).
+  `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
+  an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.
 
 **Consumed interfaces**:
 

@@ -13,13 +13,14 @@ metadata, lists each page's annotations with their links resolved in the documen
 reads the optional content (layers) of the document and evaluates whether content in a layer is visible,
 reads the interactive form (fields, values, and widgets) of the document,
 reads the files embedded in the document (attachments, file attachment annotations, and associated files),
+reads the page labels, the language, and a typed view of the XMP metadata of the document,
 and completes the structure of a tagged document whenever it is saved. Everything else in the
 library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
 decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains nineteen units:
+consumer needs a single `using` directive for the common types. It contains twenty-one units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -65,12 +66,19 @@ consumer needs a single `using` directive for the common types. It contains nine
   `PdfEmbeddedFileSource`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
   annotations, and associated files, each with its name, descriptive entries, and lazily decoded data, and the portfolio
   description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers.
+- **PdfPageLabels** — the page labels of a document (`PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`): the
+  ranges of the page label number tree, the label of each page, and the page of a label. The document
+  (`PdfDocument.PageLabels`, `GetPageLabel`, and `TryGetPageIndex`) and the page (`PdfPage.Label`) give it to
+  consumers.
+- **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
+  Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
+  throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, the read of all its pairs
   (used for the embedded files), and the tolerant resolution shared by the readers of document structure.
 - **NumberTreeReader** — the internal, bounded, cycle-safe read of all key and value pairs of a number tree, used by the
-  `Structure` subsystem for the parent tree of tagged documents.
+  `Structure` subsystem for the parent tree of tagged documents and for the page labels.
 - **TreeWriter** — the internal writer of number trees and name trees as balanced trees of small nodes, used by the
   `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents.
 
@@ -254,6 +262,34 @@ the document reports.
   `LimitReached` issues in `Issues`, with `IsTruncated`; the library never writes a file and the name is untrusted text;
   `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
 
+**PdfPageLabels and its companions**: the page labels of a document.
+
+- *Type*: The sealed public class `PdfPageLabels` (created only by `PdfDocument.PageLabels`), the record
+  `PdfPageLabelRange`, and the enumeration `PdfPageLabelStyle`, with `PdfDocument.GetPageLabel`,
+  `PdfDocument.TryGetPageIndex`, and `PdfPage.Label`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A snapshot read on first access (null without a `/PageLabels` number tree) of the ranges ordered by start
+  page; the label of each page (decimal, Roman, or letter number from the range's first number, after its prefix; the
+  decimal page number before the first range and without labels, so `GetPageLabel` and `PdfPage.Label` never return
+  null); the first page that has a label (ordinal comparison).
+- *Constraints*: Never throw for malformed data; the tree is read with the number tree limits, at most 100,000 ranges
+  and 1,024 characters of prefix are kept, and a Roman or letter numeral longer than 1,024 characters is written in
+  decimal digits; defects are `MetadataDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
+  `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+
+**PdfXmpInfo and its companions**: the typed XMP metadata of a document.
+
+- *Type*: The sealed public class `PdfXmpInfo` (created only by `PdfDocument.GetXmpInfo`) and the record
+  `PdfAIdentification`, with `PdfDocument.Language`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: The Dublin Core title, description, rights, creators, subjects, languages, and date, the XMP Basic creator
+  tool and dates, the PDF producer and keywords, and the PDF/A and PDF/UA identification, from attributes or child
+  elements of any `rdf:Description`; null (or an empty list) for what the metadata does not have; the catalog's `/Lang`
+  as text or null; null from `GetXmpInfo` only when the catalog has no metadata stream.
+- *Constraints*: Never throw for unreadable, malformed, or hostile metadata (an information that is not well-formed
+  and carries the reason in `Issues`); document type definitions are refused and no resolver is used; at most 1,000
+  descriptions, 1,000 items per property, and 65,536 characters per value are read; defects are `MetadataDefect` issues
+  and the description limit a `LimitReached` issue; additive to `0.1.0-beta.1`.
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
 
@@ -429,7 +465,14 @@ Metadata and annotations work as follows:
    pages' `/AF` arrays, then the `/AF` arrays. A file reached twice is listed once, keyed by its embedded file stream.
    No stream is decoded during the read; `PdfEmbeddedFile.GetBytes` decodes through the stream's filters with the
    decoded-size limit. The rules and the bounds are in the design of `PdfEmbeddedFiles`.
-8. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
+8. **Page labels, language, and typed metadata.** `PdfDocument.PageLabels` reads the catalog's `/PageLabels` number tree
+   once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (null without a tree);
+   `GetPageLabel` and `PdfPage.Label` compute a label from the ranges, and `TryGetPageIndex` looks it up in a dictionary
+   built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call.
+   `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
+   document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
+   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`.
+9. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an
    incremental save, after the refusals and before the changes are collected). The completion writes the parent tree

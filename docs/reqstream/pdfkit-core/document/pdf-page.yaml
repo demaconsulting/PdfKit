@@ -305,3 +305,13 @@ sections:
                   reference; refusing invalid arguments keeps the document unchanged.
                 tests:
                   - PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid
+              - id: PdfKitCore-PdfPage-Label
+                title: >-
+                  The PdfPage unit shall give the label of the page as a viewer shows it, looked up in the document's
+                  page labels at each read, as the decimal one-based page number for a page without a document, for a
+                  document without labels, and for a page that is no longer in its document, and never null.
+                justification: |
+                  A page is what consumers hold; asking it for its label spares them the index arithmetic and the
+                  fallback rules.
+                tests:
+                  - PdfPage_Label_DocumentLabels_FromDocumentOrDecimal

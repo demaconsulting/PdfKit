@@ -211,6 +211,44 @@ public sealed partial class PdfPage
     public int Index { get; }
 
     /// <summary>
+    ///     Gets the page's label, as a viewer shows it: for example <c>iv</c>, <c>A-12</c>, or <c>7</c>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The label is looked up in the document's page labels (<see cref="PdfDocument.GetPageLabel(int)"/>) each
+    ///         time the property is read, so it is the decimal one-based page number, <c>Index + 1</c>, for a document
+    ///         without page labels, for a page that does not belong to a document, and for a page that is no longer in
+    ///         its document (after pages were removed). Never null.
+    ///     </para>
+    ///     <para>
+    ///         Unlike the geometry of the page, the label needs the document, so reading it after the document is
+    ///         disposed throws.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the document's page tree cannot be read.</exception>
+    public string Label
+    {
+        get
+        {
+            if (Document is not { } document)
+            {
+                return PdfPageLabels.DefaultLabel(Index);
+            }
+
+            try
+            {
+                return document.GetPageLabel(Index);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // A page that has left the document has the default label
+                return PdfPageLabels.DefaultLabel(Index);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Gets the identifier of the page object, or <see langword="null"/> when the page dictionary is written
     ///     directly inside its parent's <c>/Kids</c> array.
     /// </summary>

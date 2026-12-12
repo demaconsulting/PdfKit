@@ -75,6 +75,9 @@ here.
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
       files, and the portfolio description
+    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
+      of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -341,6 +344,9 @@ src/
 │   │                               PdfDocument.Form.cs,
 │   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
 │   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
+│   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabelRange.cs,
+│   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfXmpInfo.cs,
+│   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,

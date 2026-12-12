@@ -1406,17 +1406,20 @@ sections:
           its placement, bounds in page and display space, size, bits per component, color space, filters, masks, and
           stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
           JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
-          listed too.
+          listed too. Each image gives its /Decode numbers as stored, its number of color components, and its rendering
+          intent, and an unusable /Decode array is reported as an issue and not returned.
         tags: [system]
         justification: |
           Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
           imaging library can read (a JPEG as its file); decoding pixels and converting colors are left to such a
-          library, so the PDF library stays small.
+          library, so the PDF library stays small. The decode array and component count are what that library needs to
+          interpret the samples correctly (an inverted CMYK JPEG, for example).
         children:
           - PdfKitCore-Extraction-DrawnImages
           - PdfKitCore-Extraction-InlineImages
           - PdfKitCore-Extraction-ImageResources
           - PdfKitCore-Extraction-ImageData
+          - PdfKitCore-Extraction-ImageParameters
           - PdfKitCore-Extraction-UndrawnImages
         tests:
           - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
@@ -1804,3 +1807,36 @@ sections:
           - PdfKitCore-Document-EmbeddedFiles
         tests:
           - PdfKitCore_EmbeddedFiles_AttachedFile_ListedAndExtracted
+
+      - id: PdfKitCore-PageLabels
+        title: >-
+          The library shall give the label of each page as a viewer shows it — from the document's page label ranges,
+          with decimal, Roman, and letter numbering, a prefix, and a first number — and the first page that has a
+          label, fall back to decimal page numbers for a document without labels, report damaged ranges as typed
+          issues, and read hostile label trees within fixed bounds.
+        tags: [system]
+        justification: |
+          Printed page numbers rarely equal the physical position of a page (front matter in Roman numerals,
+          appendices with prefixes); citations, tables of contents, and review tools must speak the labels readers
+          see and map them back to pages, and a damaged or hostile label tree must not make the document unreadable.
+        children:
+          - PdfKitCore-Document-PageLabels
+        tests:
+          - PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays
+
+      - id: PdfKitCore-TypedMetadata
+        title: >-
+          The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP
+          metadata — the Dublin Core title, description, rights, creators, subjects, languages, and date, the XMP
+          Basic creator tool and dates, the PDF producer and keywords, and the PDF/A and PDF/UA identification — read
+          from either RDF form, without throwing for metadata that is unreadable, malformed, or hostile, and reporting
+          what it could not read as typed issues.
+        tags: [system]
+        justification: |
+          Archiving, accessibility, and cataloging tools ask which PDF/A or PDF/UA conformance a file claims, what its
+          title and authors are, and in what language it is written; reading the XMP XML by hand for each property
+          is error-prone, and metadata in real files is often damaged.
+        children:
+          - PdfKitCore-Document-XmpInfo
+        tests:
+          - PdfKitCore_XmpInfo_PdfAFile_TypedAccessors

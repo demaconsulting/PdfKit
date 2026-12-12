@@ -23,7 +23,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
 structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
 `ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
-`Document/PdfRevision.cs`, and `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member). The `PdfDocument`
+`Document/PdfRevision.cs`, `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and
+`Document/PdfDocument.PageLabels.cs` (the page labels members). The `PdfDocument`
 files are one partial class.
 
 #### Data Model
@@ -271,6 +272,23 @@ first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the resul
 catalog gives an empty snapshot with one `EmbeddedFileDefect` issue (never null). The snapshot does not follow later
 edits of the document.
 
+**PageLabels** (property, in `PdfDocument.PageLabels.cs`): throws `ObjectDisposedException` when disposed; on first
+access reads the catalog with `PdfPageLabels.Read` and caches the result, which is null when the catalog has no
+`/PageLabels` dictionary; a `PdfException` while loading the catalog gives null. **GetPageLabel(pageIndex)** and
+**TryGetPageIndex(label, out pageIndex)** use the snapshot when there is one; without one the label is the decimal
+one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
+is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
+
+**Language** (property, in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; resolves the
+catalog's `/Lang` and returns its text (`PdfString.ToText`) when it is a non-empty string; absent, empty, or non-string
+values and a `PdfException` while loading the catalog give null. The value is read on each call and not checked to be a
+language tag.
+
+**GetXmpInfo()** (in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; returns null when the
+catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDecodedData`, decodes the text as
+`GetXmpMetadata` does, parses it with `ParseXml`, and gives the result to `PdfXmpInfo.Read`. A `PdfException` or an
+`XmlException` becomes `PdfXmpInfo.CreateUnreadable`, so unreadable metadata never throws; each call reads afresh.
+
 #### Error Handling
 
 - `ArgumentNullException` and `ArgumentException` for a null stream, path, or array, an empty path, or an unreadable
@@ -326,6 +344,8 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
+- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
+  creates (both report their defects as `MetadataDefect` issues of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

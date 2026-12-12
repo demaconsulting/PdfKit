@@ -32,7 +32,8 @@ accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`,
 when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1
 for a stencil mask without it, else null when absent), `ColorSpace` (resolved; null when absent or an undefined inline
 resource name), `ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as
-written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `EncodedData`, `IsDrawn`,
+written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray`, `ComponentCount`,
+`Intent`, `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived `Mcid`; the placement
 values are null for undrawn images.
 
@@ -44,7 +45,10 @@ mapped with the table of the *PdfTextExtractor* unit (`ExtractionIssueMapper.Fro
 limits such as `MaxImages` as `LimitReached` issues included; the interpreter's font summaries are dropped, since the
 image pass does not read text. The list is bounded by the interpreter's `MaxIssues` (10,000 by default); the image
 extractor has no issue budget of its own. Image data is never decoded, so an undecodable image is not an issue
-(`PdfPageImage.Decode` throws when asked): that is the documented boundary of the list.
+(`PdfPageImage.Decode` throws when asked): that is the documented boundary of the list. An image dictionary whose
+`/Decode` array is not usable adds one `ImageDefect` warning (with the page index and the image object) when its
+description is first read, so one per image dictionary however often it is drawn; these issues are not counted by the
+interpreter's budget and are bounded by the number of distinct image dictionaries drawn.
 
 #### Key Methods
 
@@ -70,11 +74,25 @@ reads the same dictionary), and remembers an XObject's stream and object identif
 cache, or reads it once with `Describe`, passes `resources` through as `Resources` (for an undrawn image, the resource
 dictionary it was listed from), and adds, for a drawn image, the placement, outline, bounds, display bounds
 (through `PdfDisplayRectangle.TryCreate`, null when out of range), location, and marked content. **Describe(dictionary,
-resources)** reads the parameters, resolving references without throwing (an unreadable entry is absent); the color
-space through `ReadColorSpace`; and the filters as names (a name or the names of an array, as written, even beyond the
+resources, name, objectId)** reads the parameters, resolving references without throwing (an unreadable entry is
+absent); the color space through `ReadColorSpace`, its component count, the decode array, and the intent; and the
+filters as names (a name or the names of an array, as written, even beyond the
 decoding limit of 16 filters, which `Decode` refuses). The dictionary of an inline image is already expanded by the
 interpreter (`PdfContentOperation.GetExpandedInlineImageParameters`: every Table 91 key, and the Table 92 color space
 and filter names, also inside arrays), so `Describe` only reads full keys and names.
+
+**GetComponentCount(colorSpace, isMask)**: 1 for a stencil mask; by the color space family 1 for `DeviceGray`,
+`CalGray`, `Indexed`, and `Separation`, 3 for `DeviceRGB`, `CalRGB`, and `Lab`, 4 for `DeviceCMYK`, the `/N` of the
+profile stream (`[/ICCBased ref]`) when it is 1, 3, or 4, and the number of names of the colorants array of `DeviceN`;
+null for no color space, a pattern, an undefined resource name, or a damaged entry.
+
+**ReadDecodeArray(dictionary, components, name, objectId)**: null when `/Decode` is absent. Otherwise the array is
+checked before its elements are read: it must be an array; with a known component count it must have exactly twice as
+many values, and with an unknown one an even number from 2 to 64 (`MaxUnknownDecodeValues`); each element, resolved,
+must be a finite number. A usable array is returned as a read-only list of the numbers as stored (so a CMYK JPEG's
+`[1 0 1 0 1 0 1 0]` is not normalized). An unusable one is null and one `ImageDefect` warning is added to `Issues` that
+names the image (`image /Im0` or `the inline image`) and the problem. `Intent` is the resolved `/Intent` when it is a
+name.
 
 **ReadColorSpace(dictionary, resources)**: for an inline image whose `/ColorSpace` is a name other than a device space
 or `/Pattern`, the entry of the resources' `/ColorSpace` dictionary (absent: null with the name kept); otherwise the
