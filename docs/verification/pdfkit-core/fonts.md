@@ -163,6 +163,11 @@ scenario is tested by `FontsSubsystem_DecodeUnicode_WrittenFonts_TextRoundTrips`
 IDs equal to their glyph IDs, the font is a CIDFontType2 composite font, and Helvetica has no CIDs or glyph IDs. This
 scenario is tested by `FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds`.
 
+**FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText**: a provider with a two-byte
+predefined CMap and an `Adobe-Japan1-UCS2` map supplies them to a Type 0 font of Adobe-Japan1 without ToUnicode: three
+two-byte codes map to CIDs 633 to 635 and to the ideographs of one, two, and three, with no warning. This scenario is
+tested by `FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText`.
+
 **FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths**: Times-Roman's decoded widths of W and é (AFM fallback, no
 `/Widths`) equal its measured widths, Open Sans's width of W equals its advance width to three decimals, and an unused
 CID has the default width 1. This scenario is tested by `FontsSubsystem_Widths_WrittenFonts_MatchMeasuredWidths`.

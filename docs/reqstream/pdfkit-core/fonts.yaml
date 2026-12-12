@@ -380,6 +380,25 @@ sections:
             tests:
               - FontsSubsystem_Cids_EmbeddedFont_CidsAndGlyphIdsAreGlyphIds
 
+          - id: PdfKitCore-Fonts-PredefinedCMaps
+            title: >-
+              The Fonts subsystem shall decode composite fonts read from documents that name a predefined CMap other
+              than Identity-H and Identity-V, and CJK fonts without a ToUnicode map, through predefined CMaps and the
+              CID to Unicode maps of the Adobe character collections supplied by registered providers (the optional
+              CJK package, found automatically or registered explicitly, or the application's own), reporting the
+              codes, CIDs, writing mode, and text, and when no provider has the data keep the stand-in behavior and
+              say in the reason that the data is not available.
+            justification: |
+              CJK documents commonly name predefined CMaps and omit ToUnicode (ISO 32000-2 §9.7.5.2); the data is large
+              and optional, so decoding must work through providers, with Core usable and honest without them.
+            children:
+              - PdfKitCore-CMapParser-PredefinedProviders
+              - PdfKitCore-CMapParser-ProviderDiscovery
+              - PdfKitCore-CMapParser-LargeRanges
+              - PdfKitCore-PdfDocumentFont-PredefinedCjk
+            tests:
+              - FontsSubsystem_PredefinedCMaps_ProviderSuppliesCjkCMaps_DecodesCodesCidsAndText
+
           - id: PdfKitCore-Fonts-Widths
             title: >-
               The Fonts subsystem shall give the width of each code of a font read from a document: for simple fonts

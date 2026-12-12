@@ -84,7 +84,7 @@ public class PredefinedCMapsTests
     {
         // Arrange: a provider with a horizontal CMap and a vertical one that uses it
         PdfPredefinedCMaps.Reset();
-        var provider = new TestProvider { ["Test-H"] = HorizontalCMap, ["Test-V"] = VerticalCMap };
+        var provider = new TestCMapProvider { ["Test-H"] = HorizontalCMap, ["Test-V"] = VerticalCMap };
 
         // Act: register twice and ask for the vertical CMap
         PdfPredefinedCMaps.Register(provider);
@@ -119,9 +119,9 @@ public class PredefinedCMapsTests
         // Arrange: three providers: one with empty data for a name, then one with the CMap, then another with a
         // different CMap of the same name, and a vertical CMap whose horizontal CMap nobody has
         PdfPredefinedCMaps.Reset();
-        var empty = new TestProvider { ["Test-H"] = string.Empty };
-        var first = new TestProvider { ["Test-H"] = HorizontalCMap, ["Orphan-V"] = VerticalCMap.Replace("/Test-H usecmap", "/Missing-H usecmap", StringComparison.Ordinal) };
-        var second = new TestProvider { ["Test-H"] = HorizontalCMap.Replace("100 endcidrange", "200 endcidrange", StringComparison.Ordinal) };
+        var empty = new TestCMapProvider { ["Test-H"] = string.Empty };
+        var first = new TestCMapProvider { ["Test-H"] = HorizontalCMap, ["Orphan-V"] = VerticalCMap.Replace("/Test-H usecmap", "/Missing-H usecmap", StringComparison.Ordinal) };
+        var second = new TestCMapProvider { ["Test-H"] = HorizontalCMap.Replace("100 endcidrange", "200 endcidrange", StringComparison.Ordinal) };
         PdfPredefinedCMaps.Register(empty);
         PdfPredefinedCMaps.Register(first);
         PdfPredefinedCMaps.Register(second);
@@ -145,7 +145,7 @@ public class PredefinedCMapsTests
     {
         // Arrange: a provider with the CMap
         PdfPredefinedCMaps.Reset();
-        PdfPredefinedCMaps.Register(new TestProvider { ["Test-H"] = HorizontalCMap });
+        PdfPredefinedCMaps.Register(new TestCMapProvider { ["Test-H"] = HorizontalCMap });
 
         // Act: ask from many threads at once
         var results = new object?[64];
@@ -172,7 +172,7 @@ public class PredefinedCMapsTests
     {
         // Arrange: a provider with the CMaps and the Adobe-Japan1 CID to Unicode map; two fonts that use them
         PdfPredefinedCMaps.Reset();
-        PdfPredefinedCMaps.Register(new TestProvider { ["Test-H"] = HorizontalCMap, ["Test-V"] = VerticalCMap, ["Adobe-Japan1-UCS2"] = JapaneseUnicode });
+        PdfPredefinedCMaps.Register(new TestCMapProvider { ["Test-H"] = HorizontalCMap, ["Test-V"] = VerticalCMap, ["Adobe-Japan1-UCS2"] = JapaneseUnicode });
         var resolver = new TestObjectResolver();
 
         // Act: load the horizontal and the vertical font
@@ -203,7 +203,7 @@ public class PredefinedCMapsTests
     {
         // Arrange: a provider that counts what it is asked for, with the Simplified Chinese CID to Unicode map
         PdfPredefinedCMaps.Reset();
-        var provider = new TestProvider { ["Adobe-GB1-UCS2"] = ChineseUnicode, ["Adobe-Japan1-UCS2"] = JapaneseUnicode };
+        var provider = new TestCMapProvider { ["Adobe-GB1-UCS2"] = ChineseUnicode, ["Adobe-Japan1-UCS2"] = JapaneseUnicode };
         PdfPredefinedCMaps.Register(provider);
         var resolver = new TestObjectResolver();
         var withToUnicode = CompositeFont(new PdfName("Identity-H"), "GB1");
@@ -252,7 +252,7 @@ public class PredefinedCMapsTests
         Assert.Null(encoding.GetCid(0x4142));
 
         // Act: register a provider that has neither CMap
-        PdfPredefinedCMaps.Register(new TestProvider());
+        PdfPredefinedCMaps.Register(new TestCMapProvider());
 
         // Assert: the CMaps are still reported as not available, without the suggestion
         Assert.Equal(
@@ -293,33 +293,4 @@ public class PredefinedCMapsTests
             },
         ]),
     };
-
-    /// <summary>
-    ///     A provider backed by a dictionary of CMap texts that records the names it was asked for.
-    /// </summary>
-    private sealed class TestProvider : Dictionary<string, string>, IPdfPredefinedCMapProvider
-    {
-        /// <summary>
-        ///     Gets the names asked for, in order.
-        /// </summary>
-        public List<string> Requests { get; } = [];
-
-        /// <inheritdoc />
-        public bool TryGetCMap(string name, out ReadOnlyMemory<byte> data)
-        {
-            lock (Requests)
-            {
-                Requests.Add(name);
-            }
-
-            if (TryGetValue(name, out var text))
-            {
-                data = Encoding.Latin1.GetBytes(text);
-                return true;
-            }
-
-            data = default;
-            return false;
-        }
-    }
 }

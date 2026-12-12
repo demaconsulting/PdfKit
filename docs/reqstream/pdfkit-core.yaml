@@ -1129,6 +1129,7 @@ sections:
           - PdfKitCore-Fonts-CharacterCodes
           - PdfKitCore-Fonts-DecodeUnicode
           - PdfKitCore-Fonts-Cids
+          - PdfKitCore-Fonts-PredefinedCMaps
           - PdfKitCore-Fonts-TolerantDecoding
           - PdfKitCore-Fonts-EmbeddedEncodings
           - PdfKitCore-Fonts-GlyphIds

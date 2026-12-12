@@ -91,7 +91,7 @@ returned; else the registered providers are asked in registration order and the 
 wins; when none has the name and discovery has not run, discovery runs once (`EnsureDiscovered`, under the registry lock
 so that concurrent first uses wait for it) and the providers are asked again. Discovery loads the assembly
 `DemaConsulting.PdfKit.CJK` with `Assembly.Load` and invokes the static method `Register` of
-`DemaConsulting.PdfKit.CJK.PdfKitCjk` by reflection; a missing, unloadable, or failing package is ignored (the flag is
+`DemaConsulting.PdfKit.CJK.PdfKitCjk` by reflection; a missing, unreadable, or failing package is ignored (the flag is
 set either way). The data is parsed with `CMapParser.Parse`, the name is set when the data states none, and a
 `usecmap` name is resolved recursively (at most eight levels) through the same lookup, attached with `AttachParent`;
 when the used CMap is not available the CMap is not available either. The parsed CMap is added to the cache

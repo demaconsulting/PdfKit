@@ -181,7 +181,8 @@ Unicode mapping (CID font without ToUnicode)". This scenario is tested by
 **PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap** (error path): one glyph of a font that uses the
 predefined CMap `UniJIS-UCS2-H` of the character collection Adobe-Japan1, which is not available, gives an unmapped
 count of 1, a letter without CID, and one `UnmappedGlyphs` issue with count 1 whose message says "1 glyph had no Unicode
-mapping" and names the CMap and its character collection as not available. This scenario is tested by
+mapping" and names the CMap and its character collection as not available, with the suggestion to reference
+`DemaConsulting.PdfKit.CJK` (the test registers no provider). This scenario is tested by
 `PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap`.
 
 **PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted** (boundary): an unmapped glyph inside a span whose
