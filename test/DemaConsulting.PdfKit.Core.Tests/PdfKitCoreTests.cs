@@ -836,6 +836,39 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the damage a reader tolerates is reported as typed issues instead of being invisible: the cyclic
+    ///     page tree fixture reports its cycle without throwing, and a document with a dangling page content entry
+    ///     reports it when the pages are validated.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_DocumentIssues_DamagedFiles_ReportedAsIssues()
+    {
+        // Arrange: the cyclic page tree fixture, and a page whose /Contents names a missing object
+        using var cyclic = PdfDocument.Open(FixtureLoader.Load("cyclic-page-tree.pdf"));
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 9 0 R /UserUnit 2 >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var dangling = PdfDocument.Open(data);
+
+        // Act: read the issues of both
+        var cyclicIssues = cyclic.Issues;
+        var danglingBefore = dangling.Issues;
+        var danglingIssues = dangling.ValidatePages();
+
+        // Assert: the cycle is reported; the dangling entry only after validation, naming its page and object
+        Assert.Contains(cyclicIssues, issue => issue.Kind == PdfExtractionIssueKind.PageTreeCycle);
+        Assert.Empty(danglingBefore);
+        var invalid = Assert.Single(danglingIssues);
+        Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, invalid.Kind);
+        Assert.Equal(0, invalid.PageIndex);
+        Assert.Equal(new PdfObjectId(9, 0), invalid.ObjectId);
+        Assert.Equal(2.0, dangling.Pages[0].UserUnit);
+    }
+
+    /// <summary>
     ///     Proves that a document created from scratch, with pages built through the object model, saves and
     ///     reopens with the same pages and content; this test is platform evidence for writing, which depends on
     ///     the platform's compressor.

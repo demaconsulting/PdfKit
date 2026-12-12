@@ -469,6 +469,17 @@ sections:
                   - PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation
                   - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
 
+              - id: PdfKitCore-PdfContentInterpreter-UnreadableContents
+                title: >-
+                  The PdfContentInterpreter unit shall report each /Contents entry of a page that is a dangling
+                  reference or not a stream as one unreadable-content issue, before the issues of the content itself
+                  and without an operation index, and run the content of the streams that are readable.
+                justification: |
+                  A page whose content entries do not exist looks blank; the device must be told, and extraction maps
+                  the issue to an unreadable stream.
+                tests:
+                  - PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent
+
               - id: PdfKitCore-PdfContentInterpreter-Arguments
                 title: >-
                   The PdfContentInterpreter unit shall refuse null arguments, negative limits, and operation lists

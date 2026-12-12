@@ -66,6 +66,15 @@ it; otherwise N/A - standard test environment.
   preference, and the page and catalog entries of the structure it was given; a save while an element is open is
   refused and works once the element has ended; saving twice reuses the objects of the trees, so the file does not
   grow.
+- A damaged page tree does not make `Pages` throw: the pages that can be read are returned and the damage is in
+  `Issues`; a document without a page tree has no pages and a page access failure; a clean document has no issues.
+- A repaired file's replaced objects are reported with their identity and offsets, and replacements beyond the
+  recording cap are summarized with a count.
+- `ValidatePages` reports dangling and non-stream `/Contents` entries with their page, is idempotent, caps its issues,
+  and is discarded by edits; `Issues` omits the content check until it runs.
+- The `Open` overloads with options validate the pages for every source when asked and refuse null options; the call
+  shapes of the first release still compile and bind to the same overloads.
+- The issue kinds added for document-level issues have their explicit numeric values.
 
 #### Test Scenarios
 
@@ -355,6 +364,64 @@ files of the same size. This scenario is tested by `PdfDocument_Save_StructureSa
 **PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder**: the last of three pages is found at index 2, then at 0
 after it is moved to the front; an unrelated dictionary is not found. This scenario is tested by
 `PdfDocument_FindPageIndex_AfterPageEdit_FollowsNewOrder`.
+
+**PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues** (error path): a tree listing a page, a dangling
+reference, its own root, and a second page gives two pages and, in tree order, a `PageTreeCycle` issue for object 2 and
+a `SkippedPageTreeNode` issue with count 1. This scenario is tested by
+`PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues`.
+
+**PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure** (error path): a catalog without `/Pages` has no
+pages, `PageCount` is 0 without an exception, and one `PageAccessFailure` issue is reported. This scenario is tested
+by `PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure`.
+
+**PdfDocument_Issues_CleanDocument_Empty**: a well-formed document has no issues, before and after `ValidatePages`.
+This scenario is tested by `PdfDocument_Issues_CleanDocument_Empty`.
+
+**PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject**: a file without cross-reference data that
+defines object 3 twice reports one `ReplacedObject` issue with the object and the two offsets. This scenario is tested
+by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.
+
+**PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap** (boundary): 149 replacements give 100 individual
+issues and one summary with count 49 and no object. This scenario is tested by
+`PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap`.
+
+**PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents** (error path): a page listing a
+stream, a dangling reference, and a dictionary, and a page with a dangling `/Contents`, give three
+`InvalidPageContents` issues with page index, object, and entry position; `Issues` has none before the check. This
+scenario is tested by `PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents`.
+
+**PdfDocument_ValidatePages_Idempotent**: validating twice returns the same issues and `Issues` holds them once. This
+scenario is tested by `PdfDocument_ValidatePages_Idempotent`.
+
+**PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue** (boundary): 1005 dangling entries give 1000
+issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenario is tested by
+`PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue`.
+
+**PdfDocument_Open_ValidatePagesOption_IssuesAvailable**: opening from a path, an array, memory, and a stream with
+`ValidatePages` set makes the content issues available at once. This scenario is tested by
+`PdfDocument_Open_ValidatePagesOption_IssuesAvailable`.
+
+**PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException** (error path): default options leave the
+content check to the caller; every overload refuses null options. This scenario is tested by
+`PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException`.
+
+**PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(stream, "pw", default)`, `Open(stream, null, true)`,
+`Open(path, null)`, `Open(array, null)`, `Open(memory, null)`, and the method group of the `bool` overload compile and
+open the document; the first would throw for null options if it bound to the options overload. This scenario is
+tested by `PdfDocument_Open_BetaOneCallShapes_StillBind`.
+
+**PdfDocument_Issues_AfterSetObject_WalkedAgain**: replacing the page tree root discards the page list and the content
+check; the new tree's skipped kid is reported. This scenario is tested by
+`PdfDocument_Issues_AfterSetObject_WalkedAgain`.
+
+**PdfDocument_Issues_AfterPageEdit_WalksTreeAgain**: after a page is added the issues are found by walking the edited
+tree and are empty. This scenario is tested by `PdfDocument_Issues_AfterPageEdit_WalksTreeAgain`.
+
+**PdfDocument_Issues_Disposed_ThrowsObjectDisposedException** (error path): `Issues` and `ValidatePages` throw after
+disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDisposedException`.
+
+**PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
+values 11 to 15. This scenario is tested by `PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues`.
 
 **PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
 tagged page with an identified paragraph, saved, has a parent tree whose key 0 holds the paragraph's reference, the next

@@ -94,3 +94,25 @@ sections:
                   effective crop box after a media box change needs the unlimited value.
                 tests:
                   - PageTree_Build_NestedTree_RecordsAncestry
+
+              - id: PdfKitCore-PageTree-Diagnostics
+                title: >-
+                  The PageTree unit shall offer a tolerant walk that never throws for a damaged tree and records, as
+                  extraction issues, nodes reached a second time, kids that are skipped (once per parent, with their
+                  count), branches pruned at the depth or stack limit, and a missing root or one that cannot be loaded,
+                  recording at most 100 issues and then one that says so, and that reads an intact tree exactly as the
+                  strict walk does.
+                justification: |
+                  A reader that must not fail on damaged files still has to tell the caller that pages were lost;
+                  counting per parent and capping the issues keeps a hostile tree from flooding the list, while the
+                  strict walk stays for the page editor, which must not rewrite a tree it cannot walk.
+                tests:
+                  - PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle
+                  - PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode
+                  - PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode
+                  - PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit
+                  - PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit
+                  - PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure
+                  - PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue
+                  - PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues
+                  - PageTree_BuildTolerant_NullArgument_ThrowsArgumentNullException

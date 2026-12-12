@@ -53,9 +53,11 @@ string means known to be no text and is not unmapped.
 default; the key `source` carries the name of the original `PdfContentIssueKind` or `PdfStructureIssueKind`).
 `PdfExtractionIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
 `ContentSyntax` (1), `ContentOperation` (2), `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5),
-`RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), and `StructureDefect` (10);
-consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and
-`Error`.
+`RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and
+the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject`
+(14), and `PageAccessFailure` (15), which `PdfDocument.Issues`, `PdfDocument.ValidatePages`, and
+`PdfPage.GetContentStreams(out issues)` report (see the *Document* subsystem); consumers must tolerate values they do
+not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless) maps each
 `PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same

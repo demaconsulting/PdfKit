@@ -415,6 +415,21 @@ sections:
           - PdfKitCore_MalformedInput_TruncatedFiles_ThrowOnlyPdfExceptions
           - PdfKitCore_MalformedInput_CyclicPageTree_ReturnsWithoutHanging
 
+      - id: PdfKitCore-DocumentIssues
+        title: >-
+          The library shall report the damage it tolerates when reading a document (a damaged page tree, page content
+          entries that are not streams, and objects a repaired file defines more than once) as typed issues of a
+          document, without failing, so that a caller can tell a clean document from one that lost pages, content, or
+          objects.
+        tags: [system]
+        justification: |
+          A reader that repairs and tolerates damage silently gives callers no way to decide whether to trust what it
+          returned; typed issues replace both the exception and the guess.
+        children:
+          - PdfKitCore-Document-Diagnostics
+        tests:
+          - PdfKitCore_DocumentIssues_DamagedFiles_ReportedAsIssues
+
       - id: PdfKitCore-CreateDocument
         title: >-
           The library shall create a new, empty PDF document with a catalog and an empty page tree, ready to be

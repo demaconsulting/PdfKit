@@ -79,6 +79,8 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   subsystem tests).
 - An incremental update of a tagged document keeps the original bytes and appends the structure of a new page, read
   back with the original's (evidence from the *StructureWriting* subsystem tests).
+- A document with several kinds of damage opens and reads, and its issues name the skipped page tree kid, the cycle,
+  the dangling page content, and the replaced object, tree issues first and repair issues last.
 
 ### Test Scenarios
 
@@ -136,6 +138,12 @@ and frees nothing. This scenario is tested by `DocumentSubsystem_RevisionObjects
 
 **DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk** (error path): the cyclic page tree fixture yields no
 pages within the timeout. This scenario is tested by `DocumentSubsystem_MalformedInput_CyclicPageTree_EndsWalk`.
+
+**DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing** (error path): a file without
+cross-reference data that defines page 3 twice, lists its own root and a missing object as kids, and gives the page a
+dangling `/Contents`, opened with page validation, reads one page and reports a cycle, a skipped node, an invalid page
+content entry, and a replaced object, in that order. This scenario is tested by
+`DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing`.
 
 **DocumentSubsystem_MalformedInput_IndirectLengthChain_ReadsContent** (error path): a page whose content stream starts a
 chain of 5000 streams, each with its `/Length` referring to the next, returns the content of the first stream within

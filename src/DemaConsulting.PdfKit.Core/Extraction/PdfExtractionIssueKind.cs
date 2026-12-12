@@ -14,7 +14,10 @@ namespace DemaConsulting.PdfKit;
 ///         The kinds group the finer <see cref="PdfContentIssueKind"/> and <see cref="PdfStructureIssueKind"/> values
 ///         by what a consumer does about them: which part of the content is affected and whether information was
 ///         lost. The original kind is not lost: <see cref="PdfExtractionIssue.Context"/> carries it under the key
-///         <c>source</c> for issues derived from a content or structure issue.
+///         <c>source</c> for issues derived from a content or structure issue. The kinds from
+///         <see cref="PageTreeCycle"/> on are document-level: <see cref="PdfDocument.Issues"/> reports them (and
+///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/> reports a page's
+///         <see cref="InvalidPageContents"/>).
 ///     </para>
 /// </remarks>
 public enum PdfExtractionIssueKind
@@ -85,4 +88,42 @@ public enum PdfExtractionIssueKind
     ///     A defect of the document's logical structure tree that is not a limit.
     /// </summary>
     StructureDefect = 10,
+
+    /// <summary>
+    ///     A page tree node that the walk reached a second time: a cycle, or a node listed under more than one parent
+    ///     (or twice under one). The repeated node is skipped, so no page appears twice. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    PageTreeCycle = 11,
+
+    /// <summary>
+    ///     Page tree kids that are skipped: entries that are not dictionaries (including references to missing
+    ///     objects) or that cannot be loaded. One issue is reported per parent node, with the number of kids it
+    ///     skipped in <see cref="PdfExtractionIssue.Count"/>. Reported in <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    SkippedPageTreeNode = 12,
+
+    /// <summary>
+    ///     An entry of a page's <c>/Contents</c> that is not a readable stream: a reference to a missing object, a
+    ///     value of another type, or an object that cannot be loaded. The entry is skipped and the rest of the content
+    ///     is used. Reported by <see cref="PdfDocument.ValidatePages"/> and
+    ///     <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfExtractionIssue})"/>.
+    /// </summary>
+    InvalidPageContents = 13,
+
+    /// <summary>
+    ///     An object that a damaged file defines more than once, which was found while repairing the file: the later
+    ///     definition replaces the earlier one. <see cref="PdfExtractionIssue.ObjectId"/> names the object and the
+    ///     context keys <c>earlierOffset</c> and <c>laterOffset</c> give the offsets of the definitions. Reported in
+    ///     <see cref="PdfDocument.Issues"/>; an issue with <see cref="PdfExtractionIssue.Count"/> summarizes the
+    ///     replacements beyond the number that is recorded individually.
+    /// </summary>
+    ReplacedObject = 14,
+
+    /// <summary>
+    ///     The pages of a document cannot be accessed as they should be: the catalog has no page tree, or the tree or a
+    ///     node of it cannot be loaded. Whatever pages could be read are still returned. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    PageAccessFailure = 15,
 }

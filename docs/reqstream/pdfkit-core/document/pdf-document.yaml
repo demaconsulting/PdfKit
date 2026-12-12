@@ -461,3 +461,54 @@ sections:
                   - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
                   - PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure
                   - PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile
+
+              - id: PdfKitCore-PdfDocument-Issues
+                title: >-
+                  The PdfDocument unit shall list the damage it tolerated as extraction issues in Issues: the page
+                  tree issues of the tolerant walk that builds the page list, never letting Pages throw for a damaged
+                  or missing tree, and one replaced-object issue, with the object and the offsets of both
+                  definitions, for each object a repaired file defines more than once, with the replacements beyond
+                  the first 100 summarized by a count; a clean document shall have none, and edits that replace
+                  objects or change the page tree shall be reflected.
+                justification: |
+                  A reader that repairs and tolerates damage must still tell the caller what was lost or replaced,
+                  without the caller catching exceptions or parsing text; the structured replacements carry the
+                  object and offsets that the repair notes only describe in text.
+                tests:
+                  - PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues
+                  - PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure
+                  - PdfDocument_Issues_CleanDocument_Empty
+                  - PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject
+                  - PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap
+                  - PdfDocument_Issues_AfterSetObject_WalkedAgain
+                  - PdfDocument_Issues_AfterPageEdit_WalksTreeAgain
+                  - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException
+                  - PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues
+
+              - id: PdfKitCore-PdfDocument-ValidatePages
+                title: >-
+                  The PdfDocument unit shall check the contents entries of every page on request and report each
+                  dangling reference, non-stream value, and entry that cannot be loaded with its page, object, and
+                  entry position, recording at most 1000 such issues and then one that says so, returning the same
+                  issues when asked again, and including them in Issues afterwards but not before.
+                justification: |
+                  Pages whose content silently does not exist look blank; a check that costs only a walk of the
+                  content entries lets a caller find them without decoding any content.
+                tests:
+                  - PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents
+                  - PdfDocument_ValidatePages_Idempotent
+                  - PdfDocument_ValidatePages_ManyDamagedEntries_CappedWithLimitIssue
+
+              - id: PdfKitCore-PdfDocument-OpenOptions
+                title: >-
+                  The PdfDocument unit shall open a document from a file path, a byte array, memory, or a stream with
+                  a password and open options, checking the pages when the options ask for it, refusing null options,
+                  and shall keep every call shape of the first release (including a default value for the share
+                  argument of the stream overload) bound to the same overloads.
+                justification: |
+                  Consumers need the issues complete as soon as a document is opened, and adding the options must
+                  not break or silently rebind any existing call.
+                tests:
+                  - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
+                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
+                  - PdfDocument_Open_BetaOneCallShapes_StillBind

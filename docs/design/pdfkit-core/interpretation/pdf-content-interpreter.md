@@ -83,8 +83,11 @@ reported per run.
 **Run(page, initialTransform, cancellationToken)** (the transformation and the token are optional): creates a `Page`
 scope (with `Page` set, and the page's resources and resolver as the scope's `Resources` and `Resolver`), decodes the
 page's content with
-`PdfPage.GetContentData(budget)` (charged to `_contentBytes`; content held in one stream is not copied) and parses it
-with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content), and runs the root with
+`PdfPage.GetContentData(budget, problems)` (charged to `_contentBytes`; content held in one stream is not copied) and
+parses it with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content). The page's
+`/Contents` entries that are a dangling reference or not a stream are recorded in `problems` and each becomes one
+`UnreadableContent` issue (operation index and offset -1) placed before the parser's issues; `ExtractionIssueMapper`
+maps them to `UnreadableStream`. The rest of the content runs. Then it runs the root with
 the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The overloads without a token run with
 `CancellationToken.None`; the transformation defaults to the identity.
 

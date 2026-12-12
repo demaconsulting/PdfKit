@@ -22,7 +22,9 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 **Coordinate spaces.** Every position is given in page space, the page's default user space (y upward, crop box and
 rotation not applied, the space the interpreter reports when a page runs with the identity transformation), and the
 bounds are also given in display space, the page as a viewer shows it: origin at the top-left corner of the cropped and
-rotated page, x to the right, y downward (`PdfPage.DisplayTransform`, see *PdfPage*). `/UserUnit` is not applied.
+rotated page, x to the right, y downward (`PdfPage.DisplayTransform`, see *PdfPage*). `/UserUnit` is not applied (the
+display stays in default user space units; `PdfPage.UserUnit` and `PdfPage.GetDisplayTransform(true)` give the scaled
+variant).
 
 **Boundary.** Pixels are never decoded and colors never converted: image data is given as stored and decoded only
 through the general-purpose filters, so a JPEG comes back as the JPEG file. Letters are not grouped into words or

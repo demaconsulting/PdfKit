@@ -18,7 +18,9 @@ namespace DemaConsulting.PdfKit;
 ///         node reached a second time (a cycle, or a node listed twice) is skipped, so the walk ends and no page
 ///         appears twice; <c>/Count</c> is not trusted. Invalid inheritable values are ignored in favor of the
 ///         inherited ones. Only a tree deeper than <see cref="MaxDepth"/>, or deeper than the stack space left on the
-///         calling thread allows, is reported, because it cannot be walked safely.
+///         calling thread allows, is reported, because it cannot be walked safely. The overload that takes an issue
+///         list does not even throw for that: it prunes the branch and records what it skipped (see
+///         <see cref="Build(PdfDictionary, IPdfObjectResolver, ICollection{PdfExtractionIssue})"/>).
 ///     </para>
 ///     <para>
 ///         Each page records its ancestry, the nodes from the root to its parent (<see cref="PageTreeNode"/>), so
@@ -42,6 +44,12 @@ internal static class PageTree
     ///     safe on threads with small stacks.
     /// </remarks>
     public const int MaxDepth = 64;
+
+    /// <summary>
+    ///     The most issues a tolerant walk records individually; one more issue then reports that later ones were
+    ///     dropped.
+    /// </summary>
+    public const int MaxIssues = 100;
 
     /// <summary>
     ///     The media box used when no node defines one: US Letter, 612 by 792 points.
@@ -71,9 +79,71 @@ internal static class PageTree
             throw new PdfFormatException("The document catalog has no /Pages dictionary.");
         }
 
-        var walk = new Walk(resolver);
+        var walk = new Walk(resolver, null);
         var inherited = new Inherited(null, null, null, 0);
         walk.Visit(root, (rootEntry as PdfReference)?.Id, inherited, depth: 0);
+        return walk.Pages.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Builds the page list of a document without throwing for a damaged tree, recording what was skipped.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Reads the same pages as <see cref="Build(PdfDictionary, IPdfObjectResolver)"/> for an intact tree, and
+    ///         as much of a damaged one as can be read: a node reached a second time is skipped
+    ///         (<see cref="PdfExtractionIssueKind.PageTreeCycle"/>), kids that are not dictionaries or cannot be loaded
+    ///         are skipped, one issue per parent
+    ///         (<see cref="PdfExtractionIssueKind.SkippedPageTreeNode"/>), a branch nested deeper than
+    ///         <see cref="MaxDepth"/> or than the stack space left allows is pruned
+    ///         (<see cref="PdfExtractionIssueKind.LimitReached"/>, limit name <c>PageTreeDepth</c>), and a missing root,
+    ///         or one that cannot be loaded, gives no pages (<see cref="PdfExtractionIssueKind.PageAccessFailure"/>). At most
+    ///         <see cref="MaxIssues"/> issues are recorded, followed by one
+    ///         <see cref="PdfExtractionIssueKind.IssueLimitReached"/>, so a hostile tree cannot flood the list.
+    ///     </para>
+    ///     <para>
+    ///         The page editor needs the strict walk, so this one is separate; the strict one is unchanged.
+    ///     </para>
+    /// </remarks>
+    /// <param name="catalog">The document catalog; must not be null.</param>
+    /// <param name="resolver">The resolver that loads objects, normally the document; must not be null.</param>
+    /// <param name="issues">Receives the issues found, in the order found; must not be null.</param>
+    /// <returns>The pages that could be read, in document order; empty when there are none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    public static IReadOnlyList<PdfPage> Build(PdfDictionary catalog, IPdfObjectResolver resolver, ICollection<PdfExtractionIssue> issues)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(issues);
+
+        var walk = new Walk(resolver, issues);
+        var rootEntry = catalog.Get(PdfName.Pages);
+        var rootId = (rootEntry as PdfReference)?.Id;
+        try
+        {
+            if (resolver.Resolve(rootEntry) is PdfDictionary root)
+            {
+                walk.Visit(root, rootId, new Inherited(null, null, null, 0), depth: 0);
+            }
+            else
+            {
+                walk.Report(
+                    PdfExtractionIssueKind.PageAccessFailure,
+                    PdfExtractionIssueSeverity.Error,
+                    "The document catalog has no /Pages dictionary, so the document has no pages.",
+                    rootId);
+            }
+        }
+        catch (PdfException exception)
+        {
+            // A damaged root or root-level node ends the walk; the pages found before it are kept
+            walk.Report(
+                PdfExtractionIssueKind.PageAccessFailure,
+                PdfExtractionIssueSeverity.Error,
+                $"The page tree cannot be read: {exception.Message}",
+                rootId);
+        }
+
         return walk.Pages.AsReadOnly();
     }
 
@@ -104,11 +174,15 @@ internal static class PageTree
     private sealed record Inherited(PdfDictionary? Resources, PdfRectangle? MediaBox, PdfRectangle? CropBox, int Rotation);
 
     /// <summary>
-    ///     The state of one walk: the resolver, the nodes visited, the path to the current node, and the pages
-    ///     found.
+    ///     The state of one walk: the resolver, the issue list of a tolerant walk, the nodes visited, the path to the
+    ///     current node, and the pages found.
     /// </summary>
     /// <param name="resolver">The resolver that loads objects.</param>
-    private sealed class Walk(IPdfObjectResolver resolver)
+    /// <param name="issues">
+    ///     The list a tolerant walk records issues in, or <see langword="null"/> for the strict walk, which throws
+    ///     for what it cannot walk and skips the rest silently.
+    /// </param>
+    private sealed class Walk(IPdfObjectResolver resolver, ICollection<PdfExtractionIssue>? issues)
     {
         /// <summary>
         ///     The node dictionaries visited so far, by identity; the document returns the same instance for the
@@ -122,9 +196,66 @@ internal static class PageTree
         private readonly List<PageTreeNode> _path = [];
 
         /// <summary>
+        ///     The number of issues recorded, including the one that reports the limit.
+        /// </summary>
+        private int _issueCount;
+
+        /// <summary>
         ///     Gets the pages found so far, in document order.
         /// </summary>
         public List<PdfPage> Pages { get; } = [];
+
+        /// <summary>
+        ///     Records an issue of a tolerant walk; past <see cref="MaxIssues"/>, records the limit once and drops
+        ///     the rest.
+        /// </summary>
+        /// <param name="kind">The kind of issue.</param>
+        /// <param name="severity">The severity.</param>
+        /// <param name="message">The message.</param>
+        /// <param name="objectId">The object the issue is about, or <see langword="null"/>.</param>
+        /// <param name="count">A count the issue summarizes, or <see langword="null"/>.</param>
+        /// <param name="context">Open-ended context, or <see langword="null"/> for none.</param>
+        /// <param name="limitName">The name of the limit the issue is about, or <see langword="null"/>.</param>
+        /// <param name="limitValue">The configured value of the limit, or <see langword="null"/>.</param>
+        public void Report(
+            PdfExtractionIssueKind kind,
+            PdfExtractionIssueSeverity severity,
+            string message,
+            PdfObjectId? objectId,
+            int? count = null,
+            IReadOnlyDictionary<string, string>? context = null,
+            string? limitName = null,
+            long? limitValue = null)
+        {
+            if (issues is null || _issueCount > MaxIssues)
+            {
+                return;
+            }
+
+            if (_issueCount == MaxIssues)
+            {
+                _issueCount++;
+                issues.Add(new PdfExtractionIssue(
+                    PdfExtractionIssueKind.IssueLimitReached,
+                    PdfExtractionIssueSeverity.Warning,
+                    $"More than {MaxIssues} page tree issues were found; later ones are not reported.")
+                {
+                    LimitName = "PageTreeIssues",
+                    LimitValue = MaxIssues,
+                });
+                return;
+            }
+
+            _issueCount++;
+            var issue = new PdfExtractionIssue(kind, severity, message)
+            {
+                ObjectId = objectId,
+                Count = count,
+                LimitName = limitName,
+                LimitValue = limitValue,
+            };
+            issues.Add(context is null ? issue : issue with { Context = context });
+        }
 
         /// <summary>
         ///     Visits a node: records a page, or visits the kids of a <c>/Pages</c> node.
@@ -134,24 +265,45 @@ internal static class PageTree
         /// <param name="parent">The attributes inherited from the parent.</param>
         /// <param name="depth">The depth of the node; the root is 0.</param>
         /// <exception cref="PdfFormatException">
-        ///     Thrown when the depth exceeds <see cref="MaxDepth"/>, or (as a refusal) when the stack space left
-        ///     on the calling thread is running out.
+        ///     Thrown by the strict walk when the depth exceeds <see cref="MaxDepth"/>, or (as a refusal) when the
+        ///     stack space left on the calling thread is running out; thrown by either walk when loading a node
+        ///     fails (the tolerant walk catches it per kid).
         /// </exception>
         public void Visit(PdfDictionary node, PdfObjectId? id, Inherited parent, int depth)
         {
-            // A node seen before ends this branch; a chain deeper than the limit, or than the stack allows, is
-            // reported
+            // A node seen before ends this branch (a tolerant walk reports it); a chain deeper than the limit, or
+            // than the stack allows, is reported
             if (!_visited.Add(node))
             {
+                Report(
+                    PdfExtractionIssueKind.PageTreeCycle,
+                    PdfExtractionIssueSeverity.Warning,
+                    $"A page tree node ({Describe(id)}) is reached a second time (a cycle, or a node listed more than once) and is skipped.",
+                    id,
+                    context: ExtractionIssueMapper.CreateContext("parent", Describe(_path.Count > 0 ? _path[^1].Id : null)));
                 return;
             }
 
             if (depth > MaxDepth)
             {
-                throw new PdfFormatException($"The page tree is nested deeper than {MaxDepth} levels.");
+                if (issues is null)
+                {
+                    throw new PdfFormatException($"The page tree is nested deeper than {MaxDepth} levels.");
+                }
+
+                ReportDepth(id, $"The page tree is nested deeper than {MaxDepth} levels; the branch below {Describe(id)} is skipped.");
+                return;
             }
 
-            PdfFormatException.EnsureSufficientStack();
+            if (issues is null)
+            {
+                PdfFormatException.EnsureSufficientStack();
+            }
+            else if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            {
+                ReportDepth(id, $"The page tree is nested deeper than the stack space left on the calling thread allows; the branch below {Describe(id)} is skipped.");
+                return;
+            }
 
             // Apply the node's own inheritable attributes over the inherited ones
             var current = ApplyAttributes(node, parent);
@@ -173,16 +325,84 @@ internal static class PageTree
             }
 
             _path.Add(new PageTreeNode(node, id));
-            foreach (var kid in kids)
+            VisitKids(kids, id, current, depth);
+            _path.RemoveAt(_path.Count - 1);
+        }
+
+        /// <summary>
+        ///     Visits the kids of a <c>/Pages</c> node; a tolerant walk counts the kids it skips and reports them
+        ///     once for the node.
+        /// </summary>
+        /// <param name="kids">The <c>/Kids</c> array.</param>
+        /// <param name="id">The node's object identifier, or <see langword="null"/> when it is direct.</param>
+        /// <param name="current">The attributes in effect at the node.</param>
+        /// <param name="depth">The depth of the node.</param>
+        private void VisitKids(PdfArray kids, PdfObjectId? id, Inherited current, int depth)
+        {
+            var notDictionaries = 0;
+            var loadFailures = 0;
+            var firstIndex = -1;
+            for (var index = 0; index < kids.Count; index++)
             {
-                if (resolver.Resolve(kid) is PdfDictionary child)
+                var kid = kids[index];
+                var mark = _path.Count;
+                try
                 {
-                    Visit(child, (kid as PdfReference)?.Id, current, depth + 1);
+                    if (resolver.Resolve(kid) is PdfDictionary child)
+                    {
+                        Visit(child, (kid as PdfReference)?.Id, current, depth + 1);
+                    }
+                    else if (issues is not null)
+                    {
+                        notDictionaries++;
+                        firstIndex = firstIndex < 0 ? index : firstIndex;
+                    }
+                }
+                catch (PdfException) when (issues is not null)
+                {
+                    // The kid (or a node below it) cannot be loaded: drop the path it left open and go on with the
+                    // next kid
+                    _path.RemoveRange(mark, _path.Count - mark);
+                    loadFailures++;
+                    firstIndex = firstIndex < 0 ? index : firstIndex;
                 }
             }
 
-            _path.RemoveAt(_path.Count - 1);
+            if (notDictionaries + loadFailures > 0)
+            {
+                Report(
+                    PdfExtractionIssueKind.SkippedPageTreeNode,
+                    PdfExtractionIssueSeverity.Warning,
+                    $"{notDictionaries + loadFailures} kids of the page tree node ({Describe(id)}) are skipped: {notDictionaries} are not dictionaries and {loadFailures} cannot be loaded.",
+                    id,
+                    notDictionaries + loadFailures,
+                    ExtractionIssueMapper.CreateContext(
+                        ("notDictionary", notDictionaries.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        ("loadFailed", loadFailures.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        ("firstKidIndex", firstIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+            }
         }
+
+        /// <summary>
+        ///     Records that a branch was pruned because of the depth or stack limit.
+        /// </summary>
+        /// <param name="id">The identifier of the node where the branch was cut, or <see langword="null"/>.</param>
+        /// <param name="message">The message.</param>
+        private void ReportDepth(PdfObjectId? id, string message) =>
+            Report(
+                PdfExtractionIssueKind.LimitReached,
+                PdfExtractionIssueSeverity.Error,
+                message,
+                id,
+                limitName: "PageTreeDepth",
+                limitValue: MaxDepth);
+
+        /// <summary>
+        ///     Describes a node for a message.
+        /// </summary>
+        /// <param name="id">The node's identifier, or <see langword="null"/> when it is direct or unknown.</param>
+        /// <returns>The identifier as <c>object 5 0</c>, or <c>a direct object</c>.</returns>
+        private static string Describe(PdfObjectId? id) => id is { } value ? $"object {value}" : "a direct object";
 
         /// <summary>
         ///     Combines a node's inheritable attributes with those of its parent.

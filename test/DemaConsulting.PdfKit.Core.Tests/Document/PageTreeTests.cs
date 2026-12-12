@@ -355,6 +355,222 @@ public class PageTreeTests
     }
 
     /// <summary>
+    ///     Proves that the tolerant walk reports nodes reached a second time as cycles and still lists each page once.
+    /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
+    [Fact(Timeout = 10_000)]
+    public async Task PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle()
+    {
+        // Arrange: a node that lists itself and the root, and a page listed twice
+        var resolver = new TestObjectResolver();
+        var page = Page(resolver, 10);
+        var node = new PdfDictionary { [PdfName.Type] = PdfName.Pages };
+        var nodeReference = resolver.Add(20, node);
+        var root = Node(nodeReference, page);
+        var rootReference = resolver.Add(1, root);
+        node[PdfName.Kids] = new PdfArray([nodeReference, rootReference, page]);
+        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = rootReference };
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree on a worker, so a hang fails the test instead of the run
+        var pages = await Task.Run(() => PageTree.Build(catalog, resolver, issues), TestContext.Current.CancellationToken);
+
+        // Assert: the page is listed once; the node itself, the root, and the repeated page are cycles
+        Assert.Equal(10, Assert.Single(pages).ObjectId!.Value.Number);
+        Assert.Equal(3, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.PageTreeCycle, issue.Kind));
+        Assert.Equal(new PdfObjectId(20, 0), issues[0].ObjectId);
+        Assert.Equal("object 20 0", issues[0].Context["parent"]);
+        Assert.Equal(new PdfObjectId(1, 0), issues[1].ObjectId);
+        Assert.Equal(new PdfObjectId(10, 0), issues[2].ObjectId);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk reports kids that are not dictionaries once for their parent, and that a
+    ///     node without kids is not an issue.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode()
+    {
+        // Arrange: kids with a number, a dangling reference, a null, a /Pages node whose /Kids is a name, and a page
+        var resolver = new TestObjectResolver();
+        var emptyNode = new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfName("None") };
+        var root = Node(
+            new PdfInteger(7),
+            new PdfReference(99, 0),
+            PdfNull.Instance,
+            resolver.Add(20, emptyNode),
+            Page(resolver, 10));
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree
+        var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
+
+        // Assert: the page is found and one issue names the parent and counts the three skipped kids
+        Assert.Equal(10, Assert.Single(pages).ObjectId!.Value.Number);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfExtractionIssueKind.SkippedPageTreeNode, issue.Kind);
+        Assert.Equal(new PdfObjectId(1, 0), issue.ObjectId);
+        Assert.Equal(3, issue.Count);
+        Assert.Equal("3", issue.Context["notDictionary"]);
+        Assert.Equal("0", issue.Context["loadFailed"]);
+        Assert.Equal("0", issue.Context["firstKidIndex"]);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk reports a kid that cannot be loaded and goes on with the next kid.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode()
+    {
+        // Arrange: a kid that refers into a reference cycle (loading it fails), then a page
+        var resolver = new TestObjectResolver();
+        var root = Node(resolver.Add(30, new PdfReference(31, 0)), Page(resolver, 10));
+        resolver.Add(31, new PdfReference(30, 0));
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree
+        var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
+
+        // Assert: the page after the damaged kid is found; one issue counts the kid that fails to load
+        Assert.Equal(10, Assert.Single(pages).ObjectId!.Value.Number);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfExtractionIssueKind.SkippedPageTreeNode, issue.Kind);
+        Assert.Equal(1, issue.Count);
+        Assert.Equal("0", issue.Context["notDictionary"]);
+        Assert.Equal("1", issue.Context["loadFailed"]);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk prunes a branch deeper than the limit and records the limit.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit()
+    {
+        // Arrange: a chain one level deeper than allowed
+        var resolver = new TestObjectResolver();
+        var root = Chain(resolver, PageTree.MaxDepth + 1);
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree
+        var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
+
+        // Assert: no page, and a limit issue that names the depth limit
+        Assert.Empty(pages);
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfExtractionIssueKind.LimitReached, issue.Kind);
+        Assert.Equal("PageTreeDepth", issue.LimitName);
+        Assert.Equal(PageTree.MaxDepth, issue.LimitValue);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk prunes the tree, instead of throwing, when the calling thread's stack is
+    ///     nearly exhausted.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit()
+    {
+        // Arrange: a chain of two levels, well within the limit
+        var resolver = new TestObjectResolver();
+        var catalog = Catalog(resolver, Chain(resolver, 2));
+        var issues = new List<PdfExtractionIssue>();
+        IReadOnlyList<PdfPage>? pages = null;
+
+        // Act: walk the tree with the stack nearly exhausted
+        var failure = StackTestRunner.RunWithStackExhausted(() => pages = PageTree.Build(catalog, resolver, issues));
+
+        // Assert: nothing is thrown; the tree is pruned at the root and the limit is recorded
+        Assert.Null(failure);
+        Assert.Empty(pages!);
+        Assert.Equal("PageTreeDepth", Assert.Single(issues).LimitName);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk returns no pages and records a page access failure when the catalog has no
+    ///     page tree root, or the root cannot be loaded.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure()
+    {
+        // Arrange: a catalog whose /Pages is missing, one whose /Pages is a number, and one whose /Pages is a cycle
+        var resolver = new TestObjectResolver();
+        var missing = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
+        var number = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = new PdfInteger(3) };
+        var cycle = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = resolver.Add(30, new PdfReference(31, 0)) };
+        resolver.Add(31, new PdfReference(30, 0));
+
+        foreach (var catalog in new[] { missing, number, cycle })
+        {
+            // Act: walk the tree
+            var issues = new List<PdfExtractionIssue>();
+            var pages = PageTree.Build(catalog, resolver, issues);
+
+            // Assert: no pages and one failure
+            Assert.Empty(pages);
+            var issue = Assert.Single(issues);
+            Assert.Equal(PdfExtractionIssueKind.PageAccessFailure, issue.Kind);
+            Assert.Equal(PdfExtractionIssueSeverity.Error, issue.Severity);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk records at most the issue cap and then one issue that says so.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue()
+    {
+        // Arrange: one page listed 151 times, so that 150 kids are reached a second time
+        var resolver = new TestObjectResolver();
+        var page = Page(resolver, 10);
+        var root = Node(Enumerable.Repeat((PdfObject)page, 151).ToArray());
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree
+        var pages = PageTree.Build(Catalog(resolver, root), resolver, issues);
+
+        // Assert: one page, the capped cycle issues, and the limit issue last
+        Assert.Single(pages);
+        Assert.Equal(PageTree.MaxIssues + 1, issues.Count);
+        Assert.Equal(PdfExtractionIssueKind.PageTreeCycle, issues[PageTree.MaxIssues - 1].Kind);
+        Assert.Equal(PdfExtractionIssueKind.IssueLimitReached, issues[^1].Kind);
+        Assert.Equal("PageTreeIssues", issues[^1].LimitName);
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk reads an intact tree like the strict walk and records nothing.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_IntactTree_SamePagesAndNoIssues()
+    {
+        // Arrange: a nested tree
+        var resolver = new TestObjectResolver();
+        var inner = resolver.Add(20, Node(Page(resolver, 11), Page(resolver, 12)));
+        var catalog = Catalog(resolver, Node(Page(resolver, 10), inner, Page(resolver, 13)));
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree both ways
+        var tolerant = PageTree.Build(catalog, resolver, issues);
+        var strict = PageTree.Build(catalog, resolver);
+
+        // Assert: the same pages and no issues
+        Assert.Empty(issues);
+        Assert.Equal(strict.Select(page => page.ObjectId), tolerant.Select(page => page.ObjectId));
+    }
+
+    /// <summary>
+    ///     Proves that the tolerant walk rejects null arguments.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_NullArgument_ThrowsArgumentNullException()
+    {
+        // Act / Assert: every argument is required
+        var issues = new List<PdfExtractionIssue>();
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build(null!, new TestObjectResolver(), issues));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), null!, issues));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), new TestObjectResolver(), null!));
+    }
+
+    /// <summary>
     ///     Adds a page object to the resolver.
     /// </summary>
     /// <param name="resolver">The resolver.</param>

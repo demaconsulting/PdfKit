@@ -635,6 +635,30 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that the structured replacements are capped like the notes, with the rest counted.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_ManyReplacements_StructuredRecordsCapped()
+    {
+        // Arrange: object 2 defined 150 times, 149 replacements
+        var builder = new PdfTestFileBuilder().Object(1, Catalog);
+        for (var i = 0; i < 150; i++)
+        {
+            builder.Object(2, "(v)");
+        }
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(builder.Build());
+
+        // Assert: 100 records in file order and 49 not recorded
+        Assert.Equal(100, table.RepairReplacements.Count);
+        Assert.All(table.RepairReplacements, replacement => Assert.Equal(new PdfObjectId(2, 0), replacement.Id));
+        Assert.True(table.RepairReplacements[0].EarlierOffset < table.RepairReplacements[0].LaterOffset);
+        Assert.Equal(table.RepairReplacements[0].LaterOffset, table.RepairReplacements[1].EarlierOffset);
+        Assert.Equal(49, table.UnrecordedReplacements);
+    }
+
+    /// <summary>
     ///     Opens an object stream the way the object store does: parse it at its entry and read it.
     /// </summary>
     /// <param name="data">The file data.</param>

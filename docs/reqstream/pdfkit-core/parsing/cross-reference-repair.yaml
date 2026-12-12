@@ -46,15 +46,20 @@ sections:
               - id: PdfKitCore-CrossReferenceRepair-ReplacedObjects
                 title: >-
                   The CrossReferenceRepair unit shall record a repair note for every object number whose definition
-                  a later definition replaces, keeping at most 100 notes and summarizing the rest.
+                  a later definition replaces, keeping at most 100 notes and summarizing the rest, and record the same
+                  replacements in structured form (the object, and the offsets of both definitions) with the number of
+                  replacements beyond the 100 recorded.
                 justification: |
                   A later definition replaces an earlier one, as an incremental update would, but in a file without
-                  usable cross-reference data this may also be damage; the notes let a later step report it without
-                  the repair silently losing the earlier object.
+                  usable cross-reference data this may also be damage; the notes and the structured records let the
+                  document report it, with the object and offsets, without the repair silently losing the earlier
+                  object.
                 tests:
                   - CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote
                   - CrossReferenceRepair_Scan_ManyReplacements_NotesCapped
+                  - CrossReferenceRepair_Scan_ManyReplacements_StructuredRecordsCapped
                   - ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote
+                  - ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement
 
               - id: PdfKitCore-CrossReferenceRepair-Trailer
                 title: >-

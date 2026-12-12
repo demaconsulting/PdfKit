@@ -10,7 +10,9 @@ pages, document information, and revisions. It adds and replaces objects, sets t
 moves, and imports pages, and saves the document in full or as an incremental update by assembling the input of the
 *Writing* subsystem. It reads, writes, and removes the document's XMP metadata stream, and finds pages and named
 destinations for the annotation readers. It gives the builder of tagged PDF structure and completes the structure it
-wrote every time the document is saved. It also contains `PdfRevision`,
+wrote every time the document is saved. It reports the damage it tolerates (a damaged page tree, page content entries
+that are not streams, objects a repaired file defines twice) as `PdfExtractionIssue` values in `Issues`, with
+`ValidatePages` and the `Open` overloads that take `PdfOpenOptions`. It also contains `PdfRevision`,
 the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
@@ -19,8 +21,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import with its options),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
-structure builder and its completion at save), and `Document/PdfRevision.cs`. The six
-`PdfDocument` files are one partial class.
+structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
+`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`,
+`Document/OverloadResolutionPriorityAttribute.cs` (a polyfill for target frameworks before .NET 9), and
+`Document/PdfRevision.cs`. The `PdfDocument` files are one partial class.
 
 #### Data Model
 
@@ -36,6 +40,10 @@ structure builder and its completion at save), and `Document/PdfRevision.cs`. Th
 - the revisions, built from the store's cross-reference sections when the document is opened (none when created);
 - the page list and the document information, built on first access and cached; `SetObject` discards both, and
   every page operation replaces the page list with the one rebuilt after the edit;
+- the document issues: the page tree issues found by the tolerant walk that built the page list (null after a page
+  operation replaced the list without a tolerant walk, so that they are found again on demand), and the content issues
+  recorded by `ValidatePages` (null until the pages are validated); `SetObject` and every page operation discard
+  both, and `Dispose` clears them;
 - the import mappings: a `ConditionalWeakTable` from each source document instance to the mapping of its objects to
   their copies in this document, so that later imports from the same source reuse the copies without keeping the
   source alive;
@@ -88,10 +96,38 @@ with `/Root 1 0 R`. No `/Info` is added until information is set.
 **Catalog**: the dictionary the trailer's `/Root` resolves to, so that a replaced catalog is seen; the catalog found
 when opening or creating when `/Root` no longer leads to a dictionary.
 
-**Pages**: on first access, `PageTree.Build(Catalog, this)`, with the tracker, the resource cache, and the document set
-on every page so that its content methods can add objects, its content builders share resources, and its annotations
-resolve destinations; cached (every rebuilt page list gets the same tracker, cache, and document). **PageCount** is
+**Pages**: on first access, the tolerant `PageTree.Build(Catalog, this, issues)`, with the tracker, the resource cache,
+and the document set on every page so that its content methods can add objects, its content builders share resources,
+and its annotations resolve destinations; cached (every rebuilt page list gets the same tracker, cache, and document).
+It keeps the issues of the walk and never throws for a damaged tree: a missing or unreadable page tree gives no pages
+and a `PageAccessFailure` issue (a catalog that cannot be read at all is caught as a `PdfException` and reported the
+same way). The strict walk stays for page editing, so a structural edit of a damaged tree still throws. **PageCount** is
 `Pages.Count`.
+
+**Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked
+again for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has
+run, and the repair issues. The repair issues come from the object store's structured replacements: one
+`ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
+`laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
+string repair notes, which stay unchanged). A created document has no store and so no repair issues.
+
+**ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.GetContentStreams(out issues)` and
+keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name
+`PageContentIssues`); it does not decode any content. The result is cached, so calling it again returns the same issues
+(idempotent), and `Issues` includes them afterwards; `SetObject` and page operations discard the result. It returns
+`Issues`.
+
+**Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
+**Open(Stream, ...)** (options overloads, all additive): each rejects null options, calls the matching overload
+without options, and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages` before returning, so `Issues` is
+complete at once. There are no two-argument overloads with options: `Open(path, null)` would become ambiguous with the
+existing `Open(string, string?)`. The one real clash is `Open(stream, password, default)`, which the first release
+binds to `Open(Stream, string?, bool)` and which would be ambiguous (the literal converts to both `bool` and
+`PdfOpenOptions`); the `Stream` options overload therefore carries `[OverloadResolutionPriority(-1)]` (C# 13), so the
+`bool` overload still wins for that shape, while an argument that is a `PdfOpenOptions` can only bind to the options
+overload. The attribute is a framework type from .NET 9; for `net8.0` the internal polyfill
+`OverloadResolutionPriorityAttribute` in the same namespace is compiled in (`#if !NET9_0_OR_GREATER`), which the
+compiler honors by name. A test compiles every first-release call shape.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
@@ -230,7 +266,7 @@ is not a value.
   stream.
 - `IOException` (including `FileNotFoundException`) and `UnauthorizedAccessException` propagate from the file system.
 - `PdfFormatException` for a missing header or version, or when no catalog is found; and from lazy members when an
-  object cannot be read or the page tree has no root or is too deep.
+  object cannot be read (a damaged page tree is no longer one of these: `Pages` records it in `Issues`).
 - `PdfPasswordException` and `PdfUnsupportedFeatureException` propagate from the security handler.
 - `ArgumentOutOfRangeException` for a version that is not a PDF version, for object number 0, and for page positions
   outside the page lists; `ArgumentNullException` for null values; `ArgumentException` for importing from the same
@@ -256,6 +292,8 @@ is not a value.
   unchanged.
 - The destination lookups throw only what `Pages` and `Catalog` throw; their callers treat `PdfException` as an
   unresolved destination.
+- `Issues` and `ValidatePages` throw `ObjectDisposedException` after `Dispose` and otherwise never throw for damage;
+  the `Open` overloads with options add `ArgumentNullException` for null options.
 
 The class is not thread-safe: object loading updates shared caches.
 
@@ -265,7 +303,10 @@ The class is not thread-safe: object loading updates shared caches.
   its public `PdfEncryptionInfo`, which `Encryption` returns after the disposal check), and repair state.
 - **ChangeTracker** — added and replaced objects, number allocation, the changes of an incremental save, and the
   replacement of completed font streams.
-- **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list and document information.
+- **PageTree**, **PdfPage**, and **PdfDocumentInfo** — the page list (built with the tolerant walk) and document
+  information.
+- **PdfTextExtractor** (*Extraction* subsystem) — owns `PdfExtractionIssue`, its kinds, severities, and the issue
+  context helper, which the document-level issues use.
 - **PageEditor**, **ObjectImporter**, and **PageFeatureEditor** — page operations, page import, and the outline items,
   form fields, structure, and information that go with imported and removed pages.
 - **PdfImportOptions** — the choices of an import.

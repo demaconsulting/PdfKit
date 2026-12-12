@@ -1684,6 +1684,40 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that a page whose <c>/Contents</c> lists a dangling reference and a non-stream entry runs the content
+    ///     of its streams and reports one unreadable-content issue per bad entry, which extraction maps to an
+    ///     unreadable stream.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent()
+    {
+        // Arrange: a page with a stream, a dangling reference, and a dictionary in /Contents
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents [5 0 R 9 0 R 6 0 R] >>")
+            .Stream(5, string.Empty, Encoding.ASCII.GetBytes("0 0 m 1 1 l S"))
+            .Object(6, "<< /Not /AStream >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var device = new RecordingContentDevice();
+
+        // Act: run the page
+        new PdfContentInterpreter(device).Run(document.Pages[0]);
+
+        // Assert: the stream's path is drawn; each bad entry is reported before the content, without an operation
+        Assert.Single(device.Paths);
+        Assert.Equal([PdfContentIssueKind.UnreadableContent, PdfContentIssueKind.UnreadableContent], device.IssueKinds);
+        Assert.All(device.Issues, issue => Assert.Equal(-1, issue.OperationIndex));
+        Assert.Contains("missing object", device.Issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("not a stream", device.Issues[1].Message, StringComparison.Ordinal);
+        var mapped = ExtractionIssueMapper.FromContent(device.Issues[0], 0);
+        Assert.Equal(PdfExtractionIssueKind.UnreadableStream, mapped!.Kind);
+        Assert.Equal(0, mapped.PageIndex);
+    }
+
+    /// <summary>
     ///     Proves that a page runs in its own scope with its crop box, object identifier, and operation indexes into
     ///     <see cref="PdfPage.GetContentOperations()"/>, under an initial transformation.
     /// </summary>

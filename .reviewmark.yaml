@@ -420,6 +420,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceEntry.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceSection.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceTable.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Parsing/RepairReplacement.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Parsing/CrossReferenceReaderTests.cs"  # unit tests
 
   # PdfKitCore-Parsing-ObjectStreamReader Review (one per unit)
@@ -555,6 +556,9 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Metadata.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/OverloadResolutionPriorityAttribute.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 

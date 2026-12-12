@@ -704,3 +704,22 @@ sections:
             tests:
               - StructureWritingSubsystem_BuiltDocument_ReaderFindsElementsContentAndLinks
               - StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes
+
+          - id: PdfKitCore-Document-Diagnostics
+            title: >-
+              The Document subsystem shall report the damage it tolerates while reading a document (a damaged page
+              tree, page content entries that are not streams, and objects a repaired file defines more than once) as
+              extraction issues, without making the page list throw, and give the page's user unit.
+            justification: |
+              A reader that repairs and tolerates damage must let the caller tell a clean document from one that lost
+              pages, content, or objects, and the physical page size depends on the user unit.
+            children:
+              - PdfKitCore-PdfDocument-Issues
+              - PdfKitCore-PdfDocument-ValidatePages
+              - PdfKitCore-PdfDocument-OpenOptions
+              - PdfKitCore-PageTree-Diagnostics
+              - PdfKitCore-PdfPage-ContentIssues
+              - PdfKitCore-PdfPage-UserUnit
+              - PdfKitCore-CrossReferenceRepair-ReplacedObjects
+            tests:
+              - DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing

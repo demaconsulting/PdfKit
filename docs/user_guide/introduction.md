@@ -328,11 +328,21 @@ Console.WriteLine(document.IsRepaired);    // False
 use to raise the version. Objects are loaded when they are first needed and then cached; the page list and the
 document information are built on first access.
 
+Every `Open` overload also exists with a third argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the
+same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The only option so far is `ValidatePages`, which checks
+the pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*). There is
+no overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
+their meaning, including the call `Open(stream, password, default)`, which still selects the `shareMemoryStreamBuffer`
+overload.
+
 ## Pages
 
 `Pages` lists the pages in document order, and `PageCount` is its length. The page tree is walked once, on first
 access, and each page carries the effective values of the inheritable attributes: a page that does not define
-`/MediaBox`, `/CropBox`, `/Rotate`, or `/Resources` takes it from the nearest ancestor that does.
+`/MediaBox`, `/CropBox`, `/Rotate`, or `/Resources` takes it from the nearest ancestor that does. A damaged page tree
+does not make `Pages` throw (the first release threw `PdfFormatException`): the pages that can be read are returned, a
+document without a usable page tree has none, and `Issues` says what was skipped. Code that caught the exception to
+detect an invalid document should check `Issues` (or call `ValidatePages`) instead.
 
 ### Page Geometry
 
@@ -599,6 +609,46 @@ object replaces an earlier one, as an incremental update would. When a stream's 
 the first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and
 a comment between the data and `endstream` no longer defeats a correct `/Length`.
 
+### Document Issues and Damaged Files
+
+Reading tolerates damage where the intent is clear, so a document that opens and reads is not necessarily intact.
+`PdfDocument.Issues` lists what was tolerated as `PdfExtractionIssue` values, the same type that text and image
+extraction use, so that a clean document can be told from one that lost pages, content, or objects:
+
+```csharp
+using var document = PdfDocument.Open("scan.pdf", password: null, new PdfOpenOptions { ValidatePages = true });
+foreach (var issue in document.Issues)
+{
+    Console.WriteLine($"{issue.Kind} ({issue.Severity}): {issue.Message}");
+}
+```
+
+The kinds, all in `PdfExtractionIssueKind` (which is not exhaustive: handle kinds you do not know):
+
+- `PageTreeCycle`: a page tree node is reached a second time (a cycle, or a node listed twice) and is skipped. Typed
+  members: `ObjectId`; context `parent`.
+- `SkippedPageTreeNode`: kids of a node are not dictionaries (including references to missing objects) or cannot be
+  loaded; one issue per parent node. Typed members: `ObjectId` of the parent and `Count` of kids; context
+  `notDictionary`, `loadFailed`, and `firstKidIndex`.
+- `LimitReached`: a branch deeper than 64 levels (or than the stack allows) is pruned. Typed members: `LimitName`
+  `PageTreeDepth` and `LimitValue`.
+- `PageAccessFailure`: the catalog has no page tree, or the tree or a node cannot be loaded; the pages read so far are
+  kept.
+- `InvalidPageContents`: a `/Contents` entry is a dangling reference, not a stream, or cannot be loaded; reported by
+  `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
+- `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
+  Typed members: `ObjectId`; context `earlierOffset` and `laterOffset`; `Count` on the summary issue.
+- `IssueLimitReached`: the issues of a kind were capped (100 for the page tree, 1000 for page content). Typed members:
+  `LimitName` `PageTreeIssues` or `PageContentIssues`.
+
+The page tree issues are found when the page list is built, which `Issues` does first. The content check costs a walk
+of every page's `/Contents` entries (no content is decoded) and so runs on request: call `ValidatePages()`, which
+returns all the issues, or open with `PdfOpenOptions.ValidatePages`. Calling it again returns the same issues; replacing
+an object (`SetObject`) or editing the pages discards the result. `PdfPage.GetContentStreams(out issues)` gives the same
+information for one page, and `PdfContentInterpreter.Run(page)` reports each skipped `/Contents` entry as an
+`UnreadableContent` issue. The `RepairNotes` of the object store stay internal; the `ReplacedObject` issues carry their
+facts in typed form.
+
 ## Extracting Text
 
 `PdfTextExtractor.Extract` runs the content of a page, including the form XObjects it draws, and returns a
@@ -667,7 +717,9 @@ Positions are given in two coordinate systems, both in points:
   space.
 - **Display space** is the page as a viewer shows it: the origin at the top-left corner of the crop box after the page
   is rotated, x to the right, y downward. `DisplayBounds` and `Rotation` are in display space, as are the display
-  rectangles of images and annotations, so the three can be compared directly. `/UserUnit` is not applied.
+  rectangles of images and annotations, so the three can be compared directly. `/UserUnit` is not applied: display
+  space is in default user space units (1/72 inch before the user unit), and `PdfPage.UserUnit` and
+  `PdfPage.GetDisplayTransform(applyUserUnit: true)` give the scaled variant.
 
 `PdfPage.DisplayTransform` is the matrix from page space to display space, `DisplayWidth` and `DisplayHeight` are the
 size of the displayed page, and `ToDisplay` maps a point, a `PdfRectangle`, or a `PdfQuadrilateral` (rectangles become
@@ -3724,6 +3776,10 @@ new.
 - `PdfObject Resolve(PdfObject? value)` and `T? Resolve<T>(PdfObject? value)`: follow references to a direct object.
 - `PdfReference AddObject(PdfObject value)`: adds a new indirect object and returns a reference to it.
 - `void SetObject(PdfObjectId id, PdfObject value)`: defines or replaces an indirect object.
+- `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
+  document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
+  Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
+  with `PdfOpenOptions.ValidatePages` (a `public sealed record`).
 - `PdfPage AddPage(PdfRectangle mediaBox)` and `PdfPage InsertPage(int index, PdfRectangle mediaBox)`: add a blank
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.
@@ -3760,6 +3816,8 @@ new.
 - `PdfDictionary Resources`: the effective resource dictionary; once a content builder registers a resource, the
   page's own direct dictionary (an inherited or shared indirect one is copied first, so other pages are unchanged).
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
+- `IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)`: the same, with an
+  `InvalidPageContents` issue for each `/Contents` entry that is skipped (dangling, not a stream, or not loadable).
 - `byte[] GetContentData()`: the decoded content streams, joined.
 - `List<PdfContentOperation> GetContentOperations()` and
   `GetContentOperations(out IReadOnlyList<PdfContentIssue> issues)`: the content parsed into an editable list.
@@ -3769,7 +3827,10 @@ new.
 - `void SetContent(IEnumerable<PdfContentOperation> operations)`: replaces the content with the operations.
 - `void AppendContent(ReadOnlySpan<byte> content)`: adds raw content-stream bytes after the existing content.
 - `PdfMatrix DisplayTransform`, `double DisplayWidth`, and `double DisplayHeight`: the transformation from page space
-  to display space and the size of the displayed page.
+  to display space and the size of the displayed page, in default user space units (`/UserUnit` is not applied).
+- `double UserUnit` and `PdfMatrix GetDisplayTransform(bool applyUserUnit)`: the page's `/UserUnit` (1.0 when missing
+  or invalid; not inherited), and the display transformation, scaled by it when `applyUserUnit` is `true`; the physical
+  size of the displayed page is `DisplayWidth * UserUnit / 72` inches wide.
 - `(double X, double Y) ToDisplay(double x, double y)`, `PdfDisplayRectangle ToDisplay(PdfRectangle rectangle)`, and
   `PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral)`: map page-space positions to display space.
 - `IReadOnlyList<PdfAnnotation> GetAnnotations()` and

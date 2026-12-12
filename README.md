@@ -26,7 +26,8 @@ The diagram below shows how an application calls the libraries and how a user or
 
 ## Features
 
-- 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones
+- 📄 **Reading**: Open PDFs from a path, stream, or memory, even encrypted or damaged ones, and list the damage
+  tolerated as issues
 - ✍️ **Writing**: Create documents, edit pages and objects, save in full or incrementally
 - 🔀 **Merging**: Import pages with their bookmarks, form fields, and tag structure
 - 🎨 **Page Drawing**: Shapes, text in standard and subset embedded fonts, and glyph runs

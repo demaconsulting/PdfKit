@@ -315,7 +315,8 @@ src/
 │   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
-│   │                               PdfDocument.Structure.cs,
+│   │                               PdfDocument.Structure.cs, PdfDocument.Issues.cs, PdfOpenOptions.cs,
+│   │                               OverloadResolutionPriorityAttribute.cs,
 │   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
 │   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
@@ -331,7 +332,8 @@ src/
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
-│   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, and their data types)
+│   │                               ObjectStreamReader.cs, CrossReferenceRepair.cs, RepairReplacement.cs, and their
+│   │                               data types)
 │   ├── Security/                 — Security subsystem (StandardSecurityHandler.cs, StandardKeyDerivation.cs,
 │   │                               Rc4.cs, PdfEncryptionInfo.cs, PdfEncryptionEnums.cs)
 │   ├── Writing/                  — Writing subsystem (ObjectSerializer.cs, PdfOutput.cs, CrossReferenceWriter.cs,

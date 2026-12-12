@@ -31,7 +31,10 @@ the owning document's `ChangeTracker`, set by `PdfDocument` when it builds the p
 document), the internal `ResourceCache`, the owning document's `DocumentResourceCache`, set with the tracker, and the
 internal `Document`, the owning `PdfDocument`, set with them, through which annotations resolve destinations.
 `Resources` has a private setter: it starts as the effective (possibly inherited or detached) dictionary and becomes
-the page's own dictionary once `EnsureOwnResources` has run. The internal `Resolver` property exposes the resolver to
+the page's own dictionary once `EnsureOwnResources` has run. `UserUnit` is read once, when the page is created, from
+the page dictionary's own `/UserUnit` (a positive finite number; anything else, a value that cannot be loaded, or a
+resolver that is already disposed gives 1.0; it is not inheritable), so that it stays readable after the document is
+disposed. The internal `Resolver` property exposes the resolver to
 content interpretation, which follows the references of the page's resources. Invariant: `CropBox` is the declared
 crop box limited to `MediaBox`, or `MediaBox`. The link members, in the partial file `PdfPage.Links.cs`, add one
 constant, `PrintFlag` (4, bit 3 of an annotation's `/F`), and no state.
@@ -58,8 +61,22 @@ finite and the size is not negative.
 
 #### Key Methods
 
-**GetContentStreams()**: resolves `/Contents` through the resolver; a stream gives one entry, an array gives each
-element that resolves to a stream, and anything else gives none. Returns a new read-only list.
+**GetContentStreams()**: reads `/Contents` with the internal `ReadContentParts(problems, tolerateLoadFailures)`: a
+stream gives one entry, an array gives each element that resolves to a stream, and anything else gives none. Returns a
+new read-only list. Without a problem list the skipping is silent and an entry that cannot be loaded throws, exactly as
+before.
+
+**GetContentStreams(out issues)**: the same list, with a list of `InvalidPageContents` issues for the entries it
+skips and tolerating entries that cannot be loaded. For `/Contents` itself and each array element: a stream is kept; a
+resolved null is a *missing object* issue when the entry was a reference (a dangling reference), and a blank page
+(no issue) when `/Contents` is absent or a direct null; any other value is a *not a stream* issue; a `PdfException`
+from resolving is a *cannot be loaded* issue. Each issue has the page's index (`PageIndex`), the reference's identity
+(`ObjectId`) when the entry is a reference, the position of the entry in the array (context key `entry`, 0 for a
+single value), and a message that names them. `PdfDocument.ValidatePages` and the interpreter use the same reader.
+
+**GetContentData(budget, problems)** (internal): the budgeted decode used by the interpreter; with a problem list it
+records the dangling and non-stream entries the same way (an entry that cannot be loaded still throws, which the
+interpreter reports as unreadable page content).
 
 **GetContentData()**: calls the internal `GetContentData(maxBytes)` with `MaxContentBytes`, 512 MiB
 (`PdfStream.MaxDecodedBytes`, the decoded size limit of one stream).
@@ -158,7 +175,8 @@ most one level.
 
 **DisplayTransform**: computed on each read from the current crop box `(llx, lly, urx, ury)` and rotation, so it
 follows edits of either. Display space is the page as a viewer shows it: origin at the top-left corner of the visible
-(cropped, rotated) page, x to the right, y downward, in default user space units (`/UserUnit` is not applied). With the
+(cropped, rotated) page, x to the right, y downward, in default user space units (`/UserUnit` is not applied; it is the
+unscaled variant of `GetDisplayTransform`). With the
 row-vector convention `[x y 1] × [a b c d e f]`:
 
 | `/Rotate` | Display X | Display Y | Matrix `[a b c d e f]` | Display size |
@@ -171,6 +189,14 @@ row-vector convention `[x y 1] × [a b c d e f]`:
 `/Rotate` turns the page clockwise for display, so for 90 the crop box's lower-left corner is displayed at the top left,
 for 180 its lower-right corner, and for 270 its upper-right corner. **DisplayWidth** and **DisplayHeight** are the crop
 box's width and height, swapped for 90 and 270.
+
+**UserUnit** and **GetDisplayTransform(applyUserUnit)**: ISO 32000-2 §14.11.2 defines `/UserUnit` as the size of one
+default user space unit in 1/72 inch; it changes the physical size of the page only. `DisplayTransform`, `ToDisplay`,
+`DisplayWidth`, and `DisplayHeight` deliberately stay in default units (scaling pixels is a rendering policy, and
+changing them would silently change every consumer of a page that has a user unit); the physical size of the displayed
+page is the display size × `UserUnit` × 1/72 inch. `GetDisplayTransform(true)` returns `DisplayTransform` multiplied by
+the scaling `(UserUnit, UserUnit)`, so every display coordinate is scaled; `GetDisplayTransform(false)` is
+`DisplayTransform`. A page without `/UserUnit` has the same matrix both ways.
 
 **ToDisplay(x, y)**: the point mapped by `DisplayTransform`. **ToDisplay(rectangle)** and **ToDisplay(quadrilateral)**:
 the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` that contains them (the exact image of
@@ -262,6 +288,8 @@ document's own mutable objects. Not thread-safe.
 - **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
 - **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
   target's document.
+- **PdfTextExtractor** (Extraction subsystem) — owns `PdfExtractionIssue`, its kinds and severities, and the issue
+  context helper used for the invalid-contents issues.
 
 #### Callers
 
@@ -276,7 +304,9 @@ document's own mutable objects. Not thread-safe.
 - **PdfFont** and **PdfFormXObject** (Fonts and Content subsystems) — use `PdfRectangle` for bounding boxes.
 - **PageEditor** and **ObjectImporter** — read the pages' dictionaries and ancestors, and write rectangles.
 - **PdfContentInterpreter** (Interpretation subsystem) — runs a page's operations with its resources, crop box, and
-  resolver (`Resolver`), and creates `PdfQuadrilateral` outlines of glyphs and images; **PdfContentDevice** and
+  resolver (`Resolver`), reads its content through the budgeted `GetContentData(budget, problems)` so that dangling and
+  non-stream `/Contents` entries are reported as unreadable content, and creates `PdfQuadrilateral` outlines of glyphs
+  and images; **PdfContentDevice** and
   **PdfPath** carry rectangles and quadrilaterals in their events and bounds.
 - **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — map letters and images to display space with
   `DisplayTransform` and `PdfDisplayRectangle`, and read the page's resources and resolver.

@@ -283,6 +283,7 @@ sections:
             children:
               - PdfKitCore-PdfContentInterpreter-OperandRules
               - PdfKitCore-PdfContentInterpreter-Issues
+              - PdfKitCore-PdfContentInterpreter-UnreadableContents
               - PdfKitCore-PdfContentInterpreter-Passthrough
             tests:
               - InterpretationSubsystem_HostileContent_ReportedNeverThrows

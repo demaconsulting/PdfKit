@@ -32,8 +32,17 @@ internal sealed class CrossReferenceTable
     ///     Notes on tolerated damage found by a repair scan, such as an object defined more than once; empty
     ///     otherwise.
     /// </param>
+    /// <param name="repairReplacements">
+    ///     The structured form of the replacement notes (at most the notes' cap); empty otherwise.
+    /// </param>
+    /// <param name="unrecordedReplacements">
+    ///     The number of replacements beyond those in <paramref name="repairReplacements"/>; 0 otherwise. Must not be
+    ///     negative.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="offsetBase"/> is negative.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="offsetBase"/> or <paramref name="unrecordedReplacements"/> is negative.
+    /// </exception>
     public CrossReferenceTable(
         IReadOnlyDictionary<int, CrossReferenceEntry> entries,
         PdfDictionary trailer,
@@ -42,9 +51,12 @@ internal sealed class CrossReferenceTable
         IReadOnlyList<PdfObjectId> objectStreamIds,
         long offsetBase = 0,
         IReadOnlyCollection<PdfObjectId>? catalogIds = null,
-        IReadOnlyList<string>? repairNotes = null)
+        IReadOnlyList<string>? repairNotes = null,
+        IReadOnlyList<RepairReplacement>? repairReplacements = null,
+        int unrecordedReplacements = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offsetBase);
+        ArgumentOutOfRangeException.ThrowIfNegative(unrecordedReplacements);
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(trailer);
         ArgumentNullException.ThrowIfNull(sections);
@@ -57,6 +69,8 @@ internal sealed class CrossReferenceTable
         OffsetBase = offsetBase;
         CatalogIds = catalogIds ?? [];
         RepairNotes = repairNotes ?? [];
+        RepairReplacements = repairReplacements ?? [];
+        UnrecordedReplacements = unrecordedReplacements;
     }
 
     /// <summary>
@@ -64,9 +78,22 @@ internal sealed class CrossReferenceTable
     ///     (the later definition replaces the earlier one); empty for a table read from cross-reference sections.
     /// </summary>
     /// <remarks>
-    ///     Internal for now; a later step is meant to surface these notes as document-level issues.
+    ///     The same facts are available in structured form in <see cref="RepairReplacements"/>, which the document
+    ///     reports as issues.
     /// </remarks>
     public IReadOnlyList<string> RepairNotes { get; }
+
+    /// <summary>
+    ///     Gets the structured form of the replacement notes: one entry per recorded object that a later definition
+    ///     replaced, in file order; empty for a table read from cross-reference sections.
+    /// </summary>
+    public IReadOnlyList<RepairReplacement> RepairReplacements { get; }
+
+    /// <summary>
+    ///     Gets the number of replacements beyond those in <see cref="RepairReplacements"/> (the recording is capped);
+    ///     0 when none were dropped.
+    /// </summary>
+    public int UnrecordedReplacements { get; }
 
     /// <summary>
     ///     Gets the identities (number and generation) of the direct catalog dictionaries found by a repair scan;

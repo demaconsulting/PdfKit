@@ -171,6 +171,14 @@ internal static class ExtractionIssueMapper
         new ReadOnlyDictionary<string, string>(new Dictionary<string, string> { [key] = value });
 
     /// <summary>
+    ///     Creates the context of an issue from several name and value pairs.
+    /// </summary>
+    /// <param name="entries">The pairs; names must be distinct.</param>
+    /// <returns>A read-only dictionary holding the pairs.</returns>
+    internal static IReadOnlyDictionary<string, string> CreateContext(params (string Key, string Value)[] entries) =>
+        new ReadOnlyDictionary<string, string>(entries.ToDictionary(entry => entry.Key, entry => entry.Value));
+
+    /// <summary>
     ///     Describes a font for the start of a message: <c>font F2 (ABCDEF+Arial)</c>.
     /// </summary>
     /// <param name="font">The font.</param>

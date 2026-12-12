@@ -79,6 +79,104 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the overload with issues reports the entries it skips: dangling references, values that are not
+    ///     streams, and entries that cannot be loaded; and that the content is still the streams that could be read.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentStreams_WithIssues_ReportsDanglingEntries()
+    {
+        // Arrange: an array with a stream, a dangling reference, a number, a direct null, an entry that cannot be
+        // loaded (a reference cycle), and a second stream
+        var resolver = new TestObjectResolver();
+        var first = Stream("q");
+        var second = Stream("Q");
+        resolver.Add(30, new PdfReference(31, 0));
+        resolver.Add(31, new PdfReference(30, 0));
+        var array = new PdfArray(
+        [
+            resolver.Add(4, first),
+            new PdfReference(99, 0),
+            new PdfInteger(1),
+            PdfNull.Instance,
+            new PdfReference(30, 0),
+            resolver.Add(5, second),
+        ]);
+        var page = CreatePage(resolver, resolver.Add(6, array));
+
+        // Act: get the content streams and the issues
+        var streams = page.GetContentStreams(out var issues);
+
+        // Assert: the two streams, and one warning per skipped entry with its position and, for references, its object
+        Assert.Equal([first, second], streams);
+        Assert.Equal(4, issues.Count);
+        Assert.All(issues, issue =>
+        {
+            Assert.Equal(PdfExtractionIssueKind.InvalidPageContents, issue.Kind);
+            Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+            Assert.Equal(0, issue.PageIndex);
+        });
+        Assert.Equal(["1", "2", "3", "4"], issues.Select(issue => issue.Context["entry"]));
+        Assert.Equal([new PdfObjectId(99, 0), null, null, new PdfObjectId(30, 0)], issues.Select(issue => issue.ObjectId));
+        Assert.Contains("missing object", issues[0].Message, StringComparison.Ordinal);
+        Assert.Contains("not a stream", issues[1].Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be loaded", issues[3].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>/Contents</c> value that is a single dangling reference, a single non-stream value, or an
+    ///     array reference that cannot be loaded is reported, and that a missing or null <c>/Contents</c> is not.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank()
+    {
+        // Arrange: pages whose /Contents is a dangling reference, a dictionary, a reference that cannot be loaded, a direct
+        // null, and absent
+        var resolver = new TestObjectResolver();
+        resolver.Add(30, new PdfReference(31, 0));
+        resolver.Add(31, new PdfReference(30, 0));
+        var dangling = CreatePage(resolver, new PdfReference(99, 0));
+        var dictionary = CreatePage(resolver, new PdfDictionary());
+        var failing = CreatePage(resolver, new PdfReference(30, 0));
+        var directNull = CreatePage(resolver, PdfNull.Instance);
+        var absent = CreatePage(resolver, null);
+
+        // Act: get the issues of each
+        dangling.GetContentStreams(out var danglingIssues);
+        dictionary.GetContentStreams(out var dictionaryIssues);
+        failing.GetContentStreams(out var failingIssues);
+        directNull.GetContentStreams(out var nullIssues);
+        absent.GetContentStreams(out var absentIssues);
+
+        // Assert: one issue each for the first three, entry 0; none for a blank page
+        Assert.Contains("missing object", Assert.Single(danglingIssues).Message, StringComparison.Ordinal);
+        Assert.Equal(new PdfObjectId(99, 0), danglingIssues[0].ObjectId);
+        Assert.Equal("0", danglingIssues[0].Context["entry"]);
+        Assert.Contains("not a stream", Assert.Single(dictionaryIssues).Message, StringComparison.Ordinal);
+        Assert.Contains("cannot be loaded", Assert.Single(failingIssues).Message, StringComparison.Ordinal);
+        Assert.Empty(nullIssues);
+        Assert.Empty(absentIssues);
+    }
+
+    /// <summary>
+    ///     Proves that the overload without issues still skips entries silently and still throws for an entry that
+    ///     cannot be loaded, as in the first release.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure()
+    {
+        // Arrange: a page whose array has a dangling entry, and one whose /Contents cannot be loaded
+        var resolver = new TestObjectResolver();
+        resolver.Add(30, new PdfReference(31, 0));
+        resolver.Add(31, new PdfReference(30, 0));
+        var skipping = CreatePage(resolver, new PdfArray([new PdfReference(99, 0), new PdfInteger(1)]));
+        var failing = CreatePage(resolver, new PdfReference(30, 0));
+
+        // Act / Assert: the first yields nothing without a failure; the second throws
+        Assert.Empty(skipping.GetContentStreams());
+        Assert.Throws<PdfFormatException>(() => failing.GetContentStreams());
+    }
+
+    /// <summary>
     ///     Proves that a page without contents has no content streams and empty content data.
     /// </summary>
     [Fact]
@@ -991,6 +1089,88 @@ public class PdfPageTests
         // Assert: the transformation uses the new crop box and rotation
         Assert.Equal(new PdfMatrix(0, 1, 1, 0, 0, -50), page.DisplayTransform);
         Assert.Equal((0.0, 0.0), page.ToDisplay(50, 0));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfPage.UserUnit"/> is the page's positive number, 1 when it is missing, not a number,
+    ///     not positive, or not finite, and that it is not inherited from the page tree.
+    /// </summary>
+    /// <param name="entry">The page dictionary text of the <c>/UserUnit</c> entry, or empty for none.</param>
+    /// <param name="expected">The expected value.</param>
+    [Theory]
+    [InlineData("", 1.0)]
+    [InlineData("/UserUnit 2.5", 2.5)]
+    [InlineData("/UserUnit 3", 3.0)]
+    [InlineData("/UserUnit 0", 1.0)]
+    [InlineData("/UserUnit -2", 1.0)]
+    [InlineData("/UserUnit /Big", 1.0)]
+    [InlineData("/UserUnit 7 0 R", 4.0)]
+    [InlineData("/UserUnit 8 0 R", 1.0)]
+    public void PdfPage_UserUnit_ValuesAndDefault(string entry, double expected)
+    {
+        // Arrange: a document whose page has the entry (object 7 is the number 4; object 8 is a reference cycle);
+        // the page tree node has a /UserUnit of its own, which the page does not inherit
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /UserUnit 9 >>")
+            .Object(3, $"<< /Type /Page /Parent 2 0 R {entry} >>")
+            .Object(7, "4")
+            .Object(8, "8 0 R")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        var document = PdfDocument.Open(data);
+        var page = document.Pages[0];
+
+        // Act: dispose the document, to prove the value is captured with the page
+        document.Dispose();
+
+        // Assert: the effective value
+        Assert.Equal(expected, page.UserUnit);
+    }
+
+    /// <summary>
+    ///     Proves that the display transformation stays in default user space units for a page with a
+    ///     <c>/UserUnit</c>, and that the scaled variant multiplies every display coordinate by it.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetDisplayTransform_ApplyUserUnit_Scales()
+    {
+        // Arrange: a rotated page with a crop box offset and a user unit of 2
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 500] /CropBox [10 20 110 320] /Rotate 90 /UserUnit 2 >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var page = document.Pages[0];
+
+        // Act: read both variants
+        var plain = page.GetDisplayTransform(applyUserUnit: false);
+        var scaled = page.GetDisplayTransform(applyUserUnit: true);
+
+        // Assert: the property and the unscaled variant are the default-unit matrix; the scaled one doubles the display
+        Assert.Equal(new PdfMatrix(0, 1, 1, 0, -20, -10), page.DisplayTransform);
+        Assert.Equal(page.DisplayTransform, plain);
+        Assert.Equal(new PdfMatrix(0, 2, 2, 0, -40, -20), scaled);
+        Assert.Equal((0.0, 0.0), page.ToDisplay(10, 20));
+        Assert.Equal((600.0, 200.0), scaled.Transform(110, 320));
+        Assert.Equal(300, page.DisplayWidth);
+    }
+
+    /// <summary>
+    ///     Proves that a page without <c>/UserUnit</c> has the same scaled and unscaled display transformation.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetDisplayTransform_NoUserUnit_SameBothWays()
+    {
+        // Arrange: a page without /UserUnit
+        var box = new PdfRectangle(0, 0, 200, 100);
+        var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 270, []);
+
+        // Act / Assert: both variants are equal
+        Assert.Equal(1.0, page.UserUnit);
+        Assert.Equal(page.GetDisplayTransform(false), page.GetDisplayTransform(true));
     }
 
     /// <summary>

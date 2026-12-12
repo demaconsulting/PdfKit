@@ -316,6 +316,14 @@ of whatever opens, and asserts that no exception other than a `PdfException` occ
 
 Counts the pages of the cyclic page tree fixture within the timeout and asserts zero.
 
+### Document Issues: Damage Reported
+
+**Test**: `PdfKitCore_DocumentIssues_DamagedFiles_ReportedAsIssues`
+
+Opens the cyclic page tree fixture and asserts that its issues contain a page tree cycle; opens a page whose `/Contents`
+names a missing object and asserts that it has no issues until the pages are validated, then exactly one invalid page
+contents issue naming page 0 and object 9, and that the page's user unit is 2.
+
 ### Creating: Empty Document
 
 **Test**: `PdfKitCore_CreateDocument_NewDocument_SavesEmptyDocument`

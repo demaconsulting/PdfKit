@@ -350,6 +350,39 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a document with several kinds of damage opens and reads, and reports each kind in
+    ///     <see cref="PdfDocument.Issues"/> instead of failing.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing()
+    {
+        // Arrange: no cross-reference data (so the file is repaired), page 3 defined twice, a page tree that lists its
+        // own root and a missing object, and a page whose /Contents is dangling
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 2 0 R 9 0 R] /Count 3 >>")
+            .Object(3, "(not a page)")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 10 0 R >>")
+            .Build();
+
+        // Act: open the document with validation and read the pages
+        using var document = PdfDocument.Open(data, null, new PdfOpenOptions { ValidatePages = true });
+        var count = document.PageCount;
+
+        // Assert: the page is read; the issues are in the documented order, tree first and repair last
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, count);
+        Assert.Equal(
+            [
+                PdfExtractionIssueKind.PageTreeCycle,
+                PdfExtractionIssueKind.SkippedPageTreeNode,
+                PdfExtractionIssueKind.InvalidPageContents,
+                PdfExtractionIssueKind.ReplacedObject,
+            ],
+            document.Issues.Select(issue => issue.Kind));
+    }
+
+    /// <summary>
     ///     Proves that a page whose content stream starts a long chain of streams, each with its <c>/Length</c>
     ///     referring to the next stream, is read without exhausting the stack.
     /// </summary>

@@ -35,6 +35,8 @@ N/A - standard test environment; all inputs are created in memory.
   again in the next run.
 - Invisible text is flagged or skipped; clipping text (modes 4 to 7) is reported at `ET` with its estimated boxes and
   its glyphs; other clips have no glyphs.
+- A page whose `/Contents` lists a dangling reference or a non-stream value runs its readable streams and reports one
+  unreadable-content issue per bad entry, before the content's own issues.
 - Every `q` and `Q` is reported as a save or restore event that tells what the interpreter did: stored or not, applied
   or not, the depth, and the cause, also when operations are not reported; saves beyond the depth limit are not stored
   and their restores are not applied, a restore without a save in the same content (also in a form drawn inside a save)
@@ -462,6 +464,11 @@ modes 3 and 7; a code without a procedure and `d0` on the page are reported. Thi
 **PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation** (error path): a form with an unknown filter is
 skipped with an `UnreadableContent` issue at the `Do`; a form's syntax error is located in the form. This scenario is
 tested by `PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation`.
+
+**PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent** (error path): a page listing a stream, a
+dangling reference, and a dictionary in `/Contents` draws the stream's path and reports two `UnreadableContent` issues
+with operation index -1 (missing object, then not a stream); the first maps to an unreadable stream of page 0. This
+scenario is tested by `PdfContentInterpreter_Run_DanglingContents_ReportsUnreadableContent`.
 
 **PdfContentInterpreter_Run_Page_PageScopeAndInitialTransform**: a page runs in a page scope with the page, its object
 identifier, crop box, and the initial scaling, and its rectangle's location precedes the page's `re` operation. This

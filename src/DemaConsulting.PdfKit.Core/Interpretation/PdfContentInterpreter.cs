@@ -330,7 +330,9 @@ public sealed partial class PdfContentInterpreter
     ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied). The page's
     ///     content counts against <see cref="PdfInterpreterOptions.MaxContentBytes"/> and
     ///     <see cref="PdfInterpreterOptions.MaxContentValues"/>; content beyond them is reported and runs as empty
-    ///     content.
+    ///     content. A <c>/Contents</c> entry that is a dangling reference or not a stream is skipped and reported as
+    ///     one <see cref="PdfContentIssueKind.UnreadableContent"/> issue (operation index -1) per entry, before the
+    ///     issues of the content itself.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
@@ -397,13 +399,23 @@ public sealed partial class PdfContentInterpreter
                 GroupColorSpace = groupInfo.ColorSpace,
             };
             ParsedContent content;
+            var problems = new List<PdfExtractionIssue>();
             try
             {
-                content = ParseCharged(page.GetContentData(_contentBytes));
+                content = ParseCharged(page.GetContentData(_contentBytes, problems));
             }
             catch (PdfException ex)
             {
                 content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
+            }
+
+            // Each /Contents entry that is a dangling reference or not a stream is reported before the parser's issues
+            if (problems.Count > 0)
+            {
+                var skipped = problems
+                    .Select(problem => new PdfContentIssue(PdfContentIssueKind.UnreadableContent, problem.Message, -1, -1))
+                    .ToList();
+                content = content with { Issues = [.. skipped, .. content.Issues] };
             }
 
             RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);

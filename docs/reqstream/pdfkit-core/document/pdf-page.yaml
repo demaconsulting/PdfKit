@@ -51,6 +51,21 @@ sections:
                   - PdfPage_GetContentStreams_ArrayOfStreams_ReturnsStreamsInOrder
                   - PdfPage_GetContentData_NoContents_ReturnsEmpty
 
+              - id: PdfKitCore-PdfPage-ContentIssues
+                title: >-
+                  The PdfPage unit shall report, with an overload that returns issues, every contents entry it skips
+                  (a reference to a missing object, a value that is not a stream, or an object that cannot be loaded)
+                  as an invalid-contents issue with the page, the object when the entry is a reference, and the
+                  entry's position, report nothing for a missing or null /Contents, and keep the overload without
+                  issues skipping silently and throwing for an entry that cannot be loaded.
+                justification: |
+                  A page whose content silently does not exist looks blank; the caller must be able to tell, while
+                  existing callers keep their behavior.
+                tests:
+                  - PdfPage_GetContentStreams_WithIssues_ReportsDanglingEntries
+                  - PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank
+                  - PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure
+
               - id: PdfKitCore-PdfPage-ContentData
                 title: >-
                   The PdfPage unit shall decode each content stream and join them in order with a line feed between
@@ -229,6 +244,21 @@ sections:
                   - PdfPage_DisplayTransform_Rotations_CropBoxToTopLeftOrigin
                   - PdfPage_DisplayTransform_EditedGeometry_Recomputed
                   - PdfPage_ToDisplay_PointAndQuadrilateral_YDownBounds
+
+              - id: PdfKitCore-PdfPage-UserUnit
+                title: >-
+                  The PdfPage unit shall give the page's /UserUnit as a positive finite number (1.0 when it is missing,
+                  not a number, not positive, or cannot be loaded; not inherited from the page tree), keep the display
+                  transformation and the displayed size in default user space units, and give the display
+                  transformation scaled by the user unit on request.
+                justification: |
+                  ISO 32000-2 §14.11.2 defines /UserUnit as the size of a default unit, which changes the physical size
+                  of the page only; scaling a display is a rendering policy, so the default stays unchanged and the
+                  scaled variant is explicit.
+                tests:
+                  - PdfPage_UserUnit_ValuesAndDefault
+                  - PdfPage_GetDisplayTransform_ApplyUserUnit_Scales
+                  - PdfPage_GetDisplayTransform_NoUserUnit_SameBothWays
 
               - id: PdfKitCore-PdfPage-DisplayRectangle
                 title: >-

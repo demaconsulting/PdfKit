@@ -15,7 +15,7 @@ package PdfKitCore_PdfPage {
     private import PdfKitCore_PdfMatrix::*;
 
     part def PdfPage {
-        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document. */
+        doc /* One page with its dictionary, effective and settable geometry as normalized rectangles, resources, content streams decoded and joined in order within a 512 MiB limit, content that can be replaced, appended to, read and stored as an editable list of content operations, or built with a content builder (with the page content target that isolates appended content and gives the page its own resources), the page-space quadrilateral of a transformed rectangle with its corners in their own order, the display transformation from page space to the top-left-origin space of the cropped and rotated page with the display size and the display rectangle of page-space shapes, the standard paper sizes, the page's user unit and the display transformation scaled by it on request, the content streams reported with the entries it skips as issues, and the list of its annotations read through its owning document with the entries skipped, and link annotations that open an ASCII URI or go to a page of the same document, with a description, quadrilateral areas, no border, and the print flag, appended to its annotations array and returned as a reference for the structure of a tagged document. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -72,4 +72,7 @@ package PdfKitCore_PdfPage {
 
     // Reports content beyond the limit
     dependency PdfPage to PdfException;
+
+    // Reports the content entries it skips as extraction issues (the unit owning the issue type; the qualified name avoids a cyclic import)
+    dependency PdfPage to PdfKitCore_PdfTextExtractor::PdfTextExtractor;
 }

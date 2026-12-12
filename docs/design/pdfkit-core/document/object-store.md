@@ -35,8 +35,9 @@ An instance per document holds:
 Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the handler's `PdfEncryptionInfo`, null when
 not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
 used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
-budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as an object defined more than once; a
-later step is meant to surface them as document issues.
+budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as an object defined more than once, and
+`RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes;
+`PdfDocument.Issues` reports them as issues.
 
 Limits:
 

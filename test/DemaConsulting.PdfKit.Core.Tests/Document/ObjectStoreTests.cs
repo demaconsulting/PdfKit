@@ -83,6 +83,32 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that the replacement of a repaired file is also available in structured form, with the object and
+    ///     both offsets.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RepairedFileWithReplacedObject_ExposesStructuredReplacement()
+    {
+        // Arrange: no cross-reference data, and object 3 defined twice
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(3, "(old)");
+        var earlier = builder.ObjectOffsets[3];
+        builder.Object(3, "(new)");
+
+        // Act: open the store, which repairs the file
+        var store = ObjectStore.Open(builder.Build(), null);
+
+        // Assert: one structured replacement and nothing beyond the cap
+        var replacement = Assert.Single(store.RepairReplacements);
+        Assert.Equal(new PdfObjectId(3, 0), replacement.Id);
+        Assert.Equal(earlier, replacement.EarlierOffset);
+        Assert.Equal(builder.ObjectOffsets[3], replacement.LaterOffset);
+        Assert.Equal(0, store.UnrecordedReplacements);
+    }
+
+    /// <summary>
     ///     Proves that an object is loaded once and the same instance is returned afterwards.
     /// </summary>
     [Fact]

@@ -46,24 +46,47 @@ page receives a copy of the path as its `Ancestors`, root first.
 **FindRoot(catalog, resolver)**: resolves the catalog's `/Pages` to the root `PageTreeNode`, with its identifier when
 it is a reference; used by page editing.
 
+**Build(catalog, resolver, issues)** (tolerant): the walk `PdfDocument.Pages` uses. The strict `Build` and `FindRoot`
+stay as they are, because page editing must not rewrite a tree it cannot walk. The `Walk` object gets the issue list
+(null for the strict walk) and differs in these places:
+
+1. A node reached a second time is skipped and reported as `PageTreeCycle` (object identifier, and `parent`, the
+   enclosing node, in the context).
+2. A kid that is not a dictionary, including a reference to a missing object, and a kid (or a node below it) that
+   cannot be loaded (`PdfException`, with the path restored to the parent) are skipped; one `SkippedPageTreeNode` issue
+   per parent node carries `Count` of its skipped kids, and the context keys `notDictionary`, `loadFailed`, and
+   `firstKidIndex`. Aggregating per parent keeps a node with a million garbage kids from producing a million issues.
+3. A node deeper than `MaxDepth`, or one the stack space left cannot hold
+   (`RuntimeHelpers.TryEnsureSufficientExecutionStack`), prunes its branch and reports `LimitReached` with the limit
+   name `PageTreeDepth` and the value 64, instead of throwing.
+4. A catalog without a `/Pages` dictionary, or a root that cannot be loaded, gives no pages and one
+   `PageAccessFailure` issue.
+5. At most `MaxIssues` (100) issues are recorded, then one `IssueLimitReached` issue with the limit name
+   `PageTreeIssues`; later ones are dropped.
+
 **Rotation**: a number that is a whole multiple of 90 is normalized into 0 to 270 (so -90 becomes 270 and 450 becomes
 90); any other number reads as 0, as other readers do; a non-number keeps the inherited value.
 
 #### Error Handling
 
-`PdfFormatException` is thrown when the catalog has no `/Pages` dictionary or the tree is deeper than `MaxDepth` (or,
-as a refusal, than the stack allows), and
+The strict `Build` throws `PdfFormatException` when the catalog has no `/Pages` dictionary or the tree is deeper than
+`MaxDepth` (or, as a refusal, than the stack allows), and
 propagates from the resolver when a node cannot be loaded. Everything else is tolerated: invalid attributes, kids that
 are not dictionaries, a `/Pages` node without `/Kids`, and nodes reached twice, which are skipped so that a cycle ends
 and no page appears twice. `/Count` is not used. `ArgumentNullException` is thrown for null arguments.
+
+The tolerant `Build` never throws for a damaged tree; it records the damage as `PdfExtractionIssue` values as described
+above (`PageTreeCycle`, `SkippedPageTreeNode`, `LimitReached`, `PageAccessFailure`) and returns the pages it could
+read. `ArgumentNullException` is thrown for null arguments, including the issue list.
 
 #### Dependencies
 
 - **PdfPage** — `PdfPage` and `PdfRectangle`.
 - **PdfDictionary**, **PdfArray**, **PdfName**, and **PdfObject** — the tree nodes.
 - **PdfException** — `PdfFormatException`.
+- **PdfTextExtractor** — owns `PdfExtractionIssue` and its kinds, which the tolerant walk records.
 
 #### Callers
 
-- **PdfDocument** — builds the page list on first access.
-- **PageEditor** — finds the root, and walks the tree again to rewrite counts after an edit.
+- **PdfDocument** — builds the page list on first access with the tolerant walk and keeps its issues.
+- **PageEditor** — finds the root, and walks the tree again (strictly) to rewrite counts after an edit.

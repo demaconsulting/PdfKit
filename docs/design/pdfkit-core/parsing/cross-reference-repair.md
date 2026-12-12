@@ -42,11 +42,13 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
      below). Classify it: an object stream, a cross-reference stream (recorded as a trailer), or a catalog.
   6. Continue after the parsed object, so markers inside its strings and stream data are never visited. When the
      candidate is not an object, continue after the `obj` keyword (or after the number when no header follows).
-- *Replaced objects*: when a definition replaces an earlier one, the scan records the note "Object *n* at offset
-  *p* was defined again at offset *q*; the later definition replaces it." At most 100 notes are kept, followed by one
-  summary note counting the rest. The notes are exposed as `CrossReferenceTable.RepairNotes` (and internally through
-  `ObjectStore.RepairNotes`); they are not yet part of the public API, a later step surfaces them as document
-  issues.
+- *Replaced objects*: when a definition replaces an earlier one, the scan records the note "Object *n* at offset *p* was
+  defined again at offset *q*; the later definition replaces it." At most 100 notes are kept, followed by one summary
+  note counting the rest. The notes are exposed as `CrossReferenceTable.RepairNotes` (and internally through
+  `ObjectStore.RepairNotes`). The same replacements are recorded in structured form as `RepairReplacement` records (the
+  identity of the replacing definition and the offsets of both definitions), with the same cap of 100, exposed as
+  `CrossReferenceTable.RepairReplacements` and `UnrecordedReplacements` (the number beyond the cap);
+  `PdfDocument.Issues` reports them as `ReplacedObject` issues. The strings stay unchanged.
 - *Trailer*: the root is chosen in this order:
   1. the newest trailer whose `/Root` names a scanned catalog (number and generation);
   2. when object streams exist, the newest trailer whose `/Root` names an object not found directly;

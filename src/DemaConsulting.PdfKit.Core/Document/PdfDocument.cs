@@ -359,21 +359,21 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <remarks>
     ///     The page tree is walked on first access (see <see cref="PdfPage"/> for the inherited attributes). A
-    ///     damaged tree is read as far as it makes sense: kids that are not dictionaries are skipped, a node
-    ///     reached twice is visited once, and <c>/Count</c> is not trusted. Replacing an object with
-    ///     <see cref="SetObject"/> discards the list, so that it is walked again on the next access.
+    ///     damaged tree is read as far as it makes sense and never makes this property throw: kids that are not
+    ///     dictionaries or cannot be loaded are skipped, a node reached twice is visited once, a branch nested deeper
+    ///     than 64 levels (or than the stack allows) is pruned, a missing or unreadable page tree gives no pages, and
+    ///     <c>/Count</c> is not trusted. What was skipped is reported in <see cref="Issues"/>, so a caller that must
+    ///     not accept a damaged document checks that list (or calls <see cref="ValidatePages"/>) instead of catching an
+    ///     exception. Replacing an object with <see cref="SetObject"/> discards the list, so that it is walked again
+    ///     on the next access.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the catalog has no page tree, the tree is nested deeper than 64 levels, or a node cannot be
-    ///     loaded.
-    /// </exception>
     public IReadOnlyList<PdfPage> Pages
     {
         get
         {
             ThrowIfDisposed();
-            return _pages ??= AttachPages(PageTree.Build(Catalog, this));
+            return _pages ??= BuildPages();
         }
     }
 
@@ -381,7 +381,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Gets the number of pages, which is the number of pages in <see cref="Pages"/>.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the page tree cannot be read (see <see cref="Pages"/>).</exception>
     public int PageCount => Pages.Count;
 
     /// <summary>
@@ -708,6 +707,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _store = null;
         _pages = null;
         _info = null;
+        DiscardPageIssues();
     }
 
     /// <summary>

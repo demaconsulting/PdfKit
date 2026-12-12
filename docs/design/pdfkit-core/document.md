@@ -71,11 +71,14 @@ instances, and the positions reported by saves are already shaped for them.
 
 - *Type*: Public static methods, `Open(Stream stream, string? password = null)`,
   `Open(string path, string? password = null)`, `Open(byte[] data, string? password = null)`, and
-  `Open(ReadOnlyMemory<byte> data, string? password = null)`.
+  `Open(ReadOnlyMemory<byte> data, string? password = null)`, with the overloads `Open(Stream, string?, bool
+  shareMemoryStreamBuffer)` and `Open(path | data | memory | stream, string?, PdfOpenOptions)` (no two-argument
+  overload takes the options, so `Open(x, null)` stays unambiguous).
 - *Role*: Provider, consumed by applications.
 - *Contract*: The stream is read from its current position to its end and never closed; the file is read whole and
   closed before returning; an array or memory is used without copying and must not be modified while the document is
-  in use. The password may be the user or owner password; null is the empty password.
+  in use. The password may be the user or owner password; null is the empty password. With
+  `PdfOpenOptions.ValidatePages` the pages are checked (`ValidatePages()`) before the document is returned.
 - *Constraints*: `ArgumentNullException` and `ArgumentException` for invalid arguments; `IOException` and
   `UnauthorizedAccessException` from the file system; `PdfFormatException` when the data has no header or no catalog
   can be found; `PdfPasswordException` for a wrong or missing password; `PdfUnsupportedFeatureException` for
@@ -103,7 +106,7 @@ instances, and the positions reported by saves are already shaped for them.
   `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
-  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, and `Dispose()`.
+  `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, `Issues`, `ValidatePages()`, and `Dispose()`.
   `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
@@ -122,6 +125,20 @@ instances, and the positions reported by saves are already shaped for them.
   an object it needs cannot be read. Saving refuses incremental saves of created and repaired documents
   (`InvalidOperationException`) and encrypted documents, and full saves of encrypted documents without
   `RemoveEncryption` (`PdfUnsupportedFeatureException`).
+
+**Document-level issues**: what the document tolerated.
+
+- *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
+  `IReadOnlyList<PdfExtractionIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfExtractionIssue>)`, and the
+  record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
+  `InvalidPageContents`, `ReplacedObject`, and `PageAccessFailure`, and `LimitReached` with the limit names
+  `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
+- *Role*: Provider, consumed by applications and by the extraction and tool layers.
+- *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
+  branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run)
+  and one `ReplacedObject` issue per object a repaired file defines twice. A clean document has none.
+- *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
+  issues, 100 recorded replacements) and a final issue says so.
 
 **PdfPage, PdfRectangle, PdfQuadrilateral, PdfDisplayRectangle, PdfDocumentInfo, PdfDate, and PdfRevision**: the values
 the document reports.
@@ -207,7 +224,9 @@ loading; the parser turns that into a search for `endstream` when it happens for
 .NET exception from the parsing code is wrapped in `PdfFormatException`.
 
 The page list is built on first access by `PageTree`, which walks the tree recursively in kid order, carrying the
-inheritable attributes down. Pages are created with the document as their resolver, so their content is loaded
+inheritable attributes down; the document uses the tolerant walk, which never throws for a damaged tree and records
+what it skipped, so that `Issues` can report it (see *PageTree*). Pages are created with the document as their
+resolver, so their content is loaded
 through the cache and refused after disposal. The information is read on first access from the trailer's `/Info`;
 when there is none, an empty dictionary is attached to the document (as a new object named by the trailer) only when
 it is first changed, through a property or directly in `Info.Dictionary`, so reading never changes the document. A
