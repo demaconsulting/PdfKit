@@ -111,7 +111,8 @@ sections:
                   - PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle
                   - PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode
                   - PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode
-                  - PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue                  - PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit
+                  - PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue
+                  - PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit
                   - PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit
                   - PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure
                   - PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue
