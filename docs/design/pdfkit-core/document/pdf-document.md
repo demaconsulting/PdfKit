@@ -22,8 +22,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
 structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
-`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`,
-`Document/OverloadResolutionPriorityAttribute.cs` (a polyfill for target frameworks before .NET 9), and
+`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
 `Document/PdfRevision.cs`. The `PdfDocument` files are one partial class.
 
 #### Data Model
@@ -66,13 +65,13 @@ before the header. The two lists let signature verification tell which objects a
 **Open(Stream, password)**: checks that the stream is readable, copies it from its current position to its end into a
 memory buffer, and opens the buffer. The stream is never closed.
 
-**Open(Stream, password, shareMemoryStreamBuffer)**: an opt-in overload; the existing overloads are unchanged. With the
-flag false it is `Open(Stream, password)`. With the flag true and a readable `MemoryStream` whose `TryGetBuffer`
-succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to its length, without
-copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream, change its length,
-or otherwise modify its buffer while the document is in use (the same rule as `Open(ReadOnlyMemory<byte>)`), and may
-close the stream; the document never does. Any other stream, or a `MemoryStream` with a hidden buffer (created over a
-byte array without `publiclyVisible`), is copied as usual.
+**Open(Stream, password, PdfOpenOptions)** with `ShareMemoryStreamBuffer`: an opt-in; the existing overloads are
+unchanged. With the option false it is `Open(Stream, password)`. With the option true and a readable `MemoryStream`
+whose `TryGetBuffer` succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to
+its length, without copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream,
+change its length, or otherwise modify its buffer while the document is in use (the same rule as
+`Open(ReadOnlyMemory<byte>)`), and may close the stream; the document never does. Any other stream, or a `MemoryStream`
+with a hidden buffer (created over a byte array without `publiclyVisible`), is copied as usual.
 
 **Open(string path, password)**: reads the file with `File.ReadAllBytes`, which closes it, and opens the bytes.
 
@@ -120,14 +119,11 @@ keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitRea
 **Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
 **Open(Stream, ...)** (options overloads, all additive): each rejects null options, calls the matching overload
 without options, and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages` before returning, so `Issues` is
-complete at once. There are no two-argument overloads with options: `Open(path, null)` would become ambiguous with the
-existing `Open(string, string?)`. The one real clash is `Open(stream, password, default)`, which the first release
-binds to `Open(Stream, string?, bool)` and which would be ambiguous (the literal converts to both `bool` and
-`PdfOpenOptions`); the `Stream` options overload therefore carries `[OverloadResolutionPriority(-1)]` (C# 13), so the
-`bool` overload still wins for that shape, while an argument that is a `PdfOpenOptions` can only bind to the options
-overload. The attribute is a framework type from .NET 9; for `net8.0` the internal polyfill
-`OverloadResolutionPriorityAttribute` in the same namespace is compiled in (`#if !NET9_0_OR_GREATER`), which the
-compiler honors by name. A test compiles every first-release call shape.
+complete at once. The `Stream` overload also honors `PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the other
+overloads ignore it, since they already read their data without a further copy. There are no two-argument overloads with
+options: `Open(path, null)` would become ambiguous with the existing `Open(string, string?)`. The first release has
+only the overloads with an optional password, so no call shape of it binds to a three-argument overload, and a test
+compiles every first-release call shape.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary

@@ -83,7 +83,7 @@ public partial class PdfKitCoreTests
         // Act: open copying and sharing, then change the string in the stream's buffer before either reads it
         using var copied = PdfDocument.Open(stream);
         stream.Position = 0;
-        using var shared = PdfDocument.Open(stream, null, shareMemoryStreamBuffer: true);
+        using var shared = PdfDocument.Open(stream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
         Assert.True(stream.TryGetBuffer(out var segment));
         "BBBB"u8.CopyTo(segment.AsSpan()[segment.AsSpan().IndexOf("AAAA"u8)..]);
 

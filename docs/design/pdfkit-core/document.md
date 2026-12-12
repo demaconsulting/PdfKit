@@ -73,14 +73,14 @@ instances, and the positions reported by saves are already shaped for them.
 
 - *Type*: Public static methods, `Open(Stream stream, string? password = null)`,
   `Open(string path, string? password = null)`, `Open(byte[] data, string? password = null)`, and
-  `Open(ReadOnlyMemory<byte> data, string? password = null)`, with the overloads `Open(Stream, string?, bool
-  shareMemoryStreamBuffer)` and `Open(path | data | memory | stream, string?, PdfOpenOptions)` (no two-argument
-  overload takes the options, so `Open(x, null)` stays unambiguous).
+  `Open(ReadOnlyMemory<byte> data, string? password = null)`, with the overloads `Open(path | data | memory | stream,
+  string?, PdfOpenOptions)` (no two-argument overload takes the options, so `Open(x, null)` stays unambiguous).
 - *Role*: Provider, consumed by applications.
 - *Contract*: The stream is read from its current position to its end and never closed; the file is read whole and
   closed before returning; an array or memory is used without copying and must not be modified while the document is
   in use. The password may be the user or owner password; null is the empty password. With
-  `PdfOpenOptions.ValidatePages` the pages are checked (`ValidatePages()`) before the document is returned.
+  `PdfOpenOptions.ValidatePages` the pages are checked (`ValidatePages()`) before the document is returned; with
+  `PdfOpenOptions.ShareMemoryStreamBuffer` a stream overload reads a `MemoryStream`'s visible buffer in place.
 - *Constraints*: `ArgumentNullException` and `ArgumentException` for invalid arguments; `IOException` and
   `UnauthorizedAccessException` from the file system; `PdfFormatException` when the data has no header or no catalog
   can be found; `PdfPasswordException` for a wrong or missing password; `PdfUnsupportedFeatureException` for

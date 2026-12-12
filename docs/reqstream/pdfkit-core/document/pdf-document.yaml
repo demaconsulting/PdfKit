@@ -61,9 +61,10 @@ sections:
 
               - id: PdfKitCore-PdfDocument-OpenSharedBuffer
                 title: >-
-                  The PdfDocument unit shall, when asked to share the buffer of a MemoryStream whose buffer is visible,
-                  read the bytes from the stream's current position to its end in place without copying and leave the
-                  stream open and its position unchanged, and shall copy any other stream.
+                  The PdfDocument unit shall,                   when the open options ask to share the buffer of a
+                  MemoryStream whose buffer is visible, read the bytes from the stream's current position to its end in
+                  place without copying and leave the stream open and its position unchanged, and shall copy any other
+                  stream.
                 justification: |
                   Copying a large file out of a MemoryStream doubles its memory; sharing is only safe when the caller
                   agrees not to modify the buffer, so it is an explicit option and every other stream is copied
@@ -71,6 +72,7 @@ sections:
                 tests:
                   - PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition
                   - PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen
+                  - PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet
 
               - id: PdfKitCore-PdfDocument-Disposal
                 title: >-
@@ -502,9 +504,9 @@ sections:
               - id: PdfKitCore-PdfDocument-OpenOptions
                 title: >-
                   The PdfDocument unit shall open a document from a file path, a byte array, memory, or a stream with
-                  a password and open options, checking the pages when the options ask for it, refusing null options,
-                  and shall keep every call shape of the first release (including a default value for the share
-                  argument of the stream overload) bound to the same overloads.
+                  a password and open options, checking the pages and sharing a MemoryStream's buffer when the options
+                  ask for it, refusing null options, and shall keep every call shape of the first release bound to
+                  the same overloads without ambiguity.
                 justification: |
                   Consumers need the issues complete as soon as a document is opened, and adding the options must
                   not break or silently rebind any existing call.

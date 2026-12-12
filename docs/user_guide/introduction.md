@@ -298,7 +298,7 @@ using (var file = File.OpenRead("report.pdf"))
 }
 
 memory.Position = 0;
-using var shared = PdfDocument.Open(memory, password: null, shareMemoryStreamBuffer: true);
+using var shared = PdfDocument.Open(memory, password: null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
 
 // From memory: the bytes are used without copying, so do not change them while the document is in use
 var bytes = File.ReadAllBytes("report.pdf");
@@ -306,14 +306,14 @@ using var fromBytes = PdfDocument.Open(bytes);
 ```
 
 Every overload takes an optional password for an encrypted document (see *Encrypted Documents*). The stream overload
-`Open(Stream, string?, bool shareMemoryStreamBuffer)` is an opt-in that avoids copying a large file out of a
-`MemoryStream`. With `true`, and a `MemoryStream` whose buffer is visible (`TryGetBuffer` succeeds: a stream created
-with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's own buffer from its current
-position to its end in place, and leaves the stream's position unchanged. The ownership rule is the one for `byte[]`
-and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify its buffer while the
-document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a hidden buffer) is copied
-as before, so the existing overloads keep their contract that the stream may be reused as soon as `Open` returns. The
-document reports its versions and its state:
+`Open(Stream, string?, PdfOpenOptions)` with `ShareMemoryStreamBuffer` set is an opt-in that avoids copying a large file
+out of a `MemoryStream`. With the option set, and a `MemoryStream` whose buffer is visible (`TryGetBuffer` succeeds: a
+stream created with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's own buffer
+from its current position to its end in place, and leaves the stream's position unchanged. The ownership rule is the one
+for `byte[]` and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify its buffer
+while the document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a hidden buffer)
+is copied as before, so the existing overloads keep their contract that the stream may be reused as soon as `Open`
+returns. The document reports its versions and its state:
 
 ```csharp
 using var document = PdfDocument.Open("report.pdf");
@@ -329,13 +329,11 @@ use to raise the version. Objects are loaded when they are first needed and then
 document information are built on first access.
 
 Every `Open` overload also exists with a third argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the
-same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The only option so far is `ValidatePages`, which checks
-the pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*). There is
-no overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
-their meaning, including the call `Open(stream, password, default)`, which still selects the `shareMemoryStreamBuffer`
-overload; this relies on `OverloadResolutionPriorityAttribute`, which needs a C# 13 or later compiler. An older
-compiler reports the ambiguity error CS0121 for that call, so write `Open(stream, password, false)` (or pass a
-`PdfOpenOptions` variable) there.
+same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The options are `ValidatePages`, which checks the
+pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*), and
+`ShareMemoryStreamBuffer`, described above, which only the `Stream` overload uses. Both default to `false`. There is no
+overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
+their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`.
 
 ## Pages
 
@@ -3758,9 +3756,10 @@ new.
 - `static PdfDocument Open(string path, string? password = null)`: opens a file.
 - `static PdfDocument Open(Stream stream, string? password = null)`: opens a readable stream from its current
   position; the stream is not closed.
-- `static PdfDocument Open(Stream stream, string? password, bool shareMemoryStreamBuffer)`: as above, but with `true`
-  reads a `MemoryStream` with a visible buffer in place without copying it (the caller must not modify the buffer while
-  the document is in use; the stream's position is unchanged); any other stream is copied.
+- `static PdfDocument Open(Stream stream, string? password, PdfOpenOptions options)`: as above, but with
+  `PdfOpenOptions.ShareMemoryStreamBuffer` reads a `MemoryStream` with a visible buffer in place without copying it
+  (the caller must not modify the buffer while the document is in use; the stream's position is unchanged); any other
+  stream is copied.
 - `static PdfDocument Open(byte[] data, string? password = null)` and
   `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null)`: open file data without copying it.
 - `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.
@@ -3784,7 +3783,7 @@ new.
 - `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
   Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
-  with `PdfOpenOptions.ValidatePages` (a `public sealed record`).
+  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`).
 - `PdfPage AddPage(PdfRectangle mediaBox)` and `PdfPage InsertPage(int index, PdfRectangle mediaBox)`: add a blank
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.

@@ -230,12 +230,15 @@ public sealed partial class PdfDocument
     ///         checked with <see cref="ValidatePages"/>.
     ///     </para>
     ///     <para>
-    ///         The overload resolution priority of this overload is lowered so that the call
-    ///         <c>Open(stream, password, default)</c>, which an earlier release binds to
-    ///         <see cref="Open(Stream, string?, bool)"/>, keeps binding to it; pass an explicit
-    ///         <see cref="PdfOpenOptions"/> (or a variable of that type) to select this overload. The lowered priority
-    ///         takes effect only with a C# 13 or later compiler; an older compiler reports the call as ambiguous
-    ///         (error CS0121), so write <c>Open(stream, password, false)</c> there.
+    ///         With <see cref="PdfOpenOptions.ShareMemoryStreamBuffer"/> and a <see cref="MemoryStream"/> whose buffer
+    ///         is publicly visible (<see cref="MemoryStream.TryGetBuffer"/> succeeds, which is the case for a stream
+    ///         created without a byte array or with <c>publiclyVisible: true</c>), the document reads the bytes from
+    ///         the stream's current position to its end <b>in place, without copying</b>, which saves a copy of the
+    ///         whole file for large documents. Ownership then works like
+    ///         <see cref="Open(ReadOnlyMemory{byte}, string?)"/>: the caller must not write to the stream, change its
+    ///         length, or otherwise modify its buffer for as long as the document (or anything read from it) is in
+    ///         use. The caller may close the stream, and its position is left unchanged. Any other stream, or a
+    ///         <see cref="MemoryStream"/> whose buffer is not visible, is copied as usual.
     ///     </para>
     /// </remarks>
     /// <param name="stream">The stream holding the PDF file; must be readable.</param>
@@ -248,10 +251,21 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    [System.Runtime.CompilerServices.OverloadResolutionPriority(-1)]
     public static PdfDocument Open(Stream stream, string? password, PdfOpenOptions options)
     {
+        ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
+        if (options.ShareMemoryStreamBuffer &&
+            stream is MemoryStream { CanRead: true } memory &&
+            memory.TryGetBuffer(out var segment))
+        {
+            // Read from the current position to the end of the stream, in place
+            var start = (int)Math.Min(memory.Position, memory.Length);
+            return Validate(
+                Open(new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start), password),
+                options);
+        }
+
         return Validate(Open(stream, password), options);
     }
 

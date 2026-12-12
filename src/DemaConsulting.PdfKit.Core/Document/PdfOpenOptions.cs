@@ -38,4 +38,16 @@ public sealed record PdfOpenOptions
     ///     proportional to the page count; it never throws for damage.
     /// </remarks>
     public bool ValidatePages { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether opening a <see cref="MemoryStream"/> reads its buffer in place instead of
+    ///     copying it. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Only the <c>Open</c> overload that takes a <see cref="Stream"/> uses this option; the other overloads
+    ///     already read their data without a further copy. With <see langword="true"/> the caller must not modify
+    ///     the stream's buffer for as long as the document is in use (see
+    ///     <see cref="PdfDocument.Open(Stream, string?, PdfOpenOptions)"/>).
+    /// </remarks>
+    public bool ShareMemoryStreamBuffer { get; init; }
 }

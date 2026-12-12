@@ -56,7 +56,7 @@ public class PdfDocumentTests
         stream.Position = start;
 
         // Act: open with sharing, then change the marker string in the stream's buffer before it is first read
-        using var document = PdfDocument.Open(stream, null, shareMemoryStreamBuffer: true);
+        using var document = PdfDocument.Open(stream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
         Assert.True(stream.TryGetBuffer(out var segment));
         var marker = segment.AsSpan().IndexOf("AAAA"u8);
         "BBBB"u8.CopyTo(segment.AsSpan()[marker..]);
@@ -85,12 +85,12 @@ public class PdfDocumentTests
         using var wrapped = new BufferedStream(new MemoryStream(MarkerFile()));
 
         // Act: open each, then change the marker in the buffers they were read from
-        using var first = PdfDocument.Open(hiddenStream, null, shareMemoryStreamBuffer: true);
+        using var first = PdfDocument.Open(hiddenStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
         "BBBB"u8.CopyTo(hidden.AsSpan(hidden.AsSpan().IndexOf("AAAA"u8)));
-        using var second = PdfDocument.Open(copiedStream, null, shareMemoryStreamBuffer: false);
+        using var second = PdfDocument.Open(copiedStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = false });
         Assert.True(copiedStream.TryGetBuffer(out var segment));
         "BBBB"u8.CopyTo(segment.AsSpan()[segment.AsSpan().IndexOf("AAAA"u8)..]);
-        using var third = PdfDocument.Open(wrapped, null, shareMemoryStreamBuffer: true);
+        using var third = PdfDocument.Open(wrapped, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true });
 
         // Assert: the documents copied the original text, and the streams are still open
         Assert.Equal("AAAA", Assert.IsType<PdfString>(first.Resolve(first.Catalog["Marker"])).ToText());
@@ -1942,7 +1942,8 @@ public class PdfDocumentTests
 
     /// <summary>
     ///     Proves that the call shapes of the first beta release still compile and bind to the same overloads after the
-    ///     overloads with options were added; the test is as much about compiling as about running.
+    ///     overloads with options were added (the first release has only the overloads with an optional password); the
+    ///     test is as much about compiling as about running.
     /// </summary>
     [Fact]
     public void PdfDocument_Open_BetaOneCallShapes_StillBind()
@@ -1953,24 +1954,58 @@ public class PdfDocumentTests
         workspace.Scope.WriteFile("document.pdf", data);
         var path = workspace.PathOf("document.pdf");
 
-        // Act: the shapes that could have become ambiguous; with default for the last argument the options overload
-        // would throw ArgumentNullException, so success proves the bool overload was chosen
-        using var withDefault = PdfDocument.Open(new MemoryStream(data), "pw", default);
-        using var withTrue = PdfDocument.Open(new MemoryStream(data), null, true);
-        using var withFalse = PdfDocument.Open(new MemoryStream(data), null, shareMemoryStreamBuffer: false);
+        // Act: the shapes that could have become ambiguous with a null or default argument
         using var fromPath = PdfDocument.Open(path, null);
         using var fromPathOnly = PdfDocument.Open(path);
+        using var fromPathNamed = PdfDocument.Open(path, password: null);
         using var fromArray = PdfDocument.Open(data, null);
         using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data), null);
         using var fromStream = PdfDocument.Open(new MemoryStream(data), null);
-        Func<Stream, string?, bool, PdfDocument> shareOverload = PdfDocument.Open;
+        using var fromStreamOnly = PdfDocument.Open(new MemoryStream(data));
+        using var fromStreamNamed = PdfDocument.Open(new MemoryStream(data), password: null);
+        Func<Stream, string?, PdfDocument> streamGroup = PdfDocument.Open;
+        Func<string, string?, PdfDocument> pathGroup = PdfDocument.Open;
 
-        // Assert: all of them opened the document, and the method group binds to the bool overload
+        // Assert: all of them opened the document, and the method groups bind to the password overloads
         Assert.All(
-            new[] { withDefault, withTrue, withFalse, fromPath, fromPathOnly, fromArray, fromMemory, fromStream },
+            new[] { fromPath, fromPathOnly, fromPathNamed, fromArray, fromMemory, fromStream, fromStreamOnly, fromStreamNamed },
             document => Assert.Equal(1, document.PageCount));
-        using var viaGroup = shareOverload(new MemoryStream(data), null, false);
-        Assert.Equal(1, viaGroup.PageCount);
+        using var viaStreamGroup = streamGroup(new MemoryStream(data), null);
+        using var viaPathGroup = pathGroup(path, null);
+        Assert.Equal(1, viaStreamGroup.PageCount);
+        Assert.Equal(1, viaPathGroup.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that the shared-buffer option behaves as asked: set, it reads the visible buffer in place; unset or
+    ///     default, it copies; and it can be combined with page validation.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet()
+    {
+        // Arrange: two growable streams (visible buffers) holding the marker file
+        using var sharedStream = new MemoryStream();
+        sharedStream.Write(MarkerFile());
+        sharedStream.Position = 0;
+        using var copiedStream = new MemoryStream();
+        copiedStream.Write(MarkerFile());
+        copiedStream.Position = 0;
+        var defaults = new PdfOpenOptions();
+
+        // Act: open one with the option and one with the default options, then change both buffers
+        using var shared = PdfDocument.Open(sharedStream, null, new PdfOpenOptions { ShareMemoryStreamBuffer = true, ValidatePages = true });
+        using var copied = PdfDocument.Open(copiedStream, null, defaults);
+        Assert.True(sharedStream.TryGetBuffer(out var sharedSegment));
+        Assert.True(copiedStream.TryGetBuffer(out var copiedSegment));
+        "BBBB"u8.CopyTo(sharedSegment.AsSpan()[sharedSegment.AsSpan().IndexOf("AAAA"u8)..]);
+        "BBBB"u8.CopyTo(copiedSegment.AsSpan()[copiedSegment.AsSpan().IndexOf("AAAA"u8)..]);
+
+        // Assert: only the shared document sees the change, the default is off, and the stream was left at its start
+        Assert.False(defaults.ShareMemoryStreamBuffer);
+        Assert.Equal("BBBB", Assert.IsType<PdfString>(shared.Resolve(shared.Catalog["Marker"])).ToText());
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(copied.Resolve(copied.Catalog["Marker"])).ToText());
+        Assert.Equal(0, sharedStream.Position);
+        Assert.True(sharedStream.CanRead);
     }
 
     /// <summary>

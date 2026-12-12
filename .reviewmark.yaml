@@ -558,7 +558,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/OverloadResolutionPriorityAttribute.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
 

@@ -39,7 +39,6 @@ package PdfKitCore_PdfDocument {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/OverloadResolutionPriorityAttribute.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs");

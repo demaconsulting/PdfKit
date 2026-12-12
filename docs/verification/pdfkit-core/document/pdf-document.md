@@ -82,10 +82,10 @@ it; otherwise N/A - standard test environment.
 stream's position, and the stream remains usable. This scenario is tested by
 `PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen`.
 
-**PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition**: with sharing requested, a growable memory stream
-after a consumed prefix is read in place from its position; a change made in the stream's buffer before an object is
-first read is seen by the document, the stream stays open, and its position is unchanged. This scenario is tested by
-`PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition`.
+**PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition**: with sharing requested through the options, a
+growable memory stream after a consumed prefix is read in place from its position; a change made in the stream's buffer
+before an object is first read is seen by the document, the stream stays open, and its position is unchanged. This
+scenario is tested by `PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition`.
 
 **PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen** (boundary): a memory stream over an array
 (hidden buffer), a buffered stream, and a growable memory stream opened without sharing are all copied: a later change
@@ -405,10 +405,15 @@ issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenari
 content check to the caller; every overload refuses null options. This scenario is tested by
 `PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException`.
 
-**PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(stream, "pw", default)`, `Open(stream, null, true)`,
-`Open(path, null)`, `Open(array, null)`, `Open(memory, null)`, and the method group of the `bool` overload compile and
-open the document; the first would throw for null options if it bound to the options overload. This scenario is
-tested by `PdfDocument_Open_BetaOneCallShapes_StillBind`.
+**PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`, `Open(path, password:
+null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`, `Open(stream, password: null)`,
+and the method groups converted to `Func<Stream, string?, PdfDocument>` and `Func<string, string?, PdfDocument>` compile
+unambiguously and open the document. This scenario is tested by `PdfDocument_Open_BetaOneCallShapes_StillBind`.
+
+**PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet**: with `ShareMemoryStreamBuffer` set (and
+`ValidatePages`), a growable memory stream is read in place (a change in its buffer is seen), with default options it
+is copied, the default of the option is false, and the stream stays open at its position. This scenario is tested by
+`PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet`.
 
 **PdfDocument_Issues_AfterSetObject_WalkedAgain**: replacing the page tree root discards the page list and the content
 check; the new tree's skipped kid is reported. This scenario is tested by

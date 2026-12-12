@@ -316,7 +316,6 @@ src/
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
 │   │                               PdfDocument.Structure.cs, PdfDocument.Issues.cs, PdfOpenOptions.cs,
-│   │                               OverloadResolutionPriorityAttribute.cs,
 │   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
 │   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
 │   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,

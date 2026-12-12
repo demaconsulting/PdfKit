@@ -513,61 +513,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     }
 
     /// <summary>
-    ///     Opens a document from a stream, optionally sharing the buffer of a <see cref="MemoryStream"/> instead of
-    ///     copying it.
-    /// </summary>
-    /// <remarks>
-    ///     <para>
-    ///         With <paramref name="shareMemoryStreamBuffer"/> <see langword="false"/> this behaves exactly like
-    ///         <see cref="Open(Stream, string?)"/>: the rest of the stream is copied and the stream may be closed or
-    ///         reused as soon as the method returns.
-    ///     </para>
-    ///     <para>
-    ///         With <see langword="true"/> and a <see cref="MemoryStream"/> whose buffer is publicly visible
-    ///         (<see cref="MemoryStream.TryGetBuffer"/> succeeds, which is the case for a stream created without
-    ///         a byte array or with <c>publiclyVisible: true</c>), the document reads the bytes from the stream's
-    ///         current position to its end <b>in place, without copying</b>, which saves a copy of the whole file
-    ///         for large documents. Ownership then works like <see cref="Open(ReadOnlyMemory{byte}, string?)"/>:
-    ///         the caller must not write to the stream, change its length, or otherwise modify its buffer for as
-    ///         long as the document (or anything read from it) is in use. The caller may close the stream. Any
-    ///         other stream, or a <see cref="MemoryStream"/> whose buffer is not visible, is copied as usual.
-    ///     </para>
-    ///     <para>
-    ///         The document never closes or disposes the stream. When the buffer is shared, the stream's position is
-    ///         left unchanged (the copying overloads read it to the end).
-    ///     </para>
-    /// </remarks>
-    /// <param name="stream">The stream holding the PDF file; must be readable.</param>
-    /// <param name="password">The user or owner password of an encrypted document; null for none. A password given for a document that is not encrypted is ignored (see <see cref="Encryption"/> to learn whether it was encrypted and which password opened it).</param>
-    /// <param name="shareMemoryStreamBuffer">
-    ///     <see langword="true"/> to read a <see cref="MemoryStream"/>'s buffer in place; <see langword="false"/> to
-    ///     copy the stream.
-    /// </param>
-    /// <returns>The opened document.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
-    /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
-    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(Stream stream, string? password, bool shareMemoryStreamBuffer)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        if (shareMemoryStreamBuffer &&
-            stream is MemoryStream { CanRead: true } memory &&
-            memory.TryGetBuffer(out var segment))
-        {
-            // Read from the current position to the end of the stream, in place
-            var start = (int)Math.Min(memory.Position, memory.Length);
-            return Open(
-                new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start),
-                password);
-        }
-
-        return Open(stream, password);
-    }
-
-    /// <summary>
     ///     Opens a document from a file.
     /// </summary>
     /// <remarks>
