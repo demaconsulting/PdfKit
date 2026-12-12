@@ -831,9 +831,10 @@ relies on one without a `ToUnicode` map is unmapped too, and the reason names th
 (`Extract` discards them); fonts are not reported there, because the image pass decodes no text. Image data is never
 decoded by the extraction, so an undecodable image is not an issue: `PdfPageImage.Decode` reports it when you decode.
 `PdfStructureContent.Issues` and `PdfLogicalPage.Issues` carry the extraction issues of the page (the text issues, plus
-the limits only the image pass reached); the defects of the structure tree itself stay in `PdfStructureTree.Issues`,
-which have no page. The layout analysis attributes them to the pages they concern (see *Diagnostics* under *Layout
-Analysis*), and `pdfkit text --show-issues` prints them (see *Inspecting Files*).
+what only the image pass found, such as a defect after the text pass stopped at its text limit); the defects of the
+structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The layout analysis attributes them to the
+pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
+*Inspecting Files*).
 
 ### Cancellation
 
@@ -1647,9 +1648,10 @@ the letters without Unicode text that no applied replacement text supplies, so i
 
 `PdfLayoutDocument.Issues` lists the issues of the document first (`PageIndex` is null: the defects of the structure
 tree that no analyzed page is laid out from, each listed once and never repeated on pages), then the issues of each page
-in page order; its `UnmappedGlyphCount` is the sum over the pages. For letters you extracted yourself,
-`AnalyzeLetters` cannot see the content or the fonts of the page: it counts the unmapped letters and reports one issue
-per font, and the letter limit, and nothing else. The kinds and severities are not exhaustive; handle unknown values.
+in ascending page index order (even when you requested the pages in another order); its `UnmappedGlyphCount` is the sum
+over the pages. For letters you extracted yourself, `AnalyzeLetters` cannot see the content or the fonts of the page: it
+counts the unmapped letters and reports one issue per font, and the letter limit, and nothing else. The kinds and
+severities are not exhaustive; handle unknown values.
 
 ### Analysis Cancellation
 

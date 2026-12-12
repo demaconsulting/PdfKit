@@ -46,14 +46,40 @@ public class PdfStructureContentTests
         Assert.Equal(content.Text.Issues, content.Issues);
         Assert.Contains(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
 
-        // Act: combine the text issues with image-pass issues that repeat one limit and add another
+        // Act: combine the text issues with image-pass issues that repeat one limit and one defect, and add a limit and a
+        // defect the text pass did not see
         var operations = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "operations") { LimitName = "MaxOperations", LimitValue = 5 };
         var images = new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "images") { LimitName = "MaxImages", LimitValue = 7 };
         var syntax = new PdfExtractionIssue(PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning, "repeated defect");
-        var combined = PdfStructureContent.CombineIssues([operations], [operations with { Message = "again" }, images, syntax]);
+        var later = syntax with { Message = "defect after the text pass stopped" };
+        var combined = PdfStructureContent.CombineIssues([operations, syntax], [operations with { Message = "again" }, images, syntax, later]);
 
-        // Assert: only the limit the text pass lacked is added; repeated defects of the image pass are not
-        Assert.Equal([operations, images], combined);
+        // Assert: what the text pass reported is not repeated, and what only the image pass found is kept
+        Assert.Equal([operations, syntax, images, later], combined);
+    }
+
+    /// <summary>
+    ///     Proves that when the text pass stops at its text limit, the defects the image pass finds later in the content
+    ///     are still reported, and that the ones both passes find are reported once.
+    /// </summary>
+    [Fact]
+    public void PdfStructureContent_Link_TextLimitStopsEarly_KeepsLaterImagePassIssues()
+    {
+        // Arrange: a page whose text passes the limit, followed by an unknown operator the text pass never reaches
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
+            [TaggedTestFile.Tagged("P", 0, "ABCDEF") + "foo\n"]);
+        var tree = PdfStructureTree.Read(document, null, TestContext.Current.CancellationToken);
+        var options = new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 2 } };
+
+        // Act: link the page
+        var content = PdfStructureContent.Link(tree, document.Pages[0], options, TestContext.Current.CancellationToken);
+
+        // Assert: the text pass stopped before the operator, the linked issues still name it, and the limit appears once
+        Assert.True(content.Text.IsTruncated);
+        Assert.DoesNotContain(content.Text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
     }
 
     /// <summary>

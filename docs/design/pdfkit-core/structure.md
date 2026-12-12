@@ -89,7 +89,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
   `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
   `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
   `EmptyReferences`, `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`), and `Issues` (the page's
-  `PdfExtractionIssue` values: the text pass's issues plus the image pass's limit issues the text pass did not report;
+  `PdfExtractionIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
   structure-tree issues are not included, see `PdfStructureTree.Issues`). Methods: `GetLetters` and
   `GetImages` of a marked-content reference, an object reference, or an element; `GetAnnotation` of an object
   reference; `GetAnnotations` and `GetText` of an element (with an overload telling truncation); and `FindElement` of a
@@ -182,10 +182,12 @@ the tree's references to the page, which the tree indexed by page while it was r
 4. Reverse lookups go through the owning reference first and the parent tree second.
 
 **Diagnostics.** The issues of a page's content (content and font defects, glyphs without Unicode text, limits) are not
-lost in the linking: `PdfStructureContent.Issues` holds the text pass's extraction issues plus the image pass's
-`LimitReached` issues whose limit the text pass did not report (the two passes run the same content, so their other
-issues would only repeat), and `PdfLogicalPage.Issues` and `PdfLogicalPage.UnmappedGlyphCount` expose them per page.
-Defects of the structure tree itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
+lost in the linking: `PdfStructureContent.Issues` holds the text pass's extraction issues plus the image pass's issues
+the text pass did not report (the two passes run the same content, so most issues would only repeat, but the text pass
+can stop early at its text limit while the image pass runs on, so a later defect is found by the image pass alone; a
+limit is the same issue by its name, any other by its kind, message, location, font, and object), and
+`PdfLogicalPage.Issues` and `PdfLogicalPage.UnmappedGlyphCount` expose them per page. Defects of the structure tree
+itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
 
 **Cancellation.** The `Read`, `ReadPage`, and `Link` overloads with a `CancellationToken` pass it down: the tree reader
 polls it before the walk and every 256 nodes charged while it walks; `Link` polls it and passes it to the text and image

@@ -260,7 +260,7 @@ public sealed class PdfLogicalStructure
     /// <param name="pages">The pages to read, in page order.</param>
     /// <param name="options">The options.</param>
     /// <param name="prune">Whether only elements with content on the pages read are kept.</param>
-    /// <param name="cancellationToken">The token polled before each page and passed to its extraction.</param>
+    /// <param name="cancellationToken">The token polled before each page and passed to its extraction, and polled while the elements are built.</param>
     /// <returns>The logical structure.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
@@ -285,19 +285,41 @@ public sealed class PdfLogicalStructure
         // The elements mirror the tree, built without recursion: each element is created when its parent's kids are
         // read, and its own kids are read when it comes off the stack
         var rules = StructureTextRules.From(options.Content?.Text) with { MaxTextLength = options.MaxTextLength };
-        var roots = tree.Children.Where(root => Keep(root, contents, prune)).Select(root => new PdfLogicalElement(root, null, rules)).ToList();
+        var roots = new List<PdfLogicalElement>();
+        foreach (var root in tree.Children)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Keep(root, contents, prune))
+            {
+                roots.Add(new PdfLogicalElement(root, null, rules));
+            }
+        }
+
         var stack = new Stack<PdfLogicalElement>();
         for (var index = roots.Count - 1; index >= 0; index--)
         {
+            if ((index & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             stack.Push(roots[index]);
         }
 
+        // The token is polled for every element and every 256 kids, so a wide element is interrupted too
+        var kidSteps = 0;
         while (stack.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var element = stack.Pop();
             var created = new List<PdfLogicalElement>();
             foreach (var kid in element.Element.Kids)
             {
+                if ((++kidSteps & 0xFF) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 if (kid is PdfStructureElement child)
                 {
                     if (Keep(child, contents, prune))
@@ -316,6 +338,11 @@ public sealed class PdfLogicalStructure
             element.Complete();
             for (var index = created.Count - 1; index >= 0; index--)
             {
+                if ((index & 0xFF) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 stack.Push(created[index]);
             }
         }

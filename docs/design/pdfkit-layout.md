@@ -148,7 +148,8 @@ throw. These are design measures within the library, not segregated items.
 **Document level (`PdfLayoutAnalyzer`):** the structure tree is read once; its issues carry no page, so each one that
 names an indirect element with content of its own on a page laid out from the structure is attributed to that page
 (`StructureLayout.PagesOf`), and every other tree issue is a document issue, reported once. `PdfLayoutDocument.Issues`
-lists the document issues first and then the pages' issues in page order. A cancellation token given to an analysis
+lists the document issues first and then the pages' issues in ascending page index order (`Pages` stays in the
+requested order). A cancellation token given to an analysis
 method is polled between pages and stages and inside the bulk loops of every unit, and ends the analysis with
 `OperationCanceledException`.
 

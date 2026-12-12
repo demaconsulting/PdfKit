@@ -121,11 +121,14 @@ sections:
 
           - id: PdfKitLayout-LayoutGeometry-Cancellation
             title: >-
-              The LayoutGeometry unit shall poll a cancellation token while it projects letters (before the first
-              letter and then every 1,024 letters) and throw the standard cancellation exception when it is cancelled,
-              so that a token cancelled during the projection ends it without projecting the remaining letters.
+              The LayoutGeometry unit shall poll a cancellation token while it projects letters (before the first letter
+              and then every 1,024 letters) and throw the standard cancellation exception when it is cancelled, so that
+              a token cancelled during the projection ends it without projecting the remaining letters, and shall give
+              the other units a loop poll (every 256th step) and a sort that polls the token and throws the cancellation
+              itself.
             justification: |
               A page may hold hundreds of thousands of letters; the projection is the first bulk stage of the analysis
               and must not hold up a caller that cancels.
             tests:
               - LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled
+              - LayoutGeometry_SortPolling_CancelledWhileSorting_ThrowsOperationCanceled

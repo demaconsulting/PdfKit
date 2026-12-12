@@ -42,11 +42,11 @@ was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 witho
 contribute none), `ToString()`. The page issues are, in order, PdfKitCore's extraction issues of the page, on the
 structure path the structure tree's issues attributed to the page, then the layout's own limits (see *Issues*).
 
-`PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`),
-`UsedStructure` (some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page),
-`Issues` (the document-level issues, which have `PageIndex == null`, first, then each page's issues in page order),
-`UnmappedGlyphCount` (the sum over the pages), and `GetText(options)` (page texts joined with blank lines). The
-internal constructor takes the document-level issues.
+`PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
+(some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the
+document-level issues, which have `PageIndex == null`, first, then each page's issues in ascending page index order,
+whatever order the pages were requested in), `UnmappedGlyphCount` (the sum over the pages), and `GetText(options)` (page
+texts joined with blank lines). The internal constructor takes the document-level issues.
 
 `GeometryPage` (private nested record): a geometric page between block segmentation and header and footer detection —
 page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation,
@@ -59,8 +59,9 @@ limit); `GraphLimit(limit, page)` is a `LimitReached` issue of severity informat
 `LimitReached` warnings that name `MaxNodes` or `MaxDepth` and the value of the tree options, `SharedElement` and
 `CyclicElement` become `StructureDefect` information, every other kind a `StructureDefect` warning; the `source`
 context entry holds the structure issue kind, the object id is copied. `CombineImageIssues(text, image)` returns the
-text pass's issues followed by the image pass's `LimitReached` issues whose limit name the text pass did not report (the
-two passes run the same content, so a content defect would be found twice). `Unmapped(letters, applyActualText,
+text pass's issues followed by the image pass's issues the text pass did not report (a limit is the same issue by its
+name, any other by its kind, message, location, font, and object; the text pass can stop early at its text limit while
+the image pass runs on, so a later defect is found by the image pass alone). `Unmapped(letters, applyActualText,
 page)` counts the letters that are not `HasUnicode` and are not covered by an applied `/ActualText` span (the rule
 of PdfKitCore's text extractor) and creates one `UnmappedGlyphs` warning per distinct font, in order of first
 occurrence, with the count, the font name, the first letter's location, and `PdfDocumentFont.GetUnmappedReason()`.

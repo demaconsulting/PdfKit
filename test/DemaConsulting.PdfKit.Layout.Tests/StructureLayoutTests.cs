@@ -374,7 +374,7 @@ public class StructureLayoutTests
         PdfLetter[] shuffled = [letters[4], letters[1], letters[3], letters[0], letters[2], letters[1]];
 
         // Act: put them in content order
-        var ordered = StructureLayout.InContentOrder(shuffled);
+        var ordered = StructureLayout.InContentOrder(shuffled, TestContext.Current.CancellationToken);
 
         // Assert: the extraction order, each letter once
         Assert.Equal(letters, ordered);
@@ -521,4 +521,27 @@ public class StructureLayoutTests
             .. page.Items.Select(item => $"{item.ReadingIndex} {item.ContentIndex} {item.Kind} {item.StructureType} {(item as PdfLayoutBlock)?.Text}"),
             .. page.Decorations.Select(decoration => $"{decoration.Kind} {decoration.Text}"),
         ];
+
+    /// <summary>
+    ///     Proves that putting letters into content order honors the token: a token that is already cancelled throws,
+    ///     and a token cancelled while the letters are read stops the ordering long before the end of a large input.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: a large list made of the same letters again and again, a cancelled token, and a list that cancels
+        // at its 300th letter
+        using var document = LayoutTestDocuments.Build(content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc"));
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        PdfLetter[] many = [.. Enumerable.Range(0, 5_000).Select(index => letters[index % letters.Count])];
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLetter>(many, source, 300);
+
+        // Act / Assert: both tokens throw the standard cancellation, the second long before the end of the input
+        Assert.Throws<OperationCanceledException>(() => StructureLayout.InContentOrder(many, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => StructureLayout.InContentOrder(cancelOnRead, source.Token));
+        Assert.InRange(cancelOnRead.Reads, 300, 600);
+    }
 }

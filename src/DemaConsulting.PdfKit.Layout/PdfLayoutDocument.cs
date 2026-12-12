@@ -22,7 +22,8 @@ public sealed class PdfLayoutDocument
         IsTruncated = pages.Any(page => page.IsTruncated);
         UsedStructure = pages.Any(page => page.Source == PdfLayoutSource.Structure);
         UnmappedGlyphCount = pages.Sum(page => page.UnmappedGlyphCount);
-        Issues = [.. documentIssues ?? [], .. pages.SelectMany(page => page.Issues)];
+        // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
+        Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
 
         // The body size of the document is the size most block letters of all pages have
         var size = LayoutGeometry.WeightedMode(pages.SelectMany(page => page.Blocks).Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
@@ -59,7 +60,9 @@ public sealed class PdfLayoutDocument
     /// <summary>
     ///     Gets all the problems found while analyzing the document: first the document-level issues
     ///     (<see cref="PdfExtractionIssue.PageIndex"/> is null), then the issues of each page
-    ///     (<see cref="PdfLayoutPage.Issues"/>) in page order. Never null.
+    ///     (<see cref="PdfLayoutPage.Issues"/>) in ascending page index order, even when
+    ///     <see cref="PdfLayoutOptions.PageIndexes"/> requested the pages in another order (<see cref="Pages"/> stays in
+    ///     the requested order). Never null.
     /// </summary>
     /// <remarks>
     ///     The document-level issues are the defects of the document's structure tree that no analyzed page lays

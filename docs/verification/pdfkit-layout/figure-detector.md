@@ -54,6 +54,11 @@ order give keys in that order, the first image keyed to the first letter of the 
 glyph (slot 0 without glyphs, slot 2 after two glyphs without letters) and ranked in list order. This scenario is tested
 by `FigureDetector_ContentKeys_NoLettersOrLocations_RankedInOrder`.
 
+**FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled**: one image is keyed among 3,000 glyphs with a
+cancelled token (throws), and with a list that cancels a source at the first glyph read, so during the sort (throws
+after about 1,024 comparisons, long before the sort could end). This scenario is tested by
+`FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled`.
+
 **FigureDetector_Classify_Regions_ExclusionReasons**: on a 600 by 800 page with a two-line text block, no bounds give
 `NotDrawn`, an artifact `Artifact`, a region beyond the page `OffPage`, a 19-point-wide region `TooSmall`, the whole
 page `Background`, a region tightly around the text block `TextBackground`, and a large region with the block on it and

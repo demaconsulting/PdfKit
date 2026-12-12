@@ -94,3 +94,9 @@ option; null arguments and entries throw; no items give an empty order. This sce
 cancelled token (throws), and with a list that cancels a source at its second read (throws); a token that is not
 cancelled reads them top to bottom and not approximately. This scenario is tested by
 `ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled`.
+
+**ReadingOrderDetector_Order_ApproximatePath_CancelledWhileSorting**: 2,000 regions at one place are ordered
+approximately (item limit 2) with a cancelled token (throws), and with a list that cancels a source after the items are
+measured, so during the sort (throws the cancellation itself, soon after); a token that is not cancelled gives the
+approximate order by content key. This scenario is tested by
+`ReadingOrderDetector_Order_ApproximatePath_CancelledWhileSorting`.

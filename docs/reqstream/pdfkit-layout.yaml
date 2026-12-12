@@ -274,6 +274,8 @@ sections:
           - PdfKitLayout-StructureLayout-PageIssues
         tests:
           - PdfKitLayout_Diagnostics_Page_IssuesAndUnmappedReported
+          - PdfKitLayout_Diagnostics_TextLimitStopsEarly_LaterContentIssueKept
+          - PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder
 
       - id: PdfKitLayout-Cancellation
         title: >-

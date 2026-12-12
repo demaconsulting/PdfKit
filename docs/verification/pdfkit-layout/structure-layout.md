@@ -78,6 +78,11 @@ This scenario is tested by `StructureLayout_Layout_LetterLimit_FirstLettersKeptA
 extraction order, each once; location paths compare element by element, a prefix first. This scenario is tested by
 `StructureLayout_InContentOrder_ShuffledLetters_ContentOrder`.
 
+**StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled**: a large list of letters is put in content
+order with a cancelled token (throws), and with a list that cancels a source at its 300th letter (throws after about
+512 letters, long before the end). This scenario is tested by
+`StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled`.
+
 **StructureLayout_Layout_SamePageTwice_IdenticalItems**: laying out the tagged article twice gives identical items and
 decorations. This scenario is tested by `StructureLayout_Layout_SamePageTwice_IdenticalItems`.
 

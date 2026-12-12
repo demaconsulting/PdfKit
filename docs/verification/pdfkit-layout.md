@@ -204,6 +204,15 @@ unmapped-glyph warning that names the font and counts three, with the page and d
 same page with a letter limit of 4 is truncated and reports a limit issue that names `MaxLetters` and the value 4. This
 scenario is tested by `PdfKitLayout_Diagnostics_Page_IssuesAndUnmappedReported`.
 
+A page with text, followed by an unknown operator, analyzed with a text limit of 3 is truncated; the text pass never
+reaches the operator, but the page reports it once, next to the limit issue that names `MaxTextLength`, and combining
+issues of the two passes keeps a later defect once. This scenario is tested by
+`PdfKitLayout_Diagnostics_TextLimitStopsEarly_LaterContentIssueKept`.
+
+Three pages with more letters than a limit of 5, requested as pages 2, 0, and 1, are laid out in that order, and the
+document's limit issues are in the order of pages 0, 1, and 2. This scenario is tested by
+`PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder`.
+
 ### Cancellation: Analyze Honored
 
 A token that is already cancelled stops the analysis of a three-page document and of one page with

@@ -138,14 +138,16 @@ sections:
           - id: PdfKitLayout-StructureLayout-Cancellation
             title: >-
               The StructureLayout unit shall poll a cancellation token while it is constructed (every 256 elements),
-              before a page is laid out, while it walks the structure (every 256 steps), and before each item it
-              builds, pass the token to the grouping, figure, and reading order units, and throw the standard
-              cancellation exception when it is cancelled.
+              before a page is laid out, while it walks the structure and collects the content under an element (every
+              256 steps), while it puts letters in content order and keys the images (every 256 letters or images, and
+              while sorting), and before each item it builds, pass the token to the grouping, figure, and reading order
+              units, and throw the standard cancellation exception when it is cancelled.
             justification: |
               A structure tree can hold a million elements and a page very many items; the layout must stop promptly
               when the caller cancels.
             tests:
               - StructureLayout_Layout_CancelledToken_ThrowsOperationCanceled
+              - StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled
 
           - id: PdfKitLayout-StructureLayout-PageIssues
             title: >-

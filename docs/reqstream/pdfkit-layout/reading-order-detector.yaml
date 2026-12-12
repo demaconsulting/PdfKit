@@ -131,10 +131,12 @@ sections:
           - id: PdfKitLayout-ReadingOrderDetector-Cancellation
             title: >-
               The ReadingOrderDetector unit shall poll a cancellation token before it starts, for each item while it
-              builds the relation graph, and every 256 items while it sorts the graph, and throw the standard
-              cancellation exception when it is cancelled.
+              builds the relation graph, every 256 items while it sorts the graph, and while it measures and sorts the
+              items of a page beyond the item limit (approximate order), and throw the standard cancellation exception
+              when it is cancelled.
             justification: |
               The relation graph is quadratic in the number of items; the order must stop promptly when the caller
               cancels.
             tests:
               - ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled
+              - ReadingOrderDetector_Order_ApproximatePath_CancelledWhileSorting

@@ -353,14 +353,15 @@ public sealed class PdfStructureContent
     }
 
     /// <summary>
-    ///     Combines the issues of the text pass with the limit issues only the image pass reported.
+    ///     Combines the issues of the text pass with the issues only the image pass reported, such as those after the text
+    ///     pass stopped at a text limit.
     /// </summary>
     /// <remarks>
     ///     Internal so that the composition rule can be tested without images beyond the interpreter's limits.
     /// </remarks>
     /// <param name="textIssues">The issues of the text pass.</param>
     /// <param name="imageIssues">The issues of the image pass.</param>
-    /// <returns>The text issues followed by the image-pass limit issues whose limit the text pass did not report.</returns>
+    /// <returns>The text issues followed by the image-pass issues the text pass did not report.</returns>
     internal static IReadOnlyList<PdfExtractionIssue> CombineIssues(IReadOnlyList<PdfExtractionIssue> textIssues, IReadOnlyList<PdfExtractionIssue> imageIssues)
     {
         if (imageIssues.Count == 0)
@@ -368,18 +369,31 @@ public sealed class PdfStructureContent
             return textIssues;
         }
 
-        // The passes run the same content: only a limit that the image pass alone reached adds information
+        // The passes run the same content, so what both report appears once; but the text pass can stop early (at its
+        // text limit) while the image pass runs on, so an issue only the image pass found is kept
         var combined = new List<PdfExtractionIssue>(textIssues);
-        var reportedLimits = new HashSet<string?>(textIssues.Where(issue => issue.Kind == PdfExtractionIssueKind.LimitReached).Select(issue => issue.LimitName));
-        foreach (var issue in imageIssues)
-        {
-            if (issue.Kind == PdfExtractionIssueKind.LimitReached && reportedLimits.Add(issue.LimitName))
-            {
-                combined.Add(issue);
-            }
-        }
+        var reported = new HashSet<(PdfExtractionIssueKind, string?, object?, object?, object?, string?)>(textIssues.Select(IdentityOf));
+        combined.AddRange(imageIssues.Where(issue => reported.Add(IdentityOf(issue))));
 
         return combined.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Gets what makes two issues the same defect: a limit is identified by its name, any other issue by its kind,
+    ///     message, location, font, and object.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <returns>The identity.</returns>
+    private static (PdfExtractionIssueKind, string?, object?, object?, object?, string?) IdentityOf(PdfExtractionIssue issue)
+    {
+        if (issue.Kind == PdfExtractionIssueKind.LimitReached)
+        {
+            return (issue.Kind, null, null, null, null, issue.LimitName);
+        }
+
+        // The location is a structure of a scope and an index: its path and text give the same place the same key
+        var place = issue.Location is { } location ? $"{location}/{string.Join(',', location.GetPath())}" : null;
+        return (issue.Kind, issue.Message, place, issue.FontResourceName, issue.ObjectId, null);
     }
 
     /// <summary>

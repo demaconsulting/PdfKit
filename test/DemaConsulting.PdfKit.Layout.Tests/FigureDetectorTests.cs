@@ -180,8 +180,8 @@ public class FigureDetectorTests
         var glyphs = TestGlyphs.Run("ab", 0, 10, 0);
 
         // Act: key the images against no glyphs and against glyphs without letters
-        var alone = FigureDetector.ContentKeys([null, null], []);
-        var afterGlyphs = FigureDetector.ContentKeys([null], glyphs);
+        var alone = FigureDetector.ContentKeys([null, null], [], TestContext.Current.CancellationToken);
+        var afterGlyphs = FigureDetector.ContentKeys([null], glyphs, TestContext.Current.CancellationToken);
 
         // Assert: slots after the last glyph, ranks in list order
         Assert.Equal([LayoutContentKey.ForImage(0, 0), LayoutContentKey.ForImage(0, 1)], alone);
@@ -317,5 +317,25 @@ public class FigureDetectorTests
 
         // Assert: a token that is not cancelled finds the figure
         Assert.Single(FigureDetector.Detect(images, glyphs, blocks, page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that keying images among the letters honors the token: a token that is already cancelled throws, and
+    ///     a token cancelled while the glyphs are sorted stops the keying long before the end of a large input.
+    /// </summary>
+    [Fact]
+    public void FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: one image and 3,000 glyphs, a cancelled token, and a list that cancels at the first glyph read
+        var glyphs = TestGlyphs.Run(new string('a', 3_000), 0, 10, 0);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<LayoutGlyph>(glyphs, source, 1);
+
+        // Act / Assert: both tokens throw the standard cancellation, the second long before the sort could end
+        Assert.Throws<OperationCanceledException>(() => FigureDetector.ContentKeys([null], glyphs, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => FigureDetector.ContentKeys([null], cancelOnRead, source.Token));
+        Assert.InRange(cancelOnRead.Reads, 1, 4_000);
     }
 }

@@ -425,4 +425,34 @@ public class ReadingOrderDetectorTests
         Assert.Equal(["First block", "Second block", "Third block"], ordered.OfType<PdfLayoutBlock>().Select(block => block.Text));
         Assert.False(isApproximate);
     }
+
+    /// <summary>
+    ///     Proves that the approximate ordering of a page beyond the item limit honors the token: a token that is
+    ///     already cancelled throws, a token cancelled while the items are sorted throws before the sort ends, and a
+    ///     token that is not cancelled orders the items by their content keys.
+    /// </summary>
+    [Fact]
+    public void ReadingOrderDetector_Order_ApproximatePath_CancelledWhileSorting()
+    {
+        // Arrange: 2,000 regions at one place, so the sort compares their content keys, a cancelled token, and a list
+        // that cancels once the items have been measured and the sort has begun
+        PdfLayoutItem[] regions = [.. Enumerable.Range(0, 2_000).Select(slot => Region(10, 10, 20, 20, slot))];
+        var options = new PdfReadingOrderOptions { MaxGraphItems = 2 };
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLayoutItem>(regions, source, (3 * regions.Length) + 10);
+
+        // Act / Assert: both tokens throw the standard cancellation
+        Assert.Throws<OperationCanceledException>(() => ReadingOrderDetector.Order(regions, options, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => ReadingOrderDetector.Order(cancelOnRead, options, source.Token));
+
+        // Assert: the sort stopped soon after the cancellation instead of running to its end
+        Assert.InRange(cancelOnRead.Reads, (3 * regions.Length) + 10, (3 * regions.Length) + 3_000);
+
+        // Assert: a token that is not cancelled gives the approximate order, by content key
+        var (ordered, isApproximate) = ReadingOrderDetector.Order(regions, options, TestContext.Current.CancellationToken);
+        Assert.True(isApproximate);
+        Assert.Equal(Enumerable.Range(0, regions.Length), ordered.Select(item => item.ContentKey.Slot));
+    }
 }

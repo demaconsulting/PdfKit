@@ -202,7 +202,7 @@ sections:
           - id: PdfKitCore-Structure-ExtractionIssues
             title: >-
               The Structure subsystem shall give the linked content of a page and each logical page the extraction
-              issues of the page (including limits that only the image pass reached, without repeating defects found by
+              issues of the page (including issues that only the image pass found, without repeating defects found by
               both passes) and the number of its glyphs without Unicode text.
             justification: |
               Callers that read a document through its structure must be able to tell, per page, whether the text is

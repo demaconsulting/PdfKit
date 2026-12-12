@@ -26,7 +26,7 @@ N/A - standard test environment.
 - Unreferenced content, empty references, and coverage counts are exact.
 - The text rules hold, including replacement text, spans, and the length limit.
 - Caller results are used as given; a fan-out of references shares one list; invalid arguments are refused.
-- The issues of a linked page are those of its text, extended by the limit issues of the image pass that the text pass
+- The issues of a linked page are those of its text, extended by the issues of the image pass that the text pass
   lacks; a cancelled token stops linking with `OperationCanceledException`.
 
 #### Test Scenarios
@@ -95,8 +95,13 @@ counted. This scenario is tested by `PdfStructureContent_Link_HostileSharedMcidF
 **PdfStructureContent_Link_InvalidArguments_Throw** (error path): null arguments, a page of another document, and a
 negative text limit are refused. This scenario is tested by `PdfStructureContent_Link_InvalidArguments_Throw`.
 
-**PdfStructureContent_Issues_PageIssuesAndCancellation** (error path): the issues of a page whose content shows text
-and an unknown operator are the issues of its text, with a `ContentOperation` issue among them; with a token that is
-already cancelled, `Link` throws `OperationCanceledException`. Combining the text issues with the issues of the image
-pass adds only the limit issue the text pass lacks (a second limit, not the same limit again) and not the image pass's
-repeated content defects. This scenario is tested by `PdfStructureContent_Issues_PageIssuesAndCancellation`.
+**PdfStructureContent_Issues_PageIssuesAndCancellation** (error path): the issues of a page whose content shows text and
+an unknown operator are the issues of its text, with a `ContentOperation` issue among them; with a token that is already
+cancelled, `Link` throws `OperationCanceledException`. Combining the text issues with the issues of the image pass adds
+only what the text pass lacks (a second limit, and a defect it never reached), not the same limit again and not a defect
+it already reported. This scenario is tested by `PdfStructureContent_Issues_PageIssuesAndCancellation`.
+
+**PdfStructureContent_Link_TextLimitStopsEarly_KeepsLaterImagePassIssues** (error path): a page whose text passes a text
+limit of 2 and is followed by an unknown operator is linked; the text pass is truncated and never reaches the operator,
+but the linked issues name it once and name the text limit once. This scenario is tested by
+`PdfStructureContent_Link_TextLimitStopsEarly_KeepsLaterImagePassIssues`.

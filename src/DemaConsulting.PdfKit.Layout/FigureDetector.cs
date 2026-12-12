@@ -91,7 +91,7 @@ internal static class FigureDetector
         }
 
         // Key the kept images in content order among the letters, and return them in that order
-        var keys = ContentKeys([.. kept.Select(entry => entry.Image.Location)], glyphs);
+        var keys = ContentKeys([.. kept.Select(entry => entry.Image.Location)], glyphs, cancellationToken);
         return [.. kept
             .Select((entry, index) => new PdfLayoutFigure(entry.Bounds, entry.Image, keys[index]))
             .OrderBy(figure => figure.ContentKey)];
@@ -221,16 +221,54 @@ internal static class FigureDetector
     /// </remarks>
     /// <param name="locations">The content locations of the images (null for none).</param>
     /// <param name="glyphs">All glyphs of the page.</param>
+    /// <param name="cancellationToken">The token that cancels the computation; polled while the paths are read, the lists sorted, and the lists merged.</param>
     /// <returns>One key per image, in the same order.</returns>
-    internal static LayoutContentKey[] ContentKeys(IReadOnlyList<PdfContentLocation?> locations, IReadOnlyList<LayoutGlyph> glyphs)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    internal static LayoutContentKey[] ContentKeys(
+        IReadOnlyList<PdfContentLocation?> locations,
+        IReadOnlyList<LayoutGlyph> glyphs,
+        CancellationToken cancellationToken = default)
     {
         // Order the images by location path and the glyphs by content index
-        var paths = locations.Select(location => location?.GetPath() ?? []).ToArray();
-        var images = Enumerable.Range(0, locations.Count)
-            .OrderBy(index => paths[index], PathComparer.Instance)
-            .ThenBy(index => index)
-            .ToList();
-        var sorted = glyphs.OrderBy(glyph => glyph.ContentIndex).ToList();
+        var paths = new int[locations.Count][];
+        var images = new List<int>(locations.Count);
+        for (var index = 0; index < paths.Length; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            paths[index] = locations[index]?.GetPath() ?? [];
+            images.Add(index);
+        }
+
+        LayoutGeometry.SortPolling(
+            images,
+            (first, second) =>
+            {
+                var byPath = PathComparer.Instance.Compare(paths[first], paths[second]);
+                return byPath != 0 ? byPath : first.CompareTo(second);
+            },
+            cancellationToken);
+        var glyphOrder = new List<int>(glyphs.Count);
+        for (var index = 0; index < glyphs.Count; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            glyphOrder.Add(index);
+        }
+
+        // Ties in content index keep the glyphs' input order
+        LayoutGeometry.SortPolling(
+            glyphOrder,
+            (first, second) =>
+            {
+                var byContent = glyphs[first].ContentIndex.CompareTo(glyphs[second].ContentIndex);
+                return byContent != 0 ? byContent : first.CompareTo(second);
+            },
+            cancellationToken);
+        var sorted = new List<LayoutGlyph>(glyphOrder.Count);
+        foreach (var index in glyphOrder)
+        {
+            sorted.Add(glyphs[index]);
+        }
+
         var end = sorted.Count == 0 ? 0 : sorted[^1].ContentIndex + 1;
 
         // Merge: advance over the glyphs drawn before each image in turn
@@ -238,9 +276,11 @@ internal static class FigureDetector
         var position = 0;
         for (var rank = 0; rank < images.Count; rank++)
         {
+            LayoutGeometry.Poll(rank, cancellationToken);
             var image = images[rank];
             while (position < sorted.Count && IsBefore(sorted[position], paths[image]))
             {
+                LayoutGeometry.Poll(position, cancellationToken);
                 position++;
             }
 

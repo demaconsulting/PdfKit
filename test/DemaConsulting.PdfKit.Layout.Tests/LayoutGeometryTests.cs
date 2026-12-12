@@ -568,4 +568,46 @@ public class LayoutGeometryTests
         // Assert: a token that is not cancelled projects every letter
         Assert.Equal(3_000, LayoutGlyph.Project(page, letters, 1.0, TestContext.Current.CancellationToken).Count);
     }
+
+    /// <summary>
+    ///     Proves that the polling sort sorts like a plain sort, polls the token during the sort and throws the
+    ///     cancellation itself rather than the exception the list wraps it in, and that the loop poll checks the
+    ///     token only at every 256th step.
+    /// </summary>
+    [Fact]
+    public void LayoutGeometry_SortPolling_CancelledWhileSorting_ThrowsOperationCanceled()
+    {
+        // Arrange: 5,000 numbers in descending order, and a token cancelled by the 100th comparison
+        var descending = Enumerable.Range(0, 5_000).Reverse().ToList();
+        using var source = new CancellationTokenSource();
+        var comparisons = 0;
+
+        // Act / Assert: the sort throws the cancellation soon after the token is cancelled
+        Assert.Throws<OperationCanceledException>(() => LayoutGeometry.SortPolling(
+            descending,
+            (first, second) =>
+            {
+                if (++comparisons == 100)
+                {
+                    source.Cancel();
+                }
+
+                return first.CompareTo(second);
+            },
+            source.Token));
+        Assert.InRange(comparisons, 100, 1_100);
+
+        // Act: sort with a token that is not cancelled
+        LayoutGeometry.SortPolling(descending, (first, second) => first.CompareTo(second), TestContext.Current.CancellationToken);
+
+        // Assert: the list is in ascending order
+        Assert.Equal(Enumerable.Range(0, 5_000), descending);
+
+        // Assert: the loop poll checks at step 0 and every 256th step only
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => LayoutGeometry.Poll(0, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => LayoutGeometry.Poll(256, cancelled.Token));
+        LayoutGeometry.Poll(1, cancelled.Token);
+    }
 }

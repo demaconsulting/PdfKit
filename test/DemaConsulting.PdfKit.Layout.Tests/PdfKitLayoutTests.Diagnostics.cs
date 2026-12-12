@@ -109,4 +109,53 @@ public partial class PdfKitLayoutTests
             Assert.Equal("Hello world", call().GetText());
         }
     }
+
+    /// <summary>
+    ///     Proves that when the text limit stops the text pass early, a defect the image pass finds later in the
+    ///     content is still an issue of the page, once, next to the limit that truncated the page, and that the layout
+    ///     combines the issues of the two passes without repeating a defect both found.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Diagnostics_TextLimitStopsEarly_LaterContentIssueKept()
+    {
+        // Arrange: a page whose text passes the limit, followed by an unknown operator the text pass never reaches
+        using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Hello world) Tj ET foo");
+        var options = new PdfLayoutOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 3 } };
+
+        // Act: analyze the page
+        var page = PdfLayoutAnalyzer.AnalyzePage(document, 0, options, TestContext.Current.CancellationToken);
+
+        // Assert: the page is truncated by the text limit, and the unknown operator is reported once
+        Assert.True(page.IsTruncated);
+        Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        Assert.Single(page.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation);
+
+        // Act: combine issues the way the layout does, with a repeated defect and one only the image pass found
+        var syntax = new PdfExtractionIssue(PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning, "defect");
+        var later = syntax with { Message = "defect after the text pass stopped" };
+        var combined = LayoutIssues.CombineImageIssues([syntax], [syntax, later]);
+
+        // Assert: the repeated defect is kept once, and the later one is added
+        Assert.Equal([syntax, later], combined);
+    }
+
+    /// <summary>
+    ///     Proves that the issues of a document follow the page index, however the pages were requested, while the
+    ///     pages stay in the requested order.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder()
+    {
+        // Arrange: three pages with more letters than the limit, requested as 2, 0, 1
+        using var document = LayoutTestDocuments.BuildPages(3, (content, index) => content
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, $"Page {index + 1} text"));
+        var options = new PdfLayoutOptions { PageIndexes = [2, 0, 1], MaxLettersPerPage = 5 };
+
+        // Act: analyze the document
+        var layout = PdfLayoutAnalyzer.Analyze(document, options, TestContext.Current.CancellationToken);
+
+        // Assert: the pages are in the requested order, the issues in page index order
+        Assert.Equal([2, 0, 1], layout.Pages.Select(page => page.PageIndex));
+        Assert.Equal([0, 1, 2], layout.Issues.Where(issue => issue.LimitName == "MaxLetters").Select(issue => issue.PageIndex!.Value));
+    }
 }

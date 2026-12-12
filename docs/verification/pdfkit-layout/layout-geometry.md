@@ -119,3 +119,9 @@ no glyph gives the empty statistics. This scenario is tested by `PdfFontStatisti
 (throws), and with a list that cancels a source at its 1,500th read (throws at the next check, so at most 2,048 letters
 were read, not all 3,000); a token that is not cancelled projects all 3,000. This scenario is tested by
 `LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled`.
+
+**LayoutGeometry_SortPolling_CancelledWhileSorting_ThrowsOperationCanceled**: 5,000 numbers in descending order are
+sorted with a comparison that cancels a source at its 100th call; the sort throws `OperationCanceledException` itself
+(not the exception the list wraps it in) within about 1,024 comparisons; with a token that is not cancelled the list is
+in ascending order; the loop poll throws at steps 0 and 256 and not at step 1. This scenario is tested by
+`LayoutGeometry_SortPolling_CancelledWhileSorting_ThrowsOperationCanceled`.

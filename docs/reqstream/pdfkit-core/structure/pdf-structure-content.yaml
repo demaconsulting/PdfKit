@@ -128,13 +128,15 @@ sections:
               - id: PdfKitCore-PdfStructureContent-Issues
                 title: >-
                   The PdfStructureContent unit shall give the extraction issues of the linked page: those of the page's
-                  text, and the limit issues that only the image pass reached, without repeating a limit the text pass
-                  reported.
+                  text, and the issues that only the image pass found (a limit that cut only the images short, or a
+                  defect after the point where the text pass stopped at its text limit), without repeating an issue
+                  the text pass reported.
                 justification: |
-                  The two passes run the same content; callers want each problem once, and want to know about a limit
-                  that cut only the images short.
+                  The two passes run the same content; callers want each problem once, and want to know about every
+                  problem, even one in content the text pass never reached.
                 tests:
                   - PdfStructureContent_Issues_PageIssuesAndCancellation
+                  - PdfStructureContent_Link_TextLimitStopsEarly_KeepsLaterImagePassIssues
 
               - id: PdfKitCore-PdfStructureContent-Cancellation
                 title: >-
