@@ -2,6 +2,7 @@ package PdfKitCore_PdfTextExtractor {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfContentDevice::*;
     private import PdfKitCore_PdfContentInterpreter::*;
+    private import PdfKitCore_PdfContentParser::*;
     private import PdfKitCore_PdfGraphicsState::*;
     private import PdfKitCore_PdfDocumentFont::*;
     private import PdfKitCore_PdfPage::*;
@@ -11,14 +12,18 @@ package PdfKitCore_PdfTextExtractor {
     private import PdfKitCore_PdfString::*;
 
     part def PdfTextExtractor {
-        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit, the result marked truncated when a limit cut it short, and the run stopped once nothing more can be kept; with its options and the immutable page text result. */
+        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit, the result marked truncated when a limit cut it short, and the run stopped once nothing more can be kept; reports typed, bounded extraction issues (kind, severity, page, location, font, object, limit, and count, mapped from the interpreter's content issues and font warnings) and a count of unmapped glyphs per font; and honors a cancellation token by throwing; with its options, the immutable page text result, and the issue record with its kind and severity. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs");
             designFiles = ("docs/design/pdfkit-core/extraction/pdf-text-extractor.md");
@@ -30,6 +35,9 @@ package PdfKitCore_PdfTextExtractor {
     // Receives glyph and marked-content events as a device, and runs pages with the interpreter
     dependency PdfTextExtractor to PdfContentDevice;
     dependency PdfTextExtractor to PdfContentInterpreter;
+
+    // Maps the parser's content issues to extraction issues, which carry the content location and the object identifier
+    dependency PdfTextExtractor to PdfContentParser;
 
     // Letters carry the colors of the graphics state and the decoded font
     dependency PdfTextExtractor to PdfGraphicsState;

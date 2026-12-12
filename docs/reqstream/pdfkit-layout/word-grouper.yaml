@@ -139,3 +139,13 @@ sections:
               give silently wrong words.
             tests:
               - WordGrouper_Group_InvalidOptions_Throws
+
+          - id: PdfKitLayout-WordGrouper-Cancellation
+            title: >-
+              The WordGrouper unit shall poll a cancellation token before it starts and before each row of glyphs it
+              splits into words, and throw the standard cancellation exception when it is cancelled.
+            justification: |
+              Word grouping is a bulk stage over every letter of a page and must stop promptly when the caller
+              cancels.
+            tests:
+              - WordGrouper_Group_CancelledToken_ThrowsOperationCanceled

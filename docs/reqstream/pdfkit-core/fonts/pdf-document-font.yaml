@@ -224,3 +224,15 @@ sections:
                 tests:
                   - PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids
                   - PdfDocumentFont_GetUnicode_NameKeyedCffComposite_GlyphNames
+
+              - id: PdfKitCore-PdfDocumentFont-UnmappedReason
+                title: >-
+                  The PdfDocumentFont unit shall describe, for diagnostics, why codes of a font have no Unicode text — a
+                  simple font without a map or names for the code, a ToUnicode map without an entry, a CID font without
+                  ToUnicode, and a CID font whose predefined CMap is not available, naming the CMap and its character
+                  collection — never failing for damaged entries.
+                justification: |
+                  A caller reporting pages with unreadable text needs to say what is wrong with the font, for example
+                  that a CJK CMap is missing, so that the cause can be fixed or the page recognized by other means.
+                tests:
+                  - PdfDocumentFont_GetUnmappedReason_Variants

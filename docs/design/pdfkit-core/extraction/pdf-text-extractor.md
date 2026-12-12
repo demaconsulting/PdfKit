@@ -8,8 +8,12 @@ The `PdfTextExtractor` unit extracts the text of a page: one `PdfLetter` per gly
 draws show, with everything known about it, and the plain text in content order, with marked-content replacement text
 (`/ActualText`) applied. It is a content device run by the content interpreter.
 
-Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfLetter.cs`, `PdfPageText.cs`, and
-`PdfTextExtractionOptions.cs`.
+The extractor also reports what went wrong while it extracted (content and font defects, glyphs without Unicode text,
+and the limits that cut the page short) as `PdfExtractionIssue` values, and honors a cancellation token.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfLetter.cs`, `PdfPageText.cs`,
+`PdfTextExtractionOptions.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`, `PdfExtractionIssueSeverity.cs`,
+and `ExtractionIssueMapper.cs` (shared with the image extractor).
 
 #### Data Model
 
@@ -19,7 +23,11 @@ text builder, the open replacement-text span (`ActualTextSpan`: the marked-conte
 span number, and whether the replacement was written), the open marked-content sequences whose begin event it received,
 each with the outermost sequence with replacement text enclosing it (itself included; a reference map, entries removed
 when the sequence ends), the count of spans opened so far, the length of the text kept so far (letters' text and
-replacement texts read), and the truncated flag.
+replacement texts read), and the truncated flag. For diagnostics it also holds the issues found so far, the number of
+them that count against the issue budget (limit issues do not) and whether one was dropped, the fonts whose warnings
+were reported (a set by reference) with the last font checked, and the tally of unmapped glyphs per font (private
+`UnmappedTally`: the font, the resource name and location of its first unmapped glyph, and the count; in the order the
+fonts first showed one), and the total count.
 
 `PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
 `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept), `FontSize`
@@ -30,28 +38,100 @@ mapped box is out of range), `Rotation` (baseline direction in display space, de
 derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`, `ActualTextSpan`, `Location`, and
 `IndexInOperation`.
 
-`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, and `IsTruncated`. `PdfTextExtractionOptions` (public
-sealed record): `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
-(16,000,000), and `Default`.
+`PdfLetter.HasUnicode` (derived) is `Text is not null`: a null `Text` means unknown (an unmapped glyph), while an empty
+string means known to be no text and is not unmapped.
+
+`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null), and
+`UnmappedGlyphCount`. `PdfTextExtractionOptions` (public sealed record): `IncludeInvisibleText` (true),
+`UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000), `MaxIssues` (1,000), and
+`Default`.
+
+`PdfExtractionIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
+(`PdfExtractionIssueKind`), `Severity` (`PdfExtractionIssueSeverity`), and `Message`, and the optional `init` members
+`PageIndex`, `Location` (`PdfContentLocation`), `FontResourceName`, `FontName` (`/BaseFont`, subset tag kept),
+`ObjectId`, `LimitName`, `LimitValue`, `Count`, and `Context` (an open-ended read-only string dictionary, empty by
+default; the key `source` carries the name of the original `PdfContentIssueKind` or `PdfStructureIssueKind`).
+`PdfExtractionIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
+`ContentSyntax` (1), `ContentOperation` (2), `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5),
+`RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), and `StructureDefect` (10);
+consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and
+`Error`.
+
+**Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless) maps each
+`PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same
+table.
+
+| `PdfContentIssueKind` | `PdfExtractionIssueKind` | Severity |
+| --- | --- | --- |
+| `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator` | `ContentSyntax` | Warning |
+| `TooManyOperands`, `OperatorTooLong`, `InlineImageEndNotFound` | `ContentSyntax` | Warning |
+| `UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext` | `ContentOperation` | Warning |
+| `UnbalancedRestore`, `StateDepthExceeded`, `UnbalancedMarkedContent` | `ContentOperation` | Warning |
+| `MissingResource` | `MissingResource` | Warning |
+| `FontError` (without `LimitName`) | `FontDefect` | Warning |
+| `FontError` with `LimitName` (`MaxFontBytes`) | `UnreadableStream` | Warning |
+| `RecursiveForm`, `RecursionDepthExceeded` | `RecursiveContent` | Warning |
+| `OperationLimitReached` | `LimitReached` | Error |
+| `UnreadableContent` | `UnreadableStream` | Error |
+| `IssueLimitReached` | `IssueLimitReached` | Warning |
+| any other kind | `Other` | Warning |
+
+A mapped issue copies the message, `Location`, `FontResourceName`, `LimitName`, and `LimitValue` of the content issue,
+sets `PageIndex` to the page's index and `ObjectId` to the object identifier of the location's scope, and puts the
+original kind name in `Context["source"]`. The mapper returns null for the interpreter's one-line "font has defects"
+summary (the content issue that carries `Font`), which is replaced by one issue per font warning. It also builds the
+issues the extractors create themselves: font defects, unmapped glyphs, limits reached, and the issue limit.
 
 Invariants: letters are in content order; the plain text holds each span's replacement at most once; the text kept
 (the letters' text and the replacement texts read, which include everything in the plain text) never exceeds
-`MaxTextLength`; once truncated, nothing more is recorded.
+`MaxTextLength`; once truncated, nothing more is recorded; whenever `IsTruncated` is true, `Issues` holds at least one
+`LimitReached` issue that names the limit; `Issues` holds at most `MaxIssues` issues apart from `LimitReached` issues
+and the one `IssueLimitReached` issue.
 
 #### Key Methods
 
-**Extract(page, options)**: creates an extractor, runs the page with a new `PdfContentInterpreter` (default options),
-and returns `GetResult()`. **GetResult()**: a new `PdfPageText` of a copy of the letters, the text so far, and the
-truncated flag. **ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an
-interpreter limit); other issues are ignored.
+**Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
+the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
+new `PdfContentInterpreter` (default options) with the token (`Run(page, PdfMatrix.Identity, cancellationToken)`), and
+returns `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
+`OperationCanceledException` and returns no result. The constructor refuses a negative `MaxIssues`.
+
+**GetResult()**: a new `PdfPageText` of a copy of the letters, the text so far, the truncated flag, the issues, and the
+unmapped glyph count. It appends to a copy of the issues found so far one `UnmappedGlyphs` warning per font in the
+unmapped tally (message `font F2 (Name): 3 glyphs had no Unicode mapping (<reason>)`, where the reason is
+`PdfDocumentFont.GetUnmappedReason()`; `Count`, the font's names, and the location of the font's first unmapped glyph),
+each counted against the issue budget, and, when any issue was dropped, the `IssueLimitReached` issue, so every
+snapshot is consistent with the letters it holds.
+
+**ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an interpreter limit);
+for the interpreter's font summary (the issue that carries `Font`) it calls `ReportFontWarnings` and nothing else;
+otherwise it maps the issue with `ExtractionIssueMapper.FromContent` (page index of the page, location, object
+identifier of the scope) and adds it with `AddIssue`, which keeps `LimitReached` issues whatever the budget (they
+explain an incomplete result) and counts the others against `MaxIssues`: once the budget is spent a further issue is
+dropped and remembered, and `GetResult` adds one `IssueLimitReached` issue (`LimitName` `MaxIssues`, `LimitValue` the
+option); the drop does not set the truncated flag, since the text is not affected.
+
+**ReportFontWarnings(font, resourceName, location)**: reports every warning of a font once per font instance per page:
+the interpreter's summary names only the first warning and is reported only when the interpreter loads the font, which a
+shared interpreter does on the first page that uses it. It therefore runs both for the summary and from `ShowGlyph`; a
+set of fonts compared by reference (and the last font checked, so that glyph after glyph of one font costs a comparison)
+ensures each font adds its `Warnings` once, each as a `FontDefect` warning with the message
+`font F1 (BaseFont): <warning>`, `FontResourceName`, `FontName`, and the location.
+
+**CountUnmapped(font, resourceName, location)**: called by `ShowGlyph` for a recorded letter whose `Unicode` is null,
+except when an applied `/ActualText` span stands for the letter in the plain text (the span exists and
+`ApplyActualText` is set); it adds to the total and to the font's tally, which keeps the resource name and location of
+the first unmapped glyph.
 
 **ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
-part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it charges
+part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it reports
+the font's warnings (`ReportFontWarnings`), charges
 the letter's text (or the unmapped-character text) to `TryCountText`, finds the glyph's span (returning if opening it
 truncated the text),
 builds the letter (`PointSize = hypot(TRM.c, TRM.d)`; `EndPoint = Origin + Advance`; `DisplayBounds` with
 `PdfDisplayRectangle.TryCreate(display, Quad)`; `Rotation` from the baseline `(TRM.a, TRM.b)` mapped by the linear part
-of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, and appends to the text:
+of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, counts it with
+`CountUnmapped` when its text is unknown and no applied span supplies it, and appends to the text:
 the span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for
 the span's other letters; otherwise the letter's text or the unmapped-character text.
 
@@ -64,9 +144,11 @@ open span's, writes the replacement if replacement text is applied, no letter wr
 and closes the span.
 
 **OpenSpan(node)** reads the replacement with `ReadActualText` and charges its length to `TryCountText`; null when it
-cannot be read or does not fit. **TryCountText(length)**: adds the length to the text kept when the total stays within
-`MaxTextLength`; otherwise sets the truncated flag, asks the interpreter to stop the run (`RequestStop`), and returns
-false. **HasActualText(node)** tells whether the
+cannot be read or does not fit. **TryCountText(length, location)**: adds the length to the text kept when the total
+stays within `MaxTextLength`; otherwise, the first time, it adds one `LimitReached` error issue (`LimitName`
+`MaxTextLength`, `LimitValue` the option, the page index, and the location of the text that did not fit, always kept),
+sets the truncated flag, asks the interpreter to stop the run (`RequestStop`), and returns false.
+**HasActualText(node)** tells whether the
 `/ActualText` entry resolves to a string without decoding it, so searching enclosing sequences costs no decoding.
 
 **FindSpan(markedContent)**: the outermost sequence with replacement text enclosing the glyph (`FindOutermost`): the
@@ -81,22 +163,27 @@ string, or unreadable.
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null page, `ArgumentException` for a null unmapped-character text,
-and `ArgumentOutOfRangeException` for a negative `MaxTextLength`. Text beyond `MaxTextLength` is not an error:
-extraction keeps what it has and marks the result truncated. Content defects are the interpreter's (reported to
-`ReportIssue`, which the extractor ignores); unreadable `/ActualText` values are ignored; a glyph box whose display
+and `ArgumentOutOfRangeException` for a negative `MaxTextLength` or `MaxIssues`. Text beyond `MaxTextLength` is not an
+error: extraction keeps what it has, marks the result truncated, and explains it with a `LimitReached` issue. Content
+defects are the interpreter's: they are reported to `ReportIssue`, which records them as issues instead of failing;
+unreadable `/ActualText` values are ignored; a glyph box whose display
 bounds are not finite gets the default display rectangle. `ObjectDisposedException` from the interpreter propagates.
+Cancellation is not an issue: `OperationCanceledException` from the interpreter propagates unchanged and no result is
+returned. Extractors are not thread-safe (one per page and run), while a `CancellationToken` is thread-safe.
 
 #### Dependencies
 
 - **PdfContentDevice** and **PdfContentInterpreter** (Interpretation subsystem) — the device base class, the glyph and
   marked-content events, scopes, locations, and marked content; the interpreter that runs the page.
 - **PdfGraphicsState** (Interpretation subsystem) — the colors (`PdfColorState`) of the letters.
-- **PdfDocumentFont** (Fonts subsystem) — the letter's font.
+- **PdfDocumentFont** (Fonts subsystem) — the letter's font, its `Warnings`, and `GetUnmappedReason()`.
 - **PdfPage** (Document subsystem) — the display transformation, the resolver, `PdfQuadrilateral`, `PdfRectangle`, and
   `PdfDisplayRectangle`.
 - **PdfMatrix** (Content subsystem) — the text rendering and display matrices.
+- **PdfContentIssue** (Content subsystem) — the issues the interpreter reports, mapped to extraction issues.
 - **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`.
 
 #### Callers
 
-- Applications — extract the text of pages.
+- Applications — extract the text of pages and read its issues.
+- **PdfStructureContent** (Structure subsystem) — runs the text pass of a page with a token and reads its issues.

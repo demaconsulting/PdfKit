@@ -59,15 +59,21 @@ flowchart TD
 The system exposes the following public API to external consumers (namespace `DemaConsulting.PdfKit.Layout`):
 
 - **PdfLayoutAnalyzer**: `Analyze(PdfDocument, PdfLayoutOptions?)`, `AnalyzePage(PdfDocument, int, PdfLayoutOptions?)`,
-  and `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?)`
+  and `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?)`, each with
+  an overload that takes a trailing `CancellationToken` (`Analyze(PdfDocument, PdfLayoutOptions?, CancellationToken)`,
+  `AnalyzePage(PdfDocument, int, PdfLayoutOptions?, CancellationToken)`, and
+  `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
+  the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
   `MaxLettersPerPage`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
   `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`,
   `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`,
   `Dehyphenate`)
-- **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `GetText`),
+- **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
+  `UnmappedGlyphCount`, `GetText`),
   `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`,
-  `Coverage`, `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `GetText`), `PdfLayoutSource`
+  `Coverage`, `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `GetText`),
+  with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
   (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`,
   `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
   (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`), `PdfLayoutFigure` (`Image`,
@@ -79,11 +85,11 @@ The system exposes the following public API to external consumers (namespace `De
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
-| `PdfLayoutAnalyzer.Analyze` | Inbound | An open `PdfDocument` and options | Document not used concurrently |
-| `PdfLayoutAnalyzer.AnalyzePage` | Inbound | An open `PdfDocument`, a page index, and options | Index in range |
-| `PdfLayoutAnalyzer.AnalyzeLetters` | Inbound | A page with letters (and images) in content order | Not null |
-| `PdfLayoutDocument`, `PdfLayoutPage` | Outbound | Immutable result model in display space | Thread-safe to read |
-| Exceptions | Outbound | Argument exceptions and PdfKitCore's documented exceptions | Name the option |
+| `PdfLayoutAnalyzer.Analyze` | Inbound | A `PdfDocument`, options, optional token | Document not used concurrently |
+| `PdfLayoutAnalyzer.AnalyzePage` | Inbound | A `PdfDocument`, a page index, options, optional token | Index in range |
+| `PdfLayoutAnalyzer.AnalyzeLetters` | Inbound | A page with letters (and images), optional token | Not null |
+| `PdfLayoutDocument`, `PdfLayoutPage` | Outbound | Immutable result model, with issues | Thread-safe to read |
+| Exceptions | Outbound | Argument exceptions, PdfKitCore's, `OperationCanceledException` | Name the option |
 
 All geometry of the results is in display space (`PdfDisplayRectangle`: origin at the top-left of the page as shown,
 y down), so results are independent of page rotation. Letters and images in the results are the PdfKitCore
@@ -124,7 +130,8 @@ throw. These are design measures within the library, not segregated items.
    page number, or margin decorations (HeaderFooterDetector)
 6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
 7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered
-8. **Output**: a `PdfLayoutPage` with source `Geometry`
+8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
+   pass's limit issues not already reported, then the layout's own limits), and its unmapped glyph count
 
 **Structure path (per page whose structure is usable, `StructureLayout`):**
 
@@ -134,12 +141,30 @@ throw. These are design measures within the library, not segregated items.
 4. **Items**: blocks (words and lines by geometry, lines in logical order) and figures with structure types, heading
    levels, elements, and descriptions
 5. **Missed content**: unreferenced letters and images grouped, ordered by geometry, and appended
-6. **Output**: a `PdfLayoutPage` with source `Structure`, its artifacts as decorations, its coverage, and its columns
+6. **Output**: a `PdfLayoutPage` with source `Structure`, its artifacts as decorations, its coverage, its columns, and
+   its issues (the logical page's extraction issues, the structure tree's issues attributed to the page, then the
+   layout's own limits)
+
+**Document level (`PdfLayoutAnalyzer`):** the structure tree is read once; its issues carry no page, so each one that
+names an indirect element with content of its own on a page laid out from the structure is attributed to that page
+(`StructureLayout.PagesOf`), and every other tree issue is a document issue, reported once. `PdfLayoutDocument.Issues`
+lists the document issues first and then the pages' issues in ascending page index order (`Pages` stays in the
+requested order). A cancellation token given to an analysis
+method is polled between pages and stages and inside the bulk loops of every unit, and ends the analysis with
+`OperationCanceledException`.
 
 ## Design Constraints
 
 - **Robustness**: Untrusted input must never hang, exhaust memory, or raise undocumented exceptions; every limit that
-  cuts analysis short is reported on the page
+  cuts analysis short is reported on the page, both as a flag and as an issue of kind `LimitReached` that names the
+  limit and its value, so a truncated page always has an explanation
+- **Diagnostics**: Defects the analysis tolerates are reported as `PdfExtractionIssue` values on the page or the
+  document, never thrown; the unmapped glyphs of a page are counted and explained per font; the issue kinds are
+  not exhaustive and consumers handle unknown values
+- **Cancellation**: A `CancellationToken` is polled between pages and stages and every 256 to 1,024 items in the bulk
+  loops, so cancellation takes effect promptly except inside a single stream decode or font parse of PdfKitCore; it
+  throws `OperationCanceledException` and is never converted to an issue; tokens are thread-safe, the analysis is
+  not
 - **Determinism**: The same document and options give the same result: every sort ends with the content index, no
   iteration depends on hash order, and nothing runs in parallel
 - **Scale independence**: Every distance threshold is a ratio of the local font size (of a glyph, line, or block, or the
@@ -202,15 +227,16 @@ footers, and page numbers (their score is close to 1).
 
 | Limit | Default | Effect when reached |
 | --- | --- | --- |
-| `PdfLayoutOptions.MaxLettersPerPage` | 250 000 | The first letters in content order are analyzed; `IsTruncated` |
+| `PdfLayoutOptions.MaxLettersPerPage` | 250 000 | First letters analyzed; `IsTruncated`; issue `MaxLetters` |
 | PdfKitCore extraction limits (text length; 1 000 000 glyphs per run) | PdfKitCore | Extraction stops; `IsTruncated` |
 | Neighbor candidates per grid query (`SpatialGrid`) | 64 | Degenerate pages stay near-linear |
-| `PdfReadingOrderOptions.MaxGraphItems` | 400 | Approximate order by rows; `IsReadingOrderApproximate` |
+| `PdfReadingOrderOptions.MaxGraphItems` | 400 | Order by rows; `IsReadingOrderApproximate`; issue `MaxGraphItems` |
 | `PdfBlockOptions.MaxColumnBlocks` | 400 | No columns detected for the page |
 | `PdfHeaderFooterOptions.CandidatesPerEdge`, `MaxCompareLength` | 5, 64 | Bounded comparison work per page |
-| `PdfLogicalReadingOptions` limits | PdfKitCore | Tree limits and truncation of the structure path |
+| `PdfLogicalReadingOptions` limits | PdfKitCore | Tree limits and truncation; issues `MaxNodes`, `MaxDepth` |
 
-Tests assert completion and the flags, never wall-clock time.
+Tests assert completion and the flags, never wall-clock time. Every limit that sets a flag also gives a `LimitReached`
+issue (information for the approximate order) that names the limit and its value.
 
 ### Platform Support
 
@@ -230,6 +256,6 @@ Base Class Library APIs available across all target frameworks and to the public
 
 - **NuGet Packaging**: `DemaConsulting.PdfKit.Layout`, depending on `DemaConsulting.PdfKit.Core` of the same version
 - **Thread Safety**: Analysis loads document objects, so a document must not be analyzed from several threads at once;
-  results are immutable and safe to share
+  results are immutable and safe to share; a `CancellationToken` may be cancelled from any thread
 - **Requirements Traceability**: All features linked to passing tests
 - **Review Management**: Systematic file review using ReviewMark patterns

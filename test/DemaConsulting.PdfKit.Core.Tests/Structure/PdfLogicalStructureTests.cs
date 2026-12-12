@@ -14,6 +14,63 @@ namespace DemaConsulting.PdfKit.Core.Tests.Structure;
 public class PdfLogicalStructureTests
 {
     /// <summary>
+    ///     Proves that a token that is already cancelled stops reading the logical structure of a document and of a
+    ///     page, and that a live token reads them.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalStructure_Read_PreCancelledToken_Throws()
+    {
+        // Arrange: a tagged document with text and a cancelled token
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
+            [TaggedTestFile.Tagged("P", 0, "A")]);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        // Act / Assert: both reads throw the cancellation; with a live token they read the text
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, null, source.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.ReadPage(document.Pages[0], null, source.Token));
+        Assert.Equal("A", PdfLogicalStructure.Read(document, null, CancellationToken.None).Elements[0].GetText());
+        Assert.Equal("A", PdfLogicalStructure.ReadPage(document.Pages[0], null, CancellationToken.None).Elements[0].GetText());
+    }
+
+    /// <summary>
+    ///     Proves that a logical page exposes the extraction issues of its page and the number of its glyphs without
+    ///     Unicode text, including glyphs shown by a form, and that a page without problems has none.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount()
+    {
+        // Arrange: page 1 shows text and an unknown operator and draws a form with two glyphs of a CID font without
+        // ToUnicode; page 2 shows text only
+        const string CidFont =
+            "<< /Type /Font /Subtype /Type0 /BaseFont /CidFont /Encoding /Identity-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 " +
+            "/BaseFont /CidFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>] >>";
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+            [TaggedTestFile.Tagged("P", 0, "A") + "foo\n/Fm1 Do\n", TaggedTestFile.Tagged("P", 0, "B")],
+            builder => builder.Stream(
+                110,
+                $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F2 {CidFont} >> >>",
+                PdfTestFileBuilder.Latin1("BT /F2 12 Tf 72 600 Td <00070008> Tj ET")),
+            resources: "/XObject << /Fm1 110 0 R >>");
+
+        // Act: read the logical structure of both pages
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var (first, second) = (structure.Pages[0], structure.Pages[1]);
+
+        // Assert: page 1 reports the unknown operator and the font's unmapped glyphs with their count
+        Assert.Equal(2, first.UnmappedGlyphCount);
+        Assert.Contains(first.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.PageIndex == 0);
+        var unmapped = Assert.Single(first.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Equal((2, "CidFont", PdfContentScopeKind.Form), (unmapped.Count, unmapped.FontName, unmapped.Location!.Value.Scope.Kind));
+
+        // Assert: page 2 is clean
+        Assert.Equal(0, second.UnmappedGlyphCount);
+        Assert.Empty(second.Issues);
+    }
+
+    /// <summary>
     ///     Proves that elements are given in tree order, not page order, with their content from the right pages.
     /// </summary>
     [Fact]
@@ -28,7 +85,7 @@ public class PdfLogicalStructureTests
                 .Object(102, $"<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >>"));
 
         // Act: read the document
-        var structure = PdfLogicalStructure.Read(document);
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: tree order, each element's text and pages, and both pages read
         var root = Assert.Single(structure.Elements);
@@ -64,7 +121,7 @@ public class PdfLogicalStructureTests
             "/XObject << /Im1 130 0 R >>");
 
         // Act: read the document
-        var structure = PdfLogicalStructure.Read(document);
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var (paragraph, link, figure) = (structure.Elements[0].Children[0], structure.Elements[0].Children[1], structure.Elements[0].Children[2]);
 
         // Assert: the kinds in kid order, with their values
@@ -102,7 +159,7 @@ public class PdfLogicalStructureTests
                 .Object(102, $"<< /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>"));
 
         // Act: read the second page
-        var structure = PdfLogicalStructure.ReadPage(document.Pages[1]);
+        var structure = PdfLogicalStructure.ReadPage(document.Pages[1], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the document, the second section, and its paragraph only
         Assert.Equal(["Document", "Sect", "P"], structure.EnumerateElements().Select(element => element.Type.Value));
@@ -124,7 +181,7 @@ public class PdfLogicalStructureTests
             [TaggedTestFile.Tagged("Span", 0, "Dr.") + TaggedTestFile.Tagged("Figure", 1, "X", 650)]);
 
         // Act: read the document
-        var structure = PdfLogicalStructure.Read(document);
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var root = structure.Elements[0];
 
         // Assert: Doctor in place of "Dr.", X and not Chart
@@ -150,12 +207,12 @@ public class PdfLogicalStructureTests
             [TaggedTestFile.Tagged("P", 0, "Hello")]);
 
         // Act: read with the limit
-        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MaxTextLength = limit });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MaxTextLength = limit }, TestContext.Current.CancellationToken);
         var text = structure.Elements[0].GetText(out var truncated);
 
         // Assert: cut and reported; the full text with the default limit
         Assert.Equal((expected, true), (text, truncated));
-        Assert.Equal("Hello", PdfLogicalStructure.Read(document).Elements[0].GetText());
+        Assert.Equal("Hello", PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Elements[0].GetText());
     }
 
     /// <summary>
@@ -172,10 +229,8 @@ public class PdfLogicalStructureTests
             builder => builder.Object(101, $"<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >>"));
 
         // Act
-        var complete = PdfLogicalStructure.Read(document);
-        var cut = PdfLogicalStructure.Read(
-            document,
-            new PdfLogicalReadingOptions { Content = new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 2 } } });
+        var complete = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var cut = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { Content = new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 2 } } }, TestContext.Current.CancellationToken);
 
         // Assert: complete extraction is usable; the truncated one is flagged and not usable, page and document
         Assert.True(complete.IsUsable);
@@ -203,9 +258,9 @@ public class PdfLogicalStructureTests
         using var suspect = TaggedTestFile.Open("/MarkInfo << /Marked true /Suspects true >> " + Pages, contents, objects);
 
         // Act: read with the default threshold, with 0.5, and the suspect document
-        var strict = PdfLogicalStructure.Read(document);
-        var lenient = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = 0.5 });
-        var suspectStructure = PdfLogicalStructure.Read(suspect, new PdfLogicalReadingOptions { MinimumCoverage = 0 });
+        var strict = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var lenient = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = 0.5 }, TestContext.Current.CancellationToken);
+        var suspectStructure = PdfLogicalStructure.Read(suspect, new PdfLogicalReadingOptions { MinimumCoverage = 0 }, TestContext.Current.CancellationToken);
 
         // Assert: page 1 usable, page 2 not (1 of 3 letters); the document at 6 of 8 only with the lower threshold
         Assert.Equal([true, false], strict.Pages.Select(page => page.IsUsable));
@@ -236,8 +291,8 @@ public class PdfLogicalStructureTests
         using var single = TaggedTestFile.Open($"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>", [ArtifactOnly]);
 
         // Act: read both documents
-        var structure = PdfLogicalStructure.Read(document);
-        var singleStructure = PdfLogicalStructure.Read(single);
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var singleStructure = PdfLogicalStructure.Read(single, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page with only empty references is not usable despite full text coverage; the others are
         Assert.Equal(1.0, structure.Pages[0].Coverage.TextCoverage);
@@ -262,8 +317,8 @@ public class PdfLogicalStructureTests
              "BT /F1 12 Tf 72 600 Td (loose) Tj ET\n"]);
 
         // Act: read without and with the option
-        var plain = PdfLogicalStructure.Read(document);
-        var full = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var plain = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var full = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
 
         // Assert: nothing kept by default; the artifact and the loose letters on request; coverage either way
         Assert.Empty(plain.Pages[0].Artifacts);
@@ -286,11 +341,11 @@ public class PdfLogicalStructureTests
         using var document = TaggedTestFile.Open(string.Empty, 1);
 
         // Act / Assert: nulls and options out of range
-        Assert.Throws<ArgumentNullException>(() => PdfLogicalStructure.Read(null!));
-        Assert.Throws<ArgumentNullException>(() => PdfLogicalStructure.ReadPage(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MaxTextLength = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = 1.5 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = double.NaN }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.ReadPage(document.Pages[0], new PdfLogicalReadingOptions { Structure = new PdfStructureReadOptions { MaxDepth = 0 } }));
+        Assert.Throws<ArgumentNullException>(() => PdfLogicalStructure.Read(null!, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLogicalStructure.ReadPage(null!, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MaxTextLength = -1 }, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = 1.5 }, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { MinimumCoverage = double.NaN }, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLogicalStructure.ReadPage(document.Pages[0], new PdfLogicalReadingOptions { Structure = new PdfStructureReadOptions { MaxDepth = 0 } }, TestContext.Current.CancellationToken));
     }
 }

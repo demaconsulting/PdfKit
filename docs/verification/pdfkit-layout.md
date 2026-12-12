@@ -20,9 +20,14 @@ System tests reside in the `DemaConsulting.PdfKit.Layout.Tests` project and are 
   block text, headers and footers, artifacts, completeness, limits, determinism, page selection, and options)
 - `PdfKitLayoutTests.Figures.cs`: images as figures in the reading order
 - `PdfKitLayoutTests.Structure.cs`: the tagged-structure path, its fallback to geometry, and caller-extracted letters
+- `PdfKitLayoutTests.Diagnostics.cs`: the issues and the unmapped glyph count of pages and documents, and cancellation
 
 The shared builders of the synthetic pages (`LayoutTestDocuments`, `TestStructureBuilder`, `TestGlyphs`, and
-`TestPageLayout`) reside in `TestSupport/`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project.
+`TestPageLayout`) reside in `TestSupport/`, with `RawPdfFile` (hand-written one-page documents whose content, fonts,
+or structure are deliberately malformed, which the PdfKitCore writer would not produce) and `CancelOnReadList` (a
+read-only list that cancels a `CancellationTokenSource` when its N-th element is read, so that a token is cancelled in
+the middle of an analysis, deterministically and without any timing). Unit tests of each unit reside in
+`{UnitName}Tests.cs` of the same project.
 
 Outside the suite, the reading order of generated pages and PdfKitCore fixture files was compared by hand with PyMuPDF
 (`get_text("blocks", sort=True)`, a top-left sort) and pdfplumber; agreements and the expected differences (column
@@ -44,6 +49,10 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
   and each page states its path.
 - Every letter is accounted for exactly once; hostile pages complete and report their limits; results are
   deterministic.
+- A page with malformed content, a font without Unicode mapping, or a limit reports typed issues and its unmapped glyph
+  count, and every truncated page has an issue that names the limit.
+- A cancelled token, given before or during the analysis, stops it with `OperationCanceledException` and no result, and
+  the document analyzes normally afterwards.
 
 ## Test Scenarios
 
@@ -186,6 +195,30 @@ page uses the structure. This scenario is tested by
 Letters and images extracted by the caller give the same items, text, decorations, and letter instances as the
 analyzer's geometry path, and no figures without images. This scenario is tested by
 `PdfKitLayout_AnalyzeLetters_ExtractedLetters_SameAsAnalyze`.
+
+### Diagnostics: Issues and Unmapped Glyphs
+
+A hand-written page with readable text, an unknown operator, and three glyphs of a CID font without a ToUnicode map is
+laid out with its text, and the page and the document report the same issues: a content operation warning and one
+unmapped-glyph warning that names the font and counts three, with the page and document unmapped counts equal to 3. The
+same page with a letter limit of 4 is truncated and reports a limit issue that names `MaxLetters` and the value 4. This
+scenario is tested by `PdfKitLayout_Diagnostics_Page_IssuesAndUnmappedReported`.
+
+A page with text, followed by an unknown operator, analyzed with a text limit of 3 is truncated; the text pass never
+reaches the operator, but the page reports it once, next to the limit issue that names `MaxTextLength`, and combining
+issues of the two passes keeps a later defect once. This scenario is tested by
+`PdfKitLayout_Diagnostics_TextLimitStopsEarly_LaterContentIssueKept`.
+
+Three pages with more letters than a limit of 5, requested as pages 2, 0, and 1, are laid out in that order, and the
+document's limit issues are in the order of pages 0, 1, and 2. This scenario is tested by
+`PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder`.
+
+### Cancellation: Analyze Honored
+
+A token that is already cancelled stops the analysis of a three-page document and of one page with
+`OperationCanceledException`; a token cancelled while the analysis reads its page list (a list that cancels a source at
+its second read) stops it too; afterwards the same document analyzes normally to three pages with no issues. This
+scenario is tested by `PdfKitLayout_Cancellation_Analyze_Honored`.
 
 ### Platform Support
 

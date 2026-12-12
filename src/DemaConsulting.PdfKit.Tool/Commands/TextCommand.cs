@@ -33,7 +33,10 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     other decorations that <see cref="PdfLayoutAnalyzer"/> finds are omitted; with <c>--include-decorations</c>
 ///     they are kept in their reading position instead (the option has no effect with <c>--raw</c>, which already
 ///     holds every letter). Each page is introduced by a separator line
-///     <c>--- Page N ---</c> and followed by its text, so the page boundaries are never lost.
+///     <c>--- Page N ---</c> and followed by its text, so the page boundaries are never lost. With
+///     <c>--show-issues</c> the problems found while extracting the text (malformed content, font defects, glyphs
+///     without Unicode text, limits that cut the text short) are written to stderr as warnings, one line each; they
+///     do not change the text on stdout or the exit code.
 /// </remarks>
 internal static class TextCommand
 {
@@ -50,7 +53,7 @@ internal static class TextCommand
     /// <summary>
     ///     The options of the command that take no value.
     /// </summary>
-    private static readonly string[] FlagOptions = ["--raw", "--include-decorations"];
+    private static readonly string[] FlagOptions = ["--raw", "--include-decorations", "--show-issues"];
 
     /// <summary>
     ///     Runs the command.
@@ -72,12 +75,18 @@ internal static class TextCommand
         var indexes = pagesSpec == null
             ? Enumerable.Range(0, document.PageCount).ToList()
             : PageRangeParser.Parse(pagesSpec, document.PageCount).Distinct().ToList();
+        var showIssues = reader.HasFlag("--show-issues");
 
         if (reader.HasFlag("--raw"))
         {
             foreach (var index in indexes)
             {
-                WritePage(context, index, PdfTextExtractor.Extract(document.Pages[index]).Text);
+                var text = PdfTextExtractor.Extract(document.Pages[index]);
+                WritePage(context, index, text.Text);
+                if (showIssues)
+                {
+                    WriteIssues(context, $"page {index + 1}", text.Issues, text.UnmappedGlyphCount);
+                }
             }
 
             return;
@@ -85,9 +94,46 @@ internal static class TextCommand
 
         var includeDecorations = reader.HasFlag("--include-decorations");
         var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes });
+
+        // The issues of the document itself (no page) come first, once
+        if (showIssues)
+        {
+            WriteIssues(context, "document", [.. layout.Issues.Where(issue => issue.PageIndex is null)], 0);
+        }
+
         foreach (var page in layout.Pages)
         {
             WritePage(context, page.PageIndex, includeDecorations ? GetTextWithDecorations(page) : page.GetText());
+            if (showIssues)
+            {
+                WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.UnmappedGlyphCount);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Writes the issues of a page or of the document as warnings, one line each, followed by the number of
+    ///     glyphs without Unicode text when there are some.
+    /// </summary>
+    /// <remarks>
+    ///     The line format is diagnostic output for people, not for parsing: <c>page N: [Severity] Kind: Message</c>,
+    ///     and <c>page N: K glyphs had no Unicode mapping</c> for the summary of the unmapped glyphs.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="scope">The scope each line starts with: <c>page N</c> or <c>document</c>.</param>
+    /// <param name="issues">The issues.</param>
+    /// <param name="unmappedGlyphCount">The number of glyphs without Unicode text; 0 for none.</param>
+    private static void WriteIssues(Context context, string scope, IReadOnlyList<PdfExtractionIssue> issues, int unmappedGlyphCount)
+    {
+        foreach (var issue in issues)
+        {
+            context.WriteWarning($"{scope}: [{issue.Severity}] {issue.Kind}: {issue.Message}");
+        }
+
+        if (unmappedGlyphCount > 0)
+        {
+            var glyphs = unmappedGlyphCount == 1 ? "1 glyph had" : $"{unmappedGlyphCount} glyphs had";
+            context.WriteWarning($"{scope}: {glyphs} no Unicode mapping");
         }
     }
 

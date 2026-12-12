@@ -75,7 +75,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(2, reopened.Revisions.Count);
         Assert.Equal("Second", secondRead!.Root!.Value);
         Assert.Null(removed.GetXmpMetadata());
-        Assert.Equal("Metadata", PdfTextExtractor.Extract(removed.Pages[0]).Text);
+        Assert.Equal("Metadata", PdfTextExtractor.Extract(removed.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Text);
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ public partial class PdfKitCoreTests
         page.BeginContent()
             .BeginText().SetFont(PdfStandardFont.Helvetica, 20).MoveText(100, 500).ShowText("Mark me").EndText()
             .Finish();
-        var letters = PdfTextExtractor.Extract(built.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(built.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         var bounds = letters.Select(letter => letter.Bounds).Aggregate((a, b) =>
             new PdfRectangle(Math.Min(a.Left, b.Left), Math.Min(a.Bottom, b.Bottom), Math.Max(a.Right, b.Right), Math.Max(a.Top, b.Top)));
 
@@ -116,7 +116,7 @@ public partial class PdfKitCoreTests
         // Act: save, reopen, and read the annotations and letters
         using var document = PdfDocument.Open(built.ToArray());
         var annotations = document.Pages[0].GetAnnotations(out var issues);
-        var reopenedLetters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var reopenedLetters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: four annotations by type and the junk entry reported
         Assert.Equal(4, annotations.Count);

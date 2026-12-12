@@ -1,7 +1,7 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The options of reading a structure tree with <see cref="PdfStructureTree.Read"/>: the limits that keep hostile
+///     The options of reading a structure tree with <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>: the limits that keep hostile
 ///     trees from exhausting the reader.
 /// </summary>
 /// <remarks>
@@ -17,7 +17,7 @@ public sealed record PdfStructureReadOptions
 
     /// <summary>
     ///     Gets the deepest nesting of structure elements that is read, counting the children of the structure tree
-    ///     root as depth 1; 256 by default. Must be at least 1 (<see cref="PdfStructureTree.Read"/> refuses less).
+    ///     root as depth 1; 256 by default. Must be at least 1 (<see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/> refuses less).
     /// </summary>
     /// <remarks>
     ///     An element nested deeper is reported as <see cref="PdfStructureIssueKind.DepthExceeded"/> and left out with
@@ -27,7 +27,7 @@ public sealed record PdfStructureReadOptions
 
     /// <summary>
     ///     Gets the largest number of nodes read from the tree; 1,048,576 by default. Must be at least 1
-    ///     (<see cref="PdfStructureTree.Read"/> refuses less).
+    ///     (<see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/> refuses less).
     /// </summary>
     /// <remarks>
     ///     Every kid of the root and of an element (element, marked-content reference, object reference, or a kid that

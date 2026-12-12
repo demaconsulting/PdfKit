@@ -10,8 +10,8 @@ and footers across the analyzed pages, chains the geometric units into one pipel
 path used, the structure coverage, and the limit flags. It also analyzes one page on its own and letters (and images)
 a caller has already extracted.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `PdfLayoutOptions.cs`, `PdfLayoutMode.cs`,
-`PdfLayoutSource.cs`, `PdfLayoutDocument.cs`, and `PdfLayoutPage.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `LayoutIssues.cs`, `PdfLayoutOptions.cs`,
+`PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`, and `PdfLayoutPage.cs`.
 
 ### Data Model
 
@@ -37,48 +37,89 @@ and returns the `LayoutSettings` of the StructureLayout unit.
 (reading order), `Blocks` and `Figures` (the items filtered by kind, computed once), `Decorations` (artifacts first,
 then repeating blocks top to bottom), `Columns`, `Coverage` (`PdfStructureCoverage?`, set when the logical structure
 was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 without text), `IsTruncated`,
-`IsReadingOrderApproximate`, `GetText(options)` (block texts joined with blank lines; figures and decorations
-contribute none), `ToString()`.
+`IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfExtractionIssue>`, never null), `UnmappedGlyphCount`,
+`GetText(options)` (block texts joined with blank lines; figures and decorations
+contribute none), `ToString()`. The page issues are, in order, PdfKitCore's extraction issues of the page, on the
+structure path the structure tree's issues attributed to the page, then the layout's own limits (see *Issues*).
 
-`PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`),
-`UsedStructure` (some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), and
-`GetText(options)` (page texts joined with blank lines).
+`PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
+(some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the
+document-level issues, which have `PageIndex == null`, first, then each page's issues in ascending page index order,
+whatever order the pages were requested in), `UnmappedGlyphCount` (the sum over the pages), and `GetText(options)` (page
+texts joined with blank lines). The internal constructor takes the document-level issues.
 
 `GeometryPage` (private nested record): a geometric page between block segmentation and header and footer detection —
-page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation, and
-coverage.
+page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation,
+coverage, the issues so far, and the unmapped glyph count.
+
+`LayoutIssues` (internal static class, stateless): builds the issues the layout reports itself and combines the issues
+of the passes. `LetterLimit(limit, page)` is a `LimitReached` error (`LimitName` `MaxLetters`, `LimitValue` the
+limit); `GraphLimit(limit, page)` is a `LimitReached` issue of severity information (`MaxGraphItems`);
+`FromStructure(issue, options, page)` maps a `PdfStructureIssue`: `NodeLimitReached` and `DepthExceeded` become
+`LimitReached` warnings that name `MaxNodes` or `MaxDepth` and the value of the tree options, `SharedElement` and
+`CyclicElement` become `StructureDefect` information, every other kind a `StructureDefect` warning; the `source`
+context entry holds the structure issue kind, the object id is copied. `CombineImageIssues(text, image)` returns the
+text pass's issues followed by the image pass's issues the text pass did not report (a limit is the same issue by its
+name, any other by its kind, message, location, font, and object; the text pass can stop early at its text limit while
+the image pass runs on, so a later defect is found by the image pass alone). `Unmapped(letters, applyActualText,
+page)` counts the letters that are not `HasUnicode` and are not covered by an applied `/ActualText` span (the rule
+of PdfKitCore's text extractor) and creates one `UnmappedGlyphs` warning per distinct font, in order of first
+occurrence, with the count, the font name, the first letter's location, and `PdfDocumentFont.GetUnmappedReason()`.
 
 ### Key Methods
 
-**Analyze(document, options)**:
+**Analyze(document, options, cancellationToken)** (the overload without a token passes `CancellationToken.None`):
 
 1. Validate the options; resolve the page list (`PageList`: all pages, or the requested ones, each in range and given
-   once).
+   once); throw `OperationCanceledException` when the token is already cancelled, before any work.
 2. Build the logical reading options (`ReadingOptions`: the caller's, with `IncludeArtifacts = true` and, without
    caller content options, `Content.Text = options.Text`). Read the structure tree once
-   (`PdfStructureTree.Read`). In `Automatic` mode with a usable tree, read the logical structure (`ReadStructure`):
-   `PdfLogicalStructure.Read` once when every page is analyzed, else `PdfLogicalStructure.ReadPage` per requested
-   page (which re-reads the tree per page; documented cost); one `StructureLayout` per logical structure. An untagged
-   document or an unusable tree is not read further, so its pages are extracted once.
-3. For each requested page: when its logical page `IsUsable`, lay it out with `StructureLayout.Layout`, detect its
-   columns, and build the page (`StructuredPage`). Otherwise extract its letters (`PdfTextExtractor.Extract` with
-   `options.Text`) and, when images are included, its drawn images (`PdfImageExtractor.Extract`), and prepare it
-   (`PrepareGeometry`): keep the first `MaxLettersPerPage` letters, project them, turn artifacts into decorations
+   (`PdfStructureTree.Read` with the token). In `Automatic` mode with a usable tree, read the logical structure
+   (`ReadStructure`): `PdfLogicalStructure.Read` once when every page is analyzed, else
+   `PdfLogicalStructure.ReadPage` per requested page (which re-reads the tree per page; documented cost); one
+   `StructureLayout` per logical structure. An untagged document or an unusable tree is not read further, so its
+   pages are extracted once. Then attribute the tree's issues (`AttributeTreeIssues`): an issue whose object id is an
+   element with content of its own (`StructureLayout.PagesOf`) on a page that is laid out from the same structure
+   layout and has a usable verdict is mapped (`LayoutIssues.FromStructure`) with that page index and kept for the
+   page; every other issue is mapped without a page and becomes a document issue.
+3. For each requested page (polling the token first): when its logical page `IsUsable`, lay it out with
+   `StructureLayout.Layout`, detect its columns, and build the page (`StructuredPage`) with the logical page's issues,
+   its attributed tree issues, the letter limit issue when the structure layout reports it, the graph limit issue when
+   the missed content was ordered approximately, and the logical page's unmapped count. Otherwise extract its letters
+   (`PdfTextExtractor.Extract` with `options.Text` and the token) and, when images are included, its drawn images
+   (`ExtractImages`: a `PdfImageExtractor` run by a `PdfContentInterpreter` with the token, so that its `Issues` can
+   be read), and prepare it (`PrepareGeometry`): keep the first `MaxLettersPerPage` letters (adding the letter limit
+   issue when letters were left out), project them, turn artifacts into decorations
    (`HeaderFooterDetector.Artifacts`) and keep them out of the body when honored, and segment the body into blocks
-   (`WordGrouper` → `LineGrouper` → `BlockSegmenter.Segment`).
+   (`WordGrouper` → `LineGrouper` → `BlockSegmenter.Segment`); the page's issues are the extraction's issues combined
+   with the image pass's by `LayoutIssues.CombineImageIssues`, and its unmapped count the extraction's.
 4. Run `HeaderFooterDetector.Detect` over the prepared geometric pages in requested order (fewer than two give no
    repetition).
 5. Finish each geometric page (`FinishGeometry`): columns of the body blocks (`BlockSegmenter.DetectColumns`), figures
    (`FigureDetector.Detect` with all glyphs, the body blocks, the display size, and `HonorArtifacts`, only when there
    are images and the page has a finite positive area), and one reading order of blocks and figures
-   (`ReadingOrderDetector.Order`), whose approximation flag becomes `IsReadingOrderApproximate`.
+   (`ReadingOrderDetector.Order`), whose approximation flag becomes `IsReadingOrderApproximate` and, with the graph
+   limit issue, an issue of the page.
+6. Build the document with the document issues.
 
-**AnalyzePage(document, pageIndex, options)**: validates the index and runs `Analyze` with `PageIndexes = [pageIndex]`
-(so no repetition across pages).
+**AnalyzePage(document, pageIndex, options, cancellationToken)**: validates the index and runs `Analyze` with
+`PageIndexes = [pageIndex]` (so no repetition across pages).
 
-**AnalyzeLetters(page, letters, images, options)**: validates; runs `PrepareGeometry` on the caller's letters (and
-images when included) and `FinishGeometry` with no repeating decorations. Nothing is extracted; `Mode` and
-`PageIndexes` are ignored.
+**AnalyzeLetters(page, letters, images, options, cancellationToken)**: validates; throws when the token is already
+cancelled; counts the unmapped letters (`LayoutIssues.Unmapped`, with `options.Text.ApplyActualText`, default true);
+runs `PrepareGeometry` on the caller's letters (and images when included) and `FinishGeometry` with no repeating
+decorations. Nothing is extracted, so the page has no content or font issues: its issues are the unmapped-glyph
+issues and the letter limit. `Mode` and `PageIndexes` are ignored.
+
+**Cancellation.** The token is polled before the first work of every method, before each requested page, between the
+stages of a page, and inside the bulk loops of the units the analyzer calls (each unit's design states its
+granularity); it is passed to PdfKitCore's structure reading and extraction. A cancelled token throws
+`OperationCanceledException` from the polling point; nothing catches it, so no partial result is returned and no
+issue is created. The analyzer keeps no state between calls, so the document stays usable.
+
+**Issues.** The composition above guarantees that whenever a page is truncated it has at least one `LimitReached`
+issue: extraction truncation comes with PdfKitCore's limit issue (its invariant), and the layout's letter limit adds
+its own. Document-level issues are never repeated on pages.
 
 Determinism: every step is deterministic; pages are processed in requested order; no parallelism.
 
@@ -88,17 +129,20 @@ Determinism: every step is deterministic; pages are processed in requested order
 `ArgumentOutOfRangeException` for option values out of range (named), page indexes out of range or repeated
 (`PageIndexes`), and an invalid `pageIndex`; PdfKitCore's exceptions propagate: `ObjectDisposedException` for a disposed
 document, `PdfFormatException` when the catalog or page tree cannot be loaded, `ArgumentOutOfRangeException` /
-`ArgumentException` for invalid PdfKitCore reading or extraction options. Content defects never throw; PdfKitCore
-reports them as issues and the extraction limits as truncation, which the page reports.
+`ArgumentException` for invalid PdfKitCore reading or extraction options. `OperationCanceledException` propagates
+from the token (and is never swallowed or reported as an issue). Content defects never throw; PdfKitCore
+reports them as issues and the extraction limits as truncation, which the page reports with the issues above.
 
 ### Dependencies
 
 - **StructureLayout** — the structure path and `LayoutSettings`, `HasArea`.
 - **LayoutGeometry**, **WordGrouper**, **LineGrouper**, **BlockSegmenter**, **FigureDetector**,
   **ReadingOrderDetector**, **HeaderFooterDetector** — the geometry path.
-- **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor`, `PdfImageExtractor`,
-  `PdfStructureTree` (usability), `PdfLogicalStructure` (logical pages and verdicts), `PdfStructureContentOptions` and
-  `PdfStructureCoverage` (PdfStructureContent).
+- **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor`, `PdfImageExtractor`
+  (with its `Issues`), `PdfContentInterpreter` (to run the image pass), `PdfExtractionIssue` and its kind and severity
+  enumerations, `PdfDocumentFont.GetUnmappedReason`, `PdfStructureTree` (usability and issues), `PdfLogicalStructure`
+  (logical pages, verdicts, and their issues), `PdfStructureContentOptions` and `PdfStructureCoverage`
+  (PdfStructureContent).
 - Tests: documents are built with the PdfKitCore document and content API (tagged ones with the adapted structure
   builder), saved, and reopened.
 

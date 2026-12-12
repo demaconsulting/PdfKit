@@ -330,3 +330,31 @@ sections:
                 tests:
                   - PdfContentInterpreter_Arguments_Invalid_Throw
                   - PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable
+
+              - id: PdfKitCore-PdfContentInterpreter-IssueContext
+                title: >-
+                  The PdfContentInterpreter unit shall give the issue of a font loaded with defects the font and its
+                  resource name, the issue of a font loaded without the streams the font limit refused its resource name
+                  and the limit's name and value, and the issue of every other limit it reports (operations, glyphs,
+                  images, shadings, path segments, issues) the limit's name and configured value.
+                justification: |
+                  Devices report limits and font defects in a typed form; the name of the limit and the font must not
+                  have to be parsed from a message.
+                tests:
+                  - PdfContentInterpreter_Run_LimitIssues_CarryLimitNameAndValue
+                  - PdfContentInterpreter_Run_FontDefects_IssueCarriesFont
+
+              - id: PdfKitCore-PdfContentInterpreter-Cancellation
+                title: >-
+                  The PdfContentInterpreter unit shall, when given a cancellation token, throw the standard cancellation
+                  exception before delivering any event when the token is already cancelled, and when it is cancelled
+                  during the run end the run within a bounded number of further units of work — also inside nested
+                  forms and a long text array — without ending the content runs that were open, and shall remain
+                  usable for later runs.
+                justification: |
+                  A bound on further work makes cancellation prompt however the work is shaped, and a cancelled run must
+                  not leave the interpreter unusable.
+                tests:
+                  - PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent
+                  - PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable
+                  - PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws

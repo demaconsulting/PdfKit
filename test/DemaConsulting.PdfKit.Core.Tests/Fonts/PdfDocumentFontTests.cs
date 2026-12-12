@@ -177,6 +177,41 @@ public class PdfDocumentFontTests
     }
 
     /// <summary>
+    ///     Proves that the reason codes of a font are unmapped is described for each kind of font: a simple font without
+    ///     ToUnicode, a simple font whose ToUnicode lacks codes, a CID font without ToUnicode, and a CID font whose
+    ///     predefined CMap is not available (named with its character collection).
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetUnmappedReason_Variants()
+    {
+        // Arrange: the fonts of each variant; the unavailable CMap's CIDFont names its character collection
+        var resolver = new TestObjectResolver();
+        var simple = PdfDocumentFont.Load(SimpleFont("Type1", "Test"), resolver);
+        var mapped = SimpleFont("Type1", "Test");
+        mapped["ToUnicode"] = resolver.Add(1, TextStream(SimpleToUnicode));
+        var withMap = PdfDocumentFont.Load(mapped, resolver);
+        var identity = PdfDocumentFont.Load(CompositeFont(new PdfName("Identity-H"), CidFont("CIDFontType2")), resolver);
+        var japan = CidFont("CIDFontType0");
+        japan["CIDSystemInfo"] = new PdfDictionary
+        {
+            ["Registry"] = new PdfString("Adobe"u8.ToArray()),
+            ["Ordering"] = new PdfString("Japan1"u8.ToArray()),
+        };
+        var unavailable = PdfDocumentFont.Load(CompositeFont(new PdfName("UniJIS-UCS2-H"), japan), resolver);
+        var unnamed = PdfDocumentFont.Load(CompositeFont(new PdfName("UniKS-UCS2-H"), CidFont("CIDFontType0")), resolver);
+
+        // Act / Assert: each reason is a stable sentence fragment that the issue message embeds
+        Assert.Equal("no ToUnicode map, and the encoding and glyph names give no text for these codes", simple.GetUnmappedReason());
+        Assert.Equal("the ToUnicode map has no entry for these codes", withMap.GetUnmappedReason());
+        Assert.Equal("CID font without ToUnicode", identity.GetUnmappedReason());
+        Assert.Equal(
+            "CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available",
+            unavailable.GetUnmappedReason());
+        Assert.Equal("CID font without ToUnicode; predefined CMap UniKS-UCS2-H is not available", unnamed.GetUnmappedReason());
+        Assert.NotEmpty(PdfDocumentFont.Fallback.GetUnmappedReason());
+    }
+
+    /// <summary>
     ///     Proves that a ToUnicode CMap stream naming a parent stream through /UseCMap inherits its mappings, and that
     ///     a cyclic /UseCMap chain is cut with a warning.
     /// </summary>

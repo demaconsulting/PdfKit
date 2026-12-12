@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.Layout;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>On, off, and the default.</b> Detection is always on in <see cref="PdfLayoutAnalyzer.Analyze"/>: there is
+///         <b>On, off, and the default.</b> Detection is always on in <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/>: there is
 ///         no enable flag, and <see cref="PdfLayoutOptions.HeadersFooters"/> defaults to <see cref="Default"/>. These
 ///         options only tune the search. A block found to repeat is taken out of <see cref="PdfLayoutPage.Items"/> and
 ///         reported as a <see cref="PdfLayoutDecoration"/> (a header, footer, page number, or margin text), so the items

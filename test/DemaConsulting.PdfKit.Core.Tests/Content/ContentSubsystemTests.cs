@@ -640,9 +640,9 @@ public class ContentSubsystemTests
         paragraph.End();
         document.End();
         using var reopened = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(reopened);
-        var firstLinked = PdfStructureContent.Link(tree, reopened.Pages[0]);
-        var secondLinked = PdfStructureContent.Link(tree, reopened.Pages[1]);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
+        var firstLinked = PdfStructureContent.Link(tree, reopened.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
+        var secondLinked = PdfStructureContent.Link(tree, reopened.Pages[1], null, cancellationToken: TestContext.Current.CancellationToken);
         var paragraphElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "P");
         var noteElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Note");
 
@@ -682,8 +682,8 @@ public class ContentSubsystemTests
         content.Finish();
         paragraph.End();
         using var reopened = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(reopened);
-        var linked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var element = Assert.Single(tree.EnumerateElements());
 
         // Assert: the property list is written, only the paragraph is in the structure

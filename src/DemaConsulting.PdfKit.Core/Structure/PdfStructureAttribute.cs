@@ -21,7 +21,7 @@ namespace DemaConsulting.PdfKit;
 ///         namespace.
 ///     </para>
 ///     <para>
-///         Created by <see cref="PdfStructureTree.Read"/>. The attributes of a class are shared by every element that
+///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>. The attributes of a class are shared by every element that
 ///         names the class. Immutable once read; the dictionary belongs to the document, and <see cref="Get"/> loads
 ///         objects from it, so the same thread-safety rules as for <see cref="PdfDocument"/> apply.
 ///     </para>

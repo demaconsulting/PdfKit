@@ -17,11 +17,12 @@ package PdfKitLayout_PdfLayoutAnalyzer {
     private import PdfKitCore_PdfStructureContent::*;
 
     part def PdfLayoutAnalyzer {
-        doc /* The public facade of the layout analysis library: validates the options and resolves them into the analysis settings; reads the structure tree once and, in automatic mode with a usable tree, the logical structure (the whole document, or each requested page on its own); lays out each page whose structure verdict is usable from the structure and every other page by geometry (text and image extraction, artifacts as decorations, words, lines, and blocks, header and footer detection across the analyzed geometric pages, columns, figures, and one reading order of blocks and figures); analyzes one page on its own and caller-extracted letters by the same geometry path; and reports the document and page results with their source, coverage, body font size, and limit flags. */
+        doc /* The public facade of the layout analysis library: validates the options and resolves them into the analysis settings; reads the structure tree once and, in automatic mode with a usable tree, the logical structure (the whole document, or each requested page on its own); lays out each page whose structure verdict is usable from the structure and every other page by geometry (text and image extraction, artifacts as decorations, words, lines, and blocks, header and footer detection across the analyzed geometric pages, columns, figures, and one reading order of blocks and figures); analyzes one page on its own and caller-extracted letters by the same geometry path; and reports the document and page results with their source, coverage, body font size, limit flags, and issues (PdfKitCore's extraction issues, the structure tree's issues attributed to the pages that have the elements, the layout's own limits, and the unmapped glyph count with one issue per font); and takes a cancellation token that it polls between pages and stages and passes to the structure reading, the extraction, and the layout units. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs",
+                "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutMode.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutSource.cs",
@@ -65,13 +66,13 @@ package PdfKitLayout_PdfLayoutAnalyzer {
     // Uses each page's index, display transformation, and size
     dependency PdfLayoutAnalyzer to PdfPage;
 
-    // Extracts the letters of geometric pages
+    // Extracts the letters of geometric pages, with their issues and unmapped glyph count
     dependency PdfLayoutAnalyzer to PdfTextExtractor;
 
-    // Extracts the drawn images of geometric pages
+    // Extracts the drawn images of geometric pages, with the limit issues of the image pass
     dependency PdfLayoutAnalyzer to PdfImageExtractor;
 
-    // Reads the structure tree once to decide whether the structure is worth reading
+    // Reads the structure tree once to decide whether the structure is worth reading, and attributes its issues to pages
     dependency PdfLayoutAnalyzer to PdfStructureTree;
 
     // Reads the logical structure and the per-page usability verdicts

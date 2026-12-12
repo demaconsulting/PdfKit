@@ -34,6 +34,9 @@ N/A - standard test environment; all inputs are created in memory.
   256 levels with every defect reported, the tree truncated and unusable; a small node budget stops the read early and
   is reported; a missing parent tree gives no reverse lookups; 100,000 references to one MCID share its content, which
   counts once.
+- A cancelled token stops each entry point, the tree read, the content link, and the logical structure read of a
+  document and of a page, with `OperationCanceledException`; the same calls with a token that is not cancelled report
+  the issues of the page's content, the same for the linked content and the logical page, and read the text.
 
 ### Test Scenarios
 
@@ -77,3 +80,9 @@ is truncated and unusable; with a budget of 50 nodes fewer than 50 elements are 
 MCID has no element without a parent tree; a paragraph listing MCID 0 100,000 times gives "Shared" once, counts 100,000
 references, and none is empty; its logical element has a single text item. This scenario is tested by
 `StructureSubsystem_HostileTrees_BoundedAndReported`.
+
+**StructureSubsystem_Cancellation_ReadAndLink** (error path): with a token that is already cancelled, `Read` of the
+tree, `Link` of a page, `Read` of the logical structure, and `ReadPage` each throw `OperationCanceledException`; with a
+token that is not cancelled, a page with an unknown operator reports a `ContentOperation` issue on its linked content,
+the logical page reports the same messages, and the paragraph's text is "Hello". This scenario is tested by
+`StructureSubsystem_Cancellation_ReadAndLink`.

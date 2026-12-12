@@ -20,6 +20,8 @@ public sealed class PdfLogicalPage
         PageIndex = content.Page.Index;
         Coverage = content.Coverage;
         IsTruncated = content.Text.IsTruncated;
+        Issues = content.Issues;
+        UnmappedGlyphCount = content.Text.UnmappedGlyphCount;
         IsUsable = treeUsable && !IsTruncated && IsCovered(Coverage, options.MinimumCoverage);
         if (options.IncludeArtifacts)
         {
@@ -54,6 +56,23 @@ public sealed class PdfLogicalPage
     ///     Gets a value indicating whether the page's text extraction was cut short by a limit.
     /// </summary>
     public bool IsTruncated { get; }
+
+    /// <summary>
+    ///     Gets the problems found while extracting the page's content (see <see cref="PdfStructureContent.Issues"/>):
+    ///     content and font defects, glyphs without Unicode text, and the limits that were reached. Never null.
+    /// </summary>
+    /// <remarks>
+    ///     Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
+    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> explains it. Issues of the structure tree itself are not
+    ///     included: they belong to the document (<see cref="PdfStructureTree.Issues"/>).
+    /// </remarks>
+    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+
+    /// <summary>
+    ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
+    ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/>).
+    /// </summary>
+    public int UnmappedGlyphCount { get; }
 
     /// <summary>
     ///     Gets the page's artifacts; empty unless <see cref="PdfLogicalReadingOptions.IncludeArtifacts"/>.

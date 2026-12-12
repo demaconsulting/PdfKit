@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Objects;
+
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
@@ -29,4 +31,33 @@ public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, i
     ///     page, form XObject, or Type 3 glyph procedure holds the operation.
     /// </remarks>
     public PdfContentLocation? Location { get; init; }
+
+    /// <summary>
+    ///     Gets the decoded font the issue is about, set by content interpretation on the issue that reports a font
+    ///     loaded with defects (kind <see cref="PdfContentIssueKind.FontError"/>); null otherwise.
+    /// </summary>
+    /// <remarks>
+    ///     The message of such an issue names only the first defect: <see cref="PdfDocumentFont.Warnings"/> of this
+    ///     font lists every one.
+    /// </remarks>
+    public PdfDocumentFont? Font { get; init; }
+
+    /// <summary>
+    ///     Gets the resource name (such as <c>/F2</c>) of the font the issue is about, or null when the issue is not
+    ///     about a font or the font was not selected by a resource name.
+    /// </summary>
+    public PdfName? FontResourceName { get; init; }
+
+    /// <summary>
+    ///     Gets the name of the limit the issue reports (for example <c>MaxOperations</c>, <c>MaxGlyphs</c>,
+    ///     <c>MaxImages</c>, <c>MaxShadings</c>, <c>MaxPathSegments</c>, <c>MaxIssues</c>, or <c>MaxFontBytes</c>: the
+    ///     name of the <see cref="PdfInterpreterOptions"/> property), or null for issues that are not about a limit.
+    /// </summary>
+    public string? LimitName { get; init; }
+
+    /// <summary>
+    ///     Gets the configured value of the limit named by <see cref="LimitName"/>, or null when the issue is not about
+    ///     a limit.
+    /// </summary>
+    public long? LimitValue { get; init; }
 }

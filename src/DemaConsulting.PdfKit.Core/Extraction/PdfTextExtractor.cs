@@ -10,7 +10,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
+///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (the page must be run with the identity initial transformation, so that page space is the
 ///         page's default user space), and call <see cref="GetResult"/>.
@@ -48,7 +48,22 @@ namespace DemaConsulting.PdfKit;
 ///         extractor asks the interpreter to stop the run (<see cref="PdfContentDevice.RequestStop"/>), since nothing
 ///         more would be recorded. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
-///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>.
+///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>. Every truncation is explained by an
+///         issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
+///     </para>
+///     <para>
+///         <b>Diagnostics.</b> The extractor collects what went wrong in <see cref="PdfPageText.Issues"/> instead of
+///         hiding it: the content defects the interpreter reports (each with its location), one issue per warning of
+///         each font the page shows (once per font and page, also when a shared interpreter loaded the font on an
+///         earlier page), the limits that were reached, and, per font, a summary of the glyphs that have no Unicode
+///         text (<see cref="PdfPageText.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
+///         issues is bounded by <see cref="PdfTextExtractionOptions.MaxIssues"/>.
+///     </para>
+///     <para>
+///         <b>Cancellation.</b> <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> honors a
+///         <see cref="CancellationToken"/> by throwing <see cref="OperationCanceledException"/> (see
+///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/> for where it is polled); a
+///         cancelled extraction returns no result.
 ///     </para>
 ///     <para>
 ///         An extractor belongs to one page and one run; it is not thread-safe.
@@ -140,6 +155,47 @@ public sealed class PdfTextExtractor : PdfContentDevice
     private bool _truncated;
 
     /// <summary>
+    ///     The issues found while the content ran (the interpreter's defects, font warnings, limits), in order.
+    /// </summary>
+    private readonly List<PdfExtractionIssue> _issues = [];
+
+    /// <summary>
+    ///     The fonts whose warnings were already reported on this page, compared by identity.
+    /// </summary>
+    private readonly HashSet<PdfDocumentFont> _reportedFonts = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The font checked last for its warnings, so that glyph after glyph of one font costs a comparison, not a
+    ///     lookup.
+    /// </summary>
+    private PdfDocumentFont? _lastCheckedFont;
+
+    /// <summary>
+    ///     The glyphs without Unicode text of each font, in the order the fonts first showed one.
+    /// </summary>
+    private readonly List<UnmappedTally> _unmapped = [];
+
+    /// <summary>
+    ///     The tally of each font that showed a glyph without Unicode text, compared by identity.
+    /// </summary>
+    private readonly Dictionary<PdfDocumentFont, UnmappedTally> _unmappedByFont = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The number of unmapped glyphs found so far, all fonts together.
+    /// </summary>
+    private int _unmappedCount;
+
+    /// <summary>
+    ///     The number of issues of <see cref="_issues"/> that count against the issue budget (limit issues do not).
+    /// </summary>
+    private int _budgetedIssues;
+
+    /// <summary>
+    ///     Whether an issue was dropped because the issue budget was spent.
+    /// </summary>
+    private bool _issuesDropped;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfTextExtractor"/> class for a page.
     /// </summary>
     /// <param name="page">The page whose content will be run into the extractor; must not be null.</param>
@@ -149,7 +205,8 @@ public sealed class PdfTextExtractor : PdfContentDevice
     ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> of <paramref name="options"/> is negative.
+    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
+    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
     /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
@@ -165,6 +222,11 @@ public sealed class PdfTextExtractor : PdfContentDevice
             throw new ArgumentOutOfRangeException(nameof(options), "The text length limit must not be negative.");
         }
 
+        if (options.MaxIssues < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The issue limit must not be negative.");
+        }
+
         _page = page;
         _options = options;
         _display = page.DisplayTransform;
@@ -175,8 +237,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// </summary>
     /// <remarks>
     ///     Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
-    ///     new extractor. Malformed content never makes extraction fail; what can be read is extracted. Reads the
-    ///     page's content and resources from its document.
+    ///     new extractor. Malformed content never makes extraction fail; what can be read is extracted, and what went
+    ///     wrong is described by <see cref="PdfPageText.Issues"/>. Reads the page's content and resources from its
+    ///     document.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
@@ -186,24 +249,88 @@ public sealed class PdfTextExtractor : PdfContentDevice
     ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> of <paramref name="options"/> is negative.
+    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
+    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)
+    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null) =>
+        Extract(page, options, CancellationToken.None);
+
+    /// <summary>
+    ///     Extracts the text of a page, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         For callers that must stay responsive while hostile or huge content is extracted (a service with a
+    ///         deadline, a user interface). The token is polled as described for
+    ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>: before the run, at the
+    ///         start of each content stream, and every 64 units of work. A single filter decode or font parse cannot be
+    ///         interrupted.
+    ///     </para>
+    ///     <para>
+    ///         Cancellation throws <see cref="OperationCanceledException"/> and returns no partial result (it is never
+    ///         reported as an issue and never swallowed). Everything else is as in
+    ///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/>. Tokens are thread-safe; the extraction itself
+    ///         uses one extractor and interpreter per call, so concurrent calls for different pages are safe as far as
+    ///         the document allows concurrent reading.
+    ///     </para>
+    /// </remarks>
+    /// <param name="page">The page; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the extraction.</param>
+    /// <returns>The letters and the plain text of the page.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
+    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
     {
         var extractor = new PdfTextExtractor(page, options);
-        new PdfContentInterpreter(extractor).Run(page);
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
         return extractor.GetResult();
     }
 
     /// <summary>
     ///     Gets the text found so far: after a run, the text of the page.
     /// </summary>
-    /// <returns>A snapshot of the letters and the plain text; later events do not change it.</returns>
-    public PdfPageText GetResult() => new([.. _letters], _text.ToString(), _truncated);
+    /// <returns>A snapshot of the letters, the plain text, and the issues; later events do not change it.</returns>
+    public PdfPageText GetResult()
+    {
+        // The unmapped-glyph summaries are built here, one per font, so that every snapshot is consistent with the
+        // letters it holds; they count against the issue budget like the other issues
+        var issues = new List<PdfExtractionIssue>(_issues);
+        var budgeted = _budgetedIssues;
+        var dropped = _issuesDropped;
+        foreach (var tally in _unmapped)
+        {
+            if (budgeted < _options.MaxIssues)
+            {
+                budgeted++;
+                issues.Add(ExtractionIssueMapper.CreateUnmappedGlyphs(tally.Font, tally.ResourceName, tally.Count, _page.Index, tally.Location));
+            }
+            else
+            {
+                dropped = true;
+            }
+        }
+
+        if (dropped)
+        {
+            issues.Add(ExtractionIssueMapper.CreateIssueLimitReached(_options.MaxIssues, _page.Index));
+        }
+
+        return new PdfPageText([.. _letters], _text.ToString(), _truncated, issues, _unmappedCount);
+    }
 
     /// <summary>
-    ///     Notes a run stopped by an interpreter limit, which leaves the text incomplete.
+    ///     Records the defects the interpreter reports and notes a run stopped by an interpreter limit, which leaves
+    ///     the text incomplete.
     /// </summary>
     /// <param name="issue">The issue.</param>
     public override void ReportIssue(PdfContentIssue issue)
@@ -213,6 +340,92 @@ public sealed class PdfTextExtractor : PdfContentDevice
         {
             _truncated = true;
         }
+
+        // The font summary names only the first warning of a font; every warning is reported from the font itself
+        if (issue.Font is { } font)
+        {
+            ReportFontWarnings(font, issue.FontResourceName, issue.Location);
+            return;
+        }
+
+        if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
+        {
+            AddIssue(mapped, always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
+        }
+    }
+
+    /// <summary>
+    ///     Adds an issue, unless the issue budget is spent.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <param name="always">
+    ///     Whether the issue is kept even when the budget is spent: limit issues explain an incomplete result.
+    /// </param>
+    private void AddIssue(PdfExtractionIssue issue, bool always)
+    {
+        if (always)
+        {
+            _issues.Add(issue);
+        }
+        else if (_budgetedIssues < _options.MaxIssues)
+        {
+            _budgetedIssues++;
+            _issues.Add(issue);
+        }
+        else
+        {
+            _issuesDropped = true;
+        }
+    }
+
+    /// <summary>
+    ///     Reports every warning of a font once per page.
+    /// </summary>
+    /// <remarks>
+    ///     The interpreter reports a font with defects once, when it first loads the font, and a shared interpreter
+    ///     loads a font only on the first page that uses it; reporting from the extractor, keyed by the font instance,
+    ///     makes every page that shows the font report its warnings, each exactly once.
+    /// </remarks>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null.</param>
+    /// <param name="location">Where the font was selected or used.</param>
+    private void ReportFontWarnings(PdfDocumentFont font, PdfName? resourceName, PdfContentLocation? location)
+    {
+        if (ReferenceEquals(font, _lastCheckedFont))
+        {
+            return;
+        }
+
+        _lastCheckedFont = font;
+        if (font.Warnings.Count == 0 || !_reportedFonts.Add(font))
+        {
+            return;
+        }
+
+        foreach (var warning in font.Warnings)
+        {
+            AddIssue(ExtractionIssueMapper.FromFontWarning(font, resourceName, warning, _page.Index, location), always: false);
+        }
+    }
+
+    /// <summary>
+    ///     Counts a glyph without Unicode text against its font.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null.</param>
+    /// <param name="location">Where the glyph was shown.</param>
+    private void CountUnmapped(PdfDocumentFont font, PdfName? resourceName, PdfContentLocation location)
+    {
+        _unmappedCount++;
+        if (_unmappedByFont.TryGetValue(font, out var tally))
+        {
+            tally.Count++;
+            return;
+        }
+
+        tally = new UnmappedTally(font, resourceName, location);
+        _unmappedByFont[font] = tally;
+        _unmapped.Add(tally);
     }
 
     /// <summary>
@@ -282,8 +495,12 @@ public sealed class PdfTextExtractor : PdfContentDevice
             return;
         }
 
+        // A font is reported with its warnings the first time the page shows one of its glyphs, also when the shared
+        // interpreter loaded it on an earlier page
+        ReportFontWarnings(e.Font, e.State.FontResourceName, e.Location);
+
         // Count the letter's text against the limit, then find its replacement-text span (which counts its own)
-        if (!TryCountText((e.Unicode ?? _options.UnmappedCharacter).Length))
+        if (!TryCountText((e.Unicode ?? _options.UnmappedCharacter).Length, e.Location))
         {
             return;
         }
@@ -323,6 +540,12 @@ public sealed class PdfTextExtractor : PdfContentDevice
             IndexInOperation = e.IndexInOperation,
         };
         _letters.Add(letter);
+
+        // Count a glyph whose text is unknown, unless an applied replacement text stands for it in the plain text
+        if (e.Unicode is null && !(span is not null && _options.ApplyActualText))
+        {
+            CountUnmapped(e.Font, e.State.FontResourceName, e.Location);
+        }
 
         // Append the letter's text, or the span's replacement once for the whole span
         if (span is not null && _options.ApplyActualText)
@@ -412,13 +635,28 @@ public sealed class PdfTextExtractor : PdfContentDevice
     ///     Counts text about to be kept against the text limit, marking the result truncated when it would exceed it.
     /// </summary>
     /// <param name="length">The number of UTF-16 code units.</param>
+    /// <param name="location">Where the text is shown, for the issue of the limit, or null when unknown.</param>
     /// <returns><see langword="true"/> when the text may be kept; <see langword="false"/> after the limit.</returns>
-    private bool TryCountText(int length)
+    private bool TryCountText(int length, PdfContentLocation? location = null)
     {
-        if (!_truncated && _textLength + length <= _options.MaxTextLength)
+        if (!_truncated)
         {
-            _textLength += length;
-            return true;
+            if (_textLength + length <= _options.MaxTextLength)
+            {
+                _textLength += length;
+                return true;
+            }
+
+            // The first time the text limit cuts the page short, say which limit it was (always kept: it explains
+            // the truncation)
+            AddIssue(
+                ExtractionIssueMapper.CreateLimitReached(
+                    $"The text of the page exceeds the limit of {_options.MaxTextLength} UTF-16 code units (MaxTextLength); the rest of the page is not extracted.",
+                    nameof(PdfTextExtractionOptions.MaxTextLength),
+                    _options.MaxTextLength,
+                    _page.Index,
+                    location),
+                always: true);
         }
 
         // Nothing more will be recorded, so the run need not go on
@@ -504,6 +742,35 @@ public sealed class PdfTextExtractor : PdfContentDevice
             // A reference that cannot be resolved gives no replacement text
             return null;
         }
+    }
+
+    /// <summary>
+    ///     The glyphs without Unicode text of one font on the page.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name when its first unmapped glyph was shown, or null.</param>
+    /// <param name="location">Where the font's first unmapped glyph was shown.</param>
+    private sealed class UnmappedTally(PdfDocumentFont font, PdfName? resourceName, PdfContentLocation location)
+    {
+        /// <summary>
+        ///     Gets the font.
+        /// </summary>
+        public PdfDocumentFont Font { get; } = font;
+
+        /// <summary>
+        ///     Gets the font's resource name, or null.
+        /// </summary>
+        public PdfName? ResourceName { get; } = resourceName;
+
+        /// <summary>
+        ///     Gets the location of the first unmapped glyph.
+        /// </summary>
+        public PdfContentLocation Location { get; } = location;
+
+        /// <summary>
+        ///     Gets or sets the number of unmapped glyphs; the first one is counted when the tally is created.
+        /// </summary>
+        public int Count { get; set; } = 1;
     }
 
     /// <summary>

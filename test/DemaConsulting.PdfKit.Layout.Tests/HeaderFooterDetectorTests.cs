@@ -31,7 +31,7 @@ public class HeaderFooterDetectorTests
             .TextLines(PdfStandardFont.Helvetica, 9, 500, 40, 11, $"Page {index + 1}"));
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: every page has the three decorations and keeps its two paragraphs
         Assert.Equal(5, results.Count);
@@ -64,8 +64,8 @@ public class HeaderFooterDetectorTests
         var pages = Pages(document);
 
         // Act: detect with and without parity
-        var withParity = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default);
-        var withoutParity = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default with { UseParity = false });
+        var withParity = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
+        var withoutParity = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default with { UseParity = false }, TestContext.Current.CancellationToken);
 
         // Assert: the alternating headers are found only with parity
         Assert.All(withParity, result => Assert.Equal(PdfLayoutDecorationKind.Header, Assert.Single(result.Decorations).Kind));
@@ -85,7 +85,7 @@ public class HeaderFooterDetectorTests
             .Paragraph(PdfStandardFont.Helvetica, 10, 72, 560, 468, 12, LayoutTestDocuments.Filler(500 + index, 50)));
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: no decoration, every block kept
         Assert.All(results, result => Assert.Empty(result.Decorations));
@@ -107,7 +107,7 @@ public class HeaderFooterDetectorTests
             .EndText());
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one margin decoration per page
         Assert.All(results, result => Assert.Equal(PdfLayoutDecorationKind.Margin, Assert.Single(result.Decorations).Kind));
@@ -126,7 +126,7 @@ public class HeaderFooterDetectorTests
         var pages = Pages(document);
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: nothing is a decoration and the line is the body of both pages
         Assert.All(results, result => Assert.Empty(result.Decorations));
@@ -147,7 +147,7 @@ public class HeaderFooterDetectorTests
             .TextLines(PdfStandardFont.Helvetica, 9, 500, 40, 11, $"Page {index + 1}"));
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one page number per page; the head stays in the body with the paragraph
         Assert.All(results, result => Assert.Equal(PdfLayoutDecorationKind.PageNumber, Assert.Single(result.Decorations).Kind));
@@ -168,7 +168,7 @@ public class HeaderFooterDetectorTests
             .Paragraph(PdfStandardFont.Helvetica, 10, 72, 200, 468, 12, LayoutTestDocuments.Filler(1100 + index, 40)));
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: no decoration, all three blocks kept
         Assert.All(results, result => Assert.Empty(result.Decorations));
@@ -189,7 +189,7 @@ public class HeaderFooterDetectorTests
             .Paragraph(PdfStandardFont.Helvetica, 10, 72, 500, 468, 12, LayoutTestDocuments.Filler(1300 + index, 40)));
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: nothing is a decoration
         Assert.All(results, result => Assert.Empty(result.Decorations));
@@ -213,7 +213,7 @@ public class HeaderFooterDetectorTests
         });
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(Pages(document), PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: page three keeps its only line as body; the others have the head as a header
         Assert.Empty(results[2].Decorations);
@@ -238,7 +238,7 @@ public class HeaderFooterDetectorTests
         var pages = Pages(document);
 
         // Act: detect the decorations
-        var result = Assert.Single(HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default));
+        var result = Assert.Single(HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken));
 
         // Assert: nothing repeats; every block stays in the body
         Assert.Empty(result.Decorations);
@@ -260,8 +260,8 @@ public class HeaderFooterDetectorTests
         var reversed = pages.Select(page => page with { Blocks = [.. page.Blocks.Reverse()] }).ToList();
 
         // Act: detect on both
-        var first = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default);
-        var second = HeaderFooterDetector.Detect(reversed, PdfHeaderFooterOptions.Default);
+        var first = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
+        var second = HeaderFooterDetector.Detect(reversed, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the same decorations with the same scores
         for (var index = 0; index < pages.Count; index++)
@@ -293,7 +293,7 @@ public class HeaderFooterDetectorTests
         }
 
         // Act: detect the decorations
-        var results = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default);
+        var results = HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: a result per page; only edge candidates can be decorations
         Assert.Equal(3, results.Count);
@@ -326,7 +326,7 @@ public class HeaderFooterDetectorTests
         var glyphs = LayoutTestDocuments.Glyphs(document);
 
         // Act: turn the artifacts into decorations
-        var decorations = HeaderFooterDetector.Artifacts(glyphs, PdfWordOptions.Default, PdfLineOptions.Default);
+        var decorations = HeaderFooterDetector.Artifacts(glyphs, PdfWordOptions.Default, PdfLineOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: four decorations in content order, the body line not among them
         Assert.Equal(
@@ -388,17 +388,17 @@ public class HeaderFooterDetectorTests
         IReadOnlyList<HeaderFooterPage> none = [];
 
         // Act / Assert: each invalid value names its option; null arguments throw; no pages give no results
-        Assert.Equal("CandidatesPerEdge", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { CandidatesPerEdge = 0 })).ParamName);
-        Assert.Equal("Threshold", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { Threshold = 1.0 })).ParamName);
-        Assert.Equal("MaxCompareLength", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { MaxCompareLength = 0 })).ParamName);
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect(null!, PdfHeaderFooterOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect(none, null!));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect([null!], PdfHeaderFooterOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts(null!, PdfWordOptions.Default, PdfLineOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([], null!, PdfLineOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([], PdfWordOptions.Default, null!));
-        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([null!], PdfWordOptions.Default, PdfLineOptions.Default));
-        Assert.Empty(HeaderFooterDetector.Detect(none, PdfHeaderFooterOptions.Default));
+        Assert.Equal("CandidatesPerEdge", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { CandidatesPerEdge = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("Threshold", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { Threshold = 1.0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MaxCompareLength", Assert.Throws<ArgumentOutOfRangeException>(() => HeaderFooterDetector.Detect(none, new PdfHeaderFooterOptions { MaxCompareLength = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect(null!, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect(none, null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Detect([null!], PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts(null!, PdfWordOptions.Default, PdfLineOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([], null!, PdfLineOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([], PdfWordOptions.Default, null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => HeaderFooterDetector.Artifacts([null!], PdfWordOptions.Default, PdfLineOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Empty(HeaderFooterDetector.Detect(none, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -409,4 +409,41 @@ public class HeaderFooterDetectorTests
     private static List<HeaderFooterPage> Pages(PdfDocument document) =>
         [.. Enumerable.Range(0, document.PageCount).Select(index =>
             new HeaderFooterPage(document.Pages[index].DisplayHeight, LayoutTestDocuments.PageBlocks(document, index)))];
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the detection and the artifact grouping: a token that is already
+    ///     cancelled throws before any work, a token cancelled while the input is read throws instead of completing,
+    ///     work, a token that is not cancelled completes.
+    /// </summary>
+    [Fact]
+    public void HeaderFooterDetector_Detect_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: three pages with a repeating header, the glyphs of an artifact, and lists that cancel while read
+        using var document = LayoutTestDocuments.BuildPages(3, (content, index) => content
+            .TextLines(PdfStandardFont.Helvetica, 9, 72, 760, 11, "Annual Report")
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 600, 12, $"Body of page {index}"));
+        var pages = Pages(document);
+        var glyphs = LayoutTestDocuments.Glyphs(content => content
+            .BeginMarkedContent(new PdfName("Artifact"))
+            .TextLines(PdfStandardFont.Helvetica, 9, 72, 40, 11, "Footer")
+            .EndMarkedContent());
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var pagesSource = new CancellationTokenSource();
+        var cancelPagesOnRead = new CancelOnReadList<HeaderFooterPage>(pages, pagesSource, 2);
+        using var glyphsSource = new CancellationTokenSource();
+        var cancelGlyphsOnRead = new CancelOnReadList<LayoutGlyph>(glyphs, glyphsSource, 2);
+
+        // Act / Assert: the cancelled token throws for both methods
+        Assert.ThrowsAny<OperationCanceledException>(() => HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => HeaderFooterDetector.Artifacts(glyphs, PdfWordOptions.Default, PdfLineOptions.Default, cancelled.Token));
+
+        // Act / Assert: the tokens cancelled while the pages and the glyphs are read throw instead of completing
+        Assert.ThrowsAny<OperationCanceledException>(() => HeaderFooterDetector.Detect(cancelPagesOnRead, PdfHeaderFooterOptions.Default, pagesSource.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => HeaderFooterDetector.Artifacts(cancelGlyphsOnRead, PdfWordOptions.Default, PdfLineOptions.Default, glyphsSource.Token));
+
+        // Assert: tokens that are not cancelled complete
+        Assert.Equal(3, HeaderFooterDetector.Detect(pages, PdfHeaderFooterOptions.Default, TestContext.Current.CancellationToken).Count);
+        Assert.Single(HeaderFooterDetector.Artifacts(glyphs, PdfWordOptions.Default, PdfLineOptions.Default, TestContext.Current.CancellationToken));
+    }
 }

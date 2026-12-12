@@ -116,11 +116,11 @@ public class FigureDetectorTests
             .Picture(72, 700, 100, 50)
             .EndMarkedContent());
         var page = document.Pages[0];
-        var images = PdfImageExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: detect with and without honoring artifacts
-        var honored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default);
-        var ignored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, false, PdfFigureOptions.Default);
+        var honored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken);
+        var ignored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, false, PdfFigureOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: left out only when honored
         Assert.Empty(honored);
@@ -180,8 +180,8 @@ public class FigureDetectorTests
         var glyphs = TestGlyphs.Run("ab", 0, 10, 0);
 
         // Act: key the images against no glyphs and against glyphs without letters
-        var alone = FigureDetector.ContentKeys([null, null], []);
-        var afterGlyphs = FigureDetector.ContentKeys([null], glyphs);
+        var alone = FigureDetector.ContentKeys([null, null], [], TestContext.Current.CancellationToken);
+        var afterGlyphs = FigureDetector.ContentKeys([null], glyphs, TestContext.Current.CancellationToken);
 
         // Assert: slots after the last glyph, ranks in list order
         Assert.Equal([LayoutContentKey.ForImage(0, 0), LayoutContentKey.ForImage(0, 1)], alone);
@@ -276,16 +276,66 @@ public class FigureDetectorTests
         IReadOnlyList<PdfPageImage> images = [];
 
         // Act / Assert: each invalid value names its option or argument; null arguments throw
-        Assert.Equal("MinSizeRatio", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MinSizeRatio = 0 })).ParamName);
-        Assert.Equal("MaxPageAreaRatio", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MaxPageAreaRatio = 1.5 })).ParamName);
-        Assert.Equal("MaxTextCoverage", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MaxTextCoverage = double.NaN })).ParamName);
-        Assert.Equal("pageWidth", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 0, 800, true, PdfFigureOptions.Default)).ParamName);
-        Assert.Equal("pageHeight", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, double.PositiveInfinity, true, PdfFigureOptions.Default)).ParamName);
-        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(null!, [], [], 600, 800, true, PdfFigureOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, null!, [], 600, 800, true, PdfFigureOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, [], null!, 600, 800, true, PdfFigureOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, null!));
-        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect([null!], [], [], 600, 800, true, PdfFigureOptions.Default));
-        Assert.Empty(FigureDetector.Detect(images, [], [], 600, 800, true, PdfFigureOptions.Default));
+        Assert.Equal("MinSizeRatio", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MinSizeRatio = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MaxPageAreaRatio", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MaxPageAreaRatio = 1.5 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MaxTextCoverage", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, new PdfFigureOptions { MaxTextCoverage = double.NaN }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("pageWidth", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 0, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("pageHeight", Assert.Throws<ArgumentOutOfRangeException>(() => FigureDetector.Detect(images, [], [], 600, double.PositiveInfinity, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(null!, [], [], 600, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, null!, [], 600, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, [], null!, 600, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect(images, [], [], 600, 800, true, null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => FigureDetector.Detect([null!], [], [], 600, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Empty(FigureDetector.Detect(images, [], [], 600, 800, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the detection: a token that is already cancelled throws before any
+    ///     work, a token cancelled while the images are read throws instead of completing, and a token that is not
+    ///     cancelled
+    ///     finds the figure.
+    /// </summary>
+    [Fact]
+    public void FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: a page with a paragraph and an image, its glyphs, blocks, and images, and a cancelled token
+        using var document = LayoutTestDocuments.Build(content => content
+            .Paragraph(PdfStandardFont.Helvetica, Size, 72, 700, 400, Leading, LayoutTestDocuments.Filler(73, 30))
+            .Picture(72, 450, 200, 100));
+        var page = document.Pages[0];
+        var glyphs = LayoutTestDocuments.Glyphs(document);
+        var blocks = LayoutTestDocuments.PageBlocks(document, 0);
+        var images = PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfPageImage>(images, source, 1);
+
+        // Act / Assert: the cancelled token throws, and so does the token cancelled while the images were read
+        Assert.ThrowsAny<OperationCanceledException>(() => FigureDetector.Detect(images, glyphs, blocks, page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => FigureDetector.Detect(cancelOnRead, glyphs, blocks, page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, source.Token));
+
+        // Assert: a token that is not cancelled finds the figure
+        Assert.Single(FigureDetector.Detect(images, glyphs, blocks, page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that keying images among the letters honors the token: a token that is already cancelled throws, and
+    ///     a token cancelled while the glyphs are sorted stops the keying long before the end of a large input.
+    /// </summary>
+    [Fact]
+    public void FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: one image and 3,000 glyphs, a cancelled token, and a list that cancels at the first glyph read
+        var glyphs = TestGlyphs.Run(new string('a', 3_000), 0, 10, 0);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<LayoutGlyph>(glyphs, source, 1);
+
+        // Act / Assert: both tokens throw the standard cancellation, the second long before the sort could end
+        Assert.Throws<OperationCanceledException>(() => FigureDetector.ContentKeys([null], glyphs, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => FigureDetector.ContentKeys([null], cancelOnRead, source.Token));
+        Assert.InRange(cancelOnRead.Reads, 1, 4_000);
     }
 }

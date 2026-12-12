@@ -6,7 +6,9 @@
 PDF document with PdfKit through `CommandTestSupport` (a document with several pages of sample
 text, or a tagged document), writes it to a temporary folder, and runs `TextCommand.Run` with a
 `Context` that writes to a log file. The tests assert on the captured output, the exit code, or the
-thrown exception. No PDF fixture files are used and no test double is needed.
+thrown exception. The scenario that tells standard output from standard error captures the console streams instead of
+the log (so the class belongs to the sequential test collection). No PDF fixture files are used and no test double is
+needed.
 
 #### Test Environment
 
@@ -22,9 +24,26 @@ temporary folder and deletes it afterward.
 - Running headers, footers, and page numbers are omitted by default and kept in their reading position with
   `--include-decorations`.
 - With `--pages` only the listed pages are printed, with their own page numbers.
+- With `--show-issues` the issues and the unmapped glyph count of each printed page (and of the document) are written
+  to standard error as warnings, in reading order and with `--raw`; standard output and the exit code are unchanged;
+  without the option nothing is reported.
 - A page range that names a page the document does not have causes `ArgumentException`.
 
 #### Test Scenarios
+
+**TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout**: A document with readable text, an unknown operator, and
+three glyphs of a CID font without ToUnicode is read with `--show-issues` while the console is captured; standard output
+holds the separator and the text and no issue, standard error holds `page 1: [Warning] ContentOperation:`, the
+unmapped-glyph warning for font `F2 (CidFont)`, and `page 1: 3 glyphs had no Unicode mapping`, and the exit code is 0.
+This scenario is tested by `TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout`.
+
+**TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount**: The same document is read with `--raw --show-issues`; the
+output has the text, the unmapped-glyph and content operation warnings, and the glyph count, and the exit code is 0.
+This scenario is tested by `TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount`.
+
+**TextCommand_Run_ShowIssuesAbsent_NoIssueOutput**: The same document is read without the option, in reading order and
+raw; the output has the text and neither a warning nor a glyph count, and the exit code is 0. This scenario is tested by
+`TextCommand_Run_ShowIssuesAbsent_NoIssueOutput`.
 
 **TextCommand_Run_AllPages_PrintsEachPageAfterSeparator**: A three-page document is read without
 options; the exit code is 0, the first line is `--- Page 1 ---`, the next line is the text of

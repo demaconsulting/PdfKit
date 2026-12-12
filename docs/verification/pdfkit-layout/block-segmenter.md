@@ -15,6 +15,8 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while lines are segmented or columns detected, ends the call with
+  `OperationCanceledException`.
 - Paragraph lines (also tightly leaded) form one block; paragraph gaps, indented starts, headings of another size,
   column boundaries, full-width lines above and below columns, and other directions separate blocks.
 - Block properties, columns (with spanning blocks in none), the column limit, block text with line breaks, joined
@@ -114,3 +116,9 @@ tested by `LayoutContentKey_CompareTo_ImageBeforeTextAtSameSlot`.
 **PdfLayoutItem_Number_ReadingAndContentIndexes**: three blocks numbered top to bottom whose content order is reversed
 get reading indexes 0, 1, 2 and content indexes 2, 1, 0; a null list throws. This scenario is tested by
 `PdfLayoutItem_Number_ReadingAndContentIndexes`.
+
+**BlockSegmenter_Segment_CancelledToken_ThrowsOperationCanceled**: 300 lines (more than the 256-line polling interval)
+are segmented and their blocks searched for columns with a cancelled token (both throw), and with lists that cancel a
+source while the lines (at the tenth read) and the blocks (at the first) are read (both throw); tokens that are not
+cancelled give the blocks and the columns. This scenario is tested by
+`BlockSegmenter_Segment_CancelledToken_ThrowsOperationCanceled`.

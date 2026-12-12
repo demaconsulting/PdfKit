@@ -52,6 +52,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         explicit stack; grouping and ordering are the bounded geometric units. An instance holds the structure and
 ///         the settings only; a page layout is a pure function of them and the page. Safe for concurrent use once
 ///         constructed; the document must not be used concurrently by other threads while the page is extracted.
+///         The construction and the page layout take an optional cancellation token, polled every 256 elements or
+///         pending items and passed to the grouping, segmentation, figure, and reading order units.
 ///     </para>
 /// </remarks>
 internal sealed class StructureLayout
@@ -94,15 +96,24 @@ internal sealed class StructureLayout
     private readonly Dictionary<PdfLogicalElement, (int First, int Last)> _pageRanges = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     The pages each indirect element object has content of its own on, so that a structure tree issue that names
+    ///     the object can be attributed to those pages.
+    /// </summary>
+    private readonly Dictionary<PdfObjectId, SortedSet<int>> _objectPages = [];
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="StructureLayout"/> class for a logical structure.
     /// </summary>
     /// <remarks>
-    ///     Computes the page range of every element's subtree once, in O(e + c) for e elements and c content items.
+    ///     Computes the page range of every element's subtree once, in O(e + c) for e elements and c content items,
+    ///     and the pages of every indirect element object.
     /// </remarks>
     /// <param name="roots">The root elements of the logical structure (<see cref="PdfLogicalStructure.Elements"/>); must not be null or hold null.</param>
     /// <param name="settings">The settings of the analysis; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the construction; polled every 256 elements.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a root is null.</exception>
-    public StructureLayout(IReadOnlyList<PdfLogicalElement> roots, LayoutSettings settings)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public StructureLayout(IReadOnlyList<PdfLogicalElement> roots, LayoutSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(roots);
         ArgumentNullException.ThrowIfNull(settings);
@@ -111,28 +122,54 @@ internal sealed class StructureLayout
             throw new ArgumentNullException(nameof(roots), "A root element is null.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         _roots = roots;
         _settings = settings;
 
         // Children come after their parents, so walking backwards gives every child's range before its parent's
-        var parentsFirst = ListParentsFirst(roots);
+        var parentsFirst = ListParentsFirst(roots, cancellationToken);
         for (var index = parentsFirst.Count - 1; index >= 0; index--)
         {
+            if ((index & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var element = parentsFirst[index];
             var (first, last) = ContentPageRange(element);
             if (first <= last)
             {
                 _pageRanges[element] = (first, last);
             }
+
+            if (element.Element.ObjectId is { } id && element.PageIndexes.Count > 0)
+            {
+                if (!_objectPages.TryGetValue(id, out var pages))
+                {
+                    pages = [];
+                    _objectPages[id] = pages;
+                }
+
+                pages.UnionWith(element.PageIndexes);
+            }
         }
     }
+
+    /// <summary>
+    ///     Returns the pages an indirect structure element object has content of its own on.
+    /// </summary>
+    /// <param name="objectId">The identifier of the element object.</param>
+    /// <returns>The zero-based page indexes in ascending order; empty when the object is not an element with content.</returns>
+    public IReadOnlyCollection<int> PagesOf(PdfObjectId objectId) =>
+        _objectPages.TryGetValue(objectId, out var pages) ? pages : [];
 
     /// <summary>
     ///     Lists the elements of a structure depth first, parents before children, without recursion.
     /// </summary>
     /// <param name="roots">The root elements, in logical order.</param>
+    /// <param name="cancellationToken">The token that cancels the walk; polled every 256 elements.</param>
     /// <returns>Every element of the structure, each after its parent.</returns>
-    private static List<PdfLogicalElement> ListParentsFirst(IReadOnlyList<PdfLogicalElement> roots)
+    private static List<PdfLogicalElement> ListParentsFirst(IReadOnlyList<PdfLogicalElement> roots, CancellationToken cancellationToken)
     {
         var parentsFirst = new List<PdfLogicalElement>();
         var stack = new Stack<PdfLogicalElement>();
@@ -143,6 +180,11 @@ internal sealed class StructureLayout
 
         while (stack.TryPop(out var element))
         {
+            if ((parentsFirst.Count & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             parentsFirst.Add(element);
             for (var index = element.Children.Count - 1; index >= 0; index--)
             {
@@ -194,10 +236,12 @@ internal sealed class StructureLayout
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="logicalPage">The logical reading of the same page; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the layout; polled while the tree is walked and while items are built.</param>
     /// <returns>The items of the page in reading order, numbered, with its decorations and limit flags.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when the logical page is not the page.</exception>
-    public StructurePage Layout(PdfPage page, PdfLogicalPage logicalPage)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public StructurePage Layout(PdfPage page, PdfLogicalPage logicalPage, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(logicalPage);
@@ -206,19 +250,22 @@ internal sealed class StructureLayout
             throw new ArgumentException("The logical page does not belong to the page.", nameof(logicalPage));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         // Walk the structure into pending items, collecting the letters each one takes
         var pending = new List<Pending>();
         foreach (var root in _roots)
         {
-            WalkTree(root, page.Index, pending);
+            WalkTree(root, page.Index, pending, cancellationToken);
         }
 
         // Put every letter of the page back into content order, keep the first ones up to the limit, and project them
         var artifactLetters = logicalPage.Artifacts.SelectMany(artifact => artifact.Letters).ToList();
-        var letters = InContentOrder(pending.SelectMany(item => item.Letters).Concat(artifactLetters).Concat(logicalPage.UnreferencedLetters));
-        var isTruncated = logicalPage.IsTruncated || letters.Count > _settings.MaxLetters;
-        var kept = letters.Count > _settings.MaxLetters ? letters.GetRange(0, _settings.MaxLetters) : letters;
-        var glyphs = LayoutGlyph.Project(page, kept, _settings.Words.DirectionTolerance);
+        var letters = InContentOrder(pending.SelectMany(item => item.Letters).Concat(artifactLetters).Concat(logicalPage.UnreferencedLetters), cancellationToken);
+        var isLetterLimitReached = letters.Count > _settings.MaxLetters;
+        var isTruncated = logicalPage.IsTruncated || isLetterLimitReached;
+        var kept = isLetterLimitReached ? letters.GetRange(0, _settings.MaxLetters) : letters;
+        var glyphs = LayoutGlyph.Project(page, kept, _settings.Words.DirectionTolerance, cancellationToken);
 
         // What the structure misses, with the artifacts when they are not honored
         var missedLetters = _settings.HonorArtifacts ? logicalPage.UnreferencedLetters : [.. logicalPage.UnreferencedLetters, .. artifactLetters];
@@ -227,22 +274,32 @@ internal sealed class StructureLayout
             : [.. logicalPage.UnreferencedImages, .. logicalPage.Artifacts.SelectMany(artifact => artifact.Images)];
 
         // Key every drawn image of the page once, so images in the same slot get distinct page-wide ranks
-        var drawnImages = pending.SelectMany(item => item.Images).Concat(missedImages)
-            .Where(image => image.IsDrawn && image.DisplayBounds is not null)
-            .Distinct<PdfPageImage>(ReferenceEqualityComparer.Instance)
-            .ToList();
+        var drawnImages = new List<PdfPageImage>();
+        var seenImages = new HashSet<PdfPageImage>(ReferenceEqualityComparer.Instance);
+        var imageSteps = 0;
+        foreach (var image in pending.SelectMany(item => item.Images).Concat(missedImages))
+        {
+            LayoutGeometry.Poll(imageSteps++, cancellationToken);
+            if (image.IsDrawn && image.DisplayBounds is not null && seenImages.Add(image))
+            {
+                drawnImages.Add(image);
+            }
+        }
+
         var imageKeys = new Dictionary<PdfPageImage, LayoutContentKey>(ReferenceEqualityComparer.Instance);
-        var keyValues = FigureDetector.ContentKeys([.. drawnImages.Select(image => image.Location)], glyphs);
+        var keyValues = FigureDetector.ContentKeys([.. drawnImages.Select(image => image.Location)], glyphs, cancellationToken);
         for (var index = 0; index < drawnImages.Count; index++)
         {
+            LayoutGeometry.Poll(index, cancellationToken);
             imageKeys[drawnImages[index]] = keyValues[index];
         }
 
-        var builder = new PageBuilder(this, page, glyphs, imageKeys);
+        var builder = new PageBuilder(this, page, glyphs, imageKeys, cancellationToken);
 
         // Build the structured items in logical order
         foreach (var item in pending)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             builder.Add(item);
         }
 
@@ -251,10 +308,10 @@ internal sealed class StructureLayout
 
         // Artifacts become decorations; the items are numbered in their final order
         var decorations = _settings.HonorArtifacts
-            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines)
+            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, cancellationToken)
             : [];
         PdfLayoutItem.Number(builder.Items);
-        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate);
+        return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached);
     }
 
     /// <summary>
@@ -298,24 +355,43 @@ internal sealed class StructureLayout
     ///     prefix first; equal keys keep their input order. The same letter given twice is kept once.
     /// </remarks>
     /// <param name="letters">The letters.</param>
+    /// <param name="cancellationToken">The token that cancels the ordering; polled while the letters are keyed and sorted.</param>
     /// <returns>The distinct letters in content order.</returns>
-    internal static List<PdfLetter> InContentOrder(IEnumerable<PdfLetter> letters)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    internal static List<PdfLetter> InContentOrder(IEnumerable<PdfLetter> letters, CancellationToken cancellationToken = default)
     {
-        var keyed = letters
-            .Distinct<PdfLetter>(ReferenceEqualityComparer.Instance)
-            .Select((letter, index) => (Letter: letter, Path: letter.Location.GetPath(), Index: index))
-            .ToList();
-        keyed.Sort((first, second) =>
+        var keyed = new List<(PdfLetter Letter, int[] Path, int Index)>();
+        var seen = new HashSet<PdfLetter>(ReferenceEqualityComparer.Instance);
+        var steps = 0;
+        foreach (var letter in letters)
         {
-            var result = ComparePaths(first.Path, second.Path);
-            if (result == 0)
+            LayoutGeometry.Poll(steps++, cancellationToken);
+            if (seen.Add(letter))
             {
-                result = first.Letter.IndexInOperation.CompareTo(second.Letter.IndexInOperation);
+                keyed.Add((letter, letter.Location.GetPath(), keyed.Count));
             }
+        }
 
-            return result != 0 ? result : first.Index.CompareTo(second.Index);
-        });
-        return [.. keyed.Select(entry => entry.Letter)];
+        LayoutGeometry.SortPolling(
+            keyed,
+            (first, second) =>
+            {
+                var result = ComparePaths(first.Path, second.Path);
+                if (result == 0)
+                {
+                    result = first.Letter.IndexInOperation.CompareTo(second.Letter.IndexInOperation);
+                }
+
+                return result != 0 ? result : first.Index.CompareTo(second.Index);
+            },
+            cancellationToken);
+        var ordered = new List<PdfLetter>(keyed.Count);
+        foreach (var entry in keyed)
+        {
+            ordered.Add(entry.Letter);
+        }
+
+        return ordered;
     }
 
     /// <summary>
@@ -361,13 +437,19 @@ internal sealed class StructureLayout
     /// <param name="root">The root element.</param>
     /// <param name="pageIndex">The page index.</param>
     /// <param name="pending">The pending items, appended to.</param>
-    private void WalkTree(PdfLogicalElement root, int pageIndex, List<Pending> pending)
+    /// <param name="cancellationToken">The token that cancels the walk; polled every 256 steps.</param>
+    private void WalkTree(PdfLogicalElement root, int pageIndex, List<Pending> pending, CancellationToken cancellationToken)
     {
         // Containers are walked content by content; blocks and figures are taken whole when visited
         var stack = new Stack<ContainerFrame>();
-        Visit(root, pageIndex, stack, pending);
+        Visit(root, pageIndex, stack, pending, cancellationToken);
+        var steps = 0;
         while (stack.TryPeek(out var frame))
         {
+            if ((++steps & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             // A finished container closes its last run of text
             if (frame.Position >= frame.Element.Content.Count)
             {
@@ -392,7 +474,7 @@ internal sealed class StructureLayout
 
                 case PdfLogicalContentKind.Element when content.Element is { } child:
                     frame.Flush(pending);
-                    Visit(child, pageIndex, stack, pending);
+                    Visit(child, pageIndex, stack, pending, cancellationToken);
                     break;
 
                 default:
@@ -409,7 +491,8 @@ internal sealed class StructureLayout
     /// <param name="pageIndex">The page index.</param>
     /// <param name="stack">The stack of open containers.</param>
     /// <param name="pending">The pending items, appended to.</param>
-    private void Visit(PdfLogicalElement element, int pageIndex, Stack<ContainerFrame> stack, List<Pending> pending)
+    /// <param name="cancellationToken">The token that cancels the subtree collection.</param>
+    private void Visit(PdfLogicalElement element, int pageIndex, Stack<ContainerFrame> stack, List<Pending> pending, CancellationToken cancellationToken)
     {
         // An element without content on the page gives nothing
         if (!Covers(element, pageIndex))
@@ -423,14 +506,18 @@ internal sealed class StructureLayout
                 // The block, then the images under it, in logical order
                 var block = new Pending(PendingKind.Block, element);
                 var images = new List<PdfPageImage>();
-                CollectSubtree(element, pageIndex, block.Letters, images);
+                CollectSubtree(element, pageIndex, block.Letters, images, cancellationToken);
                 pending.Add(block);
-                pending.AddRange(images.Select(image => Pending.ForImage(element, image)));
+                foreach (var image in images)
+                {
+                    pending.Add(Pending.ForImage(element, image));
+                }
+
                 break;
 
             case StructureRole.Figure:
                 var figure = new Pending(PendingKind.Figure, element);
-                CollectSubtree(element, pageIndex, figure.Letters, figure.Images);
+                CollectSubtree(element, pageIndex, figure.Letters, figure.Images, cancellationToken);
                 pending.Add(figure);
                 break;
 
@@ -447,12 +534,15 @@ internal sealed class StructureLayout
     /// <param name="pageIndex">The page index.</param>
     /// <param name="letters">The letters, appended to.</param>
     /// <param name="images">The images, appended to.</param>
-    private void CollectSubtree(PdfLogicalElement element, int pageIndex, List<PdfLetter> letters, List<PdfPageImage> images)
+    /// <param name="cancellationToken">The token that cancels the collection; polled every 256 steps.</param>
+    private void CollectSubtree(PdfLogicalElement element, int pageIndex, List<PdfLetter> letters, List<PdfPageImage> images, CancellationToken cancellationToken)
     {
         var stack = new Stack<(PdfLogicalElement Element, int Position)>();
         stack.Push((element, 0));
+        var steps = 0;
         while (stack.TryPop(out var top))
         {
+            LayoutGeometry.Poll(steps++, cancellationToken);
             // Resume the element at its next content item
             if (top.Position >= top.Element.Content.Count)
             {
@@ -512,20 +602,28 @@ internal sealed class StructureLayout
         private readonly Dictionary<PdfPageImage, LayoutContentKey> _imageKeys;
 
         /// <summary>
+        ///     The token that cancels the building.
+        /// </summary>
+        private readonly CancellationToken _cancellationToken;
+
+        /// <summary>
         ///     Initializes a new instance of the <see cref="PageBuilder"/> class.
         /// </summary>
         /// <param name="layout">The layout whose settings apply.</param>
         /// <param name="page">The page.</param>
         /// <param name="glyphs">All glyphs of the page, in content order.</param>
         /// <param name="imageKeys">The page-wide content key of each drawn image of the page.</param>
+        /// <param name="cancellationToken">The token that cancels the building.</param>
         public PageBuilder(
             StructureLayout layout,
             PdfPage page,
             IReadOnlyList<LayoutGlyph> glyphs,
-            Dictionary<PdfPageImage, LayoutContentKey> imageKeys)
+            Dictionary<PdfPageImage, LayoutContentKey> imageKeys,
+            CancellationToken cancellationToken)
         {
             _layout = layout;
             _imageKeys = imageKeys;
+            _cancellationToken = cancellationToken;
             _page = page;
             _glyphs = glyphs;
             foreach (var glyph in glyphs)
@@ -576,8 +674,9 @@ internal sealed class StructureLayout
             // Segment the missed letters into blocks as the geometry path does
             var glyphs = Take(letters);
             var blocks = BlockSegmenter.Segment(
-                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words), Settings.Lines),
-                Settings.Blocks);
+                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words, _cancellationToken), Settings.Lines, _cancellationToken),
+                Settings.Blocks,
+                _cancellationToken);
 
             // Keep the missed images that are figures, judged against all the text of the page
             var figures = Settings.IncludeImages && images.Count > 0 && HasArea(_page)
@@ -588,7 +687,8 @@ internal sealed class StructureLayout
                     _page.DisplayWidth,
                     _page.DisplayHeight,
                     Settings.HonorArtifacts,
-                    Settings.Figures)
+                    Settings.Figures,
+                    _cancellationToken)
                 : [];
 
             // Order them among themselves and append them after the structured items
@@ -597,7 +697,7 @@ internal sealed class StructureLayout
                 return false;
             }
 
-            var (ordered, isApproximate) = ReadingOrderDetector.Order([.. blocks, .. figures], Settings.ReadingOrder);
+            var (ordered, isApproximate) = ReadingOrderDetector.Order([.. blocks, .. figures], Settings.ReadingOrder, _cancellationToken);
             Items.AddRange(ordered);
             return isApproximate;
         }
@@ -637,7 +737,7 @@ internal sealed class StructureLayout
             }
 
             var inContentOrder = glyphs.OrderBy(glyph => glyph.ContentIndex).ToList();
-            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words), Settings.Lines)
+            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words, _cancellationToken), Settings.Lines, _cancellationToken)
                 .OrderBy(line => line.Glyphs.Min(glyph => rank[glyph]))
                 .ThenBy(line => line.ContentIndex)];
         }

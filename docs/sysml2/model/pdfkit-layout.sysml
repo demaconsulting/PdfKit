@@ -17,7 +17,7 @@ package PdfKitLayout {
      * and blocks, detects columns and repeating headers, footers, and page numbers, keeps the images that are content
      * as figures, and orders blocks and figures together for reading, using the tagged structure of a document where
      * PdfKitCore reports it usable for a page and the page geometry elsewhere. The analysis is bounded and
-     * deterministic.
+     * deterministic, reports the issues it found and the glyphs without Unicode text, and can be cancelled.
      */
 
     part def PdfKitLayoutSystem {
@@ -27,7 +27,8 @@ package PdfKitLayout {
             testFiles = (
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Figures.cs",
-                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Structure.cs"
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Structure.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Diagnostics.cs"
             );
             designFiles = ("docs/design/pdfkit-layout.md");
             verificationFiles = ("docs/verification/pdfkit-layout.md");

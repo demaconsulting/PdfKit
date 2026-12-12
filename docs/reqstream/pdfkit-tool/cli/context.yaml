@@ -128,6 +128,18 @@ sections:
                 tests:
                   - Context_WriteError_NotSilent_WritesToConsole
 
+              - id: PdfKitTool-Context-Warning
+                title: >-
+                  The Context class shall write warning messages to stderr and the log file without marking the run as
+                  failed, and suppress them on the console (not in the log file) when silent.
+                justification: |
+                  Diagnostics about the input, such as the issues found while extracting text, must not pollute stdout,
+                  which consumers pipe or redirect for data, and must not turn a successful command into a failing one,
+                  so they are warnings rather than errors.
+                tests:
+                  - Context_WriteWarning_StderrWithoutErrorExitCode
+                  - Context_WriteWarning_Silent_LogOnly
+
               - id: PdfKitTool-Context-ExitCode
                 title: The Context class shall track errors and expose a non-zero exit code when errors have occurred.
                 justification: |

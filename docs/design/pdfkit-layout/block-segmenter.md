@@ -109,6 +109,11 @@ queries are capped by the grid (64 candidates, bounded scan), so hostile pages (
 near-linear. A capped query cannot confirm what lies near a line, so such a line gets no candidate (it is not joined),
 which splits blocks rather than risking a merge across a neighbor that was not examined.
 
+**Cancellation.** `Segment` and `DetectColumns` take an optional `CancellationToken` (default none). `Segment` polls it
+before its work and then after every 256 lines in each of the two passes over the lines of a direction (linking each
+line to its candidates, and following the chains); `DetectColumns` polls it before its work and before each block it
+tests for spanning columns (each test is linear in the blocks). `OperationCanceledException` propagates unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `TextFrame`, `SpatialGrid`, `LayoutGeometry.Median`, `WeightedMode`, `Overlap`, `Union`, the

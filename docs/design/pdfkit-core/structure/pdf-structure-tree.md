@@ -44,12 +44,20 @@ sequence and the deciding sequence.
 
 #### Key Methods
 
-**Read(document, options)**: validates the arguments; reads the catalog's `/MarkInfo` (booleans; anything else false)
-and `/Lang`; when `/StructTreeRoot` is a dictionary, creates a `StructureTreeReader` and walks it; builds the tree with
+**Read(document, options)**: runs `Read(document, options, CancellationToken.None)`; **Read(document,
+cancellationToken)** is the same with null options. **Read(document, options, cancellationToken)**: validates the
+arguments; polls the token before the document is touched (a token that is already cancelled throws at once); reads the
+catalog's `/MarkInfo` (booleans; anything else false)
+and `/Lang`; when `/StructTreeRoot` is a dictionary, creates a `StructureTreeReader` and walks it with the token; builds
+the tree with
 the role map's name entries, the namespaces of `/Namespaces` (one instance per dictionary), and `/ParentTreeNextKey`.
 
-**StructureTreeReader.Walk()**: depth first with an explicit stack of frames (element, kids as written, next
-position), the element dictionaries on the current path in a set. For each kid, charge one node (`TryCharge`; when the
+**StructureTreeReader.Walk(cancellationToken)**: depth first with an explicit stack of frames (element, kids as written,
+next position), the element dictionaries on the current path in a set. The reader stores the token for the walk (and
+clears it when the walk ends) and polls it before the first node and then every 256 nodes
+(`CancellationCheckInterval`, counted in `TryCharge`, so every charged node, attribute object, class name, and header
+identifier counts); a cancelled walk throws `OperationCanceledException`. For each kid, charge one node (`TryCharge`;
+when the
 budget is spent, report `NodeLimitReached` once, mark truncated, and stop), resolve it (an object that cannot be loaded
 is reported as `UnresolvedObject`), and classify it:
 
@@ -96,7 +104,9 @@ stream).
 Malformed trees never throw: every defect becomes an issue and the walk goes on, so a damaged element only loses its
 own damaged part. Null arguments throw `ArgumentNullException`; limits below 1 throw `ArgumentOutOfRangeException`;
 `ObjectDisposedException` and the `PdfFormatException` of a catalog or page tree that cannot be loaded propagate from
-the document. Not thread-safe: lookups load objects and fill caches.
+the document. Cancellation is not a defect of the tree: `OperationCanceledException` propagates from `Read` when the
+token is cancelled, and no tree and no issue is produced. Not thread-safe: lookups load objects and fill caches
+(a token may be cancelled from another thread).
 
 #### Dependencies
 

@@ -250,8 +250,8 @@ public class BlockSegmenterTests
         var shuffled = lines.OrderBy(line => line.Text.GetHashCode(StringComparison.Ordinal) ^ 0x5A5A).ToList();
 
         // Act: segment both
-        var first = BlockSegmenter.Segment(lines, PdfBlockOptions.Default);
-        var second = BlockSegmenter.Segment(shuffled, PdfBlockOptions.Default);
+        var first = BlockSegmenter.Segment(lines, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
+        var second = BlockSegmenter.Segment(shuffled, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the same blocks in the same order
         Assert.Equal(first.Select(block => block.Text), second.Select(block => block.Text));
@@ -278,8 +278,8 @@ public class BlockSegmenterTests
         var lines = LayoutTestDocuments.Lines(Draw);
 
         // Act: segment twice
-        var first = BlockSegmenter.Segment(lines, PdfBlockOptions.Default);
-        var second = BlockSegmenter.Segment(lines, PdfBlockOptions.Default);
+        var first = BlockSegmenter.Segment(lines, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
+        var second = BlockSegmenter.Segment(lines, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: every line in exactly one block, and the same blocks both times
         Assert.Equal(lines.Count, first.Sum(block => block.Lines.Count));
@@ -304,10 +304,10 @@ public class BlockSegmenterTests
         glyphs.Add(TestGlyphs.At("H", 0, 50_000, 2000, size: 90_000));
         glyphs.Add(TestGlyphs.At("t", 5, 5, 2001, size: 0.01));
         glyphs.Add(TestGlyphs.At("n", double.NaN, double.PositiveInfinity, 2002));
-        var lines = LineGrouper.Group(WordGrouper.Group(glyphs, PdfWordOptions.Default), PdfLineOptions.Default);
+        var lines = LineGrouper.Group(WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken), PdfLineOptions.Default, TestContext.Current.CancellationToken);
 
         // Act: segment the lines
-        var blocks = BlockSegmenter.Segment(lines, PdfBlockOptions.Default);
+        var blocks = BlockSegmenter.Segment(lines, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: every line is in exactly one block
         Assert.Equal(lines.Count, blocks.Sum(block => block.Lines.Count));
@@ -324,19 +324,51 @@ public class BlockSegmenterTests
         IReadOnlyList<PdfLayoutLine> none = [];
 
         // Act / Assert: each invalid value names its option; null arguments throw; no lines give no blocks
-        Assert.Equal("MaxLineGap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { MaxLineGap = 0 })).ParamName);
-        Assert.Equal("MinHorizontalOverlap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { MinHorizontalOverlap = 1.5 })).ParamName);
-        Assert.Equal("FontSizeTolerance", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { FontSizeTolerance = 1.0 })).ParamName);
-        Assert.Equal("ParagraphSpacing", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { ParagraphSpacing = double.NaN })).ParamName);
-        Assert.Equal("IndentRatio", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { IndentRatio = -1 })).ParamName);
-        Assert.Equal("MinColumnGap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.DetectColumns([], new PdfBlockOptions { MinColumnGap = 0 })).ParamName);
-        Assert.Equal("MaxColumnBlocks", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.DetectColumns([], new PdfBlockOptions { MaxColumnBlocks = 0 })).ParamName);
-        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment(null!, PdfBlockOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment(none, null!));
-        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment([null!], PdfBlockOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.DetectColumns([null!], PdfBlockOptions.Default));
-        Assert.Empty(BlockSegmenter.Segment(none, PdfBlockOptions.Default));
-        Assert.Empty(BlockSegmenter.DetectColumns([], PdfBlockOptions.Default));
+        Assert.Equal("MaxLineGap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { MaxLineGap = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MinHorizontalOverlap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { MinHorizontalOverlap = 1.5 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("FontSizeTolerance", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { FontSizeTolerance = 1.0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("ParagraphSpacing", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { ParagraphSpacing = double.NaN }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("IndentRatio", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.Segment(none, new PdfBlockOptions { IndentRatio = -1 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MinColumnGap", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.DetectColumns([], new PdfBlockOptions { MinColumnGap = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MaxColumnBlocks", Assert.Throws<ArgumentOutOfRangeException>(() => BlockSegmenter.DetectColumns([], new PdfBlockOptions { MaxColumnBlocks = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment(null!, PdfBlockOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment(none, null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.Segment([null!], PdfBlockOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => BlockSegmenter.DetectColumns([null!], PdfBlockOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Empty(BlockSegmenter.Segment(none, PdfBlockOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Empty(BlockSegmenter.DetectColumns([], PdfBlockOptions.Default, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the segmentation and the column detection: a token that is already
+    ///     cancelled throws before any work, a token cancelled while the input is read throws instead of completing
+    ///     (the segmentation polls every 256 lines, so the page has more), and a token that is not cancelled completes.
+    /// </summary>
+    [Fact]
+    public void BlockSegmenter_Segment_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: 300 lines of text with their blocks, a cancelled token, and lists that cancel a source while read
+        var lines = LayoutTestDocuments.Lines(content => content.TextLines(PdfStandardFont.Helvetica, 8, 72, 780, 9, [.. Enumerable.Range(0, 300).Select(index => $"Line {index}")]));
+        var blocks = BlockSegmenter.Segment(lines, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var linesSource = new CancellationTokenSource();
+        var cancelLinesOnRead = new CancelOnReadList<PdfLayoutLine>(lines, linesSource, 10);
+        using var blocksSource = new CancellationTokenSource();
+        var cancelBlocksOnRead = new CancelOnReadList<PdfLayoutBlock>(blocks, blocksSource, 1);
+
+        // Act / Assert: the cancelled token throws for both methods
+        Assert.Equal(300, lines.Count);
+        Assert.ThrowsAny<OperationCanceledException>(() => BlockSegmenter.Segment(lines, PdfBlockOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default, cancelled.Token));
+
+        // Act / Assert: the tokens cancelled while the lines and the blocks are read throw instead of completing
+        Assert.ThrowsAny<OperationCanceledException>(() => BlockSegmenter.Segment(cancelLinesOnRead, PdfBlockOptions.Default, linesSource.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => BlockSegmenter.DetectColumns(cancelBlocksOnRead, PdfBlockOptions.Default, blocksSource.Token));
+
+        // Assert: tokens that are not cancelled complete
+        Assert.NotEmpty(blocks);
+        Assert.NotNull(BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default, TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -349,7 +381,7 @@ public class BlockSegmenterTests
         var blocks = LayoutTestDocuments.Blocks(TwoColumnsWithTitle);
 
         // Act: detect the columns
-        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default);
+        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: two columns, the title in none, the paragraphs in theirs
         Assert.Equal(2, columns.Count);
@@ -373,7 +405,7 @@ public class BlockSegmenterTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 400, 700, 140, Leading, "Charlie " + LayoutTestDocuments.Filler(22, 40)));
 
         // Act: detect the columns
-        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default);
+        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: three columns, each block in its own
         Assert.Equal(3, columns.Count);
@@ -395,7 +427,7 @@ public class BlockSegmenterTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 72, 640, 400, Leading, LayoutTestDocuments.Filler(24, 60)));
 
         // Act: detect the columns
-        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default);
+        var columns = BlockSegmenter.DetectColumns(blocks, PdfBlockOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one column with every block
         Assert.Single(columns);
@@ -412,7 +444,7 @@ public class BlockSegmenterTests
         var blocks = LayoutTestDocuments.Blocks(TwoColumnsWithTitle);
 
         // Act: detect columns with a limit below the block count
-        var columns = BlockSegmenter.DetectColumns(blocks, new PdfBlockOptions { MaxColumnBlocks = 2 });
+        var columns = BlockSegmenter.DetectColumns(blocks, new PdfBlockOptions { MaxColumnBlocks = 2 }, TestContext.Current.CancellationToken);
 
         // Assert: no columns and no block assigned
         Assert.Empty(columns);

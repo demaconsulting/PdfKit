@@ -34,6 +34,12 @@ namespace DemaConsulting.PdfKit;
 ///         hostile content.
 ///     </para>
 ///     <para>
+///         <b>Cancellation.</b> The run methods have overloads that take a <see cref="CancellationToken"/>, which a
+///         caller that must stay responsive passes: the token is polled before the run, at the start of every content
+///         stream, every 64 units of work, and before fonts are loaded, and a cancelled run throws
+///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
+///     </para>
+///     <para>
 ///         <b>Reuse.</b> Decoded fonts are cached by the interpreter, keyed by the font object, so one interpreter
 ///         should run all pages of a document. An interpreter is not thread-safe and runs one content at a time.
 ///     </para>
@@ -99,6 +105,13 @@ public sealed partial class PdfContentInterpreter
     ///     The largest number of elements of a dash array: 1,024. A longer dash array is ignored.
     /// </summary>
     internal const int MaxDashLength = 1024;
+
+    /// <summary>
+    ///     The number of units of work (operations, elements of <c>TJ</c> arrays, shown glyphs) between polls of the
+    ///     cancellation token: 64, so that polling costs next to nothing while a cancelled run still ends within
+    ///     microseconds of work.
+    /// </summary>
+    internal const int CancellationCheckInterval = 64;
 
     /// <summary>
     ///     The device that receives the events.
@@ -254,6 +267,16 @@ public sealed partial class PdfContentInterpreter
     private bool _running;
 
     /// <summary>
+    ///     The cancellation token of the current run; <see cref="CancellationToken.None"/> outside a run.
+    /// </summary>
+    private CancellationToken _cancellationToken;
+
+    /// <summary>
+    ///     The units of work counted since the token was last polled in the current run.
+    /// </summary>
+    private long _workSinceCancellationCheck;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class.
     /// </summary>
     /// <param name="device">The device that receives the events; must not be null.</param>
@@ -295,7 +318,7 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page) => Run(page, PdfMatrix.Identity);
+    public void Run(PdfPage page) => Run(page, PdfMatrix.Identity, CancellationToken.None);
 
     /// <summary>
     ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
@@ -306,10 +329,41 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page, PdfMatrix initialTransform)
+    public void Run(PdfPage page, PdfMatrix initialTransform) => Run(page, initialTransform, CancellationToken.None);
+
+    /// <summary>
+    ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
+    ///     space the events are reported in, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Hostile or huge content can keep a run busy for a long time within the interpreter limits, so a caller
+    ///         that must stay responsive (a service with a deadline, a user interface) passes a token. The token is
+    ///         polled before the run starts (a token that is already cancelled makes the run throw before any event
+    ///         is delivered), at the start of every content stream (the page, each form XObject, each Type 3 glyph
+    ///         procedure), every 64 units of work (operations and elements of <c>TJ</c> arrays) and every 64 shown
+    ///         glyphs, and before a font is loaded. A single filter decode or font parse cannot be interrupted.
+    ///     </para>
+    ///     <para>
+    ///         Cancellation throws <see cref="OperationCanceledException"/> (never an issue, and it is never
+    ///         swallowed); the events delivered so far stay delivered, but the content runs that are open when the
+    ///         cancellation is noticed (the page and the forms or glyph procedures being drawn) are never ended, so no
+    ///         end-of-content events are delivered for them and a device must discard what a cancelled run gave it.
+    ///         The interpreter is reusable afterwards. Other behavior is as in
+    ///         <see cref="Run(PdfPage, PdfMatrix)"/>.
+    ///     </para>
+    /// </remarks>
+    /// <param name="page">The page; must not be null.</param>
+    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels.</param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public void Run(PdfPage page, PdfMatrix initialTransform, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
-        BeginRun();
+        BeginRun(cancellationToken);
         try
         {
             // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
@@ -350,7 +404,33 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver, PdfMatrix initialTransform)
+    public void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
+        Run(operations, resources, resolver, initialTransform, CancellationToken.None);
+
+    /// <summary>
+    ///     Runs a list of operations with the given resources, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
+    ///     else is as in
+    ///     <see cref="Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>.
+    /// </remarks>
+    /// <param name="operations">The operations; must not be null and must not hold null.</param>
+    /// <param name="resources">The resource dictionary the operations name resources in, or null for none.</param>
+    /// <param name="resolver">The document the resources belong to; must not be null.</param>
+    /// <param name="initialTransform">The initial CTM.</param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public void Run(
+        IReadOnlyList<PdfContentOperation> operations,
+        PdfDictionary? resources,
+        IPdfObjectResolver resolver,
+        PdfMatrix initialTransform,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -359,7 +439,7 @@ public sealed partial class PdfContentInterpreter
             throw new ArgumentException("The operation list holds null.", nameof(operations));
         }
 
-        BeginRun();
+        BeginRun(cancellationToken);
         try
         {
             var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
@@ -384,11 +464,30 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)
+    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
+        RunForm(form, resolver, initialTransform, CancellationToken.None);
+
+    /// <summary>
+    ///     Runs the content of a form XObject on its own, as if it were drawn by <c>Do</c> with the given CTM,
+    ///     honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
+    ///     else is as in <see cref="RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/>.
+    /// </remarks>
+    /// <param name="form">The form XObject stream; must not be null.</param>
+    /// <param name="resolver">The document the form belongs to; must not be null.</param>
+    /// <param name="initialTransform">The CTM the form is drawn with.</param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(resolver);
-        BeginRun();
+        BeginRun(cancellationToken);
         try
         {
             // A form run on its own is the root scope; a placeholder frame with no operations holds its resolver so
@@ -407,14 +506,22 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Prepares the per-run state.
     /// </summary>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="InvalidOperationException">Thrown when a run is already in progress.</exception>
-    private void BeginRun()
+    /// <exception cref="OperationCanceledException">
+    ///     Thrown when the token is already cancelled; the interpreter stays idle and no event is delivered.
+    /// </exception>
+    private void BeginRun(CancellationToken cancellationToken)
     {
         if (_running)
         {
             throw new InvalidOperationException("The interpreter is already running content; a device cannot start another run of the same interpreter.");
         }
 
+        // A token that is already cancelled stops the run before anything is delivered or any state is touched
+        cancellationToken.ThrowIfCancellationRequested();
+        _cancellationToken = cancellationToken;
+        _workSinceCancellationCheck = 0;
         _running = true;
         _device.ClearStopRequest();
         _savedStates.Clear();
@@ -466,6 +573,7 @@ public sealed partial class PdfContentInterpreter
         _resources.Clear();
         _forms.Clear();
         _frame = null;
+        _cancellationToken = CancellationToken.None;
         _running = false;
     }
 
@@ -513,6 +621,9 @@ public sealed partial class PdfContentInterpreter
     /// </param>
     private void RunFrame(ExecutionFrame frame, ParsedContent content)
     {
+        // Every content stream (the page, a form, a Type 3 glyph procedure) starts with a poll, so cancellation also
+        // ends fan-outs of forms that do little work in each
+        _cancellationToken.ThrowIfCancellationRequested();
         var outer = _frame;
         _frame = frame;
 
@@ -638,27 +749,49 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <param name="amount">The number of units.</param>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountWork(long amount) =>
-        TryCount(ref _operationCount, amount, _options.MaxOperations, "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
+    private bool TryCountWork(long amount)
+    {
+        PollCancellation(amount);
+        return TryCount(ref _operationCount, amount, _options.MaxOperations, nameof(PdfInterpreterOptions.MaxOperations), "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
+    }
+
+    /// <summary>
+    ///     Polls the cancellation token once every <see cref="CancellationCheckInterval"/> units of work.
+    /// </summary>
+    /// <param name="amount">The units of work about to be done.</param>
+    /// <exception cref="OperationCanceledException">Thrown when the token of the run is cancelled.</exception>
+    private void PollCancellation(long amount)
+    {
+        _workSinceCancellationCheck += amount;
+        if (_workSinceCancellationCheck >= CancellationCheckInterval)
+        {
+            _workSinceCancellationCheck = 0;
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
 
     /// <summary>
     ///     Counts one shown glyph against the glyph limit, stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the glyph may be shown; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountGlyph() => TryCount(ref _glyphCount, 1, _options.MaxGlyphs, "glyphs were shown");
+    private bool TryCountGlyph()
+    {
+        PollCancellation(1);
+        return TryCount(ref _glyphCount, 1, _options.MaxGlyphs, nameof(PdfInterpreterOptions.MaxGlyphs), "glyphs were shown");
+    }
 
     /// <summary>
     ///     Counts one painted image (XObject or inline) against the image limit, stopping the run when the limit is
     ///     exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the image may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, "images were painted");
+    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, nameof(PdfInterpreterOptions.MaxImages), "images were painted");
 
     /// <summary>
     ///     Counts one painted shading against the shading limit, stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the shading may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, "shadings were painted");
+    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, nameof(PdfInterpreterOptions.MaxShadings), "shadings were painted");
 
     /// <summary>
     ///     Counts the segments of a path about to be reported (painted or clipped) against the path segment limit,
@@ -667,7 +800,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="path">The path.</param>
     /// <returns><see langword="true"/> when the path may be reported; <see langword="false"/> when the run stops.</returns>
     private bool TryCountPathSegments(PdfPath path) =>
-        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, "path segments were reported");
+        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, nameof(PdfInterpreterOptions.MaxPathSegments), "path segments were reported");
 
     /// <summary>
     ///     Counts work against a run limit, stopping the run, with one issue naming the limit, when the limit is
@@ -676,9 +809,10 @@ public sealed partial class PdfContentInterpreter
     /// <param name="counter">The counter of the limit.</param>
     /// <param name="amount">The amount of work to count.</param>
     /// <param name="limit">The limit.</param>
+    /// <param name="limitName">The name of the <see cref="PdfInterpreterOptions"/> property that sets the limit.</param>
     /// <param name="what">What is counted, as the end of the sentence "More than <i>limit</i> …".</param>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCount(ref long counter, long amount, long limit, string what)
+    private bool TryCount(ref long counter, long amount, long limit, string limitName, string what)
     {
         // Once stopped, nothing more is done or reported; a device that asks to stop ends the run without an issue
         if (_stopped)
@@ -700,7 +834,13 @@ public sealed partial class PdfContentInterpreter
 
         // The stop is reported even past the issue limit, so the caller always learns that the run is incomplete
         _stopped = true;
-        DeliverIssue(CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {limit} {what}; the run stops here."), always: true);
+        DeliverIssue(
+            CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {limit} {what}; the run stops here.") with
+            {
+                LimitName = limitName,
+                LimitValue = limit,
+            },
+            always: true);
         return false;
     }
 
@@ -829,6 +969,10 @@ public sealed partial class PdfContentInterpreter
             {
                 Kind = PdfContentIssueKind.IssueLimitReached,
                 Message = $"More than {_options.MaxIssues} issues were found; later issues are not reported.",
+                Font = null,
+                FontResourceName = null,
+                LimitName = nameof(PdfInterpreterOptions.MaxIssues),
+                LimitValue = _options.MaxIssues,
             });
         }
     }

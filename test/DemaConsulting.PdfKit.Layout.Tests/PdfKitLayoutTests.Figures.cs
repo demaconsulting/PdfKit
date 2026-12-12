@@ -20,7 +20,7 @@ public partial class PdfKitLayoutTests
             .Picture(72, 520, 200, 120));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: block, figure, block, as one sequence with the image's data and place
         Assert.Equal(["ABOVE", "FIGURE", "BELOW"], Sequence(page));
@@ -48,7 +48,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 320, 460, 220, Leading, "RIGHT2 " + LayoutTestDocuments.Filler(94, 20)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the figure is read in its column, between the paragraphs around it
         Assert.Equal(["LEFT", "RIGHT1", "FIGURE", "RIGHT2"], Sequence(page));
@@ -70,7 +70,7 @@ public partial class PdfKitLayoutTests
             .Picture(72, 460, 468, 160));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the upper band, the figure, then the lower band
         Assert.Equal(["A1", "B1", "FIGURE", "A2", "B2"], Sequence(page));
@@ -94,7 +94,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 72, 300, 400, Leading, "BOXED " + LayoutTestDocuments.Filler(100, 30)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: only the real figure, between the paragraphs
         Assert.Equal(["FIRST", "FIGURE", "BOXED"], Sequence(page));

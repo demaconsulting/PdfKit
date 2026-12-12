@@ -6,7 +6,8 @@ The `PdfImageExtractor` unit is verified with unit tests in `Extraction/PdfImage
 hand-written one-page document from the `ExtractionTestFile` helper with the images, forms, and resources of its case;
 image data is compressed with the independent test encoders and JPEG data comes from the `TestJpegBuilder` helper. The
 extractor runs with its documented dependencies, the content interpreter, the page, and `PdfStream.Decode`; nothing is
-mocked.
+mocked. The extractor's issues are verified by running a page into an extractor with an interpreter whose limits are
+set to the case, and cancellation by a token that is cancelled before the call, so no timing is involved.
 
 #### Test Environment
 
@@ -25,6 +26,11 @@ N/A - standard test environment; all inputs are created in memory.
 - The parameters of an image drawn many times, the filter list and an inline image's dictionary included, are read
   once and shared by its draws.
 - A null page is refused.
+- An image limit of the interpreter is reported as one limit issue that names the option and its value, with the page
+  index and the operation; a page within its limits has no issues.
+- A content defect found while listing, such as a missing resource, is an issue with the page index and its operation.
+- A cancelled token stops listing with `OperationCanceledException`; the same page still lists with a token that is not
+  cancelled.
 
 #### Test Scenarios
 
@@ -67,3 +73,16 @@ scenario is tested by `PdfImageExtractor_Extract_UndrawnImages_ListedOnlyWhenAsk
 **PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException** (error path): a null page is refused by the
 constructor and by `Extract`. This scenario is tested by
 `PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException`.
+
+**PdfImageExtractor_Issues_ImageLimit_ReportedAsLimitReached** (boundary): one image drawn three times and run with an
+image limit of 2 lists two images and has one error `LimitReached` issue that names `MaxImages`, the value 2, page 0,
+and operation 2; the same page run without the limit lists three images and has no issues. This scenario is tested by
+`PdfImageExtractor_Issues_ImageLimit_ReportedAsLimitReached`.
+
+**PdfImageExtractor_Issues_MissingResource_ReportedWithLocation** (error path): an image drawn from a resource the page
+does not define lists no image and has one `MissingResource` warning for page 0 at operation 0. This scenario is tested
+by `PdfImageExtractor_Issues_MissingResource_ReportedWithLocation`.
+
+**PdfImageExtractor_Extract_PreCancelledToken_Throws** (error path): with a token that is already cancelled, `Extract`
+throws `OperationCanceledException`, and with a token that is not cancelled it lists the one image. This scenario is
+tested by `PdfImageExtractor_Extract_PreCancelledToken_Throws`.

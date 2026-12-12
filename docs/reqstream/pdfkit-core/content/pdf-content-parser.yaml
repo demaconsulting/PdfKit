@@ -113,3 +113,14 @@ sections:
                   - PdfContentParser_Parse_ManyDefects_IssuesCapped
                   - PdfContentParser_Parse_InlineImageMissingEi_RestIsDataWithIssue
                   - PdfContentParser_Parse_TooManyOperands_OldestDropped
+
+              - id: PdfKitCore-PdfContentParser-IssueContext
+                title: >-
+                  The PdfContentParser unit shall record its issues without interpretation context, and the issue type
+                  shall allow interpretation to add the font, the font's resource name, and the name and value of a
+                  limit to a copy of an issue.
+                justification: |
+                  Parser and interpreter share one issue type; the context that only interpretation knows must be
+                  optional so that parser issues stay what they are.
+                tests:
+                  - PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies

@@ -98,14 +98,20 @@ internal static partial class HeaderFooterDetector
     /// </summary>
     /// <param name="pages">The pages analyzed by geometry, in page order; must not be null or hold null.</param>
     /// <param name="options">The header and footer options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the detection; polled before each page is scored.</param>
     /// <returns>One result per page, in the same order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a page is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static IReadOnlyList<HeaderFooterResult> Detect(IReadOnlyList<HeaderFooterPage> pages, PdfHeaderFooterOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<HeaderFooterResult> Detect(
+        IReadOnlyList<HeaderFooterPage> pages,
+        PdfHeaderFooterOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(pages);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (pages.Any(page => page is null || page.Blocks is null))
         {
             throw new ArgumentNullException(nameof(pages), "A page or its block list is null.");
@@ -119,6 +125,7 @@ internal static partial class HeaderFooterDetector
         var results = new List<HeaderFooterResult>(pages.Count);
         for (var page = 0; page < pages.Count; page++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var best = ScorePage(page, pages.Count, orderings, texts, options);
 
             // Keep only the candidates that are decoration by position, then the other blocks as the body; their
@@ -189,14 +196,21 @@ internal static partial class HeaderFooterDetector
     /// <param name="glyphs">The glyphs of a page; must not be null or hold null.</param>
     /// <param name="wordOptions">The word options; must not be null and must be valid.</param>
     /// <param name="lineOptions">The line options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the grouping; polled before each artifact sequence.</param>
     /// <returns>The artifact decorations, in artifact sequence order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static IReadOnlyList<PdfLayoutDecoration> Artifacts(IReadOnlyList<LayoutGlyph> glyphs, PdfWordOptions wordOptions, PdfLineOptions lineOptions)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutDecoration> Artifacts(
+        IReadOnlyList<LayoutGlyph> glyphs,
+        PdfWordOptions wordOptions,
+        PdfLineOptions lineOptions,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(wordOptions);
         ArgumentNullException.ThrowIfNull(lineOptions);
+        cancellationToken.ThrowIfCancellationRequested();
         if (glyphs.Any(glyph => glyph is null))
         {
             throw new ArgumentNullException(nameof(glyphs), "A glyph is null.");
@@ -207,7 +221,7 @@ internal static partial class HeaderFooterDetector
         foreach (var sequence in glyphs.Where(glyph => glyph.IsArtifact).GroupBy(glyph => glyph.ArtifactSequence!.Value).OrderBy(group => group.Key))
         {
             var members = sequence.ToList();
-            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions), lineOptions);
+            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions, cancellationToken), lineOptions, cancellationToken);
             var block = new PdfLayoutBlock(lines);
             var kind = members[0].ArtifactSubtype switch
             {

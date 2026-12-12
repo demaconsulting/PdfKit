@@ -605,8 +605,8 @@ public class PdfContentInterpreterTests
         var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj /F2 10 Tf (B) Tj /Bad 10 Tf (C) Tj /Bad 10 Tf (D) Tj ET"u8.ToArray());
 
         // Act: run the same content twice with one interpreter
-        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
-        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the same decoded font instances in both runs; the defective font reported once
         Assert.Equal(8, device.Glyphs.Count);
@@ -1244,14 +1244,13 @@ public class PdfContentInterpreterTests
         var showCopies = PdfContentParser.Parse("BT /D1 1 Tf (A) Tj /D2 1 Tf (A) Tj /D3 1 Tf (A) Tj ET"u8.ToArray());
 
         // Act: show A with each sharing font; show A with each copy twice in one run, then in a second run
-        new PdfContentInterpreter(sharingDevice, options).Run(
-            PdfContentParser.Parse("BT /S1 1 Tf (A) Tj /S2 1 Tf (A) Tj /S3 1 Tf (A) Tj ET"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity);
-        copies.Run([.. showCopies, .. showCopies], world.Resources, world.Resolver, PdfMatrix.Identity);
+        new PdfContentInterpreter(sharingDevice, options).Run(PdfContentParser.Parse("BT /S1 1 Tf (A) Tj /S2 1 Tf (A) Tj /S3 1 Tf (A) Tj ET"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        copies.Run([.. showCopies, .. showCopies], world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
         var firstText = copiesDevice.Text;
         var firstLimitIssues = copiesDevice.Issues.Count(issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
         copiesDevice.Glyphs.Clear();
         copiesDevice.Issues.Clear();
-        copies.Run(showCopies, world.Resources, world.Resolver, PdfMatrix.Identity);
+        copies.Run(showCopies, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the shared CMap was decoded once, so every sharing font maps A to X within the limit
         Assert.Equal("XXX", sharingDevice.Text);
@@ -1347,9 +1346,9 @@ public class PdfContentInterpreterTests
         var interpreter = new PdfContentInterpreter(device);
 
         // Act: run twice
-        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
         var first = (device.Glyphs, device.Begun, device.Ended, device.Issues);
-        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity);
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the first run stopped at 15 glyphs within the second form, ending the page and both forms, without
         // an issue; the second run started afresh and, the device not asking again, showed all 100 glyphs
@@ -1566,7 +1565,7 @@ public class PdfContentInterpreterTests
         var device = new RecordingContentDevice();
 
         // Act: run the page scaled by 2
-        new PdfContentInterpreter(device).Run(page, PdfMatrix.Scaling(2, 2));
+        new PdfContentInterpreter(device).Run(page, PdfMatrix.Scaling(2, 2), TestContext.Current.CancellationToken);
 
         // Assert: the page scope and the scaled rectangle
         var begun = device.ContentBegun[0];
@@ -1592,7 +1591,7 @@ public class PdfContentInterpreterTests
         var device = new RecordingContentDevice();
 
         // Act: run it with an initial translation
-        new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Translation(100, 0));
+        new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Translation(100, 0), TestContext.Current.CancellationToken);
 
         // Assert: the form is the root, clipped, and its path transformed by both matrices
         Assert.Equal(["begin Form", "clip FormBoundingBox", "path s", "end Form"], device.Log);
@@ -1600,6 +1599,167 @@ public class PdfContentInterpreterTests
         Assert.Same(form, device.ContentBegun[0].Scope.Stream);
         Assert.Equal([(105.0, 5.0), (106.0, 6.0)], Points(device.Paths[0].Path));
         Assert.Equal([2], device.Paths[0].Location.GetPath());
+    }
+
+    /// <summary>
+    ///     Proves that a token that is already cancelled stops every run method before any event is delivered, leaves the
+    ///     interpreter idle, and that the same interpreter then runs normally with a token that is not cancelled.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent()
+    {
+        // Arrange: a world with the test font, content that shows a glyph, a form, and a cancelled token
+        var world = WorldWithFont();
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 0 m S");
+        var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray());
+        var device = new RecordingContentDevice();
+        var interpreter = new PdfContentInterpreter(device);
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        // Act / Assert: each run method throws the cancellation, without a single event
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
+        Assert.Throws<OperationCanceledException>(() => interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, source.Token));
+        Assert.Empty(device.Log);
+
+        // Act: run again with a token that is not cancelled
+        interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, CancellationToken.None);
+
+        // Assert: the interpreter was left idle and runs the content
+        Assert.Equal("A", device.Text);
+    }
+
+    /// <summary>
+    ///     Proves that a token cancelled from the device inside nested forms ends the run within the polling interval,
+    ///     without end-of-content events, and that the interpreter can run again afterwards.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable()
+    {
+        // Arrange: four levels of forms, each drawing the next ten times (10,000 paths), and a device that cancels
+        // after 100 operations, which happens inside the nested forms
+        var world = new ContentTestWorld();
+        var drawTen = (string name) => string.Concat(Enumerable.Repeat($"/{name} Do ", 10));
+        world.AddResource("XObject", "L1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L2")));
+        world.AddResource("XObject", "L2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L3")));
+        world.AddResource("XObject", "L3", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", drawTen("L4")));
+        world.AddResource("XObject", "L4", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 0 m S"));
+        var operations = PdfContentParser.Parse(Encoding.Latin1.GetBytes(drawTen("L1")));
+        using var source = new CancellationTokenSource();
+        var device = new CancelAfterContentDevice(source, 100);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run the content with the token
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
+
+        // Assert: the run ended within the polling interval of the cancellation, and the runs that were open when it
+        // was noticed (the page and the forms being drawn) were never ended
+        Assert.InRange(device.OperationCount, 100, 100 + PdfContentInterpreter.CancellationCheckInterval);
+        Assert.True(device.ContentBegun > device.ContentEnded);
+        var endedBefore = device.ContentEnded;
+
+        // Act: run a simple content afterwards with a token that is not cancelled
+        var before = device.OperationCount;
+        interpreter.Run(PdfContentParser.Parse("0 0 m S"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, CancellationToken.None);
+
+        // Assert: the interpreter ran it to the end
+        Assert.Equal((before + 2, endedBefore + 1), (device.OperationCount, device.ContentEnded));
+    }
+
+    /// <summary>
+    ///     Proves that a token cancelled while one long <c>TJ</c> array is shown ends the run within the polling
+    ///     interval, although the array is a single operation.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws()
+    {
+        // Arrange: a TJ array of 10,000 one-glyph strings, and a device that cancels after the tenth glyph
+        var world = WorldWithFont();
+        var operations = PdfContentParser.Parse(Encoding.Latin1.GetBytes($"BT /F1 1 Tf [{string.Concat(Enumerable.Repeat("(A) ", 10_000))}] TJ ET"));
+        using var source = new CancellationTokenSource();
+        var device = new CancelAfterContentDevice(source, int.MaxValue, 10);
+
+        // Act: run the content with the token
+        Assert.Throws<OperationCanceledException>(() =>
+            new PdfContentInterpreter(device).Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
+
+        // Assert: far fewer glyphs than the array holds were shown, within the polling interval of the cancellation
+        Assert.InRange(device.GlyphCount, 10, 10 + PdfContentInterpreter.CancellationCheckInterval);
+    }
+
+    /// <summary>
+    ///     Proves that the issues of every run limit carry the name and the configured value of the limit, the issue
+    ///     limit included.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_LimitIssues_CarryLimitNameAndValue()
+    {
+        // Arrange: a world with a font, an image, and a shading
+        var world = WorldWithFont();
+        world.AddResource("XObject", "Im", ContentTestWorld.Stream("<< /Subtype /Image /Width 1 /Height 1 /ImageMask true >>", "\u0080"));
+        world.AddResource("Shading", "Sh", ContentTestWorld.Dictionary("<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 1 0] >>"));
+
+        // Act: run content that exceeds each limit in turn
+        var operations = world.Run("q q q q", new PdfInterpreterOptions { MaxOperations = 2 });
+        var glyphs = world.Run("BT /F1 1 Tf (AB) Tj ET", new PdfInterpreterOptions { MaxGlyphs = 1 });
+        var images = world.Run("/Im Do /Im Do", new PdfInterpreterOptions { MaxImages = 1 });
+        var shadings = world.Run("/Sh sh /Sh sh", new PdfInterpreterOptions { MaxShadings = 1 });
+        var paths = world.Run("0 0 1 1 re f", new PdfInterpreterOptions { MaxPathSegments = 0 });
+        var issues = world.Run("foo foo", new PdfInterpreterOptions { MaxIssues = 1 });
+
+        // Assert: each limit issue names its option and value
+        Assert.Equal(("MaxOperations", 2L), Limit(operations.Issues.Single(issue => issue.Kind == PdfContentIssueKind.OperationLimitReached)));
+        Assert.Equal(("MaxGlyphs", 1L), Limit(Assert.Single(glyphs.Issues)));
+        Assert.Equal(("MaxImages", 1L), Limit(Assert.Single(images.Issues)));
+        Assert.Equal(("MaxShadings", 1L), Limit(Assert.Single(shadings.Issues)));
+        Assert.Equal(("MaxPathSegments", 0L), Limit(Assert.Single(paths.Issues)));
+        Assert.Equal(("MaxIssues", 1L), Limit(issues.Issues.Single(issue => issue.Kind == PdfContentIssueKind.IssueLimitReached)));
+
+        // Assert: an issue that is not about a limit carries none
+        Assert.Null(issues.Issues[0].LimitName);
+        Assert.Null(issues.Issues[0].LimitValue);
+    }
+
+    /// <summary>
+    ///     Gets the limit name and value of an issue.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <returns>The limit name and value, each null when the issue is not about a limit.</returns>
+    private static (string? Name, long? Value) Limit(PdfContentIssue issue) => (issue.LimitName, issue.LimitValue);
+
+    /// <summary>
+    ///     Proves that the issue of a font loaded with defects carries the font and its resource name, so that a device
+    ///     can read every warning, and that the issue of a font loaded without the streams the font limit refused names
+    ///     the resource and the limit.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_FontDefects_IssueCarriesFont()
+    {
+        // Arrange: a Type 3 font without glyph procedures (a defect) as /Bad, and a font with a Flate ToUnicode CMap
+        // that decodes to 100,000 bytes as /Big, run with a font limit of 50,000 bytes
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "Bad", ContentTestWorld.Dictionary("<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] >>"));
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+            "endcodespacerange 1 beginbfchar <41> <0058> endbfchar endcmap end end".PadRight(100_000));
+        var big = ContentTestWorld.TestFont();
+        big["ToUnicode"] = world.Add(new PdfStream(ContentTestWorld.Dictionary("<< /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(cmap)));
+        world.AddResource("Font", "Big", big);
+
+        // Act: select each font
+        var device = world.Run("BT /Bad 10 Tf (C) Tj /Big 10 Tf ET", new PdfInterpreterOptions { InterpretType3Glyphs = false, MaxFontBytes = 50_000 });
+
+        // Assert: the defect issue carries the font the glyph is shown in and its resource name, and no limit
+        var defects = device.Issues.Single(issue => issue.Font is not null && issue.FontResourceName == new PdfName("Bad"));
+        Assert.Equal(PdfContentIssueKind.FontError, defects.Kind);
+        Assert.Same(device.Glyphs[0].Font, defects.Font);
+        Assert.Equal(new PdfName("Bad"), defects.FontResourceName);
+        Assert.Null(defects.LimitName);
+        Assert.NotEmpty(defects.Font!.Warnings);
+
+        // Assert: the font limit issue carries the resource and the limit, not the font
+        var refused = device.Issues.Single(issue => issue.LimitName == "MaxFontBytes");
+        Assert.Equal((new PdfName("Big"), 50_000L, null), (refused.FontResourceName, refused.LimitValue, refused.Font));
     }
 
     /// <summary>
@@ -1625,11 +1785,11 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentValues = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = -1 }));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!));
-        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity));
-        Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity));
-        Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity));
-        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity));
-        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Same(PdfInterpreterOptions.Default, interpreter.Options);
         var options = interpreter.Options;
         Assert.Equal((50_000_000L, 1_000_000L), (options.MaxOperations, options.MaxGlyphs));
@@ -1675,11 +1835,11 @@ public class PdfContentInterpreterTests
         reentering.Interpreter = reenteringInterpreter;
 
         // Act / Assert: the device's exception propagates; a nested run is refused
-        Assert.Throws<InvalidDataException>(() => throwingInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity));
-        Assert.Throws<InvalidOperationException>(() => reenteringInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity));
+        Assert.Throws<InvalidDataException>(() => throwingInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => reenteringInterpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
 
         // Act / Assert: after the failure, the interpreter runs again
-        var exception = Record.Exception(() => throwingInterpreter.Run([], world.Resources, world.Resolver, PdfMatrix.Identity));
+        var exception = Record.Exception(() => throwingInterpreter.Run([], world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Null(exception);
     }
 }

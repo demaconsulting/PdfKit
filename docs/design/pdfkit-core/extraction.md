@@ -13,7 +13,9 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 `DemaConsulting.PdfKit`. It contains two units:
 
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
-  (`PdfPageText`), and its options (`PdfTextExtractionOptions`).
+  (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
+  (`PdfExtractionIssue` with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`, and the internal
+  `ExtractionIssueMapper`).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
 
@@ -36,30 +38,47 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
-  `PdfPageText` has `Letters` (read-only list of `PdfLetter`), `Text`, and `IsTruncated`. `PdfLetter` is an immutable
-  record of the letter's text, codes, font, sizes, geometry, rendering mode, colors, marked content, replacement text,
-  and location. `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD),
-  `ApplyActualText` (true), and `MaxTextLength` (16,000,000).
-- *Constraints*: Never throws for malformed content (what can be read is extracted); `ArgumentNullException`,
-  `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments, `ObjectDisposedException` when the
-  document is disposed. One extractor per page and run; not thread-safe.
+  `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
+  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfExtractionIssue`),
+  and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
+  rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
+  has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
+  (16,000,000), and `MaxIssues` (1,000).
+- *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
+  `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
+  `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
+  is cancelled. One extractor per page and run; not thread-safe (tokens are).
+
+**PdfExtractionIssue**: one problem found while extracting.
+
+- *Type*: Public sealed record with the non-exhaustive enumerations `PdfExtractionIssueKind` and
+  `PdfExtractionIssueSeverity` (`Information`, `Warning`, `Error`).
+- *Role*: Provider, consumed by applications and by the Structure subsystem.
+- *Contract*: `Kind`, `Severity`, and `Message`, and the optional `PageIndex`, `Location`, `FontResourceName`,
+  `FontName`, `ObjectId`, `LimitName`, `LimitValue`, `Count`, and the open-ended `Context` dictionary (the key `source`
+  names the original content or structure issue kind). The kind values are explicit and never renumbered; consumers
+  tolerate kinds they do not know.
+- *Constraints*: Immutable; safe to keep after the run.
 
 **PdfImageExtractor**: the image listing device.
 
 - *Type*: Public sealed class deriving from `PdfContentDevice`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Extract(PdfPage, PdfImageExtractionOptions?)` returns a read-only list of `PdfPageImage`; the
-  constructor and `GetResult()` let a caller run the page itself. `PdfPageImage` gives the source, names, dictionary,
+  constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
+  the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
+  cancellation token. `PdfPageImage` gives the source, names, dictionary,
   parameters, masks, data, placement, bounds, location, and marked content, and `Decode()`.
   `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false).
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
-  `PdfUnsupportedFeatureException` for data that cannot be decoded.
+  `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues).
 
 **Consumed interfaces**:
 
 - `PdfContentInterpreter`, `PdfContentDevice`, and the events `PdfGlyphEvent`, `PdfImageEvent`,
   `PdfMarkedContentEvent`, and `PdfContentScopeEvent` with `PdfContentScope`, `PdfContentLocation`,
-  `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem).
+  `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem), and the issues they
+  report (`PdfContentIssue`, `PdfContentIssueKind`, Content subsystem).
 - `PdfPage` (`DisplayTransform`, `Resources`, the internal `Resolver`), `PdfRectangle`, `PdfQuadrilateral`, and
   `PdfDisplayRectangle` (Document subsystem).
 - `PdfDocumentFont` (Fonts subsystem) — the font of a letter, and the resources of Type 3 glyph procedures.
@@ -75,6 +94,24 @@ sequence with a string `/ActualText`:
 its letters report the replacement and the span's number, and the plain text receives the replacement once, at the
 span's first extracted letter, or when the span ends if it extracted none.
 
+**Diagnostics.** Extraction never fails for malformed content, so it says what it could not do. Both extractors map the
+interpreter's content issues with one `ExtractionIssueMapper` (the table is in *PdfTextExtractor*), so the text pass
+and the image pass of a page describe a defect in the same way. The text extractor adds what only it can see: every
+warning of every font the page shows (once per font and page, also when a shared interpreter loaded the font earlier),
+one `UnmappedGlyphs` summary per font with a count and the reason from `PdfDocumentFont.GetUnmappedReason()`, and a
+`LimitReached` issue naming `MaxTextLength` when the text limit truncates the page. The issues are bounded by
+`PdfTextExtractionOptions.MaxIssues` (1,000): when the budget is spent, further issues are dropped and one
+`IssueLimitReached` issue is added, except that `LimitReached` issues are always kept, so a truncated result
+(`IsTruncated`) always has an issue that names the limit. The image extractor is bounded by the interpreter's
+`MaxIssues` and does not report fonts or undecodable images (image data is never decoded). A letter whose font gives no
+text has `Text` null (`HasUnicode` false) and counts in `UnmappedGlyphCount`, unless an applied `/ActualText` supplies
+the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
+
+**Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
+the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled
+extraction throws `OperationCanceledException` and returns no partial result; cancellation is never an issue and never
+swallowed. A caller that runs the page with its own interpreter passes the token to `Run` itself.
+
 **Bounded output.** Hostile content can repeat text and images cheaply: a fan-out of forms repeats a leaf's glyphs, and
 with them the text of each glyph's mapping, repeats empty marked-content spans whose replacement text is written each
 time, and repeats the draws of an image with a large dictionary. The output of extraction is bounded by counts and by
@@ -84,7 +121,8 @@ per-item payloads:
   text, which a ToUnicode mapping gives at most 256 UTF-16 code units per code (`CMap.MaxUnicodeLength`).
 - The text extractor counts the text of every letter and every replacement text it reads against `MaxTextLength`
   (16,000,000 code units); when the next one would exceed it, it records no further letters or text, marks the result
-  `IsTruncated` (also set when an interpreter limit stopped the run), and asks the interpreter to stop the run
+  `IsTruncated` (also set when an interpreter limit stopped the run) with a `LimitReached` issue, and asks the
+  interpreter to stop the run
   (`RequestStop`), since nothing more would be recorded. The outermost replacement-text sequence of every open
   sequence is remembered when the sequence begins, so neither a sequence nor a glyph walks the stack of open
   sequences.

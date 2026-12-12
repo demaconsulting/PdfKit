@@ -87,14 +87,7 @@ public sealed partial class PdfDocumentFont
     /// <returns>The CIDFont dictionary, or null when there is none.</returns>
     private PdfDictionary? FindDescendant()
     {
-        // /DescendantFonts is a one-element array; a bare dictionary is accepted too
-        var entry = _resolver.Resolve(Dictionary.Get("DescendantFonts"));
-        var descendant = entry switch
-        {
-            PdfArray { Count: > 0 } array => _resolver.Resolve(array[0]) as PdfDictionary,
-            PdfDictionary dictionary => dictionary,
-            _ => null,
-        };
+        var descendant = ResolveDescendant();
         if (descendant is null)
         {
             AddWarning("The composite font has no descendant CIDFont; CIDs are not mapped to glyphs or widths.");
@@ -113,6 +106,47 @@ public sealed partial class PdfDocumentFont
         }
 
         return descendant;
+    }
+
+    /// <summary>
+    ///     Resolves the descendant CIDFont dictionary without recording anything, so that it can be read again after
+    ///     loading (for the description of why codes are unmapped).
+    /// </summary>
+    /// <returns>The CIDFont dictionary, or null when there is none.</returns>
+    private PdfDictionary? ResolveDescendant()
+    {
+        // /DescendantFonts is a one-element array; a bare dictionary is accepted too
+        var entry = _resolver.Resolve(Dictionary.Get("DescendantFonts"));
+        return entry switch
+        {
+            PdfArray { Count: > 0 } array => _resolver.Resolve(array[0]) as PdfDictionary,
+            PdfDictionary dictionary => dictionary,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    ///     Describes the character collection of the descendant CIDFont (<c>/CIDSystemInfo</c>) for diagnostics.
+    /// </summary>
+    /// <returns>For example <c>Adobe-Japan1</c>; null when the font states no readable collection.</returns>
+    private string? DescribeCharacterCollection()
+    {
+        try
+        {
+            if (ResolveDescendant()?.Get<PdfDictionary>("CIDSystemInfo", _resolver) is not { } info)
+            {
+                return null;
+            }
+
+            var registry = info.Get<PdfString>("Registry", _resolver)?.ToText();
+            var ordering = info.Get<PdfString>("Ordering", _resolver)?.ToText();
+            return string.IsNullOrEmpty(registry) || string.IsNullOrEmpty(ordering) ? null : $"{registry}-{ordering}";
+        }
+        catch (PdfException)
+        {
+            // A damaged CIDSystemInfo only costs the detail of the description
+            return null;
+        }
     }
 
     /// <summary>

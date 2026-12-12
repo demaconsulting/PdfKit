@@ -98,6 +98,15 @@ logical page's index is not the page's index. Content defects never throw: missi
 bounds, and letters beyond the limit are skipped; elements without content on the page give no item. Exceptions of
 the geometric units (invalid options) cannot occur because the settings are validated by the analyzer.
 
+**Cancellation.** The constructor and `Layout` take an optional `CancellationToken` (default none): the constructor
+polls it before its work and every 256 elements while it lists the elements and computes the page ranges; `Layout`
+polls it before its work, every 256 steps of the structure walk, and before each pending item it builds, and passes it
+to the projection, grouping, segmentation, figure, reading order, and artifact units. `OperationCanceledException`
+propagates unchanged. The constructor also records the pages each indirect element object has content of its own on
+(`PagesOf(objectId)`, empty for an unknown or empty element), which the analyzer uses to attribute structure tree
+issues to pages, and `Layout` reports in `StructurePage.IsLetterLimitReached` that the letter limit cut the page, which
+the analyzer turns into a limit issue.
+
 ### Dependencies
 
 - **LayoutGeometry** — `LayoutGlyph.Project` (content indexes, artifact sequences), `LayoutGeometry.Union`,

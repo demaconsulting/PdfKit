@@ -72,17 +72,27 @@ internal static class ReadingOrderDetector
     /// </remarks>
     /// <param name="items">The items of the page: blocks and figures; must not be null or hold null.</param>
     /// <param name="options">The reading order options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the ordering; polled while the graph is built and sorted.</param>
     /// <returns>The items in reading order, and whether the order is approximate because of the item limit.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or an item is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static (IReadOnlyList<PdfLayoutItem> Items, bool IsApproximate) Order(IReadOnlyList<PdfLayoutItem> items, PdfReadingOrderOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static (IReadOnlyList<PdfLayoutItem> Items, bool IsApproximate) Order(
+        IReadOnlyList<PdfLayoutItem> items,
+        PdfReadingOrderOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
-        if (items.Any(item => item is null))
+        cancellationToken.ThrowIfCancellationRequested();
+        for (var index = 0; index < items.Count; index++)
         {
-            throw new ArgumentNullException(nameof(items), "An item is null.");
+            LayoutGeometry.Poll(index, cancellationToken);
+            if (items[index] is null)
+            {
+                throw new ArgumentNullException(nameof(items), "An item is null.");
+            }
         }
 
         // Measure the items in the reading frame with the tolerance of the body size
@@ -90,27 +100,81 @@ internal static class ReadingOrderDetector
         var frame = ReadingFrame(blocks);
         var bodySize = LayoutGeometry.WeightedMode(blocks.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
         var tolerance = options.Tolerance * (bodySize > 0.0 ? bodySize : DefaultBodySize);
-        var boxes = items.Select(item => FrameBox(frame, item.DisplayBounds)).ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        var boxes = new Box[items.Count];
+        for (var index = 0; index < boxes.Length; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            boxes[index] = FrameBox(frame, items[index].DisplayBounds);
+        }
 
-        // Order a page beyond the item limit approximately, by rows and then along the row
+        // Order a page beyond the item limit approximately, by rows and then along the row, polling the token while
+        // the rows are measured and the items sorted
         if (items.Count > options.MaxGraphItems)
         {
-            var approximate = Enumerable.Range(0, items.Count)
-                .OrderBy(index => Math.Floor(boxes[index].V0 / tolerance))
-                .ThenBy(index => boxes[index].U0)
-                .ThenBy(index => items[index].ContentKey)
-                .ThenBy(index => index)
-                .Select(index => items[index])
-                .ToList();
+            var rows = new double[items.Count];
+            for (var index = 0; index < rows.Length; index++)
+            {
+                LayoutGeometry.Poll(index, cancellationToken);
+                rows[index] = Math.Floor(boxes[index].V0 / tolerance);
+            }
+
+            var approximate = new List<PdfLayoutItem>(items.Count);
+            foreach (var index in SortIndexes(
+                items.Count,
+                (first, second) =>
+                {
+                    var byRow = rows[first].CompareTo(rows[second]);
+                    if (byRow != 0)
+                    {
+                        return byRow;
+                    }
+
+                    var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
+                    if (byLeft != 0)
+                    {
+                        return byLeft;
+                    }
+
+                    var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
+                    return byContent != 0 ? byContent : first.CompareTo(second);
+                },
+                cancellationToken))
+            {
+                approximate.Add(items[index]);
+            }
+
             PdfLayoutItem.Number(approximate);
             return (approximate, true);
         }
 
         // Build the relation graph and sort it topologically
-        var successors = Graph(boxes, tolerance);
-        var ordered = Sort(items, boxes, successors).Select(index => items[index]).ToList();
+        var successors = Graph(boxes, tolerance, cancellationToken);
+        var ordered = Sort(items, boxes, successors, cancellationToken).Select(index => items[index]).ToList();
         PdfLayoutItem.Number(ordered);
         return (ordered, false);
+    }
+
+    /// <summary>
+    ///     Sorts the indexes 0 to count - 1 by a comparison that must be a total order, polling the token while it
+    ///     sorts.
+    /// </summary>
+    /// <param name="count">The number of indexes.</param>
+    /// <param name="comparison">The comparison of two indexes.</param>
+    /// <param name="cancellationToken">The token that cancels the sort.</param>
+    /// <returns>The indexes in order.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static List<int> SortIndexes(int count, Comparison<int> comparison, CancellationToken cancellationToken)
+    {
+        var indexes = new List<int>(count);
+        for (var index = 0; index < count; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            indexes.Add(index);
+        }
+
+        LayoutGeometry.SortPolling(indexes, comparison, cancellationToken);
+        return indexes;
     }
 
     /// <summary>
@@ -129,8 +193,9 @@ internal static class ReadingOrderDetector
     /// </summary>
     /// <param name="boxes">The frame boxes of the items.</param>
     /// <param name="tolerance">The relation tolerance.</param>
+    /// <param name="cancellationToken">The token that cancels the build; polled once per item and pass.</param>
     /// <returns>The successors of each item, in ascending order.</returns>
-    private static List<int>[] Graph(Box[] boxes, double tolerance)
+    private static List<int>[] Graph(Box[] boxes, double tolerance, CancellationToken cancellationToken)
     {
         // Classify the x and y relations of every ordered pair once
         var count = boxes.Length;
@@ -138,6 +203,7 @@ internal static class ReadingOrderDetector
         var y = new IntervalRelation[count, count];
         for (var first = 0; first < count; first++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (var second = first + 1; second < count; second++)
             {
                 x[first, second] = IntervalRelations.Of(boxes[first].U0, boxes[first].U1, boxes[second].U0, boxes[second].U1, tolerance);
@@ -156,6 +222,7 @@ internal static class ReadingOrderDetector
 
         for (var first = 0; first < count; first++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (var second = first + 1; second < count; second++)
             {
                 if (IsBefore(first, second, x, y))
@@ -244,18 +311,33 @@ internal static class ReadingOrderDetector
     /// <param name="items">The items.</param>
     /// <param name="boxes">The frame boxes of the items.</param>
     /// <param name="successors">The successors of each item.</param>
+    /// <param name="cancellationToken">The token that cancels the sort; polled every 256 items read.</param>
     /// <returns>The item indexes in reading order.</returns>
-    private static List<int> Sort(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, List<int>[] successors)
+    private static List<int> Sort(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, List<int>[] successors, CancellationToken cancellationToken)
     {
         // Rank the items by the tie-breaker: content order, then top, then left
         var count = items.Count;
         var rank = new int[count];
-        var byTieBreak = Enumerable.Range(0, count)
-            .OrderBy(index => items[index].ContentKey)
-            .ThenBy(index => boxes[index].V0)
-            .ThenBy(index => boxes[index].U0)
-            .ThenBy(index => index)
-            .ToList();
+        var byTieBreak = SortIndexes(
+            count,
+            (first, second) =>
+            {
+                var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
+                if (byContent != 0)
+                {
+                    return byContent;
+                }
+
+                var byTop = boxes[first].V0.CompareTo(boxes[second].V0);
+                if (byTop != 0)
+                {
+                    return byTop;
+                }
+
+                var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
+                return byLeft != 0 ? byLeft : first.CompareTo(second);
+            },
+            cancellationToken);
         for (var position = 0; position < count; position++)
         {
             rank[byTieBreak[position]] = position;
@@ -286,6 +368,11 @@ internal static class ReadingOrderDetector
         var order = new List<int>(count);
         while (order.Count < count)
         {
+            if ((order.Count & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (ready.Count == 0)
             {
                 var forced = CycleBreaker(items, boxes, incoming, queued);

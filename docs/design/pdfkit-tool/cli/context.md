@@ -82,6 +82,15 @@ fails, `Create` disposes the context, so the scope is not leaked.
 - *Postconditions*: `_hasErrors` is true; message is on stderr in red (unless `Silent`) and in
   the log file (if open).
 
+**WriteWarning**: Writes a warning message to standard error and the log file without setting the error state.
+
+- *Parameters*: `string message` — the warning message.
+- *Returns*: `void`.
+- *Preconditions*: None.
+- *Postconditions*: `_hasErrors` and `ExitCode` are unchanged; message is on stderr in yellow (unless `Silent`, and
+  never on stdout) and in the log file (if open). It is meant for diagnostics about the input that do not stop the
+  command, such as the extraction issues `TextCommand` reports with `--show-issues`.
+
 **Dispose**: Disposes the log file writer and the file scope.
 
 - *Parameters*: None.
@@ -112,7 +121,7 @@ created or the file cannot be opened; a malformed path (for example with a NUL c
 `PathException`, an `ArgumentException`, which is wrapped in the same way, as are access and file-system failures. Both
 exceptions propagate to `Program.Main`.
 
-`WriteLine` and `WriteError` do not throw; they write to whichever output channels are
+`WriteLine`, `WriteWarning`, and `WriteError` do not throw; they write to whichever output channels are
 available.
 
 `Dispose` does not throw; any disposal errors are silently ignored.
@@ -127,6 +136,6 @@ available.
 - **Program** — creates `Context` via `Context.Create`, reads `Command`, and calls `WriteLine`
   and `WriteError`.
 - **CommandDispatcher** and the command units — read `Command` and `CommandArguments`, pass `Files` to `PdfFile`, and
-  call `WriteLine` and `WriteError`.
+  call `WriteLine`, `WriteWarning`, and `WriteError`.
 - **Validation** — receives `Context` from `Program`, calls `WriteLine` and `WriteError`, and writes the results file
   through `Files`.

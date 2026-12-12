@@ -323,10 +323,10 @@ public class StructureLayoutTests
         });
 
         // Act: lay out both pages from one reading
-        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
         var layout = new StructureLayout(structure.Elements, new LayoutSettings());
-        var first = layout.Layout(document.Pages[0], structure.Pages[0]);
-        var second = layout.Layout(document.Pages[1], structure.Pages[1]);
+        var first = layout.Layout(document.Pages[0], structure.Pages[0], TestContext.Current.CancellationToken);
+        var second = layout.Layout(document.Pages[1], structure.Pages[1], TestContext.Current.CancellationToken);
 
         // Assert: each page holds its part of the paragraph only
         Assert.Equal(["Starts here"], first.Items.OfType<PdfLayoutBlock>().Select(block => block.Text));
@@ -370,11 +370,11 @@ public class StructureLayoutTests
         using var document = LayoutTestDocuments.Build(content => content
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc")
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "de"));
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         PdfLetter[] shuffled = [letters[4], letters[1], letters[3], letters[0], letters[2], letters[1]];
 
         // Act: put them in content order
-        var ordered = StructureLayout.InContentOrder(shuffled);
+        var ordered = StructureLayout.InContentOrder(shuffled, TestContext.Current.CancellationToken);
 
         // Assert: the extraction order, each letter once
         Assert.Equal(letters, ordered);
@@ -413,17 +413,17 @@ public class StructureLayoutTests
             pages[1].BeginContent().Finish();
             structure.Mcid(structure.Element(null, "P", pages[0]), 0);
         });
-        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
         var layout = new StructureLayout(structure.Elements, new LayoutSettings());
 
         // Act / Assert: each invalid argument throws
         Assert.Throws<ArgumentNullException>(() => new StructureLayout(null!, new LayoutSettings()));
         Assert.Throws<ArgumentNullException>(() => new StructureLayout(structure.Elements, null!));
         Assert.Throws<ArgumentNullException>(() => new StructureLayout([null!], new LayoutSettings()));
-        Assert.Throws<ArgumentNullException>(() => layout.Layout(null!, structure.Pages[0]));
-        Assert.Throws<ArgumentNullException>(() => layout.Layout(document.Pages[0], null!));
-        Assert.Throws<ArgumentException>(() => layout.Layout(document.Pages[0], structure.Pages[1]));
-        Assert.Empty(layout.Layout(document.Pages[1], structure.Pages[1]).Items);
+        Assert.Throws<ArgumentNullException>(() => layout.Layout(null!, structure.Pages[0], TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => layout.Layout(document.Pages[0], null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => layout.Layout(document.Pages[0], structure.Pages[1], TestContext.Current.CancellationToken));
+        Assert.Empty(layout.Layout(document.Pages[1], structure.Pages[1], TestContext.Current.CancellationToken).Items);
     }
 
     /// <summary>
@@ -440,6 +440,78 @@ public class StructureLayoutTests
     }
 
     /// <summary>
+    ///     Proves that a cancelled token stops the construction and the page layout: a token that is already
+    ///     cancelled throws from both before any work, a token cancelled while the elements are read throws instead of
+    ///     completing, and a token that is not cancelled lays the page out.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: a tagged page, its logical structure, a cancelled token, and a list of roots that cancels at its first read
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Some tagged text"))
+                .Finish();
+            structure.Mcid(structure.Element(null, "P", pages[0]), 0);
+        });
+        var logical = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLogicalElement>(logical.Elements, source, 1);
+        var layout = new StructureLayout(logical.Elements, new LayoutSettings(), TestContext.Current.CancellationToken);
+
+        // Act / Assert: the cancelled token throws from the constructor and from the layout
+        Assert.ThrowsAny<OperationCanceledException>(() => new StructureLayout(logical.Elements, new LayoutSettings(), cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => layout.Layout(document.Pages[0], logical.Pages[0], cancelled.Token));
+
+        // Act / Assert: the token cancelled while the roots were read throws from the constructor
+        Assert.ThrowsAny<OperationCanceledException>(() => new StructureLayout(cancelOnRead, new LayoutSettings(), source.Token));
+
+        // Assert: a token that is not cancelled lays the page out
+        Assert.Equal("Some tagged text", Assert.IsType<PdfLayoutBlock>(Assert.Single(layout.Layout(document.Pages[0], logical.Pages[0], TestContext.Current.CancellationToken).Items)).Text);
+    }
+
+    /// <summary>
+    ///     Proves that the layout knows the pages each indirect element has content on, for attributing structure tree
+    ///     issues to pages, and says when the letter limit cut a page.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_PagesOf_ElementObjects_PagesWithContent()
+    {
+        // Arrange: a document with a P on page 0 and a P on page 1, and a P with no content
+        using var document = LayoutTestDocuments.BuildTagged(2, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Page one text"))
+                .Finish();
+            pages[1].BeginContent()
+                .Tagged("P", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Page two text"))
+                .Finish();
+            structure.Mcid(structure.Element(null, "P", pages[0]), 0);
+            structure.Mcid(structure.Element(null, "P", pages[1]), 0);
+            structure.Element(null, "P");
+        });
+        var logical = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
+        var (first, second, empty) = (logical.Elements[0].Element.ObjectId!.Value, logical.Elements[1].Element.ObjectId!.Value, logical.Elements[2].Element.ObjectId!.Value);
+
+        // Act: construct the layout with a letter limit, and lay out the first page
+        var layout = new StructureLayout(logical.Elements, new LayoutSettings { MaxLetters = 5 }, TestContext.Current.CancellationToken);
+        var page = layout.Layout(document.Pages[0], logical.Pages[0], TestContext.Current.CancellationToken);
+
+        // Assert: each element object knows its pages, and an unknown or empty one has none
+        Assert.Equal([0], layout.PagesOf(first));
+        Assert.Equal([1], layout.PagesOf(second));
+        Assert.Empty(layout.PagesOf(empty));
+        Assert.Empty(layout.PagesOf(new PdfObjectId(9_999, 0)));
+
+        // Assert: the letter limit cut the page and says so
+        Assert.True(page.IsTruncated);
+        Assert.True(page.IsLetterLimitReached);
+    }
+
+    /// <summary>
     ///     Describes the items and decorations of a structure page, to compare two results.
     /// </summary>
     /// <param name="page">The page.</param>
@@ -449,4 +521,27 @@ public class StructureLayoutTests
             .. page.Items.Select(item => $"{item.ReadingIndex} {item.ContentIndex} {item.Kind} {item.StructureType} {(item as PdfLayoutBlock)?.Text}"),
             .. page.Decorations.Select(decoration => $"{decoration.Kind} {decoration.Text}"),
         ];
+
+    /// <summary>
+    ///     Proves that putting letters into content order honors the token: a token that is already cancelled throws,
+    ///     and a token cancelled while the letters are read stops the ordering long before the end of a large input.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: a large list made of the same letters again and again, a cancelled token, and a list that cancels
+        // at its 300th letter
+        using var document = LayoutTestDocuments.Build(content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc"));
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        PdfLetter[] many = [.. Enumerable.Range(0, 5_000).Select(index => letters[index % letters.Count])];
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLetter>(many, source, 300);
+
+        // Act / Assert: both tokens throw the standard cancellation, the second long before the end of the input
+        Assert.Throws<OperationCanceledException>(() => StructureLayout.InContentOrder(many, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => StructureLayout.InContentOrder(cancelOnRead, source.Token));
+        Assert.InRange(cancelOnRead.Reads, 300, 600);
+    }
 }

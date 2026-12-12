@@ -111,6 +111,30 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command with --show-issues reports the issues of a damaged page and the glyphs without
+    ///     Unicode text, still prints the text, and does not fail the run.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage()
+    {
+        // Arrange: a page with an unknown operator and three glyphs of a CID font without ToUnicode
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("issues.pdf", CreateIssuesDocument());
+
+        // Act: print the text with and without the option
+        var plainExit = RunTool(folder, out var plain, "text", "issues.pdf");
+        var issuesExit = RunTool(folder, out var issues, "text", "issues.pdf", "--show-issues");
+
+        // Assert: no failure either way; the option adds the warnings and nothing else
+        Assert.Equal((0, 0), (plainExit, issuesExit));
+        Assert.Contains("--- Page 1 ---", issues, StringComparison.Ordinal);
+        Assert.Contains("Readable text", issues, StringComparison.Ordinal);
+        Assert.Contains("page 1: [Warning] ContentOperation:", issues, StringComparison.Ordinal);
+        Assert.Contains("page 1: 3 glyphs had no Unicode mapping", issues, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Warning]", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the structure command prints the tag tree of a tagged file.
     /// </summary>
     [Fact]

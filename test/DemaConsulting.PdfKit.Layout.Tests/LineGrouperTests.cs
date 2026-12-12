@@ -189,10 +189,10 @@ public class LineGrouperTests
             TestGlyphs.At("x", 10, 100, 1, actualText: "a", actualTextSpan: 0),
             TestGlyphs.At("b", 20, 100, 2),
         ];
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Act: group the words into lines
-        var lines = LineGrouper.Group(words, PdfLineOptions.Default);
+        var lines = LineGrouper.Group(words, PdfLineOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: three words, single spaces
         var line = Assert.Single(lines);
@@ -211,13 +211,13 @@ public class LineGrouperTests
         glyphs.AddRange(TestGlyphs.Run("four five", 0, 112, 20));
         glyphs.AddRange(TestGlyphs.Run("six seven", 200, 100, 40));
         glyphs.AddRange(TestGlyphs.Run("eight", 200, 112, 60));
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
         var random = new Random(42);
         var shuffled = words.OrderBy(_ => random.Next()).ToList();
 
         // Act: group both lists
-        var first = LineGrouper.Group(words, PdfLineOptions.Default);
-        var second = LineGrouper.Group(shuffled, PdfLineOptions.Default);
+        var first = LineGrouper.Group(words, PdfLineOptions.Default, TestContext.Current.CancellationToken);
+        var second = LineGrouper.Group(shuffled, PdfLineOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: identical lines, top to bottom and left to right
         Assert.Equal(["one two three", "six seven", "four five", "eight"], first.Select(line => line.Text));
@@ -242,14 +242,40 @@ public class LineGrouperTests
         // Act / Assert: each is rejected with the option's name
         foreach (var (options, name) in invalid)
         {
-            var error = Assert.Throws<ArgumentOutOfRangeException>(() => LineGrouper.Group([], options));
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => LineGrouper.Group([], options, TestContext.Current.CancellationToken));
             Assert.Equal(name, error.ParamName);
         }
 
         // Act / Assert: null arguments
-        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group(null!, defaults));
-        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([], null!));
-        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([null!], defaults));
-        Assert.Empty(LineGrouper.Group([], defaults));
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group(null!, defaults, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([], null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => LineGrouper.Group([null!], defaults, TestContext.Current.CancellationToken));
+        Assert.Empty(LineGrouper.Group([], defaults, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the grouping: a token that is already cancelled throws before any
+    ///     work, a token cancelled while the words are read throws instead of completing, and a token that is not
+    ///     cancelled gives the same lines as no token.
+    /// </summary>
+    [Fact]
+    public void LineGrouper_Group_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: the words of two lines, a cancelled token, and a list that cancels a source at its third word
+        var words = LayoutTestDocuments.Words(content => content.TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "First line of text", "second line here"));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLayoutWord>(words, source, 3);
+
+        // Act / Assert: the cancelled token throws, and so does the token cancelled while the words were read
+        Assert.ThrowsAny<OperationCanceledException>(() => LineGrouper.Group(words, PdfLineOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => LineGrouper.Group(cancelOnRead, PdfLineOptions.Default, source.Token));
+        Assert.True(cancelOnRead.Reads >= 3);
+
+        // Assert: a token that is not cancelled completes with the lines
+        Assert.Equal(
+            ["First line of text", "second line here"],
+            LineGrouper.Group(words, PdfLineOptions.Default, TestContext.Current.CancellationToken).Select(line => line.Text));
     }
 }

@@ -180,7 +180,7 @@ public class ReadingOrderDetectorTests
         var second = Region(100, 100, 200, 100, 2);
 
         // Act: order them
-        var (items, isApproximate) = ReadingOrderDetector.Order([first, second], PdfReadingOrderOptions.Default);
+        var (items, isApproximate) = ReadingOrderDetector.Order([first, second], PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: content order decides
         Assert.Equal([second, first], items);
@@ -200,8 +200,8 @@ public class ReadingOrderDetectorTests
         var d = Region(35, 20, 15, 10, 3);
 
         // Act: order them in two input orders
-        var (first, _) = ReadingOrderDetector.Order([a, b, c, d], PdfReadingOrderOptions.Default);
-        var (second, _) = ReadingOrderDetector.Order([d, c, b, a], PdfReadingOrderOptions.Default);
+        var (first, _) = ReadingOrderDetector.Order([a, b, c, d], PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken);
+        var (second, _) = ReadingOrderDetector.Order([d, c, b, a], PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the cycle is broken at the topmost item and the order is complete and identical
         Assert.Equal([a, b, c, d], first);
@@ -224,7 +224,7 @@ public class ReadingOrderDetectorTests
         };
 
         // Act: order them with a limit of two items
-        var (items, isApproximate) = ReadingOrderDetector.Order(regions, new PdfReadingOrderOptions { MaxGraphItems = 2 });
+        var (items, isApproximate) = ReadingOrderDetector.Order(regions, new PdfReadingOrderOptions { MaxGraphItems = 2 }, TestContext.Current.CancellationToken);
 
         // Assert: rows top to bottom, each left to right, flagged
         Assert.True(isApproximate);
@@ -246,7 +246,7 @@ public class ReadingOrderDetectorTests
             .. TestGlyphs.Run("first paragraph", 0, 10, 100, frame: frame)]);
 
         // Act: order the blocks
-        var (items, _) = ReadingOrderDetector.Order(blocks, PdfReadingOrderOptions.Default);
+        var (items, _) = ReadingOrderDetector.Order(blocks, PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the first paragraph (rightmost in display space) comes first
         Assert.Equal(TextFrame.FromAngle(90), ReadingOrderDetector.ReadingFrame(blocks));
@@ -354,12 +354,12 @@ public class ReadingOrderDetectorTests
         IReadOnlyList<PdfLayoutItem> none = [];
 
         // Act / Assert: each invalid value names its option; null arguments throw; no items give an empty order
-        Assert.Equal("Tolerance", Assert.Throws<ArgumentOutOfRangeException>(() => ReadingOrderDetector.Order(none, new PdfReadingOrderOptions { Tolerance = 0 })).ParamName);
-        Assert.Equal("MaxGraphItems", Assert.Throws<ArgumentOutOfRangeException>(() => ReadingOrderDetector.Order(none, new PdfReadingOrderOptions { MaxGraphItems = 0 })).ParamName);
-        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order(null!, PdfReadingOrderOptions.Default));
-        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order(none, null!));
-        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order([null!], PdfReadingOrderOptions.Default));
-        Assert.Empty(ReadingOrderDetector.Order(none, PdfReadingOrderOptions.Default).Items);
+        Assert.Equal("Tolerance", Assert.Throws<ArgumentOutOfRangeException>(() => ReadingOrderDetector.Order(none, new PdfReadingOrderOptions { Tolerance = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Equal("MaxGraphItems", Assert.Throws<ArgumentOutOfRangeException>(() => ReadingOrderDetector.Order(none, new PdfReadingOrderOptions { MaxGraphItems = 0 }, TestContext.Current.CancellationToken)).ParamName);
+        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order(null!, PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order(none, null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => ReadingOrderDetector.Order([null!], PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken));
+        Assert.Empty(ReadingOrderDetector.Order(none, PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken).Items);
     }
 
     /// <summary>
@@ -394,5 +394,65 @@ public class ReadingOrderDetectorTests
                 _ => content.Paragraph(PdfStandardFont.Helvetica, Size, 320, 530, 220, Leading, "B2 " + LayoutTestDocuments.Filler(66, 25)),
             };
         }
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the ordering: a token that is already cancelled throws before any
+    ///     work, a token cancelled while the items are read throws instead of completing, and a token that is not
+    ///     cancelled
+    ///     orders the items.
+    /// </summary>
+    [Fact]
+    public void ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: the blocks of three separate paragraphs, a cancelled token, and a list that cancels at its second item
+        var items = LayoutTestDocuments.Analyze(content => content
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "First block")
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 500, Leading, "Second block")
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 300, Leading, "Third block")).Items;
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLayoutItem>(items, source, 2);
+
+        // Act / Assert: the cancelled token throws, and so does the token cancelled while the items were read
+        Assert.Equal(3, items.Count);
+        Assert.ThrowsAny<OperationCanceledException>(() => ReadingOrderDetector.Order(items, PdfReadingOrderOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => ReadingOrderDetector.Order(cancelOnRead, PdfReadingOrderOptions.Default, source.Token));
+
+        // Assert: a token that is not cancelled orders the items
+        var (ordered, isApproximate) = ReadingOrderDetector.Order(items, PdfReadingOrderOptions.Default, TestContext.Current.CancellationToken);
+        Assert.Equal(["First block", "Second block", "Third block"], ordered.OfType<PdfLayoutBlock>().Select(block => block.Text));
+        Assert.False(isApproximate);
+    }
+
+    /// <summary>
+    ///     Proves that the approximate ordering of a page beyond the item limit honors the token: a token that is
+    ///     already cancelled throws, a token cancelled while the items are sorted throws before the sort ends, and a
+    ///     token that is not cancelled orders the items by their content keys.
+    /// </summary>
+    [Fact]
+    public void ReadingOrderDetector_Order_ApproximatePath_CancelledWhileSorting()
+    {
+        // Arrange: 2,000 regions at one place, so the sort compares their content keys, a cancelled token, and a list
+        // that cancels once the items have been measured and the sort has begun
+        PdfLayoutItem[] regions = [.. Enumerable.Range(0, 2_000).Select(slot => Region(10, 10, 20, 20, slot))];
+        var options = new PdfReadingOrderOptions { MaxGraphItems = 2 };
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLayoutItem>(regions, source, (3 * regions.Length) + 10);
+
+        // Act / Assert: both tokens throw the standard cancellation
+        Assert.Throws<OperationCanceledException>(() => ReadingOrderDetector.Order(regions, options, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => ReadingOrderDetector.Order(cancelOnRead, options, source.Token));
+
+        // Assert: the sort stopped soon after the cancellation instead of running to its end
+        Assert.InRange(cancelOnRead.Reads, (3 * regions.Length) + 10, (3 * regions.Length) + 3_000);
+
+        // Assert: a token that is not cancelled gives the approximate order, by content key
+        var (ordered, isApproximate) = ReadingOrderDetector.Order(regions, options, TestContext.Current.CancellationToken);
+        Assert.True(isApproximate);
+        Assert.Equal(Enumerable.Range(0, regions.Length), ordered.Select(item => item.ContentKey.Slot));
     }
 }

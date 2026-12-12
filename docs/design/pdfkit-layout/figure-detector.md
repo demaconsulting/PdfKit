@@ -82,6 +82,9 @@ direction and cannot cause a cycle; the content order places the label after the
 the option for values outside the ranges above and for a page width or height that is not finite and positive.
 `PdfDisplayRectangle` values are always finite, so the clipping arithmetic is defined.
 
+**Cancellation.** `Detect` takes an optional `CancellationToken` (default none) and polls it before its work and before
+it classifies each image. `OperationCanceledException` propagates unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `LayoutGlyph` (letter, content index, `FindArtifact`), `SpatialGrid`, `LayoutGeometry.Median`,

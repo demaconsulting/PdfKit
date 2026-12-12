@@ -1,0 +1,193 @@
+using System.Collections.ObjectModel;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     Turns the defects the content interpreter reports into <see cref="PdfExtractionIssue"/> values, and builds the
+///     issues the extractors create themselves (font defects, unmapped glyphs, limits), so that the text extractor and
+///     the image extractor describe the same defect in the same way.
+/// </summary>
+/// <remarks>
+///     Keeping the mapping in one place makes the grouping of <see cref="PdfContentIssueKind"/> into
+///     <see cref="PdfExtractionIssueKind"/> reviewable as one table (see the design of the text extractor) and
+///     guarantees that the image pass of a page does not describe a defect differently from the text pass. All
+///     members are stateless and thread-safe.
+/// </remarks>
+internal static class ExtractionIssueMapper
+{
+    /// <summary>
+    ///     The context key that names the original kind of a content or structure issue.
+    /// </summary>
+    internal const string SourceKey = "source";
+
+    /// <summary>
+    ///     Maps an issue reported by the content interpreter.
+    /// </summary>
+    /// <remarks>
+    ///     The "font has defects" summary the interpreter reports once per font load (an issue that carries
+    ///     <see cref="PdfContentIssue.Font"/>) names only the first warning and is not reported again by the
+    ///     interpreter on later pages, so extractors report every warning of the font themselves (see
+    ///     <see cref="FromFontWarning"/>) and this method returns null for the summary.
+    /// </remarks>
+    /// <param name="issue">The interpreter's issue.</param>
+    /// <param name="pageIndex">The zero-based index of the page that was run.</param>
+    /// <returns>The extraction issue, or null for the interpreter's font summary.</returns>
+    internal static PdfExtractionIssue? FromContent(PdfContentIssue issue, int pageIndex)
+    {
+        // The font summary is replaced by one issue per font warning
+        if (issue.Font is not null)
+        {
+            return null;
+        }
+
+        // Group the fine-grained kinds by what the consumer can do about them
+        var (kind, severity) = issue.Kind switch
+        {
+            PdfContentIssueKind.SyntaxError or PdfContentIssueKind.UnexpectedToken or PdfContentIssueKind.OperandsWithoutOperator
+                or PdfContentIssueKind.TooManyOperands or PdfContentIssueKind.OperatorTooLong or PdfContentIssueKind.InlineImageEndNotFound =>
+                (PdfExtractionIssueKind.ContentSyntax, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.UnknownOperator or PdfContentIssueKind.OperandMismatch or PdfContentIssueKind.OperatorOutOfContext
+                or PdfContentIssueKind.UnbalancedRestore or PdfContentIssueKind.StateDepthExceeded or PdfContentIssueKind.UnbalancedMarkedContent =>
+                (PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.MissingResource => (PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.FontError when issue.LimitName is not null => (PdfExtractionIssueKind.UnreadableStream, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.FontError => (PdfExtractionIssueKind.FontDefect, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.RecursiveForm or PdfContentIssueKind.RecursionDepthExceeded =>
+                (PdfExtractionIssueKind.RecursiveContent, PdfExtractionIssueSeverity.Warning),
+            PdfContentIssueKind.OperationLimitReached => (PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error),
+            PdfContentIssueKind.UnreadableContent => (PdfExtractionIssueKind.UnreadableStream, PdfExtractionIssueSeverity.Error),
+            PdfContentIssueKind.IssueLimitReached => (PdfExtractionIssueKind.IssueLimitReached, PdfExtractionIssueSeverity.Warning),
+            _ => (PdfExtractionIssueKind.Other, PdfExtractionIssueSeverity.Warning),
+        };
+
+        return new PdfExtractionIssue(kind, severity, issue.Message)
+        {
+            PageIndex = pageIndex,
+            Location = issue.Location,
+            ObjectId = issue.Location?.Scope.ObjectId,
+            FontResourceName = issue.FontResourceName,
+            LimitName = issue.LimitName,
+            LimitValue = issue.LimitValue,
+            Context = CreateContext(SourceKey, issue.Kind.ToString()),
+        };
+    }
+
+    /// <summary>
+    ///     Creates the issue for one warning of a font.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null when unknown.</param>
+    /// <param name="warning">The warning, one of <see cref="PdfDocumentFont.Warnings"/>.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="location">Where the font was first selected or used on the page, or null.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.FontDefect"/> warning.</returns>
+    internal static PdfExtractionIssue FromFontWarning(
+        PdfDocumentFont font,
+        PdfName? resourceName,
+        string warning,
+        int pageIndex,
+        PdfContentLocation? location) =>
+        new(PdfExtractionIssueKind.FontDefect, PdfExtractionIssueSeverity.Warning, $"{DescribeFont(font, resourceName)}: {warning}")
+        {
+            PageIndex = pageIndex,
+            Location = location,
+            FontResourceName = resourceName,
+            FontName = GetFontName(font),
+        };
+
+    /// <summary>
+    ///     Creates the issue that summarizes the glyphs of one font that have no Unicode text.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null when unknown.</param>
+    /// <param name="count">The number of unmapped glyphs; at least 1.</param>
+    /// <param name="pageIndex">The zero-based index of the page, or null for a document-level summary.</param>
+    /// <param name="location">Where the first unmapped glyph was shown, or null.</param>
+    /// <returns>An <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
+    internal static PdfExtractionIssue CreateUnmappedGlyphs(
+        PdfDocumentFont font,
+        PdfName? resourceName,
+        int count,
+        int? pageIndex,
+        PdfContentLocation? location)
+    {
+        var glyphs = count == 1 ? "1 glyph had" : $"{count} glyphs had";
+        return new PdfExtractionIssue(
+            PdfExtractionIssueKind.UnmappedGlyphs,
+            PdfExtractionIssueSeverity.Warning,
+            $"{DescribeFont(font, resourceName)}: {glyphs} no Unicode mapping ({font.GetUnmappedReason()})")
+        {
+            PageIndex = pageIndex,
+            Location = location,
+            FontResourceName = resourceName,
+            FontName = GetFontName(font),
+            Count = count,
+        };
+    }
+
+    /// <summary>
+    ///     Creates the issue that names a limit that was reached.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <param name="limitName">The name of the option that configures the limit.</param>
+    /// <param name="limitValue">The configured value.</param>
+    /// <param name="pageIndex">The zero-based index of the page, or null for a document-level issue.</param>
+    /// <param name="location">Where the limit was reached, or null.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> error.</returns>
+    internal static PdfExtractionIssue CreateLimitReached(string message, string limitName, long limitValue, int? pageIndex, PdfContentLocation? location) =>
+        new(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, message)
+        {
+            PageIndex = pageIndex,
+            Location = location,
+            LimitName = limitName,
+            LimitValue = limitValue,
+        };
+
+    /// <summary>
+    ///     Creates the issue that says the budget of issues was spent.
+    /// </summary>
+    /// <param name="limit">The configured budget.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <returns>An <see cref="PdfExtractionIssueKind.IssueLimitReached"/> warning.</returns>
+    internal static PdfExtractionIssue CreateIssueLimitReached(int limit, int pageIndex) =>
+        new(
+            PdfExtractionIssueKind.IssueLimitReached,
+            PdfExtractionIssueSeverity.Warning,
+            $"More than {limit} issues were found; later issues are not reported.")
+        {
+            PageIndex = pageIndex,
+            LimitName = nameof(PdfTextExtractionOptions.MaxIssues),
+            LimitValue = limit,
+        };
+
+    /// <summary>
+    ///     Creates a context with one entry.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>A read-only dictionary holding the entry.</returns>
+    internal static IReadOnlyDictionary<string, string> CreateContext(string key, string value) =>
+        new ReadOnlyDictionary<string, string>(new Dictionary<string, string> { [key] = value });
+
+    /// <summary>
+    ///     Describes a font for the start of a message: <c>font F2 (ABCDEF+Arial)</c>.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null.</param>
+    /// <returns>The description, with the parts that are known.</returns>
+    internal static string DescribeFont(PdfDocumentFont font, PdfName? resourceName)
+    {
+        var name = GetFontName(font);
+        var resource = resourceName is null ? string.Empty : $" {resourceName.Value}";
+        var baseFont = name is null ? string.Empty : $" ({name})";
+        return $"font{resource}{baseFont}";
+    }
+
+    /// <summary>
+    ///     Gets the base font name of a font for <see cref="PdfExtractionIssue.FontName"/>.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <returns>The base font name with its subset tag, or null when the font has none.</returns>
+    internal static string? GetFontName(PdfDocumentFont font) => font.BaseFontName.Length == 0 ? null : font.BaseFontName;
+}

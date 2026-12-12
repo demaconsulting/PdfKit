@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.FileScope;
+using DemaConsulting.PdfKit.Tool.Cli;
 using DemaConsulting.PdfKit.Tool.Commands;
 using static DemaConsulting.PdfKit.Tool.Tests.Commands.CommandTestSupport;
 
@@ -27,6 +28,7 @@ namespace DemaConsulting.PdfKit.Tool.Tests.Commands;
 /// <summary>
 ///     Unit tests for the <see cref="TextCommand"/> class.
 /// </summary>
+[Collection("Sequential")]
 public class TextCommandTests
 {
     /// <summary>
@@ -153,6 +155,94 @@ public class TextCommandTests
         // Act / Assert: page 2 does not exist
         var exception = Assert.Throws<ArgumentException>(() => Run(folder, TextCommand.Run, path, "--pages", "2"));
         Assert.Contains("out of range", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the show-issues option writes the issues of a page to stderr, as warnings that do not change the
+    ///     exit code, and leaves stdout with the text alone.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout()
+    {
+        // Arrange: a page with an unknown operator and three glyphs without Unicode text, and the console captured
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("issues.pdf", CreateIssuesDocument());
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errorWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errorWriter);
+            using var context = Context.Create([]);
+
+            // Act: run the command with the option
+            TextCommand.Run(context, [path, "--show-issues"]);
+
+            // Assert: stdout holds the text and no issue; stderr holds the warnings; the run did not fail
+            Assert.Equal(0, context.ExitCode);
+            var stdout = outWriter.ToString();
+            var stderr = errorWriter.ToString();
+            Assert.Contains("--- Page 1 ---", stdout, StringComparison.Ordinal);
+            Assert.Contains("Readable text", stdout, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Warning]", stdout, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unicode mapping", stdout, StringComparison.Ordinal);
+            Assert.Contains("page 1: [Warning] ContentOperation:", stderr, StringComparison.Ordinal);
+            Assert.Contains("page 1: [Warning] UnmappedGlyphs: font F2 (CidFont): 3 glyphs had no Unicode mapping", stderr, StringComparison.Ordinal);
+            Assert.Contains("page 1: 3 glyphs had no Unicode mapping", stderr, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the show-issues option also reports the issues and the unmapped glyph count of the content-order
+    ///     text of the raw option.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount()
+    {
+        // Arrange: a page with three glyphs without Unicode text
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("issues.pdf", CreateIssuesDocument());
+
+        // Act: run the command with --raw and --show-issues
+        var (output, exitCode) = Run(folder, TextCommand.Run, path, "--raw", "--show-issues");
+
+        // Assert: the text, the issues, and the count; no failure
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Readable text", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: [Warning] UnmappedGlyphs:", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: [Warning] ContentOperation:", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 3 glyphs had no Unicode mapping", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that without the show-issues option no issue is reported, in reading order and raw.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_ShowIssuesAbsent_NoIssueOutput()
+    {
+        // Arrange: the same page with issues
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("issues.pdf", CreateIssuesDocument());
+
+        // Act: run the command without the option, in both modes
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path);
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw");
+
+        // Assert: only the text of the page
+        Assert.Equal((0, 0), (readingExit, rawExit));
+        foreach (var output in new[] { reading, raw })
+        {
+            Assert.Contains("Readable text", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Warning]", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Unicode mapping", output, StringComparison.Ordinal);
+        }
     }
 
     /// <summary>

@@ -58,14 +58,20 @@ internal static class WordGrouper
     /// </summary>
     /// <param name="glyphs">The glyphs of a page (normally from <see cref="LayoutGlyph.Project"/>); must not be null or hold null.</param>
     /// <param name="options">The word options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the grouping; polled before each row of glyphs.</param>
     /// <returns>The words, ordered by content index (then by direction, baseline, and position along the baseline).</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static IReadOnlyList<PdfLayoutWord> Group(IReadOnlyList<LayoutGlyph> glyphs, PdfWordOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutWord> Group(
+        IReadOnlyList<LayoutGlyph> glyphs,
+        PdfWordOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (glyphs.Any(glyph => glyph is null))
         {
             throw new ArgumentNullException(nameof(glyphs), "A glyph is null.");
@@ -80,6 +86,7 @@ internal static class WordGrouper
         {
             foreach (var row in Rows(direction, options))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 words.AddRange(SplitRow(row, context));
             }
         }

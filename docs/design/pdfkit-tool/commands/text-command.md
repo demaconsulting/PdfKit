@@ -4,7 +4,8 @@
 
 `TextCommand` implements the `text` command. Its responsibility is to print the text of a PDF file page by page, in
 reading order by default (without page decorations unless `--include-decorations` is given) or in content order with
-`--raw`, for all pages or for the pages named by `--pages`.
+`--raw`, for all pages or for the pages named by `--pages`. With `--show-issues` it also reports, as warnings on
+stderr, what the extraction found wrong or tolerated on each printed page.
 
 #### Data Model
 
@@ -12,7 +13,7 @@ reading order by default (without page decorations unless `--include-decorations
 
 - `Name` — the public constant `"text"`, the command name as the user types it.
 - `ValueOptions` — the private array `["--pages", "--password"]`.
-- `FlagOptions` — the private array `["--raw", "--include-decorations"]`.
+- `FlagOptions` — the private array `["--raw", "--include-decorations", "--show-issues"]`.
 
 #### Key Methods
 
@@ -23,8 +24,8 @@ reading order by default (without page decorations unless `--include-decorations
 - *Returns*: `void`.
 - *Preconditions*: `context` is non-null.
 - *Postconditions*: For each selected page, the separator line `--- Page N ---` (one-based `N`),
-  the text of the page, and an empty line have been written through `Context.WriteLine`; the file
-  is unchanged.
+  the text of the page, and an empty line have been written through `Context.WriteLine`; with `--show-issues` the
+  issues have been written through `Context.WriteWarning`; the file is unchanged.
 
 Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single input path with
 `RequireSingleInput`; (2) open the document with `PdfFile.Open` and the `--password` value; (3)
@@ -35,7 +36,16 @@ twice is printed once; (4) with `--raw`, write each selected page with the text 
 `PdfLayoutAnalyzer.Analyze` (PdfKitLayout) once with `PdfLayoutOptions.PageIndexes` set to the
 selected indexes and write each returned page with `GetText()`, or with `GetTextWithDecorations` when
 `--include-decorations` is given. The layout analyzer follows the
-tag tree when the document has a usable one and the page geometry otherwise.
+tag tree when the document has a usable one and the page geometry otherwise. (6) With `--show-issues`, after the text
+of each page (and, in reading order, first the issues of the document that belong to no page, under the scope
+`document`) call `WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`,
+`PdfLayoutPage` otherwise).
+
+**WriteIssues**: Writes the issues of a scope as warnings, one `Context.WriteWarning` line each in the form
+`page N: [Severity] Kind: Message` (`document: ...` for the document), followed, when the unmapped glyph count is
+positive, by `page N: K glyphs had no Unicode mapping`. The format is for people, not for scripts. The warnings go to
+stderr (and the log), so stdout holds the text alone, and they do not set the error state, so the exit code is
+unchanged. Nothing is written without `--show-issues`.
 
 **GetTextWithDecorations**: Returns the text of a layout page with its decorations kept in their reading position. The
 text of each body block (in reading order) is the starting list; the decoration blocks, ordered by display top then
@@ -62,9 +72,12 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
   `--raw` flag.
 - **PdfFile** — opens the document.
 - **PageRangeParser** — parses the `--pages` range list.
-- **Context** — receives every output line through `WriteLine`.
-- **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text.
-- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` for the reading-order text.
+- **Context** — receives every output line through `WriteLine` and, with `--show-issues`, every issue line through
+  `WriteWarning`.
+- **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text, `PdfPageText.Issues` and
+  `UnmappedGlyphCount`, and `PdfExtractionIssue`.
+- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` for the reading-order text, and
+  `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, and `PdfLayoutDocument.Issues` for the issues.
 
 #### Callers
 

@@ -8,7 +8,7 @@ package PdfKitLayout_LayoutGeometry {
     private import PdfKitCore_PdfName::*;
 
     part def LayoutGeometry {
-        doc /* The shared geometry of layout analysis: projects each extracted letter into the frame of its text direction (the direction of its advance on the displayed page, bucketed by a tolerance) with its box, baseline, size, font name and style, text class, replacement span, and outermost artifact sequence, bounding hostile values; finds neighbors with a uniform grid that caps the candidates and the work per query; and provides the robust statistics (median, weighted mode, exact two-means split), option checks, and the public font statistics record shared by the other layout units. */
+        doc /* The shared geometry of layout analysis: projects each extracted letter into the frame of its text direction (the direction of its advance on the displayed page, bucketed by a tolerance) with its box, baseline, size, font name and style, text class, replacement span, and outermost artifact sequence, bounding hostile values; finds neighbors with a uniform grid that caps the candidates and the work per query; and provides the robust statistics (median, weighted mode, exact two-means split), option checks, and the public font statistics record shared by the other layout units; polls a cancellation token while it projects letters. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

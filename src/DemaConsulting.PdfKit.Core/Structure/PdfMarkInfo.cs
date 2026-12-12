@@ -5,7 +5,7 @@ namespace DemaConsulting.PdfKit;
 ///     the document claims to be a tagged PDF and whether its tags may be unreliable.
 /// </summary>
 /// <remarks>
-///     Read by <see cref="PdfStructureTree.Read"/>. Entries that are missing or not booleans read as
+///     Read by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>. Entries that are missing or not booleans read as
 ///     <see langword="false"/>. An immutable value, thread-safe.
 /// </remarks>
 /// <param name="IsPresent">Whether the catalog has a <c>/MarkInfo</c> dictionary.</param>

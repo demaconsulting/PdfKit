@@ -32,7 +32,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
 `PdfContentIssue` is a public sealed positional record (`Kind`, `Message`, `Offset` with -1 for none,
 `OperationIndex` with -1 for none) with the init-only `Location` (`PdfContentLocation?` of the Interpretation
 subsystem's PdfContentDevice unit), which the parser leaves null and content interpretation sets when it reports the
-issue. `PdfContentIssueKind` is a public enumeration of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`,
+issue. It also has optional init-only context members that only the interpreter sets (parser issues leave them null):
+`Font` (the `PdfDocumentFont` of the interpreter's one-line "font has defects" issue, whose `Warnings` list every
+defect), `FontResourceName` (the font's resource name, a `PdfName`), `LimitName` (the name of the option that
+configures the limit an issue reports), and `LimitValue` (its configured value). `PdfContentIssueKind` is a public
+enumeration of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`,
 `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and `InlineImageEndNotFound`, and the others
 (`UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`, `StateDepthExceeded`,
 `UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`, `RecursionDepthExceeded`,

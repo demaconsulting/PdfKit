@@ -68,14 +68,20 @@ internal static partial class BlockSegmenter
     /// </summary>
     /// <param name="lines">The lines of a page (normally from <see cref="LineGrouper.Group"/>); must not be null or hold null.</param>
     /// <param name="options">The block options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the segmentation; polled every 256 lines.</param>
     /// <returns>The blocks, ordered by direction, then top to bottom, then along the baseline, then by content index.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a line is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static IReadOnlyList<PdfLayoutBlock> Segment(IReadOnlyList<PdfLayoutLine> lines, PdfBlockOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutBlock> Segment(
+        IReadOnlyList<PdfLayoutLine> lines,
+        PdfBlockOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (lines.Any(line => line is null))
         {
             throw new ArgumentNullException(nameof(lines), "A line is null.");
@@ -85,7 +91,7 @@ internal static partial class BlockSegmenter
         var blocks = new List<PdfLayoutBlock>();
         foreach (var direction in lines.GroupBy(line => line.Frame.Angle).OrderBy(group => group.Key))
         {
-            blocks.AddRange(SegmentDirection([.. direction], options));
+            blocks.AddRange(SegmentDirection([.. direction], options, cancellationToken));
         }
 
         // Order the blocks by direction, then top to bottom and along the baseline in their frame
@@ -98,8 +104,9 @@ internal static partial class BlockSegmenter
     /// </summary>
     /// <param name="lines">The lines of one direction.</param>
     /// <param name="options">The block options.</param>
+    /// <param name="cancellationToken">The token that cancels the segmentation.</param>
     /// <returns>The blocks of the direction.</returns>
-    private static List<PdfLayoutBlock> SegmentDirection(List<PdfLayoutLine> lines, PdfBlockOptions options)
+    private static List<PdfLayoutBlock> SegmentDirection(List<PdfLayoutLine> lines, PdfBlockOptions options, CancellationToken cancellationToken)
     {
         // Order the lines and index them in a grid for bounded neighbor queries
         lines.Sort(CompareLines);
@@ -115,6 +122,11 @@ internal static partial class BlockSegmenter
         var ratios = new List<double>();
         for (var index = 0; index < lines.Count; index++)
         {
+            if ((index & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             next[index] = -1;
             var below = Candidate(lines, grid, index, downward: true, options);
             if (below >= 0 && Candidate(lines, grid, below, downward: false, options) == index)
@@ -130,6 +142,11 @@ internal static partial class BlockSegmenter
         var blocks = new List<PdfLayoutBlock>();
         for (var index = 0; index < lines.Count; index++)
         {
+            if ((index & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (hasPrevious[index])
             {
                 continue;

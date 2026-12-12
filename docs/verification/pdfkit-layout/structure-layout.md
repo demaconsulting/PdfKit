@@ -16,6 +16,8 @@ N/A - standard test environment; the tagged pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while the unit runs, ends it with `OperationCanceledException`; the structure
+  layout also knows the pages of each indirect element and reports the letter limit.
 - Paragraph-like elements give one block in logical line order; containers give blocks per run of their own text; a
   cell holding paragraphs gives the paragraphs.
 - Figures carry their image, alternate description, text, and letters; images under other elements become figures;
@@ -76,9 +78,24 @@ This scenario is tested by `StructureLayout_Layout_LetterLimit_FirstLettersKeptA
 extraction order, each once; location paths compare element by element, a prefix first. This scenario is tested by
 `StructureLayout_InContentOrder_ShuffledLetters_ContentOrder`.
 
+**StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled**: a large list of letters is put in content
+order with a cancelled token (throws), and with a list that cancels a source at its 300th letter (throws after about
+512 letters, long before the end). This scenario is tested by
+`StructureLayout_InContentOrder_CancelledToken_ThrowsOperationCanceled`.
+
 **StructureLayout_Layout_SamePageTwice_IdenticalItems**: laying out the tagged article twice gives identical items and
 decorations. This scenario is tested by `StructureLayout_Layout_SamePageTwice_IdenticalItems`.
 
 **StructureLayout_Layout_InvalidArguments_Throws**: null roots, root entries, settings, page, or logical page throw
 `ArgumentNullException`; the logical page of another page throws `ArgumentException`; an empty page gives no items.
 This scenario is tested by `StructureLayout_Layout_InvalidArguments_Throws`.
+
+**StructureLayout_Layout_CancelledToken_ThrowsOperationCanceled**: a cancelled token makes the constructor and `Layout`
+throw `OperationCanceledException`; a list of roots that cancels a source at its first read makes the constructor throw;
+a token that is not cancelled lays the page out. This scenario is tested by
+`StructureLayout_Layout_CancelledToken_ThrowsOperationCanceled`.
+
+**StructureLayout_PagesOf_ElementObjects_PagesWithContent**: in a two-page document each of two elements reports its own
+page, an element without content and an unknown object report none, and a letter limit of 5 marks the first page as
+truncated with `IsLetterLimitReached`. This scenario is tested by
+`StructureLayout_PagesOf_ElementObjects_PagesWithContent`.

@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
@@ -22,6 +24,53 @@ internal static class LayoutGeometry
     ///     floating-point noise or by less than 0.05 point count as one size.
     /// </summary>
     internal const int ModeDigits = 1;
+
+    /// <summary>
+    ///     Throws when the token is cancelled, checking only every 256th step of a loop so the check stays cheap.
+    /// </summary>
+    /// <param name="step">The zero-based step of the loop.</param>
+    /// <param name="cancellationToken">The token to check.</param>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled at a checked step.</exception>
+    internal static void Poll(int step, CancellationToken cancellationToken)
+    {
+        if ((step & 0xFF) == 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>
+    ///     Sorts a list in place by a comparison that must be a total order, polling the token while it sorts.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="List{T}.Sort(Comparison{T})"/> wraps an exception its comparison throws in an
+    ///     <see cref="InvalidOperationException"/>, so the cancellation is unwrapped and thrown as it was.
+    /// </remarks>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="list">The list to sort.</param>
+    /// <param name="comparison">The comparison of two elements.</param>
+    /// <param name="cancellationToken">The token polled every 1,024 comparisons.</param>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    internal static void SortPolling<T>(List<T> list, Comparison<T> comparison, CancellationToken cancellationToken)
+    {
+        var comparisons = 0;
+        try
+        {
+            list.Sort((first, second) =>
+            {
+                if ((++comparisons & 0x3FF) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                return comparison(first, second);
+            });
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is OperationCanceledException cancelled)
+        {
+            ExceptionDispatchInfo.Capture(cancelled).Throw();
+        }
+    }
 
     /// <summary>
     ///     Returns the median of a set of values.

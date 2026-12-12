@@ -8,7 +8,10 @@ Each test drives the subsystem through its public interface, `PdfContentInterpre
 `RecordingContentDevice` test double records every event in its own list and as a line in an ordered log, so tests can
 check both the events and their order. Pages are built with the *Content* subsystem's builder, saved, and reopened with
 the *Document* subsystem, or written by the independent `PdfTestFileBuilder`; fonts are decoded by the *Fonts*
-subsystem. These are the subsystem's documented dependencies and are used as they are.
+subsystem. These are the subsystem's documented dependencies and are used as they are. Cancellation is tested with the
+`CancelAfterContentDevice` test double, which cancels a `CancellationTokenSource` after it has been shown a given number
+of operations and counts the operations and the content runs begun and ended; the test asserts counts within the polling
+interval, never timing.
 
 ### Test Environment
 
@@ -42,6 +45,10 @@ fonts of the `SyntheticFontBuilder` test helper.
 - Fifty fonts sharing a compressed ToUnicode CMap decode it once within the font limit, while fonts with copies of
   their own beyond the limit are reported naming it and show their text through their encoding.
 - The location of a glyph addresses the operation to remove from the page's operations.
+- A cancelled token ends the run of a page of nested forms with `OperationCanceledException` within the polling
+  interval of operations, with the open runs not ended, and the same interpreter then runs every operation of the page.
+- The issues of a run carry their context for a device: the issue of a font with defects carries the font and its
+  resource name, and the issue that stops a run at a limit names the limit and its configured value.
 
 ### Test Scenarios
 
@@ -123,3 +130,14 @@ scenario is tested by `InterpretationSubsystem_SharedFontStreams_FontLimitBound`
 **InterpretationSubsystem_Location_AddressesEditableOperation**: removing the operation at the location of glyph B
 from the page's operations and storing them leaves only A, at the same origin. This scenario is tested by
 `InterpretationSubsystem_Location_AddressesEditableOperation`.
+
+**InterpretationSubsystem_Cancellation_AcrossForms** (boundary, error path): a page that draws a form ten times, each
+drawing a second form ten times whose content is a line of three operations (410 operations in all), run with a device
+that cancels the token after 50 operations throws `OperationCanceledException` after between 50 and 50 plus the polling
+interval of operations, with more content runs begun than ended; the same interpreter run again without cancellation
+shows all 410 operations. This scenario is tested by `InterpretationSubsystem_Cancellation_AcrossForms`.
+
+**InterpretationSubsystem_IssueContext_LimitAndFontReported** (error path): a page showing three glyphs of a font whose
+`/Widths` holds names, interpreted with a glyph limit of 2, reports a font issue that carries the font the glyphs are
+shown in and its resource name `F1`, and a limit issue that names `MaxGlyphs` and the value 2. This scenario is tested
+by `InterpretationSubsystem_IssueContext_LimitAndFontReported`.

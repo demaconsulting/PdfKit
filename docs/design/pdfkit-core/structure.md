@@ -43,7 +43,9 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree. Properties: `Document`, `MarkInfo`
+- *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree; `Read(PdfDocument,
+  PdfStructureReadOptions?, CancellationToken)` honors a cancellation token.
+  Properties: `Document`, `MarkInfo`
   (`PdfMarkInfo`: `IsPresent`, `Marked`, `Suspects`, `UserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
   `Children`, `RoleMap`, `Namespaces`, `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`,
   `Issues`, and `IsUsable`. Methods: `EnumerateElements()`, `GetStandardType(PdfName, PdfStructureNamespace?)`,
@@ -51,7 +53,8 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
   MCID, a form stream and MCID, an annotation, a letter, and an image. `PdfStructureReadOptions` has `MaxDepth` (256)
   and `MaxNodes` (1,048,576).
 - *Constraints*: Never throws for a malformed tree (problems become issues); `ArgumentNullException` and
-  `ArgumentOutOfRangeException` for invalid arguments, `ObjectDisposedException` when the document is disposed, and
+  `ArgumentOutOfRangeException` for invalid arguments, `ObjectDisposedException` when the document is disposed,
+  `OperationCanceledException` (no tree) when the token is cancelled, and
   `PdfFormatException` only when the catalog or the page tree cannot be loaded. Not thread-safe (lookups load objects
   and fill caches), like the document.
 
@@ -81,23 +84,29 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)` extracts the page and links it;
+  `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?, CancellationToken)` honors a cancellation token;
   `Link(tree, page, PdfPageText, images, annotations)` links the caller's results. Properties: `Tree`, `Page`, `Text`,
   `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
   `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
-  `EmptyReferences`, and `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`). Methods: `GetLetters` and
+  `EmptyReferences`, `Coverage` (`PdfStructureCoverage`: the counts and `TextCoverage`), and `Issues` (the page's
+  `PdfExtractionIssue` values: the text pass's issues plus the image pass's issues the text pass did not report;
+  structure-tree issues are not included, see `PdfStructureTree.Issues`). Methods: `GetLetters` and
   `GetImages` of a marked-content reference, an object reference, or an element; `GetAnnotation` of an object
   reference; `GetAnnotations` and `GetText` of an element (with an overload telling truncation); and `FindElement` of a
   letter, image, or annotation. `PdfStructureContentOptions` has `Text` and `Images` extraction options.
 - *Constraints*: `ArgumentNullException` for null arguments, `ArgumentException` for a page of another document and
   invalid text options, `ArgumentOutOfRangeException` for a negative text limit, `ObjectDisposedException` when the
-  document is disposed; never throws for malformed structure or content. Not thread-safe.
+  document is disposed, `OperationCanceledException` when the token is cancelled; never throws for malformed structure
+  or content. Not thread-safe.
 
 **PdfLogicalStructure**: the logical reading order.
 
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`.
-  Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, and on
+- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`, each
+  with an overload that takes the options and a trailing `CancellationToken`.
+  Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`,
+  `Issues`, `UnmappedGlyphCount`, and on
   request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and
   `IsTruncated`; `EnumerateElements()`. `PdfLogicalElement` has `Element`, `Type`, `StandardType`, `HeadingLevel`,
   `Depth`, `Parent`, `Children`, `Content`, `PageIndexes`, `AlternateDescription`, `ActualText`, `Language`, and
@@ -106,16 +115,18 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
   `Structure`, `Content`, `MaxTextLength` (16,000,000), `MinimumCoverage` (0.9), and `IncludeArtifacts` (false).
 - *Constraints*: `ArgumentNullException`, `ArgumentException` (a page without a document, invalid text options), and
   `ArgumentOutOfRangeException` (options out of range); `ObjectDisposedException` and the document's
-  `PdfFormatException` propagate. Reading is not thread-safe; the result may be read from several threads.
+  `PdfFormatException` propagate; `OperationCanceledException` (no result) when the token is cancelled. Reading is not
+  thread-safe; the result may be read from several threads.
 
 **Consumed interfaces**:
 
 - `PdfDocument` (`Catalog`, `Pages`, `Resolve`, the internal `FindPageIndex`), `PdfPage`, `PdfAnnotation`,
   `PdfRectangle`, `NameTreeReader` (the ID tree and tolerant resolution), and `NumberTreeReader` (the parent tree)
   from the *Document* subsystem.
-- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfTextExtractor`, and `PdfImageExtractor` (*Extraction* subsystem),
-  and `PdfMarkedContent`, `PdfContentScope`, and `PdfContentLocation` (*Interpretation* subsystem), to extract a page
-  and classify its content by its marked content.
+- `PdfLetter`, `PdfPageText`, `PdfPageImage`, `PdfExtractionIssue`, `PdfTextExtractor`, and `PdfImageExtractor`
+  (*Extraction* subsystem), and `PdfMarkedContent`, `PdfContentScope`, `PdfContentLocation`, and
+  `PdfContentInterpreter` (*Interpretation* subsystem), to extract a page and classify its content by its marked
+  content.
 - The object model (*Objects* subsystem).
 
 ### Design
@@ -154,7 +165,9 @@ dictionaries back to the elements read by identity, so elements not reached by t
 image's element is found from the innermost enclosing marked-content sequence that is an `/Artifact` (no element) or has
 an MCID in a page or form content stream (`ContentOwnerKey`).
 
-**Content linking.** `PdfStructureContent.Link` extracts the page (two interpreter passes) and matches its content with
+**Content linking.** `PdfStructureContent.Link` extracts the page (two interpreter passes: the text pass through
+`PdfTextExtractor.Extract` and an image pass through its own `PdfImageExtractor`, so that the image pass's issues can be
+read) and matches its content with
 the tree's references to the page, which the tree indexed by page while it was read:
 
 1. Each letter and drawn image is classified by the innermost enclosing marked-content sequence that is an `/Artifact`
@@ -167,6 +180,19 @@ the tree's references to the page, which the tree indexed by page while it was r
 3. What is left is reported: unreferenced letters, images, and annotations, and references that found nothing (also
    those into annotation appearance streams, which page extraction does not run, a documented limitation).
 4. Reverse lookups go through the owning reference first and the parent tree second.
+
+**Diagnostics.** The issues of a page's content (content and font defects, glyphs without Unicode text, limits) are not
+lost in the linking: `PdfStructureContent.Issues` holds the text pass's extraction issues plus the image pass's issues
+the text pass did not report (the two passes run the same content, so most issues would only repeat, but the text pass
+can stop early at its text limit while the image pass runs on, so a later defect is found by the image pass alone; a
+limit is the same issue by its name, any other by its kind, message, location, font, and object), and
+`PdfLogicalPage.Issues` and `PdfLogicalPage.UnmappedGlyphCount` expose them per page. Defects of the structure tree
+itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
+
+**Cancellation.** The `Read`, `ReadPage`, and `Link` overloads with a `CancellationToken` pass it down: the tree reader
+polls it before the walk and every 256 nodes charged while it walks; `Link` polls it and passes it to the text and image
+passes (see *PdfContentInterpreter* for their poll sites); the logical reading polls it between pages. A cancelled call
+throws `OperationCanceledException`, with no partial result and no issue.
 
 The following diagram shows how extracted content reaches an element:
 

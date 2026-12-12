@@ -2,7 +2,7 @@ package PdfKitTool_Context {
     private import SoftwareItemMetadata::*;
 
     part def Context {
-        doc /* Command-line argument parser and I/O owner for one tool invocation. */
+        doc /* Command-line argument parser and I/O owner for one tool invocation: writes output to standard output, warnings (which leave the exit code unchanged) and errors to standard error, and everything to the log file. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Cli/Context.cs");

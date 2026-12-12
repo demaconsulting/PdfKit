@@ -15,6 +15,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while images are classified, ends the detection with `OperationCanceledException`.
 - A drawn image becomes a figure with its image and its bounds clipped to the page.
 - Tiny images, page backgrounds, text backgrounds, artifacts (when honored), undrawn images, and images off the page
   are left out; a chart with a label stays a figure; the limits follow the options.
@@ -53,6 +54,11 @@ order give keys in that order, the first image keyed to the first letter of the 
 glyph (slot 0 without glyphs, slot 2 after two glyphs without letters) and ranked in list order. This scenario is tested
 by `FigureDetector_ContentKeys_NoLettersOrLocations_RankedInOrder`.
 
+**FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled**: one image is keyed among 3,000 glyphs with a
+cancelled token (throws), and with a list that cancels a source at the first glyph read, so during the sort (throws
+after about 1,024 comparisons, long before the sort could end). This scenario is tested by
+`FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled`.
+
 **FigureDetector_Classify_Regions_ExclusionReasons**: on a 600 by 800 page with a two-line text block, no bounds give
 `NotDrawn`, an artifact `Artifact`, a region beyond the page `OffPage`, a 19-point-wide region `TooSmall`, the whole
 page `Background`, a region tightly around the text block `TextBackground`, and a large region with the block on it and
@@ -69,3 +75,7 @@ text uses the default body size. This scenario is tested by `FigureDetector_Clas
 **FigureDetector_Detect_InvalidArguments_Throws**: each option out of range and a page width or height that is not
 finite and positive throw naming the option or argument; null arguments and entries throw; no images give no figures.
 This scenario is tested by `FigureDetector_Detect_InvalidArguments_Throws`.
+
+**FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled**: the image of a page is classified with a cancelled
+token (throws), and with a list that cancels a source at its first read (throws); a token that is not cancelled finds
+the figure. This scenario is tested by `FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled`.

@@ -26,14 +26,20 @@ internal static partial class BlockSegmenter
     /// </remarks>
     /// <param name="blocks">The blocks of one page (normally from <see cref="Segment"/>); must not be null or hold null.</param>
     /// <param name="options">The block options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the detection; polled before each block is tested.</param>
     /// <returns>The columns, numbered from 0 in the dominant text direction; empty when none were detected.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a block is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static IReadOnlyList<PdfLayoutColumn> DetectColumns(IReadOnlyList<PdfLayoutBlock> blocks, PdfBlockOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutColumn> DetectColumns(
+        IReadOnlyList<PdfLayoutBlock> blocks,
+        PdfBlockOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(blocks);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (blocks.Any(block => block is null))
         {
             throw new ArgumentNullException(nameof(blocks), "A block is null.");
@@ -69,6 +75,7 @@ internal static partial class BlockSegmenter
         var extents = new List<(double Start, double End, List<PdfLayoutBlock> Blocks)>();
         foreach (var block in members.Where(block => !IsSpanning(block, members)))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (extents.Count > 0 && block.U0 - extents[^1].End < minGap)
             {
                 var last = extents[^1];

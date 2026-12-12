@@ -1209,6 +1209,47 @@ sections:
           - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
           - PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit
 
+      - id: PdfKitCore-ExtractionDiagnostics
+        title: >-
+          The library shall tell the caller what extraction could not read or had to tolerate, instead of hiding it:
+          for each page, the typed issues found (defects of the content with their locations, defects of the fonts, and
+          the limits that cut the page short, each naming the limit and its value), and the number of glyphs that have
+          no Unicode text with the font and the reason for each, so that an incomplete or unreadable result is never
+          mistaken for a complete one.
+        tags: [system]
+        justification: |
+          Text extraction of damaged, scanned, or CJK documents quietly loses text: a font without a ToUnicode map
+          shows replacement characters, a limit stops a page early, a damaged stream is skipped. Applications that
+          index, convert, or review documents need to detect and report such pages (and to decide, for example, to
+          run text recognition on them) without parsing messages, and the issue model has to grow with later kinds of
+          problem without breaking callers.
+        children:
+          - PdfKitCore-Extraction-Issues
+          - PdfKitCore-Extraction-UnmappedGlyphs
+          - PdfKitCore-Interpretation-IssueContext
+          - PdfKitCore-Structure-ExtractionIssues
+        tests:
+          - PdfKitCore_ExtractionDiagnostics_MalformedAndCidPage_IssuesReported
+
+      - id: PdfKitCore-Cancellation
+        title: >-
+          The library shall let a caller cancel content interpretation, text and image extraction, and the reading of
+          the structure tree and the logical structure with a cancellation token: a token that is already cancelled
+          stops the call before it reads anything, and a token cancelled during the call ends it promptly, without
+          an unbounded wait, with the standard cancellation exception.
+        tags: [system]
+        justification: |
+          Hostile or very large documents can keep extraction busy for a long time even within the safety limits; a
+          service with a deadline or a user interface must be able to abandon the work, and must be able to tell a
+          cancelled call from a failed one.
+        children:
+          - PdfKitCore-Extraction-Cancellation
+          - PdfKitCore-Interpretation-Cancellation
+          - PdfKitCore-Structure-Cancellation
+        tests:
+          - PdfKitCore_Cancellation_ExtractText_Honored
+          - PdfKitCore_Cancellation_Beta1Calls_StillBind
+
       - id: PdfKitCore-ExtractText
         title: >-
           The library shall extract the text of a page as positioned letters — for each glyph the page and the form

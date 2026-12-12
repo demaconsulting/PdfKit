@@ -88,3 +88,15 @@ sections:
             tests:
               - FigureDetector_Classify_CustomOptions_LimitsFollowOptions
               - FigureDetector_Detect_InvalidArguments_Throws
+
+          - id: PdfKitLayout-FigureDetector-Cancellation
+            title: >-
+              The FigureDetector unit shall poll a cancellation token before it starts and before each image it
+              classifies, and while it keys the images among the letters (reading the locations, sorting, and merging),
+              and throw the standard cancellation exception when it is cancelled.
+            justification: |
+              A page may draw very many images, each classified against the text around it; the detection must stop
+              promptly when the caller cancels.
+            tests:
+              - FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled
+              - FigureDetector_ContentKeys_CancelledToken_ThrowsOperationCanceled

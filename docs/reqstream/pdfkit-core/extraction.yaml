@@ -151,3 +151,55 @@ sections:
               - PdfKitCore-PdfImageExtractor-UndrawnImages
             tests:
               - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-Issues
+            title: >-
+              The Extraction subsystem shall give each page text the typed issues found while extracting it — defects
+              of the content with the operation they were found at, one issue per warning of each font the page shows
+              (once per font and page), and, for every truncation, an issue that names the limit that was reached and
+              its configured value — bounded by a configurable issue limit, and shall give the images listing the issues
+              of the content it ran; the issue model has optional typed context and open-ended context, so that
+              later kinds of issue add information without changing it.
+            justification: |
+              Extraction never fails for damaged content, so the issues are the only way a caller learns what was
+              skipped, tolerated, or cut short; each truncation must be explainable, and hostile content must not be
+              able to fill memory with issues.
+            children:
+              - PdfKitCore-PdfTextExtractor-ContentIssues
+              - PdfKitCore-PdfTextExtractor-FontIssues
+              - PdfKitCore-PdfTextExtractor-LimitIssues
+              - PdfKitCore-PdfTextExtractor-IssueModel
+              - PdfKitCore-PdfImageExtractor-Issues
+            tests:
+              - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported
+
+          - id: PdfKitCore-Extraction-UnmappedGlyphs
+            title: >-
+              The Extraction subsystem shall mark each letter whose font gives no Unicode text, count the letters of a
+              page that have no Unicode text and that no applied replacement text supplies, and report for each affected
+              font one issue with the number of its glyphs and the reason the font gives no text.
+            justification: |
+              A page whose text is made of replacement characters is unreadable to search and indexing, but looks fine
+              on screen; callers must find such pages and fonts (for example to run text recognition) and need the
+              reason (no ToUnicode map, or a predefined CMap the library does not have) to explain the loss.
+            children:
+              - PdfKitCore-PdfTextExtractor-UnmappedCount
+              - PdfKitCore-PdfTextExtractor-UnmappedIssues
+              - PdfKitCore-PdfTextExtractor-LetterHasUnicode
+              - PdfKitCore-PdfDocumentFont-UnmappedReason
+            tests:
+              - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported
+
+          - id: PdfKitCore-Extraction-Cancellation
+            title: >-
+              The Extraction subsystem shall let a caller cancel the extraction of the text or the images of a page with
+              a cancellation token, throwing the standard cancellation exception without returning a partial result:
+              at once for a token that is already cancelled, and promptly for a token cancelled while the page runs.
+            justification: |
+              A page can keep extraction busy for a long time within the safety limits; callers with deadlines must be
+              able to stop it.
+            children:
+              - PdfKitCore-PdfTextExtractor-Cancellation
+              - PdfKitCore-PdfImageExtractor-Cancellation
+            tests:
+              - ExtractionSubsystem_Cancellation_TextAndImages

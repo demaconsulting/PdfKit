@@ -371,8 +371,9 @@ src/
 │   │                               PdfColorState.cs, PdfDashPattern.cs, PdfPath.cs, PdfPathSegment.cs,
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
-│   │                               PdfTextExtractionOptions.cs, PdfImageExtractor.cs, PdfPageImage.cs,
-│   │                               PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
+│   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,
+│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, PdfImageExtractor.cs,
+│   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
 │   │                               PdfStructureIssue.cs, PdfStructureIssueKind.cs, PdfStructureNode.cs,

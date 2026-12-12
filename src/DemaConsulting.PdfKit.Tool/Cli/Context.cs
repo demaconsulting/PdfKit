@@ -435,6 +435,32 @@ internal sealed class Context : IDisposable
     }
 
     /// <summary>
+    ///     Writes a warning message to the error console and log file (if logging is enabled), without making the run
+    ///     fail.
+    /// </summary>
+    /// <param name="message">The warning message to write.</param>
+    /// <remarks>
+    ///     For diagnostics about the input that do not stop the command, such as the issues found while extracting
+    ///     text. Unlike <see cref="WriteError"/> it does not mark the context as failed, so <see cref="ExitCode"/> is
+    ///     unchanged. The message goes to stderr (never stdout, so redirected output stays clean), unless
+    ///     <see cref="Silent"/> is <c>true</c>; it is still written to the log file when one is open.
+    /// </remarks>
+    public void WriteWarning(string message)
+    {
+        // Write to error console unless silent mode is enabled
+        if (!Silent)
+        {
+            var previousColor = Console.ForegroundColor;
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.Error.WriteLine(message);
+            Console.ForegroundColor = previousColor;
+        }
+
+        // Write to log file if logging is enabled
+        _logWriter?.WriteLine(message);
+    }
+
+    /// <summary>
     ///     Disposes resources used by the Context.
     /// </summary>
     public void Dispose()

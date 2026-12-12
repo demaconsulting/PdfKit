@@ -188,14 +188,19 @@ number of
 revisions; whether it is tagged and the structure usable; the number of signatures and how many are intact; and the
 document information, including custom entries.
 
-`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations]` prints the text of the pages. Each page starts
-with a line `--- Page N ---`, so a script can split the output. By default the text is in reading order: the tag tree is
-followed when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library); running
-headers, footers, and page numbers are left out. With `--include-decorations` they are kept in their reading position (a
-header before the body, a footer or page number after it). Decorations are found by comparing the analyzed pages, so
-`--pages` limits what can be compared. With `--raw` the text is in content order, as the content stream draws it. The
-output is UTF-8 text without a byte order mark; the tool sets the console encoding itself, so non-ASCII text also shows
-correctly on a Windows console.
+`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--show-issues]` prints the text of the pages. Each
+page starts with a line `--- Page N ---`, so a script can split the output. By default the text is in reading order: the
+tag tree is followed when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library);
+running headers, footers, and page numbers are left out. With `--include-decorations` they are kept in their reading
+position (a header before the body, a footer or page number after it). Decorations are found by comparing the analyzed
+pages, so `--pages` limits what can be compared. With `--raw` the text is in content order, as the content stream draws
+it. With `--show-issues` the problems the extraction found are written to stderr as warnings, one line each
+(`page N: [Severity] Kind: Message`, and `document: ...` for problems of the whole file), followed by
+`page N: K glyphs had no Unicode mapping` when glyphs have no text, for example a CID font without a ToUnicode map,
+whose text shows as replacement characters. The warnings leave the text on stdout and the exit code unchanged,
+`--silent` suppresses them, and `--log` records them; their format is for people, not for scripts (see *Diagnostics and
+Unmapped Text* and *Diagnostics* under *Layout Analysis*). The output is UTF-8 text without a byte order mark; the tool
+sets the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
 
 `pdfkit structure <file>` prints the tag tree as an indented list: the structure type (`Type -> Standard` when a role
 map changes it), the language, alternate description, and actual text where present, and a snippet of the text of the
@@ -729,8 +734,9 @@ Console.WriteLine(raw.Text);                 // exam-ple
 Glyph runs drawn with `ShowGlyphs` carry their text as replacement text (see *Glyph Runs*), so they extract as the text
 that was shaped. Replacement text given in the structure tree of a tagged document is not applied.
 
-`PdfTextExtractionOptions` has four settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
-mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), and `MaxTextLength` (16,000,000 by default).
+`PdfTextExtractionOptions` has five settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
+mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), `MaxTextLength` (16,000,000 by default), and
+`MaxIssues` (1,000 by default; see *Diagnostics and Unmapped Text*).
 Malformed content never makes extraction fail: what can be read is extracted.
 
 Extraction is bounded, so a small hostile file cannot exhaust memory by repeating text: a form drawn many times repeats
@@ -748,6 +754,119 @@ if (text.IsTruncated)
     Console.WriteLine("The page holds more text than the limits allow; the text is incomplete.");
 }
 ```
+
+### Diagnostics and Unmapped Text
+
+Extraction tolerates damaged content, but it does not hide what it tolerated or could not read. A text that looks
+complete can still be wrong: a font without a `ToUnicode` map shows replacement characters, a limit stops a page early,
+a damaged stream is skipped. `PdfPageText.Issues` lists what the extraction found on the page, in the order found, and
+`UnmappedGlyphCount` counts the glyphs whose text is unknown:
+
+```csharp
+var text = PdfTextExtractor.Extract(page);
+foreach (var issue in text.Issues)
+{
+    Console.WriteLine($"[{issue.Severity}] {issue.Kind}: {issue.Message}");
+}
+
+if (text.UnmappedGlyphCount > 0)
+{
+    Console.WriteLine($"{text.UnmappedGlyphCount} glyphs have no Unicode text; the page may need text recognition.");
+}
+// [Warning] ContentOperation: The operator foo is not defined by ISO 32000-2; it is passed through.
+// [Warning] UnmappedGlyphs: font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)
+```
+
+A `PdfExtractionIssue` has a `Kind`, a `Severity`, and an English `Message` that is meant for people. Read the other
+members instead of parsing the message: `PageIndex` (zero-based; null for an issue of the document), `Location` (the
+scope and operation index in the content, as for `PdfLetter.Location`), `FontResourceName` and `FontName` (for font
+issues), `ObjectId` (the indirect object concerned), `LimitName` and `LimitValue` (which limit, and its configured
+value), `Count`, and `Context` (a dictionary of further facts; the `source` entry holds the name of the original
+`PdfContentIssueKind` or `PdfStructureIssueKind`). Only the three required members are always set. The kinds and
+severities are **not exhaustive**: later versions add members, so handle values you do not know (for example in a
+`default` branch) and never assume the list is complete.
+
+| `PdfExtractionIssueKind` | Meaning |
+| --- | --- |
+| `ContentSyntax` | A lexical defect the parser recovered from (stray delimiters, unterminated strings) |
+| `ContentOperation` | An operation the interpreter could not apply (unknown operator, operands that do not fit) |
+| `MissingResource` | A named resource the content uses is not defined |
+| `FontDefect` | A warning of a font (`PdfDocumentFont.Warnings`), one issue per warning, once per font and page |
+| `UnreadableStream` | A page, form, or glyph-procedure stream could not be decoded, or a font stream was refused |
+| `RecursiveContent` | A form or Type 3 glyph that draws itself, or nests deeper than the limit |
+| `LimitReached` | A limit cut work short; `LimitName` and `LimitValue` say which |
+| `IssueLimitReached` | `MaxIssues` was spent; later issues are not reported |
+| `UnmappedGlyphs` | Glyphs of one font have no Unicode text; `Count` says how many |
+| `StructureDefect` | A defect of the tagged structure (see *Linking Structure to Content*) |
+| `Other` | Anything not covered above |
+
+`PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
+or missing), or `Error` (content is known to be lost or the result is incomplete, such as an unreadable stream or a
+limit). Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it, naming the limit
+(`MaxTextLength`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, and so on):
+
+```csharp
+var cut = text.Issues.FirstOrDefault(issue => issue.Kind == PdfExtractionIssueKind.LimitReached);
+if (text.IsTruncated && cut is not null)
+{
+    Console.WriteLine($"Truncated by {cut.LimitName} = {cut.LimitValue}; raise the limit to read the rest.");
+}
+```
+
+`PdfTextExtractionOptions.MaxIssues` bounds the list so that a hostile page cannot fill memory with issues. When it is
+spent, one `IssueLimitReached` issue ends the list; this does not mean the text is incomplete, so `IsTruncated` is not
+set. A negative value throws `ArgumentOutOfRangeException`.
+
+**Unmapped text.** A glyph whose text the font does not give has `PdfLetter.Text` equal to `null`, and
+`PdfLetter.HasUnicode` is `false`; the plain text shows `UnmappedCharacter` in its place. This differs from a glyph
+that maps to no text at all, whose `Text` is the empty string and which is not unmapped. `UnmappedGlyphCount` counts the
+recorded letters that are not `HasUnicode`, except the letters whose text an applied `/ActualText` supplies (see
+*Replacement Text*). For each font that has unmapped glyphs, one `UnmappedGlyphs` issue names the font and the reason,
+which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a `ToUnicode` map,
+a font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry for them. The
+predefined CMaps of the CJK character collections (such as `UniJIS-UCS2-H`) are not shipped yet, so a CJK font that
+relies on one without a `ToUnicode` map is unmapped too, and the reason names the CMap.
+
+**Images and structure.** `PdfImageExtractor.Issues` lists the issues of an image pass run with your own interpreter
+(`Extract` discards them); fonts are not reported there, because the image pass decodes no text. Image data is never
+decoded by the extraction, so an undecodable image is not an issue: `PdfPageImage.Decode` reports it when you decode.
+`PdfStructureContent.Issues` and `PdfLogicalPage.Issues` carry the extraction issues of the page (the text issues, plus
+what only the image pass found, such as a defect after the text pass stopped at its text limit); the defects of the
+structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The layout analysis attributes them to the
+pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
+*Inspecting Files*).
+
+### Cancellation
+
+Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
+have overloads that take a `CancellationToken` as the last argument: `PdfTextExtractor.Extract`,
+`PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
+`PdfStructureContent.Link`, and `PdfLogicalStructure.Read` and `ReadPage`. The methods without a token are unchanged.
+
+```csharp
+using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+try
+{
+    var text = PdfTextExtractor.Extract(page, null, source.Token);
+    Console.WriteLine(text.Text);
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("Extraction took too long and was cancelled.");
+}
+```
+
+A token that is already cancelled stops the call before it reads anything, and no event reaches a device. A token
+cancelled during the call ends it with `OperationCanceledException` at the next check: the interpreter polls the token
+at the start of every run, form, and Type 3 glyph, every 64 counted operations (a `TJ` array counts each element, so a
+long array is covered), and before it loads a font; the structure reader polls every 256 nodes. A single stream decode
+or font parse cannot be interrupted, so cancellation takes effect after it. The exception is never converted into an
+issue or swallowed, no partial result is returned, and an interpreter that was cancelled can be run again. A device does
+not receive the end-of-content events of a cancelled run.
+
+Tokens are thread-safe, so any thread can cancel. The documents, interpreters, and extractors are not (see *Disposal and
+Thread Safety*): cancel from another thread, but do not use the document from two threads at once. The layout analysis
+has the same overloads (see *Analysis Cancellation* under *Layout Analysis*).
 
 ## Listing Images
 
@@ -1492,6 +1611,73 @@ The analysis is bounded on hostile or very large pages and reports when a limit 
 analyzed) or PdfKitCore's extraction limits stopped, and `IsReadingOrderApproximate` when a page has more items than
 `PdfReadingOrderOptions.MaxGraphItems` (400), which are then read by rows. The same document and options always give the
 same result.
+
+### Diagnostics
+
+Each `PdfLayoutPage` and the `PdfLayoutDocument` report what the analysis found wrong, tolerated, or left out, with the
+same `PdfExtractionIssue` type as the extraction (see *Diagnostics and Unmapped Text* under *Extracting Text*):
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+foreach (var page in layout.Pages)
+{
+    if (page.UnmappedGlyphCount > 0)
+    {
+        Console.WriteLine($"Page {page.PageIndex + 1}: {page.UnmappedGlyphCount} glyphs have no Unicode text.");
+    }
+
+    foreach (var issue in page.Issues)
+    {
+        Console.WriteLine($"Page {page.PageIndex + 1}: [{issue.Severity}] {issue.Kind}: {issue.Message}");
+    }
+}
+
+// Issues that belong to no page (defects of the structure tree), listed once
+foreach (var issue in layout.Issues.Where(issue => issue.PageIndex is null))
+{
+    Console.WriteLine($"Document: [{issue.Severity}] {issue.Kind}: {issue.Message}");
+}
+```
+
+`PdfLayoutPage.Issues` holds the extraction issues of the page (content and font defects, unmapped glyphs, and the
+extraction limits), then, for a page laid out from the tags, the defects of the structure tree whose element has content
+on the page, and the layout's own limits: a `LimitReached` issue with `LimitName` `MaxLetters` when the page had more
+letters than `MaxLettersPerPage`, and one of severity `Information` with `MaxGraphItems` when the reading order is
+approximate. Whenever `IsTruncated` is true, at least one `LimitReached` issue explains it. `UnmappedGlyphCount` counts
+the letters without Unicode text that no applied replacement text supplies, so it is not limited by `MaxLettersPerPage`.
+
+`PdfLayoutDocument.Issues` lists the issues of the document first (`PageIndex` is null: the defects of the structure
+tree that no analyzed page is laid out from, each listed once and never repeated on pages), then the issues of each page
+in ascending page index order (even when you requested the pages in another order); its `UnmappedGlyphCount` is the sum
+over the pages. For letters you extracted yourself, `AnalyzeLetters` cannot see the content or the fonts of the page: it
+counts the unmapped letters and reports one issue per font, and the letter limit, and nothing else. The kinds and
+severities are not exhaustive; handle unknown values.
+
+### Analysis Cancellation
+
+`Analyze`, `AnalyzePage`, and `AnalyzeLetters` have overloads that take a `CancellationToken` as the last argument,
+after the options (pass `null` for the default options):
+
+```csharp
+using var source = new CancellationTokenSource();
+source.CancelAfter(TimeSpan.FromSeconds(30));
+try
+{
+    var layout = PdfLayoutAnalyzer.Analyze(document, null, source.Token);
+    Console.WriteLine(layout.GetText());
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine("The analysis was cancelled.");
+}
+```
+
+The token is polled between pages, between the stages of a page, and inside the long loops of every stage (the
+projection of letters, the grouping into words, lines, and blocks, the search for columns, headers, footers, and
+figures, and the reading order), and it is passed to the structure reading and the extraction of PdfKitCore. A token
+that is already cancelled stops the call before any work. Cancellation throws `OperationCanceledException`, never
+becomes an issue, and returns no partial result; the document stays usable. Tokens are thread-safe, but a document must
+not be analyzed or used from several threads at once, with or without a token (see *Disposal and Thread Safety*).
 
 ## Creating a Document
 
@@ -3359,7 +3545,8 @@ The fonts (`PdfStandardFont`), images (`PdfImage`), and the values `PdfColor`, `
 threads. A `PdfContentBuilder` and a `PdfFormXObject` belong to their document like its pages: use them from one
 thread.
 
-A `PdfContentInterpreter` and the extractors are not thread-safe: use one per thread. Their results (`PdfPageText`,
+A `PdfContentInterpreter` and the extractors are not thread-safe: use one per thread. A `CancellationToken` given to
+them is thread-safe, so another thread can cancel the work (see *Cancellation*). Their results (`PdfPageText`,
 `PdfLetter`, `PdfPageImage`), the events, `PdfGraphicsState`, the annotations, actions, and destinations are immutable
 snapshots, but the dictionaries, streams, and decoded fonts they refer to belong to the document: read them while the
 document is open and not being changed. `PdfPageImage.Decode` needs the document to be open.
@@ -3702,7 +3889,9 @@ immutable.
   `IReadOnlyList<PdfContentIssue> Issues`.
 
 `public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)`: a
-problem found in content, with `PdfContentLocation? Location` when the interpreter found it. `PdfContentIssueKind`:
+problem found in content, with `PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
+`PdfName? FontResourceName` on the summary of a font's defects, and `string? LimitName` and `long? LimitValue` on the
+issues that name a limit. `PdfContentIssueKind`:
 `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`,
 `InlineImageEndNotFound`, `UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`,
 `StateDepthExceeded`, `UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`,
@@ -3714,10 +3903,12 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 
 - `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)` and
   `PdfInterpreterOptions Options`.
-- `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page.
+- `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page; `Run(PdfPage page,
+  PdfMatrix initialTransform, CancellationToken cancellationToken)` honors a token.
 - `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
-  PdfMatrix initialTransform)`: run a list of operations.
-- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject.
+  PdfMatrix initialTransform)`: run a list of operations (with a trailing `CancellationToken` overload).
+- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject (with a
+  trailing `CancellationToken` overload).
 
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
@@ -3785,7 +3976,8 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
   `IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)`: split string bytes into codes
   (`PdfCharacterCode(int Code, int Length)`).
 - `string? GetUnicode(int code)`, `int? GetCid(int code)`, `int? GetGlyphId(int code)`, `string? GetGlyphName(int
-  code)`, `double GetWidth(int code)`, and `(double W1, double Vx, double Vy) GetVerticalMetrics(int code)`.
+  code)`, `string GetUnmappedReason()` (why codes of this font have no Unicode text; never null),
+  `double GetWidth(int code)`, and `(double W1, double Vx, double Vy) GetVerticalMetrics(int code)`.
 - Type 3 fonts: `PdfDictionary? Type3CharProcs`, `PdfDictionary? Type3Resources`, `PdfRectangle? Type3BoundingBox`, and
   `PdfStream? GetType3CharProc(int code)`.
 
@@ -3799,17 +3991,30 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 
 `public sealed class PdfTextExtractor : PdfContentDevice`: extracts the text of a page.
 
-- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`.
+- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`,
+  and `Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)`: the overload with
+  a token throws `OperationCanceledException` when it is cancelled (see *Cancellation*).
 - `PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)` and `PdfPageText GetResult()`: for a run
   with your own interpreter.
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
-`string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), and `int MaxTextLength` (16,000,000).
+`string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
+`int MaxIssues` (1,000).
 
-`public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order, and
-`bool IsTruncated`, true when a limit cut the text short.
+`public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
+`bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
+`IReadOnlyList<PdfExtractionIssue> Issues`, and `int UnmappedGlyphCount`.
 
-`public sealed record PdfLetter`: one glyph; `Text`, `Code`, `Cid`, `GlyphId`, `GlyphName`, `Font`, `FontName`,
+`public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
+Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
+`PdfName? FontResourceName`, `string? FontName`, `PdfObjectId? ObjectId`, `string? LimitName`, `long? LimitValue`,
+`int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum
+PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
+`UnreadableStream`, `RecursiveContent`, `LimitReached`, `IssueLimitReached`, `UnmappedGlyphs`, and `StructureDefect`.
+`public enum PdfExtractionIssueSeverity` (not exhaustive): `Information`, `Warning`, and `Error`.
+
+`public sealed record PdfLetter`: one glyph; `Text` (`null` when the font gives none), `bool HasUnicode`, `Code`, `Cid`,
+`GlyphId`, `GlyphName`, `Font`, `FontName`,
 `FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,
 `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`, `Mcid`, `MarkedContentTags`, `ActualText`,
 `ActualTextSpan`, `Location`, and `IndexInOperation`.
@@ -3818,9 +4023,11 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 
 `public sealed class PdfImageExtractor : PdfContentDevice`: lists the images of a page.
 
-- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`.
-- `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)` and
-  `IReadOnlyList<PdfPageImage> GetResult()`.
+- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`, with the
+  overload `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
+- `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)`,
+  `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfExtractionIssue> Issues`: the defects and limits of
+  a run with your own interpreter.
 
 `public sealed record PdfImageExtractionOptions`: `static Default` and `bool IncludeUndrawnImages` (`false`).
 
@@ -3868,7 +4075,8 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 
 `public sealed class PdfStructureTree`: the structure tree of a tagged document, read once.
 
-- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`.
+- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`, with the overload
+  `Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)`.
 - `Document`, `MarkInfo`, `IsPresent`, `IsTagged`, `Dictionary`, `Children`, `RoleMap`, `Namespaces`,
   `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`, `Issues`, and `IsUsable`.
 - `IEnumerable<PdfStructureElement> EnumerateElements()`, `PdfName? GetStandardType(PdfName type,
@@ -3903,10 +4111,12 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfStructureContent`: a structure tree linked to one page's content.
 
 - `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)`
+  (with the overload `Link(tree, page, options, CancellationToken)`)
   and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
   IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
 - `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
-  `UnreferencedAnnotations`, `EmptyReferences`, and `Coverage`.
+  `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfExtractionIssue> Issues` (the
+  extraction issues of the page, not the tree's).
 - `GetLetters` and `GetImages` of a `PdfMarkedContentReference`, a `PdfObjectReference`, or a `PdfStructureElement`;
   `GetAnnotation(PdfObjectReference)`; `GetAnnotations(PdfStructureElement)`; `string GetText(PdfStructureElement
   element)` and `GetText(element, out bool isTruncated)`; and `FindElement` of a `PdfLetter`, `PdfPageImage`, or
@@ -3927,7 +4137,8 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfLogicalStructure`: the logical reading order.
 
 - `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)` and
-  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`.
+  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`, each with an
+  overload that takes a `CancellationToken` after the options.
 - `Tree`, `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`, and
   `IEnumerable<PdfLogicalElement> EnumerateElements()`.
 
@@ -3938,8 +4149,9 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfLogicalContent`: `Kind` (`PdfLogicalContentKind`: `Element`, `Text`, `Image`, or
 `Annotation`), `Element`, `Letters`, `Text`, `Image`, `Annotation`, `PageIndex`, and `Source`.
 
-`public sealed class PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, `Artifacts`,
-`UnreferencedLetters`, `UnreferencedImages`, and `UnreferencedAnnotations`.
+`public sealed class PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`, `Issues` (the page's
+extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`, and
+`UnreferencedAnnotations`.
 
 `public sealed record PdfLogicalReadingOptions`: `static Default`, `Structure`, `Content`, `int MaxTextLength`
 (16,000,000), `double MinimumCoverage` (0.9), and `bool IncludeArtifacts` (`false`).
@@ -4000,13 +4212,16 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public static class PdfLayoutAnalyzer`: layout analysis.
 
-- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`.
-- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`.
+- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`, with the overload
+  `Analyze(PdfDocument document, PdfLayoutOptions? options, CancellationToken cancellationToken)`.
+- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`, with the
+  overload `AnalyzePage(document, pageIndex, PdfLayoutOptions? options, CancellationToken)`.
 - `static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters,
-  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`.
+  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`, with the overload
+  `AnalyzeLetters(page, letters, images, options, CancellationToken)`.
 - Throws `ArgumentNullException` for null arguments or step options, `ArgumentOutOfRangeException` for option values
-  out of range and invalid or repeated page indexes, and PdfKitCore's `ObjectDisposedException` and
-  `PdfFormatException`.
+  out of range and invalid or repeated page indexes, PdfKitCore's `ObjectDisposedException` and `PdfFormatException`,
+  and `OperationCanceledException` when the token is cancelled.
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
@@ -4018,11 +4233,13 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 ### PdfLayoutDocument and PdfLayoutPage
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
+`IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
 and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
 `Blocks`, `Figures`, `Decorations`, `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
-`IsReadingOrderApproximate`, and `string GetText(PdfBlockTextOptions? options = null)`.
+`IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, and
+`string GetText(PdfBlockTextOptions? options = null)`.
 
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 

@@ -228,7 +228,7 @@ public class PdfStructureBuilderTests
 
         // Act: read the structure tree and look the identifiers up
         using var document = PdfDocument.Open(saved);
-        var tree = PdfStructureTree.Read(document);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var found = tree.FindById("caf\u00E9-\u4E2D");
 
         // Assert: the element is found by the string, and by the bytes of its own /ID

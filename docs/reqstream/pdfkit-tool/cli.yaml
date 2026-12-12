@@ -40,6 +40,7 @@ sections:
               callers to manage I/O directly.
             children:
               - PdfKitTool-Context-ConsoleOutput
+              - PdfKitTool-Context-Warning
             tests:
               - CliSubsystem_SilentFlow_ContextAndProgram_SuppressesOutput
               - CliSubsystem_ErrorOutput_ContextAndProgram_WritesErrorToStderr
