@@ -107,14 +107,14 @@ internal static class CrossReferenceRepair
 
     /// <summary>
     ///     Scans a file for objects and trailers as <see cref="Scan(ReadOnlyMemory{byte})"/> does, and reports the
-    ///     bytes read by string look-aheads that did not find a string.
+    ///     bytes read by string look-ahead scans that did not find a string.
     /// </summary>
     /// <remarks>
     ///     <para>
     ///         An opening parenthesis whose partner is not found within <see cref="MaxGapStringBytes"/> bytes is
     ///         read as a plain byte, but finding that out costs a look-ahead of up to that many bytes, and a run of
     ///         such parentheses (<c>((((…</c> or <c>(a(a(a…</c>) would multiply the cost by the length of the run.
-    ///         The bytes of look-aheads that fail are therefore charged to a budget of
+    ///         The bytes of look-ahead scans that fail are therefore charged to a budget of
     ///         <see cref="MinLookaheadBudget"/> plus <see cref="LookaheadBudgetPerByte"/> bytes per byte of the
     ///         file; once it is spent, a parenthesis is a plain byte at once. A string that closes costs nothing
     ///         against the budget, because its bytes are skipped. The scan work is thus bounded by a constant
@@ -122,7 +122,7 @@ internal static class CrossReferenceRepair
     ///     </para>
     /// </remarks>
     /// <param name="data">The complete file data.</param>
-    /// <param name="failedLookaheadBytes">Receives the bytes read by look-aheads that did not find a string.</param>
+    /// <param name="failedLookaheadBytes">Receives the bytes read by look-ahead scans that did not find a string.</param>
     /// <returns>The repaired table.</returns>
     /// <exception cref="PdfFormatException">Thrown when the file contains no object at all.</exception>
     internal static CrossReferenceTable Scan(ReadOnlyMemory<byte> data, out long failedLookaheadBytes)
@@ -898,7 +898,7 @@ internal static class CrossReferenceRepair
         public long LookaheadBudget { get; set; }
 
         /// <summary>
-        ///     Gets the bytes read so far by string look-aheads that did not find a string.
+        ///     Gets the bytes read so far by string look-ahead scans that did not find a string.
         /// </summary>
         public long FailedLookaheadBytes { get; private set; }
 

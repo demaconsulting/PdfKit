@@ -609,7 +609,7 @@ public class CrossReferenceRepairTests
         // Act: scan the file
         var table = CrossReferenceRepair.Scan(data, out var failedLookaheadBytes);
 
-        // Assert: the work spent on failed look-aheads is bounded by a small multiple of the file size, and
+        // Assert: the work spent on failed look-ahead scans is bounded by a small multiple of the file size, and
         // the objects are found
         Assert.True(
             failedLookaheadBytes <= (3L * data.Length) + (2L * 1024 * 1024),

@@ -71,7 +71,7 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
   reports as a `ConflictingTrailers` issue.
 
 **Scan(data, out failedLookaheadBytes)**: the internal overload of `Scan` that also reports the bytes read by string
-look-aheads that found no string, which tests use to show that the scan work is linear in the file size.
+look-ahead scans that found no string, which tests use to show that the scan work is linear in the file size.
 
 **AddObjectStreams(table, openObjectStream)**: adds compressed objects.
 
@@ -100,7 +100,7 @@ objects is linear, and each comment is skipped a constant number of times. A hea
 data could not be delimited can still be taken for an object, and a text string or hexadecimal string between objects
 is skipped (up to 4,096 bytes) even if it hides an object header, which is the correct reading of the syntax; a
 string with binary control bytes is taken as noise instead. An unterminated opener costs at most one 4,096-byte
-look-ahead, and the look-aheads that fail are bounded in total by a budget of 1 MiB plus two bytes per byte of the
+look-ahead, and the look-ahead scans that fail are bounded in total by a budget of 1 MiB plus two bytes per byte of the
 file, so a long run of unclosed parentheses (`((((…` or `(a(a(a…`) cannot make the scan quadratic. A later definition of
 an object number always replaces an earlier one;
 that is a repair note, not an error.

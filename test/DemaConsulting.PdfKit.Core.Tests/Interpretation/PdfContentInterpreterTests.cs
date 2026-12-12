@@ -1843,13 +1843,14 @@ public class PdfContentInterpreterTests
         Assert.Equal((2, 2), (device.Saves, device.Restores));
         Assert.Equal((2, 2), (device.MarkedBegun, device.MarkedEnded));
 
-        // Act: run the same interpreter again with a token that is not cancelled
-        var uncancelled = new ScopeTrackingDevice(new CancellationTokenSource(), int.MaxValue);
-        new PdfContentInterpreter(uncancelled).Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, CancellationToken.None);
+        // Act: run the same content to the end with a token that is not cancelled
+        using var idle = new CancellationTokenSource();
+        var complete = new ScopeTrackingDevice(idle, int.MaxValue);
+        new PdfContentInterpreter(complete).Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, CancellationToken.None);
 
         // Assert: a complete run has the same balanced scopes
-        Assert.Equal(["begin Operations", "begin Form", "begin Form", "end Form", "end Form", "end Operations"], uncancelled.Scopes);
-        Assert.Equal(20_000, uncancelled.Paths);
+        Assert.Equal(["begin Operations", "begin Form", "begin Form", "end Form", "end Form", "end Operations"], complete.Scopes);
+        Assert.Equal(20_000, complete.Paths);
     }
 
     /// <summary>
