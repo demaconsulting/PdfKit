@@ -64,9 +64,9 @@ public class PdfStandardFontTests
     /// <summary>
     ///     Gets the 12 text fonts, which use WinAnsiEncoding.
     /// </summary>
-    public static TheoryData<PdfStandardFontName> TextFonts => new(
-        Enum.GetValues<PdfStandardFontName>()
-            .Where(name => name is not (PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats)));
+    public static TheoryData<PdfStandardFontName> TextFonts =>
+        [.. Enum.GetValues<PdfStandardFontName>()
+            .Where(name => name is not (PdfStandardFontName.Symbol or PdfStandardFontName.ZapfDingbats))];
 
     /// <summary>
     ///     Proves that every standard font has its single instance, its name, and its PostScript name.

@@ -37,7 +37,7 @@ public class PdfStructureBuilderTests
         using var document = PdfDocument.Create();
         var builder = document.StructureBuilder;
         Assert.False(builder.IsStarted);
-        Assert.False(document.Catalog.ContainsKey("StructTreeRoot"));
+        Assert.False(document.Catalog.TryGetValue("StructTreeRoot", out _));
 
         // Act: begin the first element
         var element = builder.BeginElement(PdfStandardStructureType.Document);
@@ -331,7 +331,7 @@ public class PdfStructureBuilderTests
         using var document = PdfDocument.Create();
         var builder = document.StructureBuilder;
         builder.OpenForEditing();
-        Assert.False(Root(document).ContainsKey("RoleMap"));
+        Assert.False(Root(document).TryGetValue("RoleMap", out _));
 
         // Act
         var roleMap = builder.GetMap(new PdfName("RoleMap"));
@@ -587,7 +587,8 @@ public class PdfStructureBuilderTests
         var root = Root(document);
         Assert.Equal(2, Assert.IsType<PdfArray>(root["K"]).Count);
         var roleMap = Assert.IsType<PdfDictionary>(document.Resolve(root["RoleMap"]));
-        Assert.Equal(["Div", "Note"], new[] { "Callout", "Note2" }.Select(name => ((PdfName)roleMap[name]).Value));
+        string[] mappedNames = ["Callout", "Note2"];
+        Assert.Equal(["Div", "Note"], mappedNames.Select(name => ((PdfName)roleMap[name]).Value));
         Assert.Equal(2L, Assert.IsType<PdfInteger>(root["ParentTreeNextKey"]).Value);
         Assert.Equal(1L, Assert.IsType<PdfInteger>(page.Dictionary["StructParents"]).Value);
 

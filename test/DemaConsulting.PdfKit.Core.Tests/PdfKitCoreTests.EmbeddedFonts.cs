@@ -65,7 +65,8 @@ public partial class PdfKitCoreTests
 
         // Assert: two-byte glyph IDs (A 36, é 171, € 539), and the width of the rounded advances
         Assert.Equal([0, 36, 0, 171, 2, 27], codes);
-        var advances = new[] { 36, 171, 539 }.Sum(openSans.GetAdvanceWidth);
+        int[] shapedCharacters = [36, 171, 539];
+        var advances = shapedCharacters.Sum(openSans.GetAdvanceWidth);
         Assert.Equal(advances * 12 / 1000, width, 10);
         Assert.True(openSans.TryGetGlyphId('H', out var h) && h == 43);
 
@@ -270,7 +271,8 @@ public partial class PdfKitCoreTests
         // combining ring above that advances 0, moved left by 20 and raised by 60
         var font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
         const string Text = "office A\u030A";
-        int[] glyphIds = [.. new[] { 'o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A' }.Select(character => GlyphId(font, character))];
+        char[] shapedCharacters = ['o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A'];
+        int[] glyphIds = [.. shapedCharacters.Select(character => GlyphId(font, character))];
         var advances = glyphIds.Select(font.GetAdvanceWidth).ToArray();
         advances[1] -= 30;
         var offsets = new PdfGlyphOffset[glyphIds.Length];

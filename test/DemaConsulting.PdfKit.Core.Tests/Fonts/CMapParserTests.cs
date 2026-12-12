@@ -436,21 +436,7 @@ public class CMapParserTests
     {
         // Arrange: 200 disjoint ranges of ten codes with a gap of ten, written in descending order, as CID ranges and as
         // Unicode ranges, plus an XUID array
-        var program = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/XUID [1 10 25329] def\n");
-        program.Append("1 begincodespacerange <0000> <FFFF> endcodespacerange\n200 begincidrange\n");
-        for (var block = 199; block >= 0; block--)
-        {
-            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {1000 + (block * 10)}\n");
-        }
-
-        program.Append("endcidrange\n200 beginbfrange\n");
-        for (var block = 199; block >= 0; block--)
-        {
-            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> <{0x4E00 + (block * 10):X4}>\n");
-        }
-
-        program.Append("endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end");
-        var cmap = CMapParser.Parse(Encoding.Latin1.GetBytes(program.ToString()));
+        var cmap = CMapParser.Parse(Encoding.Latin1.GetBytes(ManyRangesProgram()));
 
         // Act / Assert: every code of every block, and the first code of each gap, a code below and above all ranges
         Assert.Empty(cmap.Warnings);
@@ -470,14 +456,7 @@ public class CMapParserTests
         Assert.Null(cmap.GetCid(0x1000));
 
         // Arrange: 40 disjoint ranges and a last range that overlaps all of them
-        var overlapping = new StringBuilder("begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n41 begincidrange\n");
-        for (var block = 0; block < 40; block++)
-        {
-            overlapping.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {block * 100}\n");
-        }
-
-        overlapping.Append("<0000> <0200> 9000\nendcidrange\nendcmap");
-        var overlapped = CMapParser.Parse(Encoding.Latin1.GetBytes(overlapping.ToString()));
+        var overlapped = CMapParser.Parse(Encoding.Latin1.GetBytes(OverlappingRangesProgram()));
 
         // Act / Assert: the earlier range wins where ranges overlap, the later one covers the rest
         Assert.Equal(5, overlapped.GetCid(5));
@@ -490,5 +469,45 @@ public class CMapParserTests
 
         // Assert: that use of an array is reported
         Assert.Contains(badDestination.Warnings, warning => warning.Contains("destination array", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Builds a CMap program of 200 disjoint ranges of ten codes with a gap of ten, written in descending order, as
+    ///     CID ranges and as Unicode ranges, plus an XUID array.
+    /// </summary>
+    /// <returns>The CMap program.</returns>
+    private static string ManyRangesProgram()
+    {
+        var program = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/XUID [1 10 25329] def\n");
+        program.Append("1 begincodespacerange <0000> <FFFF> endcodespacerange\n200 begincidrange\n");
+        for (var block = 199; block >= 0; block--)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {1000 + (block * 10)}\n");
+        }
+
+        program.Append("endcidrange\n200 beginbfrange\n");
+        for (var block = 199; block >= 0; block--)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> <{0x4E00 + (block * 10):X4}>\n");
+        }
+
+        program.Append("endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end");
+        return program.ToString();
+    }
+
+    /// <summary>
+    ///     Builds a CMap program of 40 disjoint CID ranges and a last range that overlaps all of them.
+    /// </summary>
+    /// <returns>The CMap program.</returns>
+    private static string OverlappingRangesProgram()
+    {
+        var program = new StringBuilder("begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n41 begincidrange\n");
+        for (var block = 0; block < 40; block++)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {block * 100}\n");
+        }
+
+        program.Append("<0000> <0200> 9000\nendcidrange\nendcmap");
+        return program.ToString();
     }
 }

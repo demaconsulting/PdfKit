@@ -639,7 +639,7 @@ public class PageTreeTests
     /// <param name="top">The second y coordinate.</param>
     /// <returns>The array of four integers.</returns>
     private static PdfArray Box(int left, int bottom, int right, int top) =>
-        new([new PdfInteger(left), new PdfInteger(bottom), new PdfInteger(right), new PdfInteger(top)]);
+        [new PdfInteger(left), new PdfInteger(bottom), new PdfInteger(right), new PdfInteger(top)];
 
     /// <summary>
     ///     Creates a catalog whose page tree root is stored as object 1.

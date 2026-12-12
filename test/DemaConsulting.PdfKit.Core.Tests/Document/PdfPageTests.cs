@@ -1262,7 +1262,7 @@ public class PdfPageTests
     /// </summary>
     /// <param name="values">The values.</param>
     /// <returns>The array.</returns>
-    private static PdfArray Numbers(params int[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
+    private static PdfArray Numbers(params int[] values) => [.. values.Select(value => (PdfObject)new PdfInteger(value))];
 
     /// <summary>
     ///     Proves that the page label is the page's decimal number for a page without a document, comes from the

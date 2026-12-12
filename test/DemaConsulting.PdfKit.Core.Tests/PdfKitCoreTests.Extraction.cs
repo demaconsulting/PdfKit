@@ -788,7 +788,8 @@ public partial class PdfKitCoreTests
         // replacement is "hy" (the hyphen is a line-break hyphen), saved and reopened
         var font = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
         const string Shaped = "office A\u030A";
-        int[] glyphIds = [.. new[] { 'o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A' }.Select(character => GlyphId(font, character))];
+        char[] shapedCharacters = ['o', 'f', '\uFB01', 'c', 'e', ' ', 'A', '\u030A'];
+        int[] glyphIds = [.. shapedCharacters.Select(character => GlyphId(font, character))];
         var run = new PdfGlyphRun(glyphIds, Shaped, [0, 1, 2, 4, 5, 6, 7, 7], glyphIds.Select(font.GetAdvanceWidth).ToArray(), new PdfGlyphOffset[glyphIds.Length]);
         var span = new PdfDictionary { ["ActualText"] = PdfString.FromText("hy") };
         using var built = PdfDocument.Create();

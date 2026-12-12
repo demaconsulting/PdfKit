@@ -351,7 +351,7 @@ public class StructureSubsystemTests
         for (var index = texts.Length - 1; index >= 0; index--)
         {
             builder.BeginMarkedContent(new PdfName("Span"), index)
-                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 100 + (index * 40)).ShowText(texts[index]).EndText()
+                .BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 100 + (index * 40.0)).ShowText(texts[index]).EndText()
                 .EndMarkedContent();
         }
 

@@ -41,7 +41,7 @@ public class PdfDocumentFontTests
     /// </summary>
     /// <param name="values">The integers.</param>
     /// <returns>The array.</returns>
-    private static PdfArray Integers(params long[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
+    private static PdfArray Integers(params long[] values) => [.. values.Select(value => (PdfObject)new PdfInteger(value))];
 
     /// <summary>
     ///     Creates a simple font dictionary.

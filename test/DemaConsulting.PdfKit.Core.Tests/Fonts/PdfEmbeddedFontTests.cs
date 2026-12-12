@@ -348,7 +348,7 @@ public partial class PdfEmbeddedFontTests
         var program = SfntTestReader.Parse(data);
         Assert.True(program.TableChecksumsValid() && program.FileChecksumValid());
         Assert.Equal(DieresisGlyph + 1, program.GlyphCount);
-        Assert.Equal(new[] { true, true, false, false, true, true }, program.GetGlyphLengths().Select(length => length > 0));
+        Assert.Equal([true, true, false, false, true, true], program.GetGlyphLengths().Select(length => length > 0));
         Assert.False(program.Tables.ContainsKey("cmap"));
 
         // Assert: the ToUnicode map gives the text of the two glyphs shown, and no text to .notdef

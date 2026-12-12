@@ -32,7 +32,7 @@ public class PdfContentBuilderTaggingTests
         var builder = new PdfContentBuilder(target);
 
         // Act
-        var scope = builder.Artifact();
+        using var scope = builder.Artifact();
         builder.Rectangle(0, 0, 10, 10).Fill();
         scope.Dispose();
         scope.Dispose();
@@ -95,8 +95,8 @@ public class PdfContentBuilderTaggingTests
         // Arrange: two nested artifacts
         var target = new RecordingContentTarget();
         var builder = new PdfContentBuilder(target);
-        var outer = builder.Artifact();
-        var inner = builder.Artifact(PdfArtifactType.Layout);
+        using var outer = builder.Artifact();
+        using var inner = builder.Artifact(PdfArtifactType.Layout);
 
         // Act and assert: the outer first is refused, finishing with open scopes is refused, then in order
         Assert.Throws<InvalidOperationException>(outer.Dispose);
@@ -206,7 +206,7 @@ public class PdfContentBuilderTaggingTests
         content.MoveTo(0, 0);
         Assert.Throws<InvalidOperationException>(() => content.Tag(element));
         content.LineTo(5, 5).Stroke();
-        Assert.False(element.Dictionary.ContainsKey("K"));
+        Assert.False(element.Dictionary.TryGetValue("K", out _));
 
         // Inside a text object, begun and ended there
         content.BeginText().SetFont(PdfStandardFont.Helvetica, 10);

@@ -83,15 +83,18 @@ public partial class PdfKitCoreTests
         var allOn = new PdfOptionalContentContext { Configuration = optionalContent.AlternateConfigurations[0] };
         bool Visible(string oc, PdfOptionalContentContext? context = null) => optionalContent.IsVisible(ContentTestWorld.Parse(oc), context);
 
+        string[] groupReferences = ["10 0 R", "11 0 R", "12 0 R"];
+        string[] policies = ["AllOn", "AnyOn", "AnyOff", "AllOff"];
+
         // Assert: groups: viewing shows base and the screen layer; printing swaps the notes and the screen layer
-        Assert.Equal([true, false, true], new[] { "10 0 R", "11 0 R", "12 0 R" }.Select(oc => Visible(oc)).ToArray());
-        Assert.Equal([true, true, false], new[] { "10 0 R", "11 0 R", "12 0 R" }.Select(oc => Visible(oc, print)).ToArray());
-        Assert.Equal([true, true, true], new[] { "10 0 R", "11 0 R", "12 0 R" }.Select(oc => Visible(oc, allOn)).ToArray());
+        Assert.Equal([true, false, true], groupReferences.Select(oc => Visible(oc)).ToArray());
+        Assert.Equal([true, true, false], groupReferences.Select(oc => Visible(oc, print)).ToArray());
+        Assert.Equal([true, true, true], groupReferences.Select(oc => Visible(oc, allOn)).ToArray());
 
         // Assert: the four policies over the base and the notes layers (on and off by default)
         Assert.Equal(
             [false, true, true, false],
-            new[] { "AllOn", "AnyOn", "AnyOff", "AllOff" }.Select(policy => Visible($"<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /{policy} >>")).ToArray());
+            policies.Select(policy => Visible($"<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /{policy} >>")).ToArray());
 
         // Assert: an expression, an expression that is not satisfied when printing, and a malformed one
         Assert.True(Visible("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>"));

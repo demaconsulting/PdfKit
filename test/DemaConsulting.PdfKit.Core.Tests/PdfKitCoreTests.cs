@@ -992,10 +992,12 @@ public partial class PdfKitCoreTests
         // Arrange: a fixture whose content is filtered, and the combinations
         using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
         var expected = document.Pages[0].GetContentData();
+        PdfCrossReferenceFormat[] formats = [PdfCrossReferenceFormat.Table, PdfCrossReferenceFormat.Stream];
+        bool[] flags = [false, true];
         var combinations =
-            from format in new[] { PdfCrossReferenceFormat.Table, PdfCrossReferenceFormat.Stream }
-            from objectStreams in new[] { false, true }
-            from compress in new[] { false, true }
+            from format in formats
+            from objectStreams in flags
+            from compress in flags
             where format == PdfCrossReferenceFormat.Stream || !objectStreams
             select new PdfSaveOptions { CrossReferenceFormat = format, UseObjectStreams = objectStreams, CompressStreams = compress };
 
@@ -1288,7 +1290,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(
             new[] { new PdfRectangle(0, 0, 100, 100), PdfPageSize.A4, PdfPageSize.Letter },
             saved.Pages.Select(page => page.MediaBox));
-        Assert.Equal(new[] { 180, 0, 0 }, saved.Pages.Select(page => page.Rotation));
+        Assert.Equal([180, 0, 0], saved.Pages.Select(page => page.Rotation));
         var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
         Assert.Single(root.Get<PdfArray>(PdfName.Kids)!);
         Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
@@ -1622,7 +1624,8 @@ public partial class PdfKitCoreTests
             .Finish();
         using var saved = PdfDocument.Open(document.ToArray());
         var resources = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["XObject"])!;
-        var streams = new[] { "Im1", "Im2", "Im3" }.Select(name => saved.Resolve<PdfStream>(resources[name])!).ToArray();
+        string[] imageNames = ["Im1", "Im2", "Im3"];
+        var streams = imageNames.Select(name => saved.Resolve<PdfStream>(resources[name])!).ToArray();
 
         // Assert: the reported depth, color space, and masks
         Assert.Equal((9, 7, 1, PdfImageColorSpace.DeviceGray), Describe(images[0]));

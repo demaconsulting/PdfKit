@@ -614,7 +614,7 @@ public class PdfFormTests
         Assert.True(field.IsChecked);
         Assert.Equal(("Large", "Large"), (field.ExportValue, field.Value));
         Assert.Equal(2, field.Widgets.Count);
-        Assert.Equal(("0", false, (string?)null), (field.Widgets[0].OnState, field.Widgets[0].IsChecked, field.Widgets[0].ExportValue));
+        Assert.Equal(("0", false, null), (field.Widgets[0].OnState, field.Widgets[0].IsChecked, field.Widgets[0].ExportValue));
         Assert.Equal(("1", true, "Large"), (field.Widgets[1].OnState, field.Widgets[1].IsChecked, field.Widgets[1].ExportValue));
     }
 

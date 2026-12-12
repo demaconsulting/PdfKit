@@ -231,7 +231,7 @@ public class CrossReferenceReaderTests
         var table = CrossReferenceReader.Read(builder.Build());
 
         // Assert: objects from every revision, and the section kinds oldest first
-        Assert.All(new[] { 1, 2, 3, 4, 5 }, number => Assert.Equal(builder.ObjectOffsets[number], table.Entries[number].Offset));
+        Assert.All([1, 2, 3, 4, 5], number => Assert.Equal(builder.ObjectOffsets[number], table.Entries[number].Offset));
         Assert.Equal([false, true, false], table.Sections.Select(section => section.IsStream));
     }
 
@@ -376,7 +376,8 @@ public class CrossReferenceReaderTests
 
         // Act: read each
         var normal = CrossReferenceReader.Read(builder.Build());
-        var shifted = CrossReferenceReader.Read((byte[])[.. junk, .. builder.Build()]);
+        byte[] shiftedData = [.. junk, .. builder.Build()];
+        var shifted = CrossReferenceReader.Read(shiftedData);
         var physicalTable = CrossReferenceReader.Read(physical);
 
         // Assert: only the header-relative file has a base

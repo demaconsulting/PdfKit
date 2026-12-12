@@ -309,7 +309,7 @@ public class PdfPageLabelsTests
     public void PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches()
     {
         // Arrange: two labeled pages and a document to dispose
-        var document = PageLabelTestFile.Open(2, PageLabelTestFile.Labels("0 << /S /D >>"));
+        using var document = PageLabelTestFile.Open(2, PageLabelTestFile.Labels("0 << /S /D >>"));
         var labels = document.PageLabels!;
 
         // Act and assert: bad indexes throw, the snapshot is the same instance, and disposal throws

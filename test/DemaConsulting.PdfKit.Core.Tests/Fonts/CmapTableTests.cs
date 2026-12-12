@@ -80,7 +80,8 @@ public class CmapTableTests
         var font = Read(null);
 
         // Act / Assert: consecutive glyphs for the group, and the smile through the format 12 subtable
-        Assert.Equal([1, 3, 4, 5, 0], new[] { 0x41, 0x10000, 0x10001, 0x10002, 0x10003 }.Select(groups.GetGlyphId));
+        int[] codePoints = [0x41, 0x10000, 0x10001, 0x10002, 0x10003];
+        Assert.Equal([1, 3, 4, 5, 0], codePoints.Select(groups.GetGlyphId));
         Assert.Equal(SmileGlyph, font.GetGlyphId(0x1F600));
         Assert.Equal(AGlyph, font.GetGlyphId(0x41));
     }

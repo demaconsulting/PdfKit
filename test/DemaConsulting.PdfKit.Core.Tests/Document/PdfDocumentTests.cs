@@ -24,7 +24,7 @@ public class PdfDocumentTests
     public void PdfDocument_Form_Lazy_NullWithoutAcroForm()
     {
         // Arrange: a created document, which has no form, and a file with one
-        var document = AnnotationTestFile.CreateDocument(1);
+        using var document = AnnotationTestFile.CreateDocument(1);
         using var withForm = FormTestFile.Open("<< /Fields [10 0 R] >>", ["<< /T (a) /FT /Tx /V (x) >>"]);
 
         // Act: read the forms, then dispose the first document
@@ -46,7 +46,7 @@ public class PdfDocumentTests
     public void PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached()
     {
         // Arrange: a created document, which embeds nothing, and a file with one attachment
-        var document = AnnotationTestFile.CreateDocument(1);
+        using var document = AnnotationTestFile.CreateDocument(1);
         using var withFile = EmbeddedFileTestFile.Open(
             "/AF [10 0 R]",
             [EmbeddedFileTestFile.Spec("(a.txt)", 20)],
@@ -100,7 +100,7 @@ public class PdfDocumentTests
     public void PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed()
     {
         // Arrange: a document whose metadata is an element-form packet
-        var document = XmpTestPackets.Open(XmpTestPackets.ElementForm);
+        using var document = XmpTestPackets.Open(XmpTestPackets.ElementForm);
 
         // Act: read twice, and read the text form
         var first = document.GetXmpInfo()!;
@@ -2103,6 +2103,7 @@ public class PdfDocumentTests
         var options = new PdfOpenOptions { ValidatePages = true };
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
         workspace.Scope.WriteFile("document.pdf", data);
+        using var stream = new MemoryStream(data);
 
         // Act: open it from the source
         using var document = source switch
@@ -2110,7 +2111,7 @@ public class PdfDocumentTests
             "path" => PdfDocument.Open(workspace.PathOf("document.pdf"), null, options),
             "array" => PdfDocument.Open(data, null, options),
             "memory" => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, options),
-            _ => PdfDocument.Open(new MemoryStream(data), null, options),
+            _ => PdfDocument.Open(stream, null, options),
         };
 
         // Assert: the content issues are there without calling ValidatePages
@@ -2126,6 +2127,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document with damaged content entries
         var data = DamagedContentsFile();
+        using var stream = new MemoryStream(data);
 
         // Act: open with default options
         using var document = PdfDocument.Open(data, null, new PdfOpenOptions());
@@ -2135,7 +2137,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open("document.pdf", null, (PdfOpenOptions)null!));
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(data, null, (PdfOpenOptions)null!));
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new MemoryStream(data), null, (PdfOpenOptions)null!));
+        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(stream, null, (PdfOpenOptions)null!));
     }
 
     /// <summary>
@@ -2151,6 +2153,10 @@ public class PdfDocumentTests
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
         workspace.Scope.WriteFile("document.pdf", data);
         var path = workspace.PathOf("document.pdf");
+        using var stream = new MemoryStream(data);
+        using var streamOnly = new MemoryStream(data);
+        using var streamNamed = new MemoryStream(data);
+        using var streamForGroup = new MemoryStream(data);
 
         // Act: the shapes that could have become ambiguous with a null or default argument
         using var fromPath = PdfDocument.Open(path, null);
@@ -2158,9 +2164,9 @@ public class PdfDocumentTests
         using var fromPathNamed = PdfDocument.Open(path, password: null);
         using var fromArray = PdfDocument.Open(data, null);
         using var fromMemory = PdfDocument.Open(new ReadOnlyMemory<byte>(data), null);
-        using var fromStream = PdfDocument.Open(new MemoryStream(data), null);
-        using var fromStreamOnly = PdfDocument.Open(new MemoryStream(data));
-        using var fromStreamNamed = PdfDocument.Open(new MemoryStream(data), password: null);
+        using var fromStream = PdfDocument.Open(stream, null);
+        using var fromStreamOnly = PdfDocument.Open(streamOnly);
+        using var fromStreamNamed = PdfDocument.Open(streamNamed, password: null);
         Func<Stream, string?, PdfDocument> streamGroup = PdfDocument.Open;
         Func<string, string?, PdfDocument> pathGroup = PdfDocument.Open;
 
@@ -2168,7 +2174,7 @@ public class PdfDocumentTests
         Assert.All(
             new[] { fromPath, fromPathOnly, fromPathNamed, fromArray, fromMemory, fromStream, fromStreamOnly, fromStreamNamed },
             document => Assert.Equal(1, document.PageCount));
-        using var viaStreamGroup = streamGroup(new MemoryStream(data), null);
+        using var viaStreamGroup = streamGroup(streamForGroup, null);
         using var viaPathGroup = pathGroup(path, null);
         Assert.Equal(1, viaStreamGroup.PageCount);
         Assert.Equal(1, viaPathGroup.PageCount);

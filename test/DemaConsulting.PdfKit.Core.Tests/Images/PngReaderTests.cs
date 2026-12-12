@@ -168,7 +168,8 @@ public class PngReaderTests
         var info = PngReader.Read(data);
 
         // Assert: the index range 1 to 3
-        Assert.Equal(new[] { 1, 3 }, info.TransparentRanges);
+        int[] expectedRanges = [1, 3];
+        Assert.Equal(expectedRanges, info.TransparentRanges);
     }
 
     /// <summary>

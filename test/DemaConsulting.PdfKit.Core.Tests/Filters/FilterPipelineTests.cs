@@ -328,7 +328,7 @@ public class FilterPipelineTests
         var result = FilterPipeline.Decode(dictionary, Original, null);
 
         // Assert: both filters remain, in order
-        Assert.Equal(new[] { "JPXDecode", "FutureDecode" }, result.RemainingFilters.Select(name => name.Value));
+        Assert.Equal(["JPXDecode", "FutureDecode"], result.RemainingFilters.Select(name => name.Value));
         Assert.Equal(2, result.RemainingDecodeParms.Count);
     }
 

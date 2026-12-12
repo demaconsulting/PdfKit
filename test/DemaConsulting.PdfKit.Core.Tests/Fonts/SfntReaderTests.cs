@@ -614,7 +614,7 @@ public class SfntReaderTests
 
         // Assert: the present tables at their positions, and the glyph count only with maxp
         Assert.NotNull(subset);
-        Assert.Equal(new[] { "cmap", "glyf", "loca" }, subset.Tables.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["cmap", "glyf", "loca"], subset.Tables.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(ReadUInt32(withoutMaxp, 12 + 8), (uint)subset.Tables["cmap"].Offset);
         Assert.Null(subset.GlyphCount);
         Assert.Same(withoutMaxp, subset.Data);

@@ -601,7 +601,8 @@ public class ObjectStoreTests
 
         // Act: alternate between the streams, then load another object of the stream cached last, and repeat the
         // refused request
-        var loaded = new[] { 3, 13, 4, 14 }
+        int[] numbers = [3, 13, 4, 14];
+        var loaded = numbers
             .Select(number => Integer(store.GetObject(new PdfObjectId(number, 0))))
             .ToList();
         var refused = Assert.Throws<PdfFormatException>(() => store.GetObject(new PdfObjectId(5, 0)));

@@ -156,8 +156,8 @@ public class PdfDocumentInfoTests
         Assert.Equal("D:20240131154500+01'00'", Assert.IsType<PdfString>(dictionary[PdfName.CreationDate]).ToText());
         Assert.Equal("D:20240201000000Z", Assert.IsType<PdfString>(dictionary[PdfName.ModDate]).ToText());
         Assert.Equal(
-            new[] { "Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit" },
-            new[] { info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer });
+            ["Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit"],
+            [info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer]);
         Assert.Equal(new DateTimeOffset(2024, 1, 31, 15, 45, 0, TimeSpan.FromHours(1)), info.CreationDate);
         Assert.Equal(new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero), info.ModificationDate);
     }

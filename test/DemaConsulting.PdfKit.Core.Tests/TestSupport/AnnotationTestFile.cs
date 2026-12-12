@@ -89,7 +89,7 @@ internal static class AnnotationTestFile
     /// <param name="values">The values.</param>
     /// <returns>The new array.</returns>
     public static PdfArray Numbers(params double[] values) =>
-        new(values.Select(value => double.IsInteger(value) ? new PdfInteger((long)value) : (PdfObject)new PdfReal(value)));
+        [.. values.Select(value => double.IsInteger(value) ? new PdfInteger((long)value) : (PdfObject)new PdfReal(value))];
 
     /// <summary>
     ///     Creates an action dictionary of the given type.

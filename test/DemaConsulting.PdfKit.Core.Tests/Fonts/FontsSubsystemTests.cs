@@ -26,9 +26,8 @@ public class FontsSubsystemTests
     public void FontsSubsystem_StandardFonts_All14_LoadNamesAndMetrics()
     {
         // Act / Assert: every font has its AFM font name and plausible metrics and widths
-        foreach (var name in Enum.GetValues<PdfStandardFontName>())
+        foreach (var font in Enum.GetValues<PdfStandardFontName>().Select(name => (PdfFont)PdfStandardFont.Get(name)))
         {
-            PdfFont font = PdfStandardFont.Get(name);
             var afm = AfmParser.Parse(FontDataResources.ReadText(font.BaseFontName + ".afm"));
             Assert.Equal(afm.FontName, font.BaseFontName);
             Assert.True(font.Metrics.Ascent > 0);

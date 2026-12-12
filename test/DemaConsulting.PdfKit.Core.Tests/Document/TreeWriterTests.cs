@@ -73,9 +73,9 @@ public class TreeWriterTests
         Assert.InRange(kids.Count, 1, TreeWriter.NodeSize);
         var depth = 1;
         var node = rootNode;
-        while (node.ContainsKey("Kids"))
+        while (node.TryGetValue("Kids", out var childKids))
         {
-            node = Assert.IsType<PdfDictionary>(resolver.Resolve(Assert.IsType<PdfArray>(node["Kids"])[0]));
+            node = Assert.IsType<PdfDictionary>(resolver.Resolve(Assert.IsType<PdfArray>(childKids)[0]));
             depth++;
             Assert.Equal(2, Assert.IsType<PdfArray>(node["Limits"]).Count);
         }

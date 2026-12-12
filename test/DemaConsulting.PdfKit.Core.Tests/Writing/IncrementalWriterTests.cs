@@ -111,7 +111,7 @@ public class IncrementalWriterTests
     {
         // Arrange: the classic fixture after 13 bytes of junk, whose offsets count from the header
         var junk = "JUNK BEFORE\r\n"u8.ToArray();
-        var original = (byte[])[.. junk, .. FixtureLoader.Load("classic-xref-single-page.pdf")];
+        byte[] original = [.. junk, .. FixtureLoader.Load("classic-xref-single-page.pdf")];
         var source = new ParsedPdf(original);
         var page = (PdfDictionary)source.GetObject(new PdfObjectId(3, 0));
         page[PdfName.Rotate] = new PdfInteger(270);
