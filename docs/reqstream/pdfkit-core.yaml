@@ -59,6 +59,21 @@ sections:
           - PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile
           - PdfKitCore_Open_ReadOnlyMemory_SharesBuffer
 
+      - id: PdfKitCore-OpenSharedBuffer
+        title: >-
+          The library shall, when the caller opts in, open a document from a MemoryStream's buffer in place without
+          copying it, documenting that the caller must not modify the buffer while the document is in use, and shall
+          copy any other stream.
+        tags: [system]
+        justification: |
+          Large files are often already in a MemoryStream; copying them doubles the memory. The existing overloads
+          keep their contract (the stream may be reused at once), so sharing is an explicit opt-in with documented
+          ownership.
+        children:
+          - PdfKitCore-PdfDocument-OpenSharedBuffer
+        tests:
+          - PdfKitCore_Open_SharedBuffer_UsesMemoryStreamBufferWithoutCopy
+
       - id: PdfKitCore-Disposal
         title: >-
           The library shall release a document's resources when it is disposed and refuse further use of the
@@ -198,17 +213,21 @@ sections:
       - id: PdfKitCore-Repair
         title: >-
           The library shall open files whose cross-reference data is missing, damaged, or wrong by scanning the file
-          for objects, and shall report that the document was repaired.
+          for objects, and shall report that the document was repaired; a repaired plain file shall never be
+          decrypted with the encryption settings of an older trailer, and decoy object text shall not replace
+          genuine objects.
         tags: [system]
         justification: |
           Damaged and truncated files are common and other readers recover them; the application may warn that a
-          repaired file may be incomplete.
+          repaired file may be incomplete. A repair that returns garbage silently is worse than one that fails.
         children:
           - PdfKitCore-Parsing-Repair
           - PdfKitCore-Parsing-StreamLength
           - PdfKitCore-Document-Repair
         tests:
           - PdfKitCore_Repair_DamagedFiles_OpensAsRepaired
+          - PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent
+          - PdfKitCore_Repair_DecoyObjectText_KeepsPageContent
 
       - id: PdfKitCore-StreamDecoding
         title: >-
@@ -1188,6 +1207,7 @@ sections:
           - PdfKitCore-Filters-OutputLimit
         tests:
           - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
+          - PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit
 
       - id: PdfKitCore-ExtractText
         title: >-

@@ -11,7 +11,7 @@ package PdfKitCore_CrossReferenceRepair {
     private import PdfKitCore_CrossReferenceReader::*;
 
     part def CrossReferenceRepair {
-        doc /* Rebuilds the cross-reference data of a damaged file by scanning it for objects, trailers, and object streams, and merges a usable trailer. */
+        doc /* Rebuilds the cross-reference data of a damaged file by scanning it token by token for objects, trailers, and object streams, and merges a usable trailer (encryption only from the trailer that names the root). */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceRepair.cs");
@@ -22,7 +22,7 @@ package PdfKitCore_CrossReferenceRepair {
         }
     }
 
-    // Finds the obj and trailer keywords
+    // Reads the bytes between objects by byte class (whitespace, delimiter, regular)
     dependency CrossReferenceRepair to Lexer;
 
     // Parses every object and trailer found

@@ -60,8 +60,21 @@ numbered from 1, a doubled minus sign, and a key without value are all read. Thi
 `ParsingSubsystem_CommonDefects_WriterMistakes_AreRead`.
 
 **ParsingSubsystem_StreamLength_DirectIndirectAndWrong_DelimitsData** (boundary): content containing the word
-`endstream` is kept whole with direct and indirect lengths, and cut at that word when the length is wrong. This
+`endstream` is kept whole with direct and indirect lengths, and also with a wrong length, because the `endstream` that
+ends the object is preferred over the one inside the data. This
 scenario is tested by `ParsingSubsystem_StreamLength_DirectIndirectAndWrong_DelimitsData`.
+
+**ParsingSubsystem_StreamLength_CommentBeforeEndstream_DelimitsData** (boundary): data containing `endstream` followed
+by a comment before the real keyword is delimited by its length. This scenario is tested by
+`ParsingSubsystem_StreamLength_CommentBeforeEndstream_DelimitsData`.
+
+**ParsingSubsystem_Repair_OlderTrailerEncrypt_DoesNotDecryptPlainFile** (error path): repair of a file whose first
+trailer names `/Encrypt` and last does not yields a trailer without it. This scenario is tested by
+`ParsingSubsystem_Repair_OlderTrailerEncrypt_DoesNotDecryptPlainFile`.
+
+**ParsingSubsystem_Repair_DecoyAndCommentedHeaders_KeepRealObjects** (error path): a header with a comment before `obj`
+is registered, and a name decoy and a comment decoy do not replace it. This scenario is tested by
+`ParsingSubsystem_Repair_DecoyAndCommentedHeaders_KeepRealObjects`.
 
 **ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects** (error path): a file with a wrong `startxref` and
 wrong entry offsets fails to read and is repaired, and the catalog loads from its real offset. This scenario is tested

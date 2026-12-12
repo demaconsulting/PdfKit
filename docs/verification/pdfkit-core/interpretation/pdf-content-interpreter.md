@@ -228,8 +228,13 @@ first read. This scenario is tested by `PdfContentInterpreter_Run_ExtGStateFanOu
 of 1,000 units, Flate forms N1 and N2 run on both draws while N3 (beyond the limit) is skipped on each draw with the
 same `UnreadableContent` message naming `MaxContentValues`, and a small form drawn afterwards is unreadable because the
 limit is spent; with a decoded content limit of 5,000 bytes, a Flate form of 10,000 spaces is skipped on both draws
-naming `MaxContentBytes`; a form whose `/Filter` names 17 filters is unreadable; the defaults are 268,435,456 bytes and
+naming `MaxContentBytes`; a form whose `/Filter` names 17 filters is unreadable; the defaults are 67,108,864 bytes and
 8,388,608 units. This scenario is tested by `PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped`.
+
+**PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit** (error path): a Flate form of 80 MiB of
+spaces (about 80 KiB compressed), drawn with the default options, exceeds the 64 MiB default; the run reports exactly
+one `UnreadableContent` issue naming `MaxContentBytes` and begins no content for the form. This scenario is tested by
+`PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit`.
 
 **PdfContentInterpreter_Run_FontLimits_SharedStreamsReadOnce** (boundary, error path): with a font limit of 150,000
 bytes, three fonts sharing one Flate ToUnicode CMap of 100,000 bytes all show A as X without issues (the CMap decoded

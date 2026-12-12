@@ -58,6 +58,14 @@ before the header. The two lists let signature verification tell which objects a
 **Open(Stream, password)**: checks that the stream is readable, copies it from its current position to its end into a
 memory buffer, and opens the buffer. The stream is never closed.
 
+**Open(Stream, password, shareMemoryStreamBuffer)**: an opt-in overload; the existing overloads are unchanged. With the
+flag false it is `Open(Stream, password)`. With the flag true and a readable `MemoryStream` whose `TryGetBuffer`
+succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to its length, without
+copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream, change its length,
+or otherwise modify its buffer while the document is in use (the same rule as `Open(ReadOnlyMemory<byte>)`), and may
+close the stream; the document never does. Any other stream, or a `MemoryStream` with a hidden buffer (created over a
+byte array without `publiclyVisible`), is copied as usual.
+
 **Open(string path, password)**: reads the file with `File.ReadAllBytes`, which closes it, and opens the bytes.
 
 **Open(byte[], password)** and **Open(ReadOnlyMemory&lt;byte&gt;, password)**: open the data without copying.

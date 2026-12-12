@@ -60,6 +60,29 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that a repaired file with a replaced object reports an internal repair note.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote()
+    {
+        // Arrange: no cross-reference data, and object 3 defined twice
+        var data = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, Pages)
+            .Object(3, "(old)")
+            .Object(3, "(new)")
+            .Build();
+
+        // Act: open the store, which repairs the file
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: the later definition wins and one note says so
+        Assert.True(store.IsRepaired);
+        Assert.Equal("new", Assert.IsType<PdfString>(store.GetObject(new PdfObjectId(3, 0))).ToText());
+        Assert.Contains("Object 3", Assert.Single(store.RepairNotes), StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that an object is loaded once and the same instance is returned afterwards.
     /// </summary>
     [Fact]

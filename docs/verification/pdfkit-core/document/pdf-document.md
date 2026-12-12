@@ -73,6 +73,16 @@ it; otherwise N/A - standard test environment.
 stream's position, and the stream remains usable. This scenario is tested by
 `PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen`.
 
+**PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition**: with sharing requested, a growable memory stream
+after a consumed prefix is read in place from its position; a change made in the stream's buffer before an object is
+first read is seen by the document, the stream stays open, and its position is unchanged. This scenario is tested by
+`PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition`.
+
+**PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen** (boundary): a memory stream over an array
+(hidden buffer), a buffered stream, and a growable memory stream opened without sharing are all copied: a later change
+to the source does not reach the document, and the streams stay open. This scenario is tested by
+`PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen`.
+
 **PdfDocument_Open_FilePath_ReadsFileAndReleasesIt**: the file can be deleted while the document is in use. This
 scenario is tested by `PdfDocument_Open_FilePath_ReadsFileAndReleasesIt`.
 

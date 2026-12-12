@@ -50,13 +50,16 @@ sections:
                 title: >-
                   The SimpleFontEncoding unit shall map glyph names to Unicode text by the Adobe Glyph List algorithm
                   (period suffixes dropped, underscore components joined, the ZapfDingbats list for ZapfDingbats, the
-                  Adobe Glyph List with its sequences, uniXXXX groups, and uXXXX to uXXXXXX), by the gXX and cDD
+                  Adobe Glyph List with its sequences, a supplement of Unicode space names the list lacks such as
+                  thinspace, uniXXXX groups, and uXXXX to uXXXXXX), by the gXX and cDD
                   producer conventions only when allowed, and give the glyph name of a Unicode character.
                 justification: |
                   Glyph names are how simple fonts identify characters; the Adobe Glyph List Specification defines
-                  the mapping, and common producers name glyphs by code.
+                  the mapping, and common producers name glyphs by code. Fonts also name space characters after the
+                  Unicode character name (thinspace), which the list lacks and which would otherwise map to nothing.
                 tests:
                   - GlyphNames_ToUnicode_AdobeGlyphListAlgorithm
+                  - GlyphNames_ToUnicode_SupplementalSpaceNames_MapToUnicode
                   - GlyphNames_ToUnicode_ProducerConventions
                   - GlyphNames_ToUnicode_ZapfDingbatsNames_OnlyForZapfDingbats
                   - GlyphNames_GetName_AdobeGlyphListOrUniName

@@ -28,6 +28,10 @@ internal sealed class CrossReferenceTable
     /// <param name="catalogIds">
     ///     The identities of the objects a repair scan found to be direct catalog dictionaries; empty otherwise.
     /// </param>
+    /// <param name="repairNotes">
+    ///     Notes on tolerated damage found by a repair scan, such as an object defined more than once; empty
+    ///     otherwise.
+    /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="offsetBase"/> is negative.</exception>
     public CrossReferenceTable(
@@ -37,7 +41,8 @@ internal sealed class CrossReferenceTable
         bool isRepaired,
         IReadOnlyList<PdfObjectId> objectStreamIds,
         long offsetBase = 0,
-        IReadOnlyCollection<PdfObjectId>? catalogIds = null)
+        IReadOnlyCollection<PdfObjectId>? catalogIds = null,
+        IReadOnlyList<string>? repairNotes = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offsetBase);
         ArgumentNullException.ThrowIfNull(entries);
@@ -51,7 +56,17 @@ internal sealed class CrossReferenceTable
         ObjectStreamIds = objectStreamIds;
         OffsetBase = offsetBase;
         CatalogIds = catalogIds ?? [];
+        RepairNotes = repairNotes ?? [];
     }
+
+    /// <summary>
+    ///     Gets the notes a repair scan made about tolerated damage, such as an object defined more than once
+    ///     (the later definition replaces the earlier one); empty for a table read from cross-reference sections.
+    /// </summary>
+    /// <remarks>
+    ///     Internal for now; a later step is meant to surface these notes as document-level issues.
+    /// </remarks>
+    public IReadOnlyList<string> RepairNotes { get; }
 
     /// <summary>
     ///     Gets the identities (number and generation) of the direct catalog dictionaries found by a repair scan;

@@ -17,8 +17,11 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Objects are located at their real offsets, the last definition winning, including after streams with wrong
   lengths and streams of non-syntax bytes.
-- Markers inside stream data, strings, and larger tokens are ignored.
-- The trailer is built from the newest usable trailer, or from the last catalog.
+- Markers inside stream data, strings, comments, names, and larger tokens are ignored, and a header whose parts are
+  separated by a comment is still found.
+- The trailer is built from the newest usable trailer, or from the last catalog; `/Encrypt` and `/ID` come only from the
+  trailer that supplied the root, so an older trailer's encryption is never applied.
+- A later definition of an object records a repair note, capped at 100 plus a summary.
 - Compressed objects are added from object streams, the later version winning; unreadable streams are skipped, and a
   compressed catalog becomes the root.
 - Object streams are opened one at a time, and again only when a compressed catalog must be searched for.
@@ -37,6 +40,50 @@ the trailer combines `/Info` from the original with `/ID` from the update. This 
 **CrossReferenceRepair_Scan_MarkersInsideStreamsAndStrings_AreIgnored** (error path): a decoy object and trailer
 inside stream data and a string, and headers inside larger tokens, are ignored. This scenario is tested by
 `CrossReferenceRepair_Scan_MarkersInsideStreamsAndStrings_AreIgnored`.
+
+**CrossReferenceRepair_Scan_DecoyHeaderText_KeepsRealObject** (error path): the repro table of the issue: a header
+named inside another object (`/3 0 obj`), a commented header, a string holding a header, a hexadecimal string, and the
+control with nothing appended all leave the real page at its offset with its three entries and record no repair note
+(five cases). This scenario is tested by `CrossReferenceRepair_Scan_DecoyHeaderText_KeepsRealObject`.
+
+**CrossReferenceRepair_Scan_CommentBetweenGenerationAndObj_RegistersObject** (boundary): `3 0 % c` followed by `obj` on
+the next line registers object 3 at the offset of its number. This scenario is tested by
+`CrossReferenceRepair_Scan_CommentBetweenGenerationAndObj_RegistersObject`.
+
+**CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored** (error path): `trailer` in a comment, a string,
+and a name does not supply the root. This scenario is tested by
+`CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored`.
+
+**CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects** (error path): unclosed `(` and `<`, in
+runs longer than the string-skip window and with no partner, do not hide the objects after them. This
+scenario is tested by `CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects`.
+
+**CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader** (error path): a literal string with
+unescaped line breaks, a nested pair, and an escaped parenthesis, holding decoy headers for object 3, is skipped whole,
+so the real page stays at its offset and no repair note is recorded. This scenario is tested by
+`CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader`.
+
+**CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId** (boundary): when the trailer that supplies the root
+has no `/ID`, an older trailer's `/ID` is not carried. This scenario is tested by
+`CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId`.
+
+**CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote**: an object defined twice yields one note naming the
+object and the earlier offset. This scenario is tested by `CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote`.
+
+**CrossReferenceRepair_Scan_ManyReplacements_NotesCapped** (boundary): 149 replacements yield 100 notes and one summary
+note of the other 49. This scenario is tested by `CrossReferenceRepair_Scan_ManyReplacements_NotesCapped`.
+
+**CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried** (error path): the verbatim repro of the issue, whose first
+trailer names `/Encrypt` and last does not, yields a trailer without `/Encrypt`. This scenario is tested by
+`CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried`.
+
+**CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId**: `/Encrypt` and `/ID` of the newest trailer, which
+supplies the root, are carried together. This scenario is tested by
+`CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId`.
+
+**CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer** (boundary): when the newest trailer names
+a missing root, the older trailer that supplies the root also supplies `/Encrypt` and `/ID`. This scenario is tested by
+`CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer`.
 
 **CrossReferenceRepair_Scan_StreamNoiseFixture_LocatesObjects** (error path): a stream of bytes that are not valid
 tokens does not stop the scan. This scenario is tested by `CrossReferenceRepair_Scan_StreamNoiseFixture_LocatesObjects`.

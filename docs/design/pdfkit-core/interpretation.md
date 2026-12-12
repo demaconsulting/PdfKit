@@ -50,9 +50,9 @@ identity, the page's default user space (y up, crop box and rotation not applied
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
-(50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments`
-(10,000,000), `MaxIssues` (10,000), `MaxContentBytes` (256 MiB), `MaxContentValues` (8,388,608 value units), and
-`MaxFontBytes` (256 MiB), with `Default`.
+(50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments` (10,000,000),
+`MaxIssues` (10,000), `MaxContentBytes` (64 MiB; 256 MiB in 0.1.0-beta.1), `MaxContentValues` (8,388,608 value units),
+and `MaxFontBytes` (256 MiB), with `Default`.
 
 **PdfContentDevice**: the public device base class; a device calls the protected `RequestStop` to end the current run.
 
@@ -145,11 +145,12 @@ counts, not bytes; the memory of a run follows from the counts and the payload o
 - `MaxPathSegments` (10,000,000) counts the segments of every path reported: painted paths, path clips, form bounding
   boxes, and text clips.
 - `MaxIssues` (10,000) counts the issues; then one `IssueLimitReached` (the stop of a run is always reported).
-- `MaxContentBytes` (256 MiB) counts the bytes decoded from content streams: the output of every filter, intermediate
-  filters of a chain included, of the page's content and of each form XObject and glyph procedure, each decoded once
-  per run (`FilterPipeline.DecodeBudget`). A Flate, LZW, or run-length filter that fails spends what is left, since it
-  fails only when its output does not fit (or its predictor parameters are malformed); a chain longer than 16 filters
-  is refused.
+- `MaxContentBytes` (64 MiB, lowered from 256 MiB in 0.1.0-beta.1; it matches the 8 Mi value budget, which cannot hold
+  more ordinary content than that) counts the bytes decoded from content streams: the output of every filter,
+  intermediate filters of a chain included, of the page's content and of each form XObject and glyph procedure, each
+  decoded once per run (`FilterPipeline.DecodeBudget`). A Flate, LZW, or run-length filter that fails spends what is
+  left, since it fails only when its output does not fit (or its predictor parameters are malformed); a chain longer
+  than 16 filters is refused.
 - `MaxContentValues` (8,388,608 units of about 50 bytes) counts the parsed operations and operands of all those
   streams, which the run keeps so that a form drawn many times is parsed once; the per-stream parser budget is what is
   left of it.

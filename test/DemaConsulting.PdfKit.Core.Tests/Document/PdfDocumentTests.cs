@@ -42,6 +42,66 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that opting in to a shared buffer reads a visible <see cref="MemoryStream"/> buffer in place from the
+    ///     current position, without copying, and leaves the stream open at its position.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition()
+    {
+        // Arrange: a growable memory stream (visible buffer) with a consumed prefix, then the file
+        using var stream = new MemoryStream();
+        stream.Write(Encoding.ASCII.GetBytes("consumed by the caller"));
+        var start = stream.Position;
+        stream.Write(MarkerFile());
+        stream.Position = start;
+
+        // Act: open with sharing, then change the marker string in the stream's buffer before it is first read
+        using var document = PdfDocument.Open(stream, null, shareMemoryStreamBuffer: true);
+        Assert.True(stream.TryGetBuffer(out var segment));
+        var marker = segment.AsSpan().IndexOf("AAAA"u8);
+        "BBBB"u8.CopyTo(segment.AsSpan()[marker..]);
+        var value = Assert.IsType<PdfString>(document.Resolve(document.Catalog["Marker"]));
+
+        // Assert: the document saw the change (it reads the stream's own buffer), and the stream is untouched
+        Assert.Equal("BBBB", value.ToText());
+        Assert.Equal(1, document.PageCount);
+        Assert.True(stream.CanRead);
+        Assert.Equal(start, stream.Position);
+    }
+
+    /// <summary>
+    ///     Proves that with sharing requested, a stream whose buffer cannot be shared is copied, and that without it a
+    ///     memory stream is always copied.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen()
+    {
+        // Arrange: a memory stream over an array (buffer not visible), and a growable stream opened without sharing
+        var hidden = MarkerFile();
+        using var hiddenStream = new MemoryStream(hidden);
+        using var copiedStream = new MemoryStream();
+        copiedStream.Write(MarkerFile());
+        copiedStream.Position = 0;
+        using var wrapped = new BufferedStream(new MemoryStream(MarkerFile()));
+
+        // Act: open each, then change the marker in the buffers they were read from
+        using var first = PdfDocument.Open(hiddenStream, null, shareMemoryStreamBuffer: true);
+        "BBBB"u8.CopyTo(hidden.AsSpan(hidden.AsSpan().IndexOf("AAAA"u8)));
+        using var second = PdfDocument.Open(copiedStream, null, shareMemoryStreamBuffer: false);
+        Assert.True(copiedStream.TryGetBuffer(out var segment));
+        "BBBB"u8.CopyTo(segment.AsSpan()[segment.AsSpan().IndexOf("AAAA"u8)..]);
+        using var third = PdfDocument.Open(wrapped, null, shareMemoryStreamBuffer: true);
+
+        // Assert: the documents copied the original text, and the streams are still open
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(first.Resolve(first.Catalog["Marker"])).ToText());
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(second.Resolve(second.Catalog["Marker"])).ToText());
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(third.Resolve(third.Catalog["Marker"])).ToText());
+        Assert.True(hiddenStream.CanRead);
+        Assert.True(copiedStream.CanRead);
+        Assert.True(wrapped.CanRead);
+    }
+
+    /// <summary>
     ///     Proves that opening from a file reads it and releases it before returning.
     /// </summary>
     [Fact]
@@ -1680,6 +1740,20 @@ public class PdfDocumentTests
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
             .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a one-page file whose catalog names a separate string object <c>(AAAA)</c> that is only read when
+    ///     the catalog entry is resolved.
+    /// </summary>
+    /// <returns>The file data.</returns>
+    private static byte[] MarkerFile() =>
+        new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Marker 4 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "(AAAA)")
             .ClassicXref("/Root 1 0 R")
             .Build();
 

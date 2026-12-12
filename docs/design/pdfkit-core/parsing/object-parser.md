@@ -60,9 +60,15 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   3. A dictionary followed by `stream` becomes a stream. The data starts after the end-of-line marker; CR LF and
      LF are standard, while a lone CR and spaces before the marker are tolerated.
   4. Use `/Length` when it is a non-negative integer, read directly or through the resolver, and the data it gives
-     ends just before `endstream` (after optional whitespace).
-  5. Otherwise the data ends at the first `endstream` keyword, less one end-of-line marker. An unresolvable
-     reference, a missing object, or a cycle all fall back this way.
+     ends just before `endstream`; whitespace and `%` comments may lie between the data and the keyword.
+  5. Otherwise the data ends at the `endstream` keyword chosen by the search below, less one end-of-line marker. An
+     unresolvable reference, a missing object, or a cycle all fall back this way. The search takes the first
+     `endstream` that starts a token (the byte before it is whitespace, a delimiter, or the start of the data, so
+     the tail of a longer word is not taken) and is followed (after whitespace and comments, within 4,096 bytes) by
+     `endobj`; failing that, by the end of the data, `xref`, `trailer`, `startxref`, or an `n g obj` header (so a
+     stream whose own `endobj` is missing does not swallow the next object); failing that, the first such candidate
+     glued to the data (a malformed stream with no end-of-line before the keyword); failing that, the first
+     `endstream`.
   6. Consume `endobj` when present.
 - *Postconditions*: stream data is a slice of the lexer memory; nothing is decrypted.
 
@@ -83,8 +89,10 @@ Lookahead errors only mean "not a reference" and are left to be reported when th
 failures other than `PdfFormatException` propagate. A `PdfFormatException` from the resolver, including a refusal, is
 caught and the `endstream` search runs after the handler has finished.
 
-The search for `endstream` takes the first match. Stream data that happens to contain the keyword is cut short when
-its length is also wrong; this residual ambiguity is inherent in PDF, and other readers share it.
+The search for `endstream` prefers a keyword that ends the object (see step 5), so stream data that happens to contain
+the keyword is kept whole when its length is also wrong. The residual ambiguity (the data itself contains `endstream`
+directly followed by `endobj`, `xref`, `trailer`, `startxref`, or an object header) is inherent in PDF, and other
+readers share it. Each candidate is judged by a bounded look-ahead, so the search stays linear.
 
 #### Dependencies
 

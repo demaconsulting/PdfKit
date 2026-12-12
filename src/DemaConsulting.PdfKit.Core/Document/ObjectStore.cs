@@ -305,6 +305,15 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public bool IsRepaired => _table.IsRepaired || _usedFallback;
 
     /// <summary>
+    ///     Gets the notes the repair scan made about tolerated damage, such as an object defined more than once
+    ///     (the later definition replaces the earlier one); empty when the table was read from the file.
+    /// </summary>
+    /// <remarks>
+    ///     Internal for now: a later step is meant to surface these notes as document-level issues.
+    /// </remarks>
+    internal IReadOnlyList<string> RepairNotes => _table.RepairNotes;
+
+    /// <summary>
     ///     Gets the total decoded size of the object streams kept in the cache.
     /// </summary>
     public long CachedObjectStreamBytes { get; private set; }

@@ -32,6 +32,10 @@ to the end of the line).
   number. Any other regular byte starts a keyword.
 - *Names*: run to the first non-regular byte. Each `#` followed by two hexadecimal digits becomes one byte; any other
   `#` is kept.
+- *Keyword limit*: `MaxKeywordLength` (internal, init-only, default effectively unlimited). A keyword is always
+  consumed to the end of its run of regular bytes, but its text is cut to `MaxKeywordLength + 1` characters, so a caller
+  that rejects long keywords (the content parser, for operators over 64 bytes) never allocates a string as large as a
+  hostile run of junk. The true length is the position after the token less the token offset.
 - *Literal strings*: balanced parentheses are kept, and the escapes `\n \r \t \b \f \( \) \\` are decoded. One to
   three octal digits give a byte; a value above 255 keeps its low byte. A backslash before CR, LF, or CR LF continues
   the line. An unescaped CR or CR LF becomes LF. The backslash of any other escape is dropped.
@@ -69,6 +73,6 @@ so the work is linear in the data size. There is no recursion.
 - **ObjectParser** — reads every object through the lexer.
 - **CrossReferenceReader** — reads classic tables, finds `startxref` and `%%EOF`.
 - **ObjectStreamReader** — reads the object stream header.
-- **CrossReferenceRepair** — finds `obj` and `trailer` keywords.
+- **CrossReferenceRepair** — byte classes (whitespace, delimiter, regular).
 - **PdfContentParser** (Content subsystem) — reads the tokens of content streams and checks inline image data.
 - **PdfContentOperation** (Content subsystem) — checks operators against the regular byte class.

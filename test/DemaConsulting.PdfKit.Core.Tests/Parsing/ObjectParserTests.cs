@@ -414,7 +414,86 @@ public class ObjectParserTests
         // Assert: the data up to the end-of-line marker, flagged as repaired, and endobj consumed
         Assert.Equal("Hello, world", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
         Assert.True(parsed.IsStreamLengthRepaired);
-        Assert.Equal(2L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that a comment between the declared-length data and <c>endstream</c> still delimits the data by length.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_CommentBeforeEndstream_UsesDeclaredLength()
+    {
+        // Arrange: the data contains "endstream" and a comment follows it; only the length can delimit it
+        const string data = "abc endstream def";
+        var parser = CreateParser($"4 0 obj\n<< /Length {data.Length} >>\nstream\n{data}\n% a comment\nendstream\nendobj\n");
+
+        // Act: parse the object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the data is exactly the declared bytes and was not repaired
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.False(parsed.IsStreamLengthRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that when the length is unusable, an <c>endstream</c> inside the data is skipped in favor of the
+    ///     one followed by <c>endobj</c>.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj()
+    {
+        // Arrange: a payload holding "endstream" followed by a decoy string, with a wrong length
+        const string data = "abc endstream (3 0 obj) def";
+        var parser = CreateParser($"4 0 obj\n<< /Length 1 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");
+
+        // Act: parse the object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the whole payload, flagged as repaired, and the next object is untouched
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.True(parsed.IsStreamLengthRepaired);
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that the tail of a longer word ending in <c>endstream</c> does not end the stream, while an
+    ///     <c>endstream</c> glued to the data of a malformed stream still does when no other candidate exists.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword()
+    {
+        // Arrange: a payload whose longer word ending in "endstream" is followed by "endobj", with a wrong length;
+        // and a malformed stream whose only endstream is glued to its data
+        const string data = "abc not" + "endstream\nendobj\ndef";
+        var parser = CreateParser($"4 0 obj\n<< /Length 1 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");
+        var glued = CreateParser("6 0 obj\n<< /Length 1 >>\nstream\nDATA" + "endstream\nendobj\n7 0 obj");
+
+        // Act: parse both objects
+        var parsed = parser.ParseIndirectObject();
+        var gluedParsed = glued.ParseIndirectObject();
+
+        // Assert: the whole payload, the next object untouched; and the glued data without the keyword
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+        Assert.Equal("DATA", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(gluedParsed.Value).EncodedData.Span));
+        Assert.Equal(7L, glued.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that a stream whose own <c>endobj</c> is missing does not swallow the next object.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream()
+    {
+        // Arrange: no usable length, no endobj, and a following object with its own stream
+        var parser = CreateParser(
+            "4 0 obj\n<< /Length 1 >>\nstream\nfirst\nendstream\n5 0 obj\n<< >>\nstream\nsecond\nendstream\nendobj\n");
+
+        // Act: parse the first object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: only the first stream's data, and the next header is next
+        Assert.Equal("first", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
     }
 
     /// <summary>

@@ -118,6 +118,10 @@ level, 64 are accepted. This scenario is tested by `PdfContentParser_Parse_Nesti
 operands and reported at its offset; one of 64 bytes is accepted. This scenario is tested by
 `PdfContentParser_Parse_LongOperator_SkippedWithOperands`.
 
+**PdfContentParser_Parse_VeryLongOperator_ReportsTrueLength** (boundary, error path): a one-megabyte run of letters
+between `q` and `Q` is skipped, the issue names the true length (1048576 bytes), and both operators are read. This
+scenario is tested by `PdfContentParser_Parse_VeryLongOperator_ReportsTrueLength`.
+
 **PdfContentParser_Parse_TooManyOperands_OldestDropped** (boundary): of 4,100 operands the newest 4,096 reach the
 operator, with one issue naming the operation's index. This scenario is tested by
 `PdfContentParser_Parse_TooManyOperands_OldestDropped`.

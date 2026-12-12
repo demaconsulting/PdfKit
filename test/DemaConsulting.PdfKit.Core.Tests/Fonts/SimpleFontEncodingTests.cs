@@ -247,6 +247,33 @@ public class SimpleFontEncodingTests
     }
 
     /// <summary>
+    ///     Proves that the Unicode space names the Adobe Glyph List lacks map to their characters, that the list's own
+    ///     names are unchanged, and that the name written for such a character stays the uniXXXX form.
+    /// </summary>
+    /// <param name="glyphName">The glyph name.</param>
+    /// <param name="expected">The expected text.</param>
+    [Theory]
+    [InlineData("thinspace", "\u2009")]
+    [InlineData("hairspace", "\u200A")]
+    [InlineData("sixperemspace", "\u2006")]
+    [InlineData("figurespace", "\u2007")]
+    [InlineData("punctuationspace", "\u2008")]
+    [InlineData("emspace", "\u2003")]
+    [InlineData("narrownobreakspace", "\u202F")]
+    [InlineData("thinspace.alt", "\u2009")]
+    [InlineData("enspace", "\u2002")]
+    [InlineData("space", " ")]
+    public void GlyphNames_ToUnicode_SupplementalSpaceNames_MapToUnicode(string glyphName, string expected)
+    {
+        // Act: decode the name, and name the thin space back
+        var text = GlyphNames.ToUnicode(glyphName, zapfDingbats: false, producerConventions: false);
+
+        // Assert: the character, and an unchanged reverse name
+        Assert.Equal(expected, text);
+        Assert.Equal("uni2009", GlyphNames.GetName(0x2009));
+    }
+
+    /// <summary>
     ///     Proves that a character's glyph name is its first Adobe Glyph List name, or a uniXXXX / uXXXXX name.
     /// </summary>
     [Fact]

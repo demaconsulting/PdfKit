@@ -146,7 +146,7 @@ public sealed record PdfInterpreterOptions
     /// <summary>
     ///     Gets the largest number of bytes one run decodes from content streams: the output of every filter (the
     ///     intermediate filters of a chain included) of the page's content streams and of every form XObject and
-    ///     glyph procedure the run draws, and the length of unfiltered ones; 268,435,456 (256 MiB) by default.
+    ///     glyph procedure the run draws, and the length of unfiltered ones; 67,108,864 (64 MiB) by default.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -156,12 +156,22 @@ public sealed record PdfInterpreterOptions
     ///         LZW, or run-length filter that fails is charged everything that is left, since it fails only when its
     ///         output does not fit (or its predictor parameters are malformed). The limit bounds the decompression
     ///         work of a run, so that many small compressed streams cannot each expand to hundreds of megabytes.
+    ///         A filter stops decoding as soon as its output would exceed what is left, so a hostile stream costs at
+    ///         most this limit (plus a transient of about half as much while the output buffer grows), however large
+    ///         it would inflate.
+    ///     </para>
+    ///     <para>
+    ///         The default is 64 MiB (it was 256 MiB in 0.1.0-beta.1). It matches <see cref="MaxContentValues"/>:
+    ///         the densest ordinary content costs at least one value per 8 bytes, so 64 MiB holds the most values
+    ///         the interpreter accepts; only inline image data, which counts one value per 32 bytes, could be larger.
+    ///         A page whose content legitimately decodes to more than this is skipped with an issue naming this
+    ///         option; set it explicitly (for example to <c>256L * 1024 * 1024</c>) to read such a page.
     ///     </para>
     ///     <para>
     ///         Font streams are not charged to this limit but to <see cref="MaxFontBytes"/>.
     ///     </para>
     /// </remarks>
-    public long MaxContentBytes { get; init; } = 256L * 1024 * 1024;
+    public long MaxContentBytes { get; init; } = 64L * 1024 * 1024;
 
     /// <summary>
     ///     Gets the largest number of bytes one run decodes from the streams of the fonts it loads: embedded font

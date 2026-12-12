@@ -512,6 +512,27 @@ public class PdfContentParserTests
     }
 
     /// <summary>
+    ///     Proves that a very long run of regular bytes is reported with its true length and skipped, and that the
+    ///     content after it is still read.
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_Parse_VeryLongOperator_ReportsTrueLength()
+    {
+        // Arrange: a one-megabyte run of letters between two operators
+        var run = new string('x', 1024 * 1024);
+        var content = Bytes($"q {run} Q");
+
+        // Act: parse it
+        var operations = PdfContentParser.Parse(content, out var issues);
+
+        // Assert: the operators around the run, and one issue naming the true length
+        Assert.Equal(["q", "Q"], ContentOperationText.Describe(operations));
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfContentIssueKind.OperatorTooLong, issue.Kind);
+        Assert.Contains("1048576 bytes", issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that more than 4,096 operands before one operator drop the oldest, reported once.
     /// </summary>
     [Fact]

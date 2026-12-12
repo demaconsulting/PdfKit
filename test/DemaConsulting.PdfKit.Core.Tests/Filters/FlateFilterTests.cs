@@ -221,6 +221,19 @@ public class FlateFilterTests
     }
 
     /// <summary>
+    ///     Proves that a small hostile stream that would inflate to hundreds of megabytes is refused at the limit.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_HostileStream_StopsAtLimitWithoutFullOutput()
+    {
+        // Arrange: 64 MiB of zeros compresses to about 64 KiB
+        var compressed = TestEncoders.ZlibCompress(new byte[64 * 1024 * 1024]);
+
+        // Act / Assert: decoding with a limit of one megabyte is refused as malformed input
+        Assert.Throws<PdfFormatException>(() => FlateFilter.Decode(compressed, 1024 * 1024));
+    }
+
+    /// <summary>
     ///     Proves that a negative limit is rejected.
     /// </summary>
     [Fact]

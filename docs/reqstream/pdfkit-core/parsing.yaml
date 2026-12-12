@@ -112,6 +112,7 @@ sections:
               - PdfKitCore-ObjectParser-StreamRecovery
             tests:
               - ParsingSubsystem_StreamLength_DirectIndirectAndWrong_DelimitsData
+              - ParsingSubsystem_StreamLength_CommentBeforeEndstream_DelimitsData
 
           - id: PdfKitCore-Parsing-Repair
             title: >-
@@ -124,12 +125,15 @@ sections:
             children:
               - PdfKitCore-CrossReferenceRepair-ObjectScan
               - PdfKitCore-CrossReferenceRepair-DecoyMarkers
+              - PdfKitCore-CrossReferenceRepair-ReplacedObjects
               - PdfKitCore-CrossReferenceRepair-Trailer
               - PdfKitCore-CrossReferenceRepair-ObjectStreams
               - PdfKitCore-Lexer-KeywordSearch
             tests:
               - ParsingSubsystem_Repair_BrokenCrossReference_RecoversObjects
               - ParsingSubsystem_Repair_ObjectStreamWithoutCrossReference_RecoversCompressedObject
+              - ParsingSubsystem_Repair_OlderTrailerEncrypt_DoesNotDecryptPlainFile
+              - ParsingSubsystem_Repair_DecoyAndCommentedHeaders_KeepRealObjects
 
           - id: PdfKitCore-Parsing-MalformedInput
             title: >-
@@ -140,6 +144,7 @@ sections:
               a stack overflow, memory exhaustion, or an unexpected exception type.
             children:
               - PdfKitCore-Lexer-InvalidTokens
+              - PdfKitCore-Lexer-KeywordLimit
               - PdfKitCore-ObjectParser-NestingLimit
               - PdfKitCore-ObjectParser-ValueBudget
               - PdfKitCore-ObjectParser-InvalidSyntax

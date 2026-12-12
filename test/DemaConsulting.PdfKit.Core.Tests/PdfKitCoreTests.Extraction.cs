@@ -414,6 +414,33 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a page whose small Flate content stream inflates beyond the default content limit is skipped as
+    ///     unreadable, naming <c>MaxContentBytes</c>, without running any operation.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit()
+    {
+        // Arrange: a page whose content is 80 MiB of spaces compressed to about 80 KiB
+        var data = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>")
+            .Stream(4, "/Filter /FlateDecode", TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(new string(' ', 80 * 1024 * 1024))))
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var document = PdfDocument.Open(data);
+        var device = new RecordingContentDevice();
+
+        // Act: interpret the page with the default options
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+
+        // Assert: no exception, no operation, and one unreadable-content issue
+        Assert.Null(exception);
+        Assert.Empty(device.Operations);
+        Assert.Equal([PdfContentIssueKind.UnreadableContent], device.IssueKinds);
+    }
+
+    /// <summary>
     ///     Proves that hostile content — forms nested 40 deep, a fan-out of forms worth a million operations, states and
     ///     marked content nested 300 deep, a self-showing Type 3 glyph, a fan-out of forms that multiplies one long
     ///     string into 100,000 glyphs, and a fan-out of forms whose leaf paints images, shadings, and paths, shows text

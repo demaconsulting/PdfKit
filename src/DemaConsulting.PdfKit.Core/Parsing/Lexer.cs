@@ -61,6 +61,19 @@ internal sealed class Lexer
     public ReadOnlyMemory<byte> Data => _data;
 
     /// <summary>
+    ///     Gets the number of characters a keyword token's text is limited to (plus one, which tells a caller that
+    ///     the keyword was longer); <see cref="int.MaxValue"/> less one (in effect no limit) by default.
+    /// </summary>
+    /// <remarks>
+    ///     The lexer always consumes the whole run of regular bytes, so the position after the token is the same
+    ///     with or without a limit. A caller that rejects keywords beyond a length of its own (the content parser
+    ///     rejects operators over 64 bytes) sets the limit so that a multi-megabyte run of junk bytes does not
+    ///     allocate a multi-megabyte string. The true length is the difference between the lexer position after the
+    ///     token and the token offset.
+    /// </remarks>
+    public int MaxKeywordLength { get; init; } = int.MaxValue - 1;
+
+    /// <summary>
     ///     Gets the number of bytes in the data.
     /// </summary>
     public int Length => _data.Length;
@@ -703,7 +716,10 @@ internal sealed class Lexer
             end++;
         }
 
+        // The whole run is consumed, but at most MaxKeywordLength + 1 bytes become text: enough for a caller to see
+        // that the keyword is too long without allocating for a huge run of regular bytes
         _position = end;
-        return Token.Keyword(Encoding.Latin1.GetString(span[start..end]), start);
+        var textEnd = (int)Math.Min(end, (long)start + MaxKeywordLength + 1);
+        return Token.Keyword(Encoding.Latin1.GetString(span[start..textEnd]), start);
     }
 }

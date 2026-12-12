@@ -68,6 +68,44 @@ public class LexerTests
     }
 
     /// <summary>
+    ///     Proves that a keyword beyond the maximum length is consumed whole but its text is limited, so a huge run of
+    ///     regular bytes allocates only a short string.
+    /// </summary>
+    [Fact]
+    public void Lexer_NextToken_KeywordBeyondMaxLength_ConsumesRunWithBoundedText()
+    {
+        // Arrange: a megabyte-long keyword followed by another keyword, with a limit of 8 characters
+        var lexer = new Lexer(Encoding.Latin1.GetBytes($"{new string('k', 1024 * 1024)} next")) { MaxKeywordLength = 8 };
+
+        // Act: read both keywords
+        var first = lexer.NextToken();
+        var positionAfter = lexer.Position;
+        var second = lexer.NextToken();
+
+        // Assert: the text is limited to the maximum plus one, the whole run was consumed, and reading goes on
+        Assert.Equal(new string('k', 9), first.Text);
+        Assert.Equal(1024 * 1024, positionAfter);
+        Assert.Equal("next", second.Text);
+    }
+
+    /// <summary>
+    ///     Proves that without a limit the full keyword text is returned.
+    /// </summary>
+    [Fact]
+    public void Lexer_NextToken_DefaultMaxKeywordLength_ReturnsFullText()
+    {
+        // Arrange: a keyword of 100,000 characters and a lexer with the default limit
+        var text = new string('k', 100_000);
+        var lexer = CreateLexer(text);
+
+        // Act: read it
+        var token = lexer.NextToken();
+
+        // Assert: the whole text
+        Assert.Equal(text, token.Text);
+    }
+
+    /// <summary>
     ///     Proves that the end of the data is reported as an end-of-input token, repeatedly.
     /// </summary>
     [Fact]

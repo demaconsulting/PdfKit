@@ -111,6 +111,13 @@ for every operating system and runtime, together with *Saving: Created Document 
 Opens the three-page fixture from a memory stream, disposes the document, and asserts three pages and that the stream
 is still open and readable by its owner.
 
+### Open: Shared Buffer
+
+**Test**: `PdfKitCore_Open_SharedBuffer_UsesMemoryStreamBufferWithoutCopy`
+
+Opens a growable memory stream twice, copying and sharing, changes a string in the stream's buffer, and asserts that the
+copying document kept the original text while the shared document reads the stream's buffer.
+
 ### Opening: From a File Path
 
 **Test**: `PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile`
@@ -189,6 +196,21 @@ Opens the object-stream fixture and asserts the compressed page dictionary and i
 
 Opens the fixtures without cross-reference data, with stream noise, and with a compressed page and no
 cross-reference data, and asserts that each is repaired with one page.
+
+### Repair: Older Trailer Encrypt
+
+**Test**: `PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent`
+
+Opens the verbatim repro of the issue (no cross-reference data, a first trailer naming `/Encrypt`, a last trailer
+without it) and asserts that the document is repaired, is not encrypted, has one page, and returns the content
+`10 10 40 40 re f` rather than garbage.
+
+### Repair: Decoy Object Text
+
+**Test**: `PdfKitCore_Repair_DecoyObjectText_KeepsPageContent`
+
+Opens the issue's repro table rows (a header named inside another object, a commented header, nothing appended, and a
+`3 0 % c` / `obj` header) and asserts that each keeps one page with the content `10 10 40 40 re f`.
 
 ### Stream Decoding: Filtered Content
 
@@ -778,6 +800,14 @@ the square's fill color, and no issues.
 Interprets a saved page with Helvetica text and a form, edited to end with a custom operator, through a device that
 overrides only the glyph and operation events. Asserts the text and every operation in content order with its location
 path, the form's operations under the index of its `Do`, and the custom operator passed through last.
+
+### Interpretation Limits: Hostile Flate Content Skipped
+
+**Test**: `PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit`
+
+Interprets a page whose Flate content stream (about 80 KiB) inflates to 80 MiB of spaces with the default options.
+Asserts that nothing throws, no operation runs, and the only issue is `UnreadableContent`, because the content exceeds
+the default 64 MiB content limit (lowered from 256 MiB).
 
 ### Interpretation Limits: Hostile File Bounded and Reported
 
