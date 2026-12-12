@@ -34,7 +34,7 @@ public class StructureSubsystemTests
                 [TaggedTestFile.Tagged("P", 0, "Hello") + "/Fm1 Do\n"],
                 builder => builder.Stream(
                     110,
-                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancellingCMapProvider.CjkFontResource} >> >>",
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancelingCMapProvider.CjkFontResource} >> >>",
                     PdfTestFileBuilder.Latin1("BT /Cjk 12 Tf 72 600 Td <00410042> Tj ET")),
                 resources: "/XObject << /Fm1 110 0 R >>");
             var tree = PdfStructureTree.Read(document, null, TestContext.Current.CancellationToken);
@@ -50,7 +50,7 @@ public class StructureSubsystemTests
             {
                 PdfPredefinedCMaps.Reset();
                 using var source = new CancellationTokenSource();
-                var provider = new CancellingCMapProvider(source);
+                var provider = new CancelingCMapProvider(source);
                 PdfPredefinedCMaps.Register(provider);
                 Assert.Throws<OperationCanceledException>(() => operation(source.Token));
                 Assert.Equal(1, provider.Requests);

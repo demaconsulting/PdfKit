@@ -25,7 +25,7 @@ public class PdfLogicalStructureTests
         // a provider that cancels the token when it is asked
         PdfPredefinedCMaps.Reset();
         using var source = new CancellationTokenSource();
-        var provider = new CancellingCMapProvider(source);
+        var provider = new CancelingCMapProvider(source);
         PdfPredefinedCMaps.Register(provider);
         try
         {
@@ -34,7 +34,7 @@ public class PdfLogicalStructureTests
                 [TaggedTestFile.Tagged("P", 0, "A"), TaggedTestFile.Tagged("P", 0, "B") + "/Fm1 Do\n"],
                 builder => builder.Stream(
                     110,
-                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancellingCMapProvider.CjkFontResource} >> >>",
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancelingCMapProvider.CjkFontResource} >> >>",
                     PdfTestFileBuilder.Latin1("BT /Cjk 12 Tf 72 600 Td <00410042> Tj ET")),
                 resources: "/XObject << /Fm1 110 0 R >>");
 

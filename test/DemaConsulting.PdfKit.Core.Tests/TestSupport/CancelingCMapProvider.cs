@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.TestSupport;
 ///     <see cref="CjkFontResource"/> asks for the predefined CMap <c>UniJIS-UCS2-H</c>.
 /// </remarks>
 /// <param name="source">The source of the token to cancel.</param>
-internal sealed class CancellingCMapProvider(CancellationTokenSource source) : IPdfPredefinedCMapProvider
+internal sealed class CancelingCMapProvider(CancellationTokenSource source) : IPdfPredefinedCMapProvider
 {
     /// <summary>
     ///     A font resource entry (for the page resources) of a CID font that names the predefined CMap
