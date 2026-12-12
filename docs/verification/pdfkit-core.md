@@ -65,6 +65,12 @@ are:
   annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
   indexes of the targets, and display rectangles compared with the extracted letters. The tests reside in
   `PdfKitCoreTests.Annotations.cs`.
+- **Optional content, clips, and hidden content**: hand-written one-page files from the `OptionalContentTestFile` helper
+  (written in PDF syntax by the independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with
+  `PdfDocument`: a layered file with three layers and two configurations, a page with layers, forms, and images, a page
+  with clips, and a page that looks like a scan with an invisible text layer. Expected values are the hand-evaluated
+  truth tables of the policies and expressions, the clip bounds computed by hand from the rectangles written, and the
+  counts of the glyphs written. The tests reside in `PdfKitCoreTests.OptionalContent.cs`.
 - **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
   a form XObject with its own MCIDs, and images), their structure tree added as low-level objects with the
   `TestStructureBuilder` test helper, independent of the structure writer so that the reader is verified on its own, and
@@ -894,6 +900,51 @@ Extracts a saved page with a shaped Open Sans glyph run ("office Å" with the fi
 Helvetica "hy-" inside a span whose replacement is "hy". Asserts the plain text with each replacement once, one letter
 per glyph in two numbered spans, the ligature letter's own text "fi" and the hyphen kept on the letters, and the
 glyphs' own text when replacement text is not applied.
+
+### Optional Content: Layered File
+
+**Test**: `PdfKitCore_OptionalContent_LayeredFile_GroupsConfigurationsAndAnnotations`
+
+Opens a hand-written file with three layers (one off by default, one that prints, one that never prints), a default
+and an alternate configuration with a display order, and a note annotation in the off layer, and a file without layers.
+Asserts the group names, the usage print states, the default states, the configuration names and order, no issues, the
+annotation's reference, and no optional content for the plain file.
+
+### Optional Content Evaluation: Groups, Membership, and Expressions
+
+**Test**: `PdfKitCore_OptionalContentEvaluation_LayeredFile_GroupsMembershipAndExpressions`
+
+Evaluates the layered file's groups for viewing, printing, and an alternate configuration, the four membership
+policies over an on and an off layer, an expression that holds for viewing and not for printing, and a malformed
+expression. Asserts the hand-evaluated truth tables, that the malformed expression is visible and gives one issue of
+the optional content kind, and that nothing else is reported.
+
+### Interpret Optional Content: Flagged and Skipped
+
+**Test**: `PdfKitCore_InterpretOptionalContent_LayeredPage_FlaggedAndSkipped`
+
+Runs a page with a glyph, a path, and a clip in the off layer, a glyph in the on layer, and an image whose own entry
+names the off layer, three times: by default, for printing, and with hidden content skipped. Asserts the flags of each
+event kind, that printing shows the layer that prints, and that skipping delivers the visible glyph and the clip but no
+path or image.
+
+### Clip Tracking: Bounds in the State
+
+**Test**: `PdfKitCore_ClipTracking_ClippedPage_BoundsInState`
+
+Runs a page with nested clips, a clip saved and restored, a form with a bounding box, text, an image outside the clip,
+and a clip with no area. Asserts the clip bounds of each path event (the intersection, the saved clip, the restored
+clip, the form's box inside the clip), the empty clip, the clipped-out flags of the far glyph and the image, and that
+the glyph inside the clip is not clipped out.
+
+### Hidden Content: Scanned and Layered Page
+
+**Test**: `PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded`
+
+Extracts a page that looks like a scan: an image, an invisible text layer ("scanned words"), visible text, text in the
+off layer, and clipped text. Asserts the counts of 13 invisible, 6 optional content, and 7 clipped glyphs (26 hidden),
+the full text by default with no issue, the same text with one `HiddenText` issue of 26 glyphs when marking, only the
+visible text when excluding, and that the scanned image is not hidden.
 
 ### Extract Images: Built and Other Producer Files
 

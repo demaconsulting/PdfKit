@@ -349,3 +349,56 @@ sections:
               - PdfKitCore-PdfContentInterpreter-Cancellation
             tests:
               - InterpretationSubsystem_Cancellation_AcrossForms
+
+          - id: PdfKitCore-Interpretation-OptionalContent
+            title: >-
+              The Interpretation subsystem shall evaluate the optional content of a run against the document the run's
+              resolver is, in the context of the options (the default context when none), and report whether each
+              marked-content sequence (a BDC with the tag /OC whose property list is a group or membership dictionary,
+              inherited by nested sequences), each content scope (a form XObject whose /OC is off, inherited by what it
+              draws and by forms drawn in hidden content), and each glyph, path, clip, image (an image XObject's own
+              /OC, or a sequence or form around it), and shading event is in optional content that is off, evaluating
+              each group once per run and treating a run with another resolver, a document without optional content, and
+              unknown optional content as visible.
+            justification: |
+              Consumers that draw or extract must know what a reader sees; the flag on each event spares them the
+              evaluation and the tracking of the sequence and form stack.
+            children:
+              - PdfKitCore-PdfContentInterpreter-OptionalContent
+              - PdfKitCore-PdfContentDevice-OptionalContentFlags
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked
+
+          - id: PdfKitCore-Interpretation-SkipHiddenContent
+            title: >-
+              The Interpretation subsystem shall, when the options ask for hidden optional content to be skipped, not
+              deliver the glyph (also inside Type 3 procedures), path painting, image, and shading events of hidden
+              content and not run a hidden form, while still delivering the operations, the marked-content events, the
+              clips and their effect on the graphics state, the glyphs of a text clip, and the text advance, and shall
+              deliver everything with the flags when they do not ask (the default).
+            justification: |
+              A renderer that skips hidden layers must still get the clip a hidden sequence set and the text position it
+              advanced, or what follows would be placed or clipped wrongly; the default keeps the events of
+              0.1.0-beta.1 complete.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SkipHiddenContent
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked
+
+          - id: PdfKitCore-Interpretation-ClipTracking
+            title: >-
+              The Interpretation subsystem shall track the page-space bounds of the intersection of the clips applied in
+              the graphics state — clipping paths (the bounds of the path including the control points of curves), form
+              bounding boxes, and text clips (the union of the glyph boxes at the end of the text object) — whether the
+              intersection is empty, restore them with the state at Q and at the end of a form, apply a clip also inside
+              hidden optional content and beyond the path segment limit, ignore an empty path, report the state after
+              the intersection with the clip event, and tell for a box whether it is entirely outside the clip (a box
+              that touches or overlaps the clip is not).
+            justification: |
+              Text and images clipped away are not visible; the clip is needed to know that, and bounds that over-cover
+              the clip never report visible content as clipped out.
+            children:
+              - PdfKitCore-PdfContentInterpreter-ClipTracking
+              - PdfKitCore-PdfGraphicsState-Clip
+            tests:
+              - InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked

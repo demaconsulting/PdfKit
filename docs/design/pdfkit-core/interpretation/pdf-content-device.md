@@ -92,6 +92,12 @@ or by object identifier (a document may load the same object twice), used for cy
 **PdfMarkedContent constructor**: reads `/MCID` when it is an integer in range and computes `NearestMcid` and `Depth`
 from the parent. **ToString()**: the tags from the outermost sequence.
 
+**Optional content and clip flags.** `PdfGlyphEvent`, `PdfImageEvent`, `PdfPathEvent`, `PdfShadingEvent`, and
+`PdfClipEvent` have `IsOptionalContentHidden` (false unless the interpreter sets it); `PdfMarkedContent` and
+`PdfContentScope` have the same flag (a sequence inherits it from its parent and a scope from its invoking scope, both
+in the constructor); `PdfGlyphEvent` and `PdfImageEvent` have `IsClippedOut`, computed from the event's state and
+bounds (`PdfGraphicsState.IsOutsideClip`). All additions are optional members: no existing member changes.
+
 #### Error Handling
 
 The device methods do nothing and throw nothing. Event values and scopes are not validated (the interpreter builds

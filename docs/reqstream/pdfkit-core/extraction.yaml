@@ -215,3 +215,49 @@ sections:
               - PdfKitCore-PdfImageExtractor-Cancellation
             tests:
               - ExtractionSubsystem_Cancellation_TextAndImages
+
+          - id: PdfKitCore-Extraction-HiddenText
+            title: >-
+              The Extraction subsystem shall give each letter the reasons a reader does not see it — invisible or
+              clip-only rendering mode, fill and stroke alpha zero for every painted channel, entirely outside the
+              clip, entirely outside the crop box, in optional content that is off in the context of the options, or of
+              zero size — conservatively, and count the hidden glyphs of a page in total and for each single reason.
+            justification: |
+              Hidden text is returned by every text extractor; callers that feed the text to a program that must not be
+              misled by it need to find it, and a count tells at a glance which pages to distrust.
+            children:
+              - PdfKitCore-PdfTextExtractor-HiddenReasons
+              - PdfKitCore-PdfTextExtractor-HiddenCounts
+            tests:
+              - ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded
+
+          - id: PdfKitCore-Extraction-HiddenTextHandling
+            title: >-
+              The Extraction subsystem shall keep hidden text as any other text by default, with no issue, and when
+              asked report one issue of kind HiddenText per page that has hidden glyphs (marking), with the number and
+              the count per reason and, when most hidden glyphs are invisible, the note that the page likely has an OCR
+              text layer, or also leave the hidden letters and their text out of the result and out of the text length
+              limit (excluding), including the replacement text of marked content whose letters are excluded, and refuse
+              a handling that is not defined.
+            justification: |
+              Keeping the default as it was spares existing callers any change; marking and excluding give callers that
+              pass text to a language model a way to find and drop what a reader cannot see.
+            children:
+              - PdfKitCore-PdfTextExtractor-HiddenTextMarked
+              - PdfKitCore-PdfTextExtractor-HiddenTextExcluded
+              - PdfKitCore-PdfTextExtractor-HiddenTextArguments
+            tests:
+              - ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded
+
+          - id: PdfKitCore-Extraction-HiddenImages
+            title: >-
+              The Extraction subsystem shall give each listed image the reasons a reader does not see it — fully
+              transparent, entirely clipped out, entirely outside the crop box, in optional content that is off in the
+              context of the options, or placed with no area — and none for an image the content does not draw.
+            justification: |
+              A picture that is never visible (an image under hidden layers, or one placed off the page) is not part of
+              what a reader sees; callers that list images need to tell.
+            children:
+              - PdfKitCore-PdfImageExtractor-HiddenReasons
+            tests:
+              - ExtractionSubsystem_HiddenImages_FlaggedByReason

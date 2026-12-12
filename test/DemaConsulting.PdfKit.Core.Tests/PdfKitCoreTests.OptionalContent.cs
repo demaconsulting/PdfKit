@@ -192,8 +192,8 @@ public partial class PdfKitCoreTests
     {
         // Arrange: a scan-like page: an image, its invisible text layer, visible text, off-layer text, and clipped text
         using var document = OptionalContentTestFile.Open(
-            "q 600 0 0 700 0 0 cm /Im0 Do Q BT /F1 10 Tf 3 Tr 72 700 Td (scanned words) Tj 0 Tr 1 0 0 1 72 100 Tm (Visible) Tj ET " +
-            "BT /F1 10 Tf 72 300 Td /OC /Off BDC (layer) Tj EMC ET q 0 0 1 1 re W n BT /F1 10 Tf 72 300 Td (clipped) Tj ET Q",
+            "q 600 0 0 700 0 0 cm /Im0 Do Q BT /F1 10 Tf 3 Tr 72 700 Td (scanned words) Tj 0 Tr 1 0 0 1 72 100 Tm (Visible ) Tj ET " +
+            "BT /F1 10 Tf 72 300 Td /OC /Off BDC (layer ) Tj EMC ET q 0 0 1 1 re W n BT /F1 10 Tf 72 300 Td (clipped) Tj ET Q",
             LayeredProperties,
             LayeredGroups,
             "/Font << /F1 5 0 R >> /Properties << /On 10 0 R /Off 11 0 R >> /XObject << /Im0 20 0 R >>",
@@ -206,12 +206,12 @@ public partial class PdfKitCoreTests
         var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
         var image = Assert.Single(PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken));
 
-        // Assert: by default everything is extracted and counted per reason (12 invisible glyphs of the scan, 5 off
-        // layer, 7 clipped; 'scanned words' has 13 glyphs including its space), with no issue
-        Assert.Equal("scanned wordsVisiblelayerclipped", included.Text);
-        Assert.Equal(13 + 5 + 7, included.HiddenGlyphCount);
+        // Assert: by default everything is extracted and counted per reason (13 invisible glyphs of the scan, 'scanned
+        // words' with its space; 6 in the off layer, 'layer ' with its space; 7 clipped), with no issue
+        Assert.Equal("scanned wordsVisible layer clipped", included.Text);
+        Assert.Equal(13 + 6 + 7, included.HiddenGlyphCount);
         Assert.Equal(13, included.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
-        Assert.Equal(5, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
+        Assert.Equal(6, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
         Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.ClippedOut]);
         Assert.Empty(included.Issues);
 
@@ -219,9 +219,9 @@ public partial class PdfKitCoreTests
         Assert.Equal(included.Text, marked.Text);
         var issue = Assert.Single(marked.Issues);
         Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
-        Assert.Equal(25, issue.Count);
-        Assert.Equal("Visible", excluded.Text);
-        Assert.Equal(25, excluded.HiddenGlyphCount);
+        Assert.Equal(26, issue.Count);
+        Assert.Equal("Visible ", excluded.Text);
+        Assert.Equal(26, excluded.HiddenGlyphCount);
 
         // Assert: the scanned image itself is visible
         Assert.False(image.IsHidden);

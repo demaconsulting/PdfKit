@@ -92,3 +92,16 @@ sections:
                   - PdfAnnotation_AnnotsNotArray_NoAnnotationsAndIssue
                   - PdfAnnotation_AnnotsCannotBeLoaded_Reported
                   - PdfAnnotation_DisposedDocument_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfAnnotation-OptionalContent
+                title: >-
+                  The PdfAnnotation unit shall give the optional content entry (/OC) of an annotation as stored, with
+                  its reference, and tell whether the annotation is visible in a context by evaluating the entry against
+                  the optional content of the annotation's document, an annotation without an entry or in a document
+                  without optional content being visible.
+                justification: |
+                  Viewers hide an annotation in a layer that is off; applications that list or render annotations must
+                  be able to do the same.
+                tests:
+                  - PdfAnnotation_OptionalContent_EvaluatedAgainstDocument
+                  - PdfAnnotation_OptionalContent_DocumentWithoutLayers_Visible

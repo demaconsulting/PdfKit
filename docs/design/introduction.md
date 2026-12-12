@@ -70,6 +70,8 @@ here.
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
+      evaluation of whether content in a layer is visible
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -325,6 +327,11 @@ src/
 │   │                               PdfImportOptions.cs, PdfDocumentInfo.cs,
 │   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
 │   │                               PdfPopupAnnotation.cs, PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
+│   │                               PdfOptionalContent.cs, PdfOptionalContent.Reader.cs, PdfOptionalContentGroup.cs,
+│   │                               PdfOptionalContentUsage.cs, PdfOptionalContentConfiguration.cs,
+│   │                               PdfOptionalContentContext.cs, PdfOptionalContentOrderItem.cs,
+│   │                               PdfOptionalContentAutoState.cs, PdfOptionalContentEvent.cs,
+│   │                               PdfOptionalContentBaseState.cs, PdfDocument.OptionalContent.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
@@ -363,7 +370,7 @@ src/
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
 │   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
-│   │                               .Text, .XObjects, and .MarkedContent parts, PdfInterpreterOptions.cs,
+│   │                               .Text, .XObjects, .MarkedContent, and .OptionalContent parts, PdfInterpreterOptions.cs,
 │   │                               PdfInterpreterCache.cs,
 │   │                               OperatorTable.cs, ResourceLookup.cs, PdfContentDevice.cs, the event files
 │   │                               PdfGlyphEvent.cs,
@@ -377,7 +384,8 @@ src/
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,
-│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, PdfImageExtractor.cs,
+│   │                               PdfExtractionIssueSeverity.cs, ExtractionIssueMapper.cs, ExtractionVisibility.cs,
+│   │                               PdfHiddenReason.cs, PdfHiddenTextHandling.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,

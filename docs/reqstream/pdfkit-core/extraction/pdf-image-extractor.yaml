@@ -168,3 +168,21 @@ sections:
                   Callers with deadlines must be able to abandon a long listing.
                 tests:
                   - PdfImageExtractor_Extract_PreCancelledToken_Throws
+
+              - id: PdfKitCore-PdfImageExtractor-HiddenReasons
+                title: >-
+                  The PdfImageExtractor unit shall give each drawn image the reasons it is hidden from a reader: fill
+                  alpha zero, entirely outside the clip, entirely outside the page's crop box, in optional content that
+                  is off in the context of the options (the image's own /OC, a sequence, or a form), or a placement with
+                  no area, and none for a visible image and for an image the content does not draw; images are always
+                  listed.
+                justification: |
+                  Callers that list images need to tell the pictures a reader sees from those hidden under layers or
+                  placed off the page, without the list changing.
+                tests:
+                  - PdfImageExtractor_Extract_VisibleAndUndrawnImages_NotHidden
+                  - PdfImageExtractor_Extract_OptionalContent_HiddenByEntrySequenceAndForm
+                  - PdfImageExtractor_Extract_PrintContext_LayerThatPrintsIsVisible
+                  - PdfImageExtractor_Extract_ClippedImage_EntirelyOutsideOnly
+                  - PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly
+                  - PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged

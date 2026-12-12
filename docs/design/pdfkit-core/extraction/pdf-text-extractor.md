@@ -162,6 +162,18 @@ and walks the parents with `HasActualText` only for a sequence whose begin event
 `PdfString.ToText` (UTF-16BE with a byte order mark, UTF-8 with its mark, or PDFDocEncoding); null when absent, not a
 string, or unreadable.
 
+**Hidden text.** Each glyph event, after the glyphs of Type 3 procedures and (when asked) invisible glyphs are skipped
+and before the font warnings and the text limit are consulted, is classified with
+`ExtractionVisibility.Classify(state, bounds, event's IsOptionalContentHidden, page crop box, rendering mode, point size 0)`
+into `PdfHiddenReason` flags (see the subsystem design for the rules and for what is not detected) and counted:
+`_glyphsSeen`, `_hiddenCount`, and once per reason in `_hiddenReasonCounts`. With `PdfHiddenTextHandling.Exclude` a
+hidden glyph then returns, recorded nowhere but the tallies, and marks the open replacement-text span so that its
+replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span in optional content that is off is not
+opened at all. Otherwise the letter keeps the reasons in `HiddenReasons`. `GetResult` adds, after the unmapped-glyph
+summaries and within the issue budget, the one `HiddenText` summary of `ExtractionIssueMapper.CreateHiddenText` for
+`Mark` and `Exclude` when something is hidden. The static `Extract` methods pass `options.OptionalContent` to the
+interpreter they create. The constructor refuses an undefined `HiddenText` with `ArgumentOutOfRangeException`.
+
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null page, `ArgumentException` for a null unmapped-character text,

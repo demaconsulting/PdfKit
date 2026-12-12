@@ -9,7 +9,7 @@ package PdfKitCore_PdfGraphicsState {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfGraphicsState {
-        doc /* The public immutable device-independent graphics state with the initial values of ISO 32000-2 (transformation, line style, rendering intent, flatness, fill and stroke colors as stated, text state, font, and the transparency and overprint parameters of graphics state parameter dictionaries), with the color state, the dash pattern, and the typed soft mask that keeps the transformation in effect when it was set. */
+        doc /* The public immutable device-independent graphics state with the initial values of ISO 32000-2 (transformation, line style, rendering intent, flatness, fill and stroke colors as stated, text state, font, and the transparency and overprint parameters of graphics state parameter dictionaries), with the color state, the dash pattern, and the typed soft mask that keeps the transformation in effect when it was set, and the page-space bounds of the intersection of the clips applied with whether it is empty and a conservative test of whether a box lies entirely outside the clip. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

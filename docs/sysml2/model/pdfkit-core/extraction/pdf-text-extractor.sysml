@@ -10,9 +10,10 @@ package PdfKitCore_PdfTextExtractor {
     private import PdfKitCore_PdfObject::*;
     private import PdfKitCore_PdfName::*;
     private import PdfKitCore_PdfString::*;
+    private import PdfKitCore_PdfOptionalContent::*;
 
     part def PdfTextExtractor {
-        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit, the result marked truncated when a limit cut it short, and the run stopped once nothing more can be kept; reports typed, bounded extraction issues (kind, severity, page, location, font, object, limit, and count, mapped from the interpreter's content issues and font warnings) and a count of unmapped glyphs per font; and honors a cancellation token by throwing; with its options, the immutable page text result, and the issue record with its kind and severity. */
+        doc /* The public text extraction device: turns every glyph the page and its forms show (not the glyphs inside Type 3 glyph procedures) into a letter with its decoded text, codes, font, sizes, origin and end point, glyph box in page space and bounds and baseline direction in display space, rendering mode, colors, marked content, replacement text span, and location, and builds the plain text in content order with an unmapped-character text and the outermost ActualText span written once in place of its letters, the text kept bounded by a text length limit, the result marked truncated when a limit cut it short, and the run stopped once nothing more can be kept; reports typed, bounded extraction issues (kind, severity, page, location, font, object, limit, and count, mapped from the interpreter's content issues and font warnings) and a count of unmapped glyphs per font; and honors a cancellation token by throwing; classifies each letter by the reasons a reader does not see it (invisible rendering mode, zero alpha, clipped out, outside the crop box, hidden optional content, zero size), counts the hidden glyphs in total and per reason, and keeps, marks with an issue, or excludes hidden text as its options choose; with its options, the immutable page text result, and the issue record with its kind and severity. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -23,9 +24,15 @@ package PdfKitCore_PdfTextExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs",
-                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"
+                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/extraction/pdf-text-extractor.md");
             verificationFiles = ("docs/verification/pdfkit-core/extraction/pdf-text-extractor.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/extraction/pdf-text-extractor.yaml");
@@ -51,4 +58,7 @@ package PdfKitCore_PdfTextExtractor {
     dependency PdfTextExtractor to PdfObject;
     dependency PdfTextExtractor to PdfName;
     dependency PdfTextExtractor to PdfString;
+
+    // Takes the optional content context of its options and gives it to the interpreter it creates
+    dependency PdfTextExtractor to PdfOptionalContent;
 }

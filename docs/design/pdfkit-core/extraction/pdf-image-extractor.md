@@ -88,6 +88,11 @@ identifier), and repeats.
 dictionary and data, with the document as resolver: general-purpose filters are applied and decoding stops before
 `DCTDecode`, `JPXDecode`, `CCITTFaxDecode`, or `JBIG2Decode`, which remain in the result.
 
+**Hidden images.** `CreateImage` classifies a drawn image with `ExtractionVisibility.Classify(state, bounds of the
+quad, the event's IsOptionalContentHidden, page crop box, no rendering mode, degenerate quad)` and stores the reasons in
+`PdfPageImage.HiddenReasons`; undrawn images have none. The listing is not filtered: images are always listed with their
+flags. The static `Extract` passes `options.OptionalContent` to the interpreter it creates.
+
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null page. Image dictionaries with missing, malformed, or

@@ -58,6 +58,8 @@ not software items, and have no verification design here.
     - **PdfDocumentInfo (Unit)** — document information dictionary as typed, settable properties
     - **PdfDate (Unit)** — PDF date string parsing and formatting
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
+    - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
+      evaluation of whether content in a layer is visible
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs

@@ -35,7 +35,18 @@ namespace DemaConsulting.PdfKit;
 ///                 What extraction skipped, tolerated, or cut short is reported as <see cref="PdfExtractionIssue"/>
 ///                 items (<see cref="PdfPageText.Issues"/>), with the number of glyphs without Unicode text
 ///                 (<see cref="PdfPageText.UnmappedGlyphCount"/>), and extraction honors a
-///                 <see cref="System.Threading.CancellationToken"/>.
+///                 <see cref="System.Threading.CancellationToken"/>. Text a reader does not see (invisible text,
+///                 text in layers that are off, clipped or off-page text) is flagged on each letter
+///                 (<see cref="PdfLetter.HiddenReasons"/>), counted (<see cref="PdfPageText.HiddenGlyphCount"/>), and
+///                 kept, marked, or excluded as <see cref="PdfTextExtractionOptions.HiddenText"/> chooses.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
+///                 <b>Optional content</b>: <see cref="PdfDocument.OptionalContent"/> gives the layers of a document
+///                 (<see cref="PdfOptionalContent"/>) and evaluates whether content in a layer is visible in a
+///                 <see cref="PdfOptionalContentContext"/>; the interpreter flags (and can skip) hidden content, and
+///                 tracks the clip in <see cref="PdfGraphicsState.ClipBounds"/>.
 ///             </description>
 ///         </item>
 ///         <item>

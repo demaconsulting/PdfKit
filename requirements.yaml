@@ -49,6 +49,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/page-feature-editor.yaml
   - docs/reqstream/pdfkit-core/document/pdf-import-options.yaml
   - docs/reqstream/pdfkit-core/document/pdf-annotation.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-optional-content.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
   - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml
   - docs/reqstream/pdfkit-core/document/number-tree-reader.yaml

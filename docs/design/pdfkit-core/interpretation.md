@@ -16,7 +16,7 @@ location of its operation.
 The subsystem lives in the `Interpretation/` source folder. Its consumer-facing types are in the root namespace
 `DemaConsulting.PdfKit`; its internals are in `DemaConsulting.PdfKit.Interpretation`. It contains five units:
 
-- **PdfContentInterpreter** — the public interpreter (`PdfContentInterpreter` in six partial files), its options
+- **PdfContentInterpreter** — the public interpreter (`PdfContentInterpreter` in seven partial files), its options
   (`PdfInterpreterOptions`), and the internal operator table (`OperatorTable` with its family, operand, and check
   types).
 - **PdfContentDevice** — the public device base class and the event values it receives (`PdfContentScopeEvent`,
@@ -28,10 +28,12 @@ The subsystem lives in the `Interpretation/` source folder. Its consumer-facing 
   `PathBuilder`.
 - **TextPositioner** — the internal text matrices and the text arithmetic of ISO 32000-2 §9.4.
 
-**Boundary.** Colors are passed through as the content states them, without conversion; shadings and functions are
-not evaluated; image data is not decoded; glyph outlines are not read (glyph boxes come from the font's metrics);
-glyphs are reported one at a time, without grouping into words or lines; the clipping region is not computed (clips
-are reported as events). Page space is the space the initial transformation maps into: for a page run with the
+**Boundary.** Colors are passed through as the content states them, without conversion; shadings and functions are not
+evaluated; image data is not decoded; glyph outlines are not read (glyph boxes come from the font's metrics); glyphs are
+reported one at a time, without grouping into words or lines; the clipping region is not computed as a path (clips are
+reported as events, and the page-space bounds of their intersection are tracked in the graphics state); optional content
+is evaluated against the document the run's resolver is, and what it hides is flagged (and skipped when asked), not
+removed from the default events. Page space is the space the initial transformation maps into: for a page run with the
 identity, the page's default user space (y up, crop box and rotation not applied).
 
 ### Interfaces
@@ -45,7 +47,10 @@ identity, the page's default user space (y up, crop box and rotation not applied
   method has an overload that takes a trailing `CancellationToken` (the ones above run with
   `CancellationToken.None`). Issues the interpreter creates carry context for consumers: a limit issue names its limit
   (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its resource name
-  (`Font`, `FontResourceName`).
+  (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`, the default
+  context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of `0.1.0-beta.1`)
+  control the evaluation of `/OC`; events, marked-content nodes, and scopes carry `IsOptionalContentHidden`, glyph and
+  image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and `IsClipEmpty` of the clip.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
   `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
   `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document
@@ -180,6 +185,36 @@ device reads a named resource with `GetResource` instead of replicating which di
 decides the effective resources when it creates the scope, and builds the execution frame from the scope, so both hold
 the same dictionary. A pattern named by `scn` or `SCN` is looked up in the `/Pattern` resources at that moment and
 kept in `PdfColorState.Pattern`.
+
+**Clip tracking.** The page-space bounds of the intersection of all clips applied so far live in the graphics state
+(`PdfGraphicsState.ClipBounds`, and `IsClipEmpty` when the intersection has no area), so that `q`, `Q`, the end of a
+form (the state is restored after nested content), and frame-end restores give the right clip to every event without
+separate bookkeeping. `ReportClip` — used by `W` and `W*` at the painting operator that ends the path, by a form's
+bounding box, and by the text clip at `ET` — first intersects the bounds of its path (control points of curves included,
+so the box only over-covers) with the state, whether or not the clip is inside hidden optional content and before the
+path segment limit is checked, then reports the event with the state after the intersection. A path without points
+(`W n` with nothing built) leaves the clip unchanged; a clip with no area, or that does not overlap the current clip,
+makes it empty, and an empty clip stays empty until the state is restored. `PdfGraphicsState.IsOutsideClip` tells
+whether a box is entirely outside (touching or overlapping is inside), and `PdfGlyphEvent.IsClippedOut` and
+`PdfImageEvent.IsClippedOut` apply it to the bounds of the glyph and the image. **Approximation:** the clip is its
+axis-aligned bounds, not its exact path, so a rotated or non-rectangular clip can leave a glyph in the corner of the box
+"inside"; text clips contribute the union of the glyph boxes.
+
+**Optional content.** At the start of a run the interpreter takes the optional content of the document its resolver is
+(`resolver as PdfDocument`, which covers pages, forms run directly, and operation lists run with the document; any other
+resolver has none, so nothing is hidden) and the context of `PdfInterpreterOptions.OptionalContent` (the default context
+when null). A `BDC` with the tag `/OC` evaluates its property list (a group or a membership dictionary, named or inline)
+and gives the new `PdfMarkedContent` node `IsOptionalContentHidden`, inherited from the enclosing node. A form XObject's
+`/OC` entry is evaluated when the form is drawn (or run directly) and gives its `PdfContentScope`
+`IsOptionalContentHidden`, which a form drawn in hidden content also has (and child scopes inherit); an image XObject's
+own `/OC` is evaluated when it is painted. Every glyph, path, clip, image, and shading event carries
+`IsOptionalContentHidden` (the scope or the innermost marked-content node is hidden, or the image's own `/OC`). A group
+or membership dictionary is evaluated once per run (a cache keyed by the dictionary's identity). **Skipping.** With
+`SkipHiddenOptionalContent` the glyph (and its Type 3 procedure), path painting, image, and shading events of hidden
+content are not delivered and a hidden form is not run; operations, marked-content events, clip events and their effect
+on the state, the glyphs a text clip collects, and the text advance are always delivered, so the state stays exact.
+Approximations: marked content nested deeper than `MaxStateDepth` is not tracked, so its optional content is not
+evaluated; the optional content of annotation appearance streams is not run by the interpreter.
 
 **Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMaskInfo`)
 with the CTM of the `gs` operator, because the mask is evaluated in the coordinate system current when it was set and

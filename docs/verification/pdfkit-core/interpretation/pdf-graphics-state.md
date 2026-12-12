@@ -56,3 +56,11 @@ checked by `PdfGraphicsState_Initial_StandardInitialValues`.
 **PdfDashPattern_Values_CopiedAndComparedByValue** (error path): the lengths are copied from a list changed afterwards,
 equal patterns are equal with equal hash codes, a different phase differs, the description is `[3 2] 1`, and null
 lengths are refused. This scenario is tested by `PdfDashPattern_Values_CopiedAndComparedByValue`.
+
+**PdfGraphicsState_IsOutsideClip_BoundsOverlap_ConservativeAtEdges** (boundary): the initial state has no clip and
+nothing is outside it; for a state clipped to [0 0 100 100] a box inside, partly inside, and touching each edge is not
+outside, and a box beyond each of the four sides is. This scenario is tested by
+`PdfGraphicsState_IsOutsideClip_BoundsOverlap_ConservativeAtEdges`.
+
+**PdfGraphicsState_IsOutsideClip_EmptyClip_EverythingOutside**: with an empty clip a box at the origin is outside. This
+scenario is tested by `PdfGraphicsState_IsOutsideClip_EmptyClip_EverythingOutside`.

@@ -12,9 +12,10 @@ package PdfKitCore_PdfAnnotation {
     private import PdfKitCore_PdfDate::*;
     private import PdfKitCore_PdfAction::*;
     private import PdfKitCore_NameTreeReader::*;
+    private import PdfKitCore_PdfOptionalContent::*;
 
     part def PdfAnnotation {
-        doc /* Reads the annotations of a page into typed read-only snapshots (links with their action, destination, and quadrilaterals; highlight, underline, squiggly, and strikeout text markup with oriented quadrilaterals; popups; other types generically) with their rectangles in page and display space, common and markup entries, flags, and popup, parent, and reply relationships among the page's annotations, skipping and reporting malformed entries without throwing. */
+        doc /* Reads the annotations of a page into typed read-only snapshots (links with their action, destination, and quadrilaterals; highlight, underline, squiggly, and strikeout text markup with oriented quadrilaterals; popups; other types generically) with their rectangles in page and display space, common and markup entries, flags, and popup, parent, and reply relationships among the page's annotations, and tells whether an annotation is visible by evaluating its optional content entry, skipping and reporting malformed entries without throwing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -47,6 +48,9 @@ package PdfKitCore_PdfAnnotation {
 
     // Resolves every entry tolerantly
     dependency PdfAnnotation to NameTreeReader;
+
+    // Evaluates the optional content entry against the document's optional content
+    dependency PdfAnnotation to PdfOptionalContent;
 
     // Reads annotation dictionaries, rectangles, QuadPoints, names, strings, numbers, and references
     dependency PdfAnnotation to PdfDictionary;

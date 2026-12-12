@@ -88,3 +88,9 @@ without an invoking state has none, and one given a state holds that very instan
 **PdfMarkedContent_Nesting_NearestMcidAndDepth**: P with MCID 3, Span without one, and Artifact with a name as MCID give
 MCIDs 3, none, and none, nearest MCIDs 3, depth 3, the property list name, the location, and the description
 `/P /Span /Artifact`. This scenario is tested by `PdfMarkedContent_Nesting_NearestMcidAndDepth`.
+
+**PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut**: the optional content flag of every event
+kind is false by default; a glyph and an image outside a clipped state are clipped out and not in the unclipped state.
+This scenario is tested by `PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut`; the flags that
+the interpreter sets on sequences, scopes, and events are verified by the optional content tests of the
+*PdfContentInterpreter* unit.

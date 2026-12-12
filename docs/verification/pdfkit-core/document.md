@@ -328,3 +328,11 @@ paragraph is added, and the document is saved incrementally; the output starts w
 and two top-level elements with the next parent tree key 2, and the second page's content resolves to its element. This
 scenario exercises the structure at an incremental save and is tested by
 `StructureWritingSubsystem_IncrementalSave_KeepsOriginalBytes`, a test of the *StructureWriting* subsystem.
+
+**DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated**: a document with a layer that is on, one that is
+off by default but prints, and one that never prints, a default and an alternate configuration with a display order, and
+a note annotation in the printing layer reads the three groups, the order, and the alternate configuration without
+issues; the groups' default states are on, off, and on; printing turns the second on and the third off; a membership
+dictionary (`AllOn` over the first two groups) and an expression (`And` of the first group and `Not` of the second) are
+evaluated for viewing and printing with the hand-computed results; the annotation is hidden when viewing and visible
+when printing. This scenario is tested by `DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated`.

@@ -14,7 +14,7 @@ package PdfKitCore_PdfContentDevice {
     private import PdfKitCore_PdfException::*;
 
     part def PdfContentDevice {
-        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips (with the glyphs of a text clip), images, shadings, marked content, operations, and graphics state saves and restores, and the scope chain (with the resources of each content run and a lookup of named resources that never throws or reports for a damaged document), location, and marked-content node that tell where each event comes from and what encloses it. */
+        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips (with the glyphs of a text clip), images, shadings, marked content, operations, and graphics state saves and restores, and the scope chain (with the resources of each content run and a lookup of named resources that never throws or reports for a damaged document), location, and marked-content node that tell where each event comes from and what encloses it and whether it is in optional content that is off (a flag on the content-carrying events, sequences, and scopes). */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

@@ -258,6 +258,22 @@ unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
 reports `UnbalancedMarkedContent`; `MP`/`DP` report points. `BX`/`EX` count the compatibility depth (`EX` without `BX`
 is reported). `d0` and `d1` are reported outside Type 3 glyph procedures.
 
+**Optional content and clip tracking** (`PdfContentInterpreter.OptionalContent.cs` and the hook points in the other
+parts): `SelectOptionalContent(resolver)` runs first in every run method (`resolver as PdfDocument` gives the document's
+optional content; the options give the context) and `ReleaseOptionalContent` in `EndRun`.
+`IsHiddenByOptionalContent(oc, resolver)` resolves the value, evaluates it once per dictionary identity per run, and
+returns whether it is hidden. `ExecuteMarkedContent`/`BeginMarkedContent` pass the result for a `BDC` tagged `/OC` to
+the new `PdfMarkedContent`, which inherits the flag from its parent. `DrawForm` (and `RunForm`) evaluate the form's
+`/OC` (read with the form's other parameters into `FormSetup`) and give the form scope `IsOptionalContentHidden` (also
+when the form is drawn in hidden content); `PaintImage` evaluates an image XObject's own `/OC`;
+`InHiddenOptionalContent` is the scope's flag or the innermost marked-content node's. Glyph, path, image, shading, and
+clip events carry the flag. With `SkipHiddenOptionalContent`, `ShowGlyph` skips `_device.ShowGlyph` and the Type 3
+procedure but still adds the glyph to the text clip and advances the text matrix, `ExecutePathPainting` skips
+`PaintPath` but still applies the pending clip, `PaintImage`, `ExecuteShading`, and `DrawForm` return before the event
+or the run, and `ReportClip` always runs. Clip tracking is `ReportClip`'s first step:
+`_state = _state.WithClip(path.GetBounds())`, so a clip is part of the state that `q`, `Q`, `RunNested`, and the
+frame-end restores already save and restore.
+
 #### Error Handling
 
 The constructors throw `ArgumentNullException` for a null device (and, for the constructor that takes one, a null

@@ -1,0 +1,121 @@
+---
+# PdfOptionalContent Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfOptionalContent unit of the Document subsystem: the snapshot of a document's
+#   optional content (layers) with its groups, configurations, display order, and automatic states, and the evaluation
+#   of whether content that names optional content is visible in a context (PdfOptionalContent,
+#   PdfOptionalContentGroup, PdfOptionalContentUsage, PdfOptionalContentConfiguration, PdfOptionalContentContext,
+#   PdfOptionalContentOrderItem, PdfOptionalContentAutoState, and the event and base state enumerations)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfOptionalContent Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfOptionalContent-Groups
+                title: >-
+                  The PdfOptionalContent unit shall list the groups of the document's /OCGs in order, each with its
+                  name, intents (View when absent), object identifier, dictionary, and usage — the viewing, printing,
+                  and export states, print subtype, zoom range, language, creator, user, and page element entries typed
+                  and the whole usage dictionary raw — and find a group by a reference or by the document's dictionary
+                  instance.
+                justification: |
+                  Consumers list layers by name and need their intent and usage to decide how to treat them; content
+                  names a group by reference or by the property list it resolved.
+                tests:
+                  - PdfOptionalContent_Groups_NameIntentUsage_Read
+                  - PdfOptionalContentGroup_HasIntent_All_MatchesAnyIntent
+                  - PdfOptionalContent_FindGroup_ReferenceAndDictionary_FindsListedGroups
+
+              - id: PdfKitCore-PdfOptionalContent-Configurations
+                title: >-
+                  The PdfOptionalContent unit shall read the default configuration (/D, with every group on when it is
+                  absent) and the alternate configurations (/Configs) with name, creator, intents, base state, on, off,
+                  and locked lists, display order with labels and nesting, radio button groups, and list mode, and give
+                  each group the state its configuration says: the base state ON with the off list, OFF with the on
+                  list, Unchanged starting from the default configuration, a group that /OCGs does not list following
+                  the base state; radio button groups and locked groups are reported and not enforced.
+                justification: |
+                  The configuration is what a viewer opens the document with; an alternate configuration is what a user
+                  can switch to.
+                tests:
+                  - PdfOptionalContent_DefaultConfiguration_BaseStateAndLists_GroupStates
+                  - PdfOptionalContent_DefaultConfiguration_Missing_AllGroupsOn
+                  - PdfOptionalContent_AlternateConfigurations_Context_SelectsStates
+                  - PdfOptionalContent_Configuration_OrderRadioButtonsLocked_Read
+
+              - id: PdfKitCore-PdfOptionalContent-AutoStates
+                title: >-
+                  The PdfOptionalContent unit shall apply the automatic state entries (/AS) of a configuration whose
+                  event is the context's event, setting each listed group to on only when every viewing, printing, or
+                  export state its usage gives for the entry's categories is on (and leaving it unchanged when the usage
+                  gives none), ignore entries of other events and of events it does not know, not apply the zoom,
+                  language, and user categories, and apply none when the context says so.
+                justification: |
+                  Printing a document must show the layers that say they print and hide the ones that do not; the
+                  categories that depend on viewer state (the zoom, the reader's language) cannot be known here and are
+                  documented as not applied.
+                tests:
+                  - PdfOptionalContent_AutoStates_PrintEvent_UsageOverridesBaseState
+                  - PdfOptionalContent_AutoStates_SeveralCategories_AllStatedMustBeOn
+
+              - id: PdfKitCore-PdfOptionalContent-GroupVisibility
+                title: >-
+                  The PdfOptionalContent unit shall tell whether content that names a group is visible: the group's
+                  state in the context, a group whose intents contain neither the context's intent nor All ignored
+                  (visible), and a null value, a value that cannot be resolved, a dictionary that is not optional
+                  content, and a group the document does not list visible.
+                justification: |
+                  A defect or an unknown group must never hide content, and a design-only layer must not hide content
+                  from a viewing application.
+                tests:
+                  - PdfOptionalContent_IsVisible_UnknownOrMissingValue_Visible
+                  - PdfOptionalContent_IsVisible_IntentMismatch_IgnoredUnlessContextHasIntent
+                  - PdfOptionalContent_DefaultConfiguration_BaseStateAndLists_GroupStates
+
+              - id: PdfKitCore-PdfOptionalContent-Membership
+                title: >-
+                  The PdfOptionalContent unit shall evaluate a membership dictionary (OCMD) over its /OCGs, one group or
+                  an array, with the policy /P AllOn, AnyOn (the default), AnyOff, or AllOff, counting a group the
+                  document does not list or whose intent does not apply as on, and treating a membership dictionary
+                  without groups as visible; a dictionary without a type that has an /OCGs or /VE entry is a membership
+                  dictionary.
+                justification: |
+                  Membership dictionaries combine layers (a note visible when any of several layers is on); the policies
+                  are the standard's.
+                tests:
+                  - PdfOptionalContent_IsVisible_MembershipPolicy_TruthTable
+                  - PdfOptionalContent_IsVisible_MembershipWithoutListedGroups_Visible
+
+              - id: PdfKitCore-PdfOptionalContent-VisibilityExpressions
+                title: >-
+                  The PdfOptionalContent unit shall evaluate a visibility expression (/VE) of And, Or, and Not over
+                  groups and nested expressions, with the expression deciding over /OCGs and /P of the same dictionary,
+                  to a depth of 16 and 1,024 nodes, and treat an expression that is malformed or exceeds the bounds as
+                  visible, reporting each distinct defect once as an issue.
+                justification: |
+                  Expressions are nested data that a hostile file can make deep or huge; the bounds keep evaluation
+                  within fixed time, and a defect must not hide content.
+                tests:
+                  - PdfOptionalContent_IsVisible_VisibilityExpression_TruthTable
+                  - PdfOptionalContent_IsVisible_VisibilityExpressionAndGroups_ExpressionWins
+                  - PdfOptionalContent_IsVisible_MalformedExpression_VisibleAndReported
+                  - PdfOptionalContent_IsVisible_ExpressionBounds_VisibleAndReported
+
+              - id: PdfKitCore-PdfOptionalContent-Reading
+                title: >-
+                  The PdfOptionalContent unit shall read damaged optional content as far as possible and report each
+                  defect — a missing or non-array /OCGs, entries that are not groups or are listed twice, a /D that is
+                  not a dictionary, list entries that are not groups, a display order nested deeper than 32 levels or
+                  longer than 100,000 entries, and more than 100,000 groups — as an issue of kind OptionalContent that
+                  names the limit when it is one, keep at most 100 issues, and never throw for malformed data.
+                justification: |
+                  Optional content is read from every document that has it, including damaged and hostile ones, and the
+                  caller must be able to tell what was skipped without the read failing or growing without bound.
+                tests:
+                  - PdfOptionalContent_Reading_DamagedProperties_ReportedNotThrown
+                  - PdfOptionalContent_Reading_ManyIssues_BoundedList
+                  - PdfOptionalContent_Configuration_DeepOrder_BoundedAndReported

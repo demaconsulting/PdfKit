@@ -518,3 +518,56 @@ sections:
                   - PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent
                   - PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable
                   - PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws
+
+              - id: PdfKitCore-PdfContentInterpreter-OptionalContent
+                title: >-
+                  The PdfContentInterpreter unit shall evaluate the /OC entries of marked content (BDC with the tag /OC,
+                  by property list resource name or inline), form XObjects, and image XObjects against the optional
+                  content of the document its run's resolver is, in the context of its options (the default context when
+                  none), once per group per run, and mark each sequence, scope, and glyph, path, clip, image, and
+                  shading event that is inside a group or membership dictionary that is off, a nested sequence or a
+                  form drawn in hidden content inheriting the mark, and mark nothing for other tags, unknown groups,
+                  documents without optional content, and resolvers that are not documents.
+                justification: |
+                  Whether content is visible depends on the layers; evaluating them in the engine that already tracks
+                  the marked-content and form stacks spares every consumer the same work.
+                tests:
+                  - PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind
+                  - PdfContentInterpreter_OptionalContent_NestedSequences_HiddenInheritedByInnerSequences
+                  - PdfContentInterpreter_OptionalContent_OtherTagsAndUnknownGroups_NotHidden
+                  - PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden
+                  - PdfContentInterpreter_OptionalContent_FormInsideHiddenSequence_Hidden
+                  - PdfContentInterpreter_OptionalContent_ImageXObjectAndInlineImage_Hidden
+                  - PdfContentInterpreter_OptionalContent_PrintContext_UsesAutoStates
+                  - PdfContentInterpreter_OptionalContent_DocumentWithoutLayers_NothingHidden
+                  - PdfContentInterpreter_OptionalContent_ResolverIsNotADocument_NothingHidden
+
+              - id: PdfKitCore-PdfContentInterpreter-SkipHiddenContent
+                title: >-
+                  The PdfContentInterpreter unit shall, with the option to skip hidden optional content, not deliver the
+                  glyph, path painting, image, and shading events inside hidden optional content and not run a hidden
+                  form (also one run directly), while delivering the operations, the marked-content events, the clips
+                  and their effect on the state, and the advance of the text matrix.
+                justification: |
+                  Skipping must leave the state of the content exact, or what follows hidden content would be placed or
+                  clipped wrongly.
+                tests:
+                  - PdfContentInterpreter_SkipHiddenOptionalContent_DropsPaintsKeepsStateEvents
+                  - PdfContentInterpreter_SkipHiddenOptionalContent_HiddenForm_NotRun
+
+              - id: PdfKitCore-PdfContentInterpreter-ClipTracking
+                title: >-
+                  The PdfContentInterpreter unit shall intersect the page-space bounds of each clip (a clipping path
+                  applied by W or W* at the painting operator that ends the path, a form's bounding box, a text clip at
+                  the end of the text object) with the clip bounds of the graphics state before the clip event is
+                  reported, restore them at Q and when a form ends, mark an intersection without area as empty, and
+                  leave the clip unchanged for an empty path.
+                justification: |
+                  The clip is part of the graphics state; tracking it where the state is saved and restored gives the
+                  right clip for every event without separate bookkeeping.
+                tests:
+                  - PdfContentInterpreter_ClipTracking_RectangleClip_GlyphsOutsideReported
+                  - PdfContentInterpreter_ClipTracking_NestedAndSaved_IntersectedAndRestored
+                  - PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside
+                  - PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored
+                  - PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes

@@ -81,3 +81,12 @@ identifier. This scenario is tested by `PdfAnnotation_AnnotsCannotBeLoaded_Repor
 
 **PdfAnnotation_DisposedDocument_ThrowsObjectDisposedException** (error path): reading after disposal throws. This
 scenario is tested by `PdfAnnotation_DisposedDocument_ThrowsObjectDisposedException`.
+
+**PdfAnnotation_OptionalContent_EvaluatedAgainstDocument**: a document with a layer that is on and one that is off, and
+three notes (in the first, in the second, and in neither), keeps each `/OC` reference as stored, and the notes are
+visible, hidden, and visible for viewing and for printing. This scenario is tested by
+`PdfAnnotation_OptionalContent_EvaluatedAgainstDocument`.
+
+**PdfAnnotation_OptionalContent_DocumentWithoutLayers_Visible** (boundary): a note that names a group in a document
+without optional content is visible. This scenario is tested by
+`PdfAnnotation_OptionalContent_DocumentWithoutLayers_Visible`.

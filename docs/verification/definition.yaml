@@ -18,6 +18,7 @@ input-files:
   - docs/verification/pdfkit-core/document/page-editor.md
   - docs/verification/pdfkit-core/document/object-importer.md
   - docs/verification/pdfkit-core/document/pdf-annotation.md
+  - docs/verification/pdfkit-core/document/pdf-optional-content.md
   - docs/verification/pdfkit-core/document/pdf-action.md
   - docs/verification/pdfkit-core/document/name-tree-reader.md
   - docs/verification/pdfkit-core/document/number-tree-reader.md

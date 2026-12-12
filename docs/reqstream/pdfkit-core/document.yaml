@@ -723,3 +723,56 @@ sections:
               - PdfKitCore-CrossReferenceRepair-ReplacedObjects
             tests:
               - DocumentSubsystem_Diagnostics_DamagedDocument_ReportsIssuesWithoutThrowing
+
+          - id: PdfKitCore-Document-OptionalContent
+            title: >-
+              The Document subsystem shall read the optional content of a document from the catalog's
+              /OCProperties on first use and cache it: the groups with name, intents, and usage (typed and raw), the
+              default configuration (synthesized with every group on when there is none) and the alternate
+              configurations with base state, on, off, and locked lists, display order, radio button groups, list
+              mode, and automatic states, bounded in size, and report each defect it tolerates as an issue of kind
+              OptionalContent without failing.
+            justification: |
+              Layers are described by a graph of dictionaries that a damaged or hostile file can make cyclic, huge, or
+              inconsistent; reading it once, within bounds, and describing what was skipped lets every consumer share
+              one view of the layers.
+            children:
+              - PdfKitCore-PdfOptionalContent-Groups
+              - PdfKitCore-PdfOptionalContent-Configurations
+              - PdfKitCore-PdfOptionalContent-AutoStates
+              - PdfKitCore-PdfOptionalContent-Reading
+              - PdfKitCore-PdfDocument-OptionalContent
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-OptionalContentEvaluation
+            title: >-
+              The Document subsystem shall evaluate whether content that names optional content is visible in a
+              context: the state a configuration gives each group (base state with on and off lists, Unchanged
+              starting from the default configuration), the automatic states for the context's event, the intent,
+              membership dictionaries with the four policies, and visibility expressions of And, Or, and Not to a
+              bounded depth and size, treating damaged, unknown, and over-bound optional content as visible and never
+              throwing for malformed data.
+            justification: |
+              The rules decide what a reader sees; they must be the standard's for the documented cases and safe for
+              every other input.
+            children:
+              - PdfKitCore-PdfOptionalContent-GroupVisibility
+              - PdfKitCore-PdfOptionalContent-Membership
+              - PdfKitCore-PdfOptionalContent-VisibilityExpressions
+              - PdfKitCore-PdfOptionalContent-Configurations
+              - PdfKitCore-PdfOptionalContent-AutoStates
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-AnnotationOptionalContent
+            title: >-
+              The Document subsystem shall give the optional content entry of an annotation as stored and tell whether
+              the annotation is visible in a context by evaluating the entry against the document's optional content.
+            justification: |
+              An annotation in a layer that is off is not shown by viewers; applications that list annotations must be
+              able to tell.
+            children:
+              - PdfKitCore-PdfAnnotation-OptionalContent
+            tests:
+              - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated

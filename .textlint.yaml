@@ -151,6 +151,7 @@ words:
   - OBJR
   - O'Gorman
   - ogonek
+  - OCMD
   - Paeth
   - Parms
   - PLTE
@@ -182,6 +183,8 @@ words:
   - Trise
   - undrawn
   - Undrawn
+  - unclipped
+  - Unclipped
   - unrotated
   - ttcf
   - Warichu

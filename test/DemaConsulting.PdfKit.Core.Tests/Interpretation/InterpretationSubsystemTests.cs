@@ -59,7 +59,7 @@ public class InterpretationSubsystemTests
 
         // Assert: by default every glyph arrives with its flags: hidden (a and the form's f), clipped out (c: the clip
         // that the hidden layer set applies to what follows it; a was shown before the clip, and f lies inside it)
-        Assert.Equal("abcf", all.Text);
+        Assert.Equal(["a", "b", "c", "f"], all.Glyphs.Select(glyph => glyph.Unicode).ToArray());
         Assert.Equal([true, false, false, true], all.Glyphs.Select(glyph => glyph.IsOptionalContentHidden).ToArray());
         Assert.Equal([false, false, true, false], all.Glyphs.Select(glyph => glyph.IsClippedOut).ToArray());
 

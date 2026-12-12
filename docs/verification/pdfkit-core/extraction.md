@@ -91,3 +91,13 @@ text and the image extraction both throw `OperationCanceledException`; a page of
 into a text extractor through a device that cancels the token after 200 operations throws, the device having been shown
 between 200 and 200 plus the polling interval of operations and the extractor holding between 198 and 200 plus the
 polling interval of letters. This scenario is tested by `ExtractionSubsystem_Cancellation_TextAndImages`.
+
+**ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded**: a page with visible text, an invisible glyph, a
+glyph clipped out, a glyph in the off layer, and a glyph outside the crop box has each hidden glyph flagged with its own
+reason and four hidden glyphs counted, with the full text and no issue by default; marking keeps the text and adds one
+`HiddenText` issue with the count 4; excluding keeps only the two visible letters, still counts four, and reports the
+issue. This scenario is tested by `ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded`.
+
+**ExtractionSubsystem_HiddenImages_FlaggedByReason**: five images drawn by a page (visible, in the off layer, clipped
+out, outside the crop box, and flattened to a line) have the reasons none, optional content, clipped out, outside the
+crop box, and zero size. This scenario is tested by `ExtractionSubsystem_HiddenImages_FlaggedByReason`.

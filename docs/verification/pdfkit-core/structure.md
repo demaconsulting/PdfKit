@@ -86,3 +86,8 @@ tree, `Link` of a page, `Read` of the logical structure, and `ReadPage` each thr
 token that is not cancelled, a page with an unknown operator reports a `ContentOperation` issue on its linked content,
 the logical page reports the same messages, and the paragraph's text is "Hello". This scenario is tested by
 `StructureSubsystem_Cancellation_ReadAndLink`.
+
+**StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs**: a tagged document whose first page shows tagged visible
+text and two invisible glyphs has a logical page with a hidden glyph count of 2 and a count of 2 for the reason
+invisible rendering mode; the second page has none. This scenario is tested by
+`StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs`.

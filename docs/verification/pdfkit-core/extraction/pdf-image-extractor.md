@@ -106,3 +106,28 @@ by `PdfImageExtractor_Issues_MissingResource_ReportedWithLocation`.
 **PdfImageExtractor_Extract_PreCancelledToken_Throws** (error path): with a token that is already cancelled, `Extract`
 throws `OperationCanceledException`, and with a token that is not cancelled it lists the one image. This scenario is
 tested by `PdfImageExtractor_Extract_PreCancelledToken_Throws`.
+
+Hidden image tests are in `Extraction/PdfImageExtractorHiddenTests.cs`, with hand-written pages from the
+`OptionalContentTestFile` helper and a one-sample image drawn in the unit square of the current transformation.
+
+**PdfImageExtractor_Extract_VisibleAndUndrawnImages_NotHidden**: a visible image and an undrawn one (listed on request)
+have no reasons. This scenario is tested by `PdfImageExtractor_Extract_VisibleAndUndrawnImages_NotHidden`.
+
+**PdfImageExtractor_Extract_OptionalContent_HiddenByEntrySequenceAndForm**: an image whose own `/OC` is the off layer
+and an image in an off sequence are hidden by optional content; an image in an on sequence is not. This scenario is
+tested by `PdfImageExtractor_Extract_OptionalContent_HiddenByEntrySequenceAndForm`.
+
+**PdfImageExtractor_Extract_PrintContext_LayerThatPrintsIsVisible**: an image in an off layer that prints is hidden for
+viewing and visible with the print context in the options. This scenario is tested by
+`PdfImageExtractor_Extract_PrintContext_LayerThatPrintsIsVisible`.
+
+**PdfImageExtractor_Extract_ClippedImage_EntirelyOutsideOnly**: an image beyond a clip is clipped out and one that
+overlaps it is not. This scenario is tested by `PdfImageExtractor_Extract_ClippedImage_EntirelyOutsideOnly`.
+
+**PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly**: with a crop box of [0 0 200 200], an image inside and one
+straddling the edge are not outside and one beyond is. This scenario is tested by
+`PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly`.
+
+**PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged**: an image drawn with fill alpha 0 is transparent,
+one flattened to a line is zero-sized, and an opaque one is visible. This scenario is tested by
+`PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged`.

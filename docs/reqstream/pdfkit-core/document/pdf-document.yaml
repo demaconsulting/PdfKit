@@ -514,3 +514,15 @@ sections:
                   - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
                   - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
                   - PdfDocument_Open_BetaOneCallShapes_StillBind
+
+              - id: PdfKitCore-PdfDocument-OptionalContent
+                title: >-
+                  The PdfDocument unit shall give the optional content of the document, read from the catalog's
+                  /OCProperties on first access and cached, or null when the catalog has none or its entry is not a
+                  dictionary, and throw the disposed-object exception once the document is disposed.
+                justification: |
+                  The interpreter, the extractors, and annotations find the layers of a document through the document;
+                  reading them once keeps documents without layers free of cost.
+                tests:
+                  - PdfOptionalContent_Document_NoProperties_IsNull
+                  - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose

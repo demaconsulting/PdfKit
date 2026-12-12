@@ -252,3 +252,76 @@ sections:
                 tests:
                   - PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents
                   - PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenReasons
+                title: >-
+                  The PdfTextExtractor unit shall give each letter the reasons it is hidden from a reader, computed
+                  whatever the hidden text handling: rendering mode 3 or 7, alpha zero for every channel the glyph
+                  paints (fill alpha for fill modes, stroke alpha for stroke modes, both for fill and stroke), a glyph
+                  box entirely outside the clip, entirely outside the page's crop box (touching counts as inside), in
+                  optional content that is off in the context of the options (also when the page is run by the caller's
+                  own interpreter), or a point size of zero, and none for visible text.
+                justification: |
+                  The reasons are the facts a caller filters on; they are conservative so that visible text is never
+                  reported hidden.
+                tests:
+                  - PdfTextExtractor_Extract_InvisibleRenderModes_FlaggedAndCounted
+                  - PdfTextExtractor_Extract_ZeroAlpha_TransparentWhenEveryPaintedChannelIsZero
+                  - PdfTextExtractor_Extract_ClippedText_EntirelyOutsideOnly
+                  - PdfTextExtractor_Extract_OffCropBoxText_FlaggedOutsideOnly
+                  - PdfTextExtractor_Extract_OptionalContent_HiddenByLayerAndContext
+                  - PdfTextExtractor_Extract_ZeroFontSize_FlaggedZeroSize
+                  - PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues
+                  - PdfTextExtractor_OwnInterpreter_HiddenReasonsReported
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenCounts
+                title: >-
+                  The PdfTextExtractor unit shall count the hidden glyphs of a page it saw (each once) and the number
+                  for each single reason (a glyph once for each of its reasons), excluded letters included, and not
+                  count glyphs that the option to leave out invisible text dropped, and give an empty breakdown for a
+                  page without hidden text.
+                justification: |
+                  A count says at a glance whether a page holds text a reader cannot see and why.
+                tests:
+                  - PdfTextExtractor_Extract_InvisibleRenderModes_FlaggedAndCounted
+                  - PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason
+                  - PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenTextMarked
+                title: >-
+                  The PdfTextExtractor unit shall, with the handling Mark, keep the hidden letters and add one issue of
+                  kind HiddenText with severity Warning per page that has hidden glyphs, giving the page index, the
+                  number of hidden glyphs, the count for each reason and the handling in its context, and a message that
+                  says the page likely has an OCR text layer when invisible-mode glyphs are at least half of the glyphs
+                  seen and otherwise lists the reasons; with the handling Include (the default) it shall add no issue.
+                justification: |
+                  The issue lets a caller find pages with hidden text without reading the letters, and the default keeps
+                  the issues of 0.1.0-beta.1.
+                tests:
+                  - PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer
+                  - PdfTextExtractor_Extract_MarkWithOtherReasons_IssueListsReasons
+                  - PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenTextExcluded
+                title: >-
+                  The PdfTextExtractor unit shall, with the handling Exclude, leave hidden letters out of the letters
+                  and the text, not charge them to the text length limit, not write the replacement text of a
+                  marked-content sequence whose letters were excluded or that is in hidden optional content, still
+                  count the hidden glyphs, and add the issue of Mark noting that they were excluded.
+                justification: |
+                  Excluded text must not come back through replacement text or exhaust the text limit, or excluding
+                  would not protect a caller that passes the text to a language model.
+                tests:
+                  - PdfTextExtractor_Extract_Exclude_HiddenLettersDroppedButCounted
+                  - PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit
+                  - PdfTextExtractor_Extract_ExcludeWithActualText_ReplacementOfHiddenSpanNotWritten
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenTextArguments
+                title: >-
+                  The PdfTextExtractor unit shall refuse a hidden text handling that is not a defined value with an
+                  argument-out-of-range exception, in its constructor and in the static extraction methods.
+                justification: |
+                  An undefined handling is a programming error that must fail at once rather than silently include or
+                  drop text.
+                tests:
+                  - PdfTextExtractor_Constructor_UndefinedHiddenTextHandling_ThrowsArgumentOutOfRangeException

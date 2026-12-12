@@ -256,6 +256,11 @@ looked up first in the catalog's `/Dests` dictionary (by a name with the same by
 name tree with `NameTreeReader.Find`; a string in the reverse order. Entries are resolved tolerantly and the null object
 is not a value.
 
+**OptionalContent** (property, in `PdfDocument.OptionalContent.cs`): throws `ObjectDisposedException` when disposed; on
+first access reads the catalog with `PdfOptionalContent.Read` (a `PdfException` while loading the catalog reads as no
+optional content) and caches the result, null included; `Dispose` clears it. The snapshot does not follow later edits of
+the catalog. The interpreter and the extractors reach it through the page's resolver, which is the document.
+
 #### Error Handling
 
 - `ArgumentNullException` and `ArgumentException` for a null stream, path, or array, an empty path, or an unreadable

@@ -210,20 +210,20 @@ public class PdfTextExtractorHiddenTextTests
     public void PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer()
     {
         // Arrange: three invisible glyphs and one visible one
-        using var document = Open("BT /F1 10 Tf 72 700 Td 3 Tr (ocr) Tj 0 Tr (v) Tj ET");
+        using var document = Open("BT /F1 10 Tf 72 700 Td 3 Tr (ocr ) Tj 0 Tr (v) Tj ET");
 
         // Act: extract in mark mode
         var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
 
         // Assert: all text is kept, and one warning with the count and reason breakdown
-        Assert.Equal("ocrv", text.Text);
+        Assert.Equal("ocr v", text.Text);
         var issue = Assert.Single(text.Issues);
         Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
         Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
-        Assert.Equal(3, issue.Count);
+        Assert.Equal(4, issue.Count);
         Assert.Equal(0, issue.PageIndex);
-        Assert.Equal("page 1 contains 3 invisible characters (likely an OCR text layer)", issue.Message);
-        Assert.Equal("3", issue.Context["InvisibleRenderMode"]);
+        Assert.Equal("page 1 contains 4 invisible characters (likely an OCR text layer)", issue.Message);
+        Assert.Equal("4", issue.Context["InvisibleRenderMode"]);
         Assert.Equal("Mark", issue.Context["handling"]);
     }
 
@@ -320,15 +320,15 @@ public class PdfTextExtractorHiddenTextTests
     {
         // Arrange: an invisible span with replacement text, an off-layer span with replacement text, and visible text
         using var document = Open(
-            "BT /F1 10 Tf 72 700 Td /Span <</ActualText (secret)>> BDC 3 Tr (x) Tj 0 Tr EMC " +
-            "/OC /Off BDC /Span <</ActualText (layer)>> BDC (y) Tj EMC EMC /Span <</ActualText (shown)>> BDC (v) Tj EMC ET");
+            "BT /F1 10 Tf 72 700 Td /Span <</ActualText (secret )>> BDC 3 Tr (x) Tj 0 Tr EMC " +
+            "/OC /Off BDC /Span <</ActualText (layer )>> BDC (y) Tj EMC EMC /Span <</ActualText (shown)>> BDC (v) Tj EMC ET");
 
         // Act: extract with hidden text included and excluded
         var included = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var excluded = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
 
         // Assert: the replacements apply when included; only the visible one remains when excluded
-        Assert.Equal("secretlayershown", included.Text);
+        Assert.Equal("secret layer shown", included.Text);
         Assert.Equal("shown", excluded.Text);
     }
 

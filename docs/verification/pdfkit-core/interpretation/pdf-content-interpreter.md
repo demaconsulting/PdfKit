@@ -515,3 +515,73 @@ is tested by `PdfContentInterpreter_Run_LimitIssues_CarryLimitNameAndValue`.
 whose decoded ToUnicode map exceeds a font limit of 50,000 bytes gives an issue that carries the resource name, the
 limit name `MaxFontBytes` and value 50,000, and no font. This scenario is tested by
 `PdfContentInterpreter_Run_FontDefects_IssueCarriesFont`.
+
+Optional content and clip tests are in `Interpretation/PdfContentInterpreterOptionalContentTests.cs`: optional content
+is evaluated against pages of hand-written documents (`OptionalContentTestFile`: object 10 is a layer that is on and
+object 11 one that is off, named `/On` and `/Off`), and clips against in-memory content with `ContentTestWorld`.
+
+**PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind**: a glyph, path, shading, and image in an
+`/OC` sequence of the off layer, and a glyph and path in the on layer, are all delivered by default, flagged hidden for
+the off layer only, with the sequence nodes flagged. This scenario is tested by
+`PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind`.
+
+**PdfContentInterpreter_OptionalContent_NestedSequences_HiddenInheritedByInnerSequences**: an on sequence inside an off
+one stays hidden, an off sequence inside an on one is hidden, and content after both is visible. This scenario is tested
+by `PdfContentInterpreter_OptionalContent_NestedSequences_HiddenInheritedByInnerSequences`.
+
+**PdfContentInterpreter_OptionalContent_OtherTagsAndUnknownGroups_NotHidden** (boundary): `/Span` with the off group's
+property list, an inline unlisted group, a missing property list name, and `BMC` are not hidden; a named membership
+dictionary over the off group is. This scenario is tested by
+`PdfContentInterpreter_OptionalContent_OtherTagsAndUnknownGroups_NotHidden`.
+
+**PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden**: a visible form and a form whose `/OC`
+is the off layer give scopes, glyphs, and paths flagged for the second only. This scenario is tested by
+`PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden`.
+
+**PdfContentInterpreter_OptionalContent_FormInsideHiddenSequence_Hidden**: a visible form drawn inside an off sequence
+has a hidden scope and hidden glyphs. This scenario is tested by
+`PdfContentInterpreter_OptionalContent_FormInsideHiddenSequence_Hidden`.
+
+**PdfContentInterpreter_OptionalContent_ImageXObjectAndInlineImage_Hidden**: an image whose own `/OC` is off, a plain
+image, an inline image in an off sequence, and one outside are flagged in that order true, false, true, false. This
+scenario is tested by `PdfContentInterpreter_OptionalContent_ImageXObjectAndInlineImage_Hidden`.
+
+**PdfContentInterpreter_SkipHiddenOptionalContent_DropsPaintsKeepsStateEvents**: with hidden content skipped, the path,
+shading, and image of an off sequence and its glyph are not delivered while the sequence events, every operation, and
+the clip are, the visible glyph that follows is at the advanced position (105), and it is clipped out by the clip set in
+the hidden sequence. This scenario is tested by
+`PdfContentInterpreter_SkipHiddenOptionalContent_DropsPaintsKeepsStateEvents`.
+
+**PdfContentInterpreter_SkipHiddenOptionalContent_HiddenForm_NotRun** (error path): a hidden form is not run, by the
+page or directly, when skipping is on, and runs flagged when it is off. This scenario is tested by
+`PdfContentInterpreter_SkipHiddenOptionalContent_HiddenForm_NotRun`.
+
+**PdfContentInterpreter_OptionalContent_PrintContext_UsesAutoStates**: a layer that is off by default but prints is
+hidden for viewing and visible with the print context. This scenario is tested by
+`PdfContentInterpreter_OptionalContent_PrintContext_UsesAutoStates`.
+
+**PdfContentInterpreter_OptionalContent_DocumentWithoutLayers_NothingHidden** and
+**PdfContentInterpreter_OptionalContent_ResolverIsNotADocument_NothingHidden** (boundary): content that names a group in
+a document without optional content, and in a run whose resolver is an in-memory table, is delivered and not hidden even
+when skipping is on. These scenarios are tested by the tests of the same names.
+
+**PdfContentInterpreter_ClipTracking_RectangleClip_GlyphsOutsideReported**: a clip to [0 0 100 100] gives the clip event
+the bounds, glyphs inside, straddling, and touching the edge are not clipped out, and a glyph at 200 is. This scenario
+is tested by `PdfContentInterpreter_ClipTracking_RectangleClip_GlyphsOutsideReported`.
+
+**PdfContentInterpreter_ClipTracking_NestedAndSaved_IntersectedAndRestored**: paths painted before any clip, after one,
+after a second (the intersection), inside `q` with a third, and after `Q` have the bounds none, the first, the
+intersection, the saved clip's intersection, and the intersection again. This scenario is tested by
+`PdfContentInterpreter_ClipTracking_NestedAndSaved_IntersectedAndRestored`.
+
+**PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside** (boundary): a zero-area clip and a clip disjoint from
+the first make the state empty and everything outside; a clip marked on an empty path changes nothing. This scenario is
+tested by `PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside`.
+
+**PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored**: the path of a form with a 10 by 10
+bounding box has those bounds and the paths around the form are unclipped. This scenario is tested by
+`PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored`.
+
+**PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes**: two glyphs in rendering mode 7 clip to the union of
+their boxes from the end of the text object. This scenario is tested by
+`PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes`.

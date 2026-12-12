@@ -75,6 +75,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.EmbeddedFonts.cs"  # embedded-font system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.OptionalContent.cs"  # optional content system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
@@ -557,6 +558,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Destinations.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -740,6 +742,30 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfOptionalContent Review (one per unit)
+  - id: PdfKitCore-Document-PdfOptionalContent
+    title: Review that PdfKitCore Document PdfOptionalContent Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-optional-content.yaml"       # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-optional-content.md"            # unit design
+      - "docs/verification/pdfkit-core/document/pdf-optional-content.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContent.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContent.Reader.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentGroup.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentUsage.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentConfiguration.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentContext.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentOrderItem.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentAutoState.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentBaseState.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOptionalContentTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction
@@ -1464,10 +1490,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.Text.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.XObjects.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.MarkedContent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterOptionalContentTests.cs"  # tests
 
   # PdfKitCore-Interpretation-PdfContentDevice Review (one per unit)
   - id: PdfKitCore-Interpretation-PdfContentDevice
@@ -1584,7 +1612,11 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionVisibility.cs"  # unit source (shared with images)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor
@@ -1603,6 +1635,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure

@@ -228,3 +228,15 @@ sections:
               - PdfKitCore-PdfLogicalStructure-Cancellation
             tests:
               - StructureSubsystem_Cancellation_ReadAndLink
+
+          - id: PdfKitCore-Structure-HiddenGlyphCounts
+            title: >-
+              The Structure subsystem shall give each logical page the number of hidden glyphs its text extraction saw
+              and the number for each single reason, 0 and empty for a page without hidden text.
+            justification: |
+              Callers that read a document through its structure must be able to tell, per page, whether its text holds
+              text a reader cannot see, exactly as callers that extract text directly.
+            children:
+              - PdfKitCore-PdfLogicalStructure-HiddenGlyphCounts
+            tests:
+              - StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs

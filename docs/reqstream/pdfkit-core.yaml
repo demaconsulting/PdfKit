@@ -1182,6 +1182,95 @@ sections:
         tests:
           - PdfKitCore_InterpretContent_ForeignFile_EventsInPageSpace
 
+      - id: PdfKitCore-OptionalContent
+        title: >-
+          The library shall read the optional content (layers) of a document — its groups with their names, intents,
+          and usage, its default and alternate configurations with their on and off lists, display order, radio button
+          groups, locked groups, and automatic states — report the defects of damaged optional content as typed issues,
+          and give the optional content entry of each annotation.
+        tags: [system]
+        justification: |
+          Layers decide what a reader sees: a drawing with its construction layers off, a form with a watermark that
+          only prints, text kept in a layer that is off. Applications that extract, convert, or review documents must be
+          able to list the layers and their defaults, and damaged optional content must not make a document unreadable.
+        children:
+          - PdfKitCore-Document-OptionalContent
+          - PdfKitCore-Document-AnnotationOptionalContent
+        tests:
+          - PdfKitCore_OptionalContent_LayeredFile_GroupsConfigurationsAndAnnotations
+
+      - id: PdfKitCore-OptionalContentEvaluation
+        title: >-
+          The library shall evaluate whether content that names optional content is visible — a group, or a membership
+          dictionary with the policies AllOn, AnyOn, AnyOff, and AllOff or a visibility expression of And, Or, and Not —
+          for a context that chooses the configuration, the intent, and the event (viewing, printing, or export), apply
+          the automatic states of the event, and treat content as visible when the optional content is damaged, unknown,
+          or beyond the evaluation bounds.
+        tags: [system]
+        justification: |
+          Whether a layer is shown depends on how the document is used: a layer that prints but is hidden on screen is
+          visible for a printing application and hidden for a viewing one. Evaluation must follow the standard for the
+          documented cases, never throw for damaged input, and never hide content because of a defect.
+        children:
+          - PdfKitCore-Document-OptionalContentEvaluation
+        tests:
+          - PdfKitCore_OptionalContentEvaluation_LayeredFile_GroupsMembershipAndExpressions
+
+      - id: PdfKitCore-InterpretOptionalContent
+        title: >-
+          The library shall evaluate the optional content of the content it interprets — marked content with the tag
+          /OC (nested), form XObjects, and image XObjects — against the document in a context the caller chooses, report
+          for each event and each marked-content sequence and content scope whether it is in optional content that is
+          off, and, when asked, skip the paint events of such content while still delivering the operations,
+          marked-content events, clips, and text advance, so that the state of the content stays exact.
+        tags: [system]
+        justification: |
+          A renderer must not draw a layer that is off and a text extractor must know which text a reader sees; flagging
+          by default keeps the events of 0.1.0-beta.1 complete, and skipping spares renderers their own layer logic
+          without making a clip or the text position wrong.
+        children:
+          - PdfKitCore-Interpretation-OptionalContent
+          - PdfKitCore-Interpretation-SkipHiddenContent
+        tests:
+          - PdfKitCore_InterpretOptionalContent_LayeredPage_FlaggedAndSkipped
+
+      - id: PdfKitCore-ClipTracking
+        title: >-
+          The library shall track the bounds of the clipping region in the graphics state while it interprets content —
+          the intersection of the bounds of all clips applied so far, saved and restored with the state, whether the
+          clip is empty — and tell for a glyph or an image whether it lies entirely outside the clip, conservatively,
+          so that a glyph that is partly or barely inside is never reported clipped out.
+        tags: [system]
+        justification: |
+          Text clipped away is text a reader does not see; telling it from visible text needs the clip, which the
+          interpreter did not track. Bounds are cheap and over-cover the clip, so the answer is never wrong in the
+          direction that would drop visible text.
+        children:
+          - PdfKitCore-Interpretation-ClipTracking
+        tests:
+          - PdfKitCore_ClipTracking_ClippedPage_BoundsInState
+
+      - id: PdfKitCore-HiddenContent
+        title: >-
+          The library shall tell which glyphs and images of a page a reader does not see — invisible rendering mode,
+          fully transparent, entirely clipped out, entirely outside the crop box, in optional content that is off, or of
+          zero size — flag each letter and image with its reasons, count the hidden glyphs of a page in total and per
+          reason, let the caller keep, mark with an issue, or exclude hidden text (keeping it by default), and give the
+          same counts for each logical page.
+        tags: [system]
+        justification: |
+          A text extractor returns text that a reader never sees: the text layer of a scan, but also text an attacker
+          hides so that a program reading the text, such as a language model, is misled. Callers must be able to find
+          and drop such text; the default keeps the text and letters of 0.1.0-beta.1, and the documented approximations
+          say what is not detected.
+        children:
+          - PdfKitCore-Extraction-HiddenText
+          - PdfKitCore-Extraction-HiddenTextHandling
+          - PdfKitCore-Extraction-HiddenImages
+          - PdfKitCore-Structure-HiddenGlyphCounts
+        tests:
+          - PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded
+
       - id: PdfKitCore-ContentDevices
         title: >-
           The library shall deliver the events of content interpretation to an application-provided device that

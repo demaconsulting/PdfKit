@@ -114,3 +114,16 @@ sections:
                   - PdfContentDevice_RequestStop_NotedUntilCleared
                   - PdfContentInterpreter_Run_DeviceRequestsStop_RunEnds
                   - PdfTextExtractor_Run_TextLengthLimit_StopsRun
+
+              - id: PdfKitCore-PdfContentDevice-OptionalContentFlags
+                title: >-
+                  The PdfContentDevice unit shall give the glyph, image, path, shading, and clip events, the
+                  marked-content sequences, and the content scopes a flag that says whether they are in optional content
+                  that is off (false unless set), and the glyph and image events whether they lie entirely outside the
+                  clip of their state.
+                justification: |
+                  A device decides what to draw or keep from the event alone, without tracking layers or clips.
+                tests:
+                  - PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut
+                  - PdfContentInterpreter_OptionalContent_HiddenSequence_FlagsEveryEventKind
+                  - PdfContentInterpreter_OptionalContent_FormWithOffGroup_ScopeAndContentHidden

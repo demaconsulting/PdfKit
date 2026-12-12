@@ -170,3 +170,11 @@ shows all 410 operations. This scenario is tested by `InterpretationSubsystem_Ca
 `/Widths` holds names, interpreted with a glyph limit of 2, reports a font issue that carries the font the glyphs are
 shown in and its resource name `F1`, and a limit issue that names `MaxGlyphs` and the value 2. This scenario is tested
 by `InterpretationSubsystem_IssueContext_LimitAndFontReported`.
+
+**InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked**: a page with a glyph in the off layer, a
+clip to a box set inside that layer, a glyph inside and one outside the clip in the on layer, and a form in the off
+layer is run by default and with hidden content skipped. By default all four glyphs arrive, the glyph of the off layer
+and the form's glyph flagged hidden, only the far glyph clipped out (the clip set in the hidden layer applies to what
+follows), and the hidden form scope flagged; skipping delivers only the two visible glyphs, the clip event, and no
+hidden form scope. This scenario is tested by
+`InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked`.

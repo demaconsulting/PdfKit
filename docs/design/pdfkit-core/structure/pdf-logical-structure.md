@@ -68,6 +68,10 @@ unknown letters; nothing is inserted; the text is cut at `MaxTextLength`.
 
 **EnumerateElements()**: depth first, an explicit stack, lazy.
 
+**Hidden glyph counts.** The `PdfLogicalPage` constructor copies `HiddenGlyphCount` and `HiddenGlyphReasonCounts` from
+the page's `PdfPageText`, as it does the unmapped glyph count; the structure reading uses the default hidden text
+handling, so letters are kept and the counts say how many were hidden.
+
 #### Error Handling
 
 Never throws for malformed structure or content (the tree and the linking report and skip it). Null arguments throw

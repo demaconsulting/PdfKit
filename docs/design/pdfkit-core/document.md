@@ -10,13 +10,14 @@ list of pages with their geometry, resources, and content, the document informat
 records the objects the caller adds and replaces, finds the loaded objects the caller edited, edits the page list and
 imports pages from other documents, saves the document in full or as an incremental update, reads and writes the XMP
 metadata, lists each page's annotations with their links resolved in the document, adds link annotations to pages,
+reads the optional content (layers) of the document and evaluates whether content in a layer is visible,
 and completes the structure of a tagged document whenever it is saved. Everything else in the
 library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
 decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains sixteen units:
+consumer needs a single `using` directive for the common types. It contains seventeen units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -46,6 +47,13 @@ consumer needs a single `using` directive for the common types. It contains sixt
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
   `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`), their flags (`PdfAnnotationFlag`), and the defects found reading
   them (`PdfAnnotationIssue`).
+- **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
+  `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
+  `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`), the context of an evaluation
+  (`PdfOptionalContentContext`, `PdfOptionalContentEvent`, `PdfOptionalContentBaseState`), and the evaluation of
+  whether content that names a group, a membership dictionary, or a visibility expression is visible. The document
+  (`PdfDocument.OptionalContent`) and annotations (`PdfAnnotation.IsOptionalContentVisible`) give it to consumers; the
+  interpreter and the extractors use it to find hidden content.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, and the tolerant resolution
@@ -178,6 +186,22 @@ the document reports.
   remote and launch targets as written. `Dictionary` members are the document's live objects.
 - *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent);
   `ObjectDisposedException` once the document is disposed.
+
+**PdfOptionalContent and its companions**: the optional content (layers) of a document.
+
+- *Type*: The sealed public class `PdfOptionalContent` (created only by `PdfDocument.OptionalContent`), the classes
+  `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, and `PdfOptionalContentConfiguration`, the records
+  `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, and `PdfOptionalContentAutoState`, and the enumerations
+  `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfAnnotation` gains `OptionalContent` and
+  `IsOptionalContentVisible`.
+- *Role*: Provider, consumed by applications, the interpreter, and the extractors.
+- *Contract*: A snapshot of `/OCProperties` read on first access (`Groups`, `DefaultConfiguration`,
+  `AlternateConfigurations`, `Issues`); `FindGroup` finds a group by reference or dictionary instance; `IsOn` gives the
+  state of a group in a context; `IsVisible` evaluates what the `/OC` entry of content holds (a group or a membership
+  dictionary with a policy or a visibility expression) in a `PdfOptionalContentContext` (configuration, intent, event,
+  automatic states). `PdfOptionalContentContext.Default` is viewing and `ForPrint` is printing.
+- *Constraints*: Never throw for malformed data; damaged, unknown, and over-bound optional content is visible and
+  reported in `Issues`; `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
 
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
@@ -335,7 +359,11 @@ Metadata and annotations work as follows:
    same document) as a new indirect object through the tracker and appends its reference to the page's `/Annots`
    array, in place when the array is indirect, so that an incremental save carries the annotation and the array; the
    returned reference is what a structure element's `AddAnnotation` takes.
-5. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
+5. **Optional content.** `PdfDocument.OptionalContent` reads the catalog's `/OCProperties` once, on first access, into a
+   `PdfOptionalContent` snapshot (null when the catalog has no such dictionary). The interpreter and the extractors take
+   it from the document their run's resolver is; an annotation takes it from its owning document. The rules and the
+   bounds are in the design of `PdfOptionalContent`.
+6. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an
    incremental save, after the refusals and before the changes are collected). The completion writes the parent tree

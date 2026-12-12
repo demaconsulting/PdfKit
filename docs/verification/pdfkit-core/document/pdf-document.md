@@ -442,3 +442,10 @@ throws `InvalidOperationException`, and saving works once the element has ended.
 identified paragraphs, so that both trees have several nodes, keeps the same parent tree and identifier tree root
 references after a second and a third save, and the saved size does not change. This scenario is tested by
 `PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects`, a test of the *StructureWriting* subsystem.
+
+**PdfOptionalContent_Document_NoProperties_IsNull** and
+**PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a
+document is null without `/OCProperties` or when the entry is not a dictionary, is the same instance on every access,
+and throws `ObjectDisposedException` after disposal. These scenarios are tested by
+`PdfOptionalContent_Document_NoProperties_IsNull` and
+`PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.

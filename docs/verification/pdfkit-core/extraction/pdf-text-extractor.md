@@ -200,3 +200,70 @@ enumeration values are explicit (`Other` is 0, `LimitReached` is 7, `StructureDe
 **PdfTextExtractor_Constructor_NegativeIssueLimit_Throws** (error path): a negative issue limit is refused by the
 constructor (`ArgumentOutOfRangeException`). This scenario is tested by
 `PdfTextExtractor_Constructor_NegativeIssueLimit_Throws`.
+
+Hidden text tests are in `Extraction/PdfTextExtractorHiddenTextTests.cs`; each opens a hand-written page from the
+`OptionalContentTestFile` helper (object 10 a layer that is on, object 11 one that is off, named `/On` and `/Off`) whose
+content states the case, and the 5-wide, 10-high glyph boxes of the test font make the geometry checkable by hand.
+
+**PdfTextExtractor_Extract_InvisibleRenderModes_FlaggedAndCounted**: glyphs in modes 3, 3, 7, and 0 are hidden by render
+mode for the first three, counted as 3 (`IsInvisible` is true for mode 3 only), the text is complete, and there is no
+issue. This scenario is tested by `PdfTextExtractor_Extract_InvisibleRenderModes_FlaggedAndCounted`.
+
+**PdfTextExtractor_Extract_ZeroAlpha_TransparentWhenEveryPaintedChannelIsZero**: with fill alpha 0, then stroke alpha 0
+too, only glyphs whose every painted channel has alpha zero are transparent (four of six). This scenario is tested by
+`PdfTextExtractor_Extract_ZeroAlpha_TransparentWhenEveryPaintedChannelIsZero`.
+
+**PdfTextExtractor_Extract_ClippedText_EntirelyOutsideOnly**: glyphs inside, straddling the edge of, and far outside a
+clip, a glyph under a clip with no area, and a glyph after the clip is restored are clipped out for the far and the
+empty-clip glyphs only. This scenario is tested by `PdfTextExtractor_Extract_ClippedText_EntirelyOutsideOnly`.
+
+**PdfTextExtractor_Extract_OffCropBoxText_FlaggedOutsideOnly**: with a crop box of [0 0 200 200], on an unrotated and on
+a rotated page, a glyph inside and one straddling the edge are not outside, and one beyond is. This scenario is tested
+by `PdfTextExtractor_Extract_OffCropBoxText_FlaggedOutsideOnly`.
+
+**PdfTextExtractor_Extract_OptionalContent_HiddenByLayerAndContext**: text in the off layer is hidden for viewing and
+visible with the print context when the layer prints; text in the on layer never is. This scenario is tested by
+`PdfTextExtractor_Extract_OptionalContent_HiddenByLayerAndContext`.
+
+**PdfTextExtractor_Extract_ZeroFontSize_FlaggedZeroSize** (boundary): a glyph at font size 0 is zero-sized and one at 10
+is not. This scenario is tested by `PdfTextExtractor_Extract_ZeroFontSize_FlaggedZeroSize`.
+
+**PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason**: a glyph in mode 3 inside the off layer has two
+reasons, a glyph outside the crop box one, and visible text none; two glyphs are hidden and the reasons add up to three.
+This scenario is tested by `PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason`.
+
+**PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues**: visible text has no reasons, no counts, and no issue in each
+of the three handlings. This scenario is tested by `PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues`.
+
+**PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer**: four invisible glyphs ("ocr " with its space) and a
+visible one, marked, keep all text and give one warning of kind `HiddenText` with count 4, page index 0, the context
+entries, and the message "page 1 contains 4 invisible characters (likely an OCR text layer)". This scenario is tested by
+`PdfTextExtractor_Extract_MarkWithTextLayer_IssueNamesOcrLayer`.
+
+**PdfTextExtractor_Extract_MarkWithOtherReasons_IssueListsReasons**: one glyph outside the crop box among four gives the
+message "page 1 contains 1 hidden character (outside the crop box: 1)". This scenario is tested by
+`PdfTextExtractor_Extract_MarkWithOtherReasons_IssueListsReasons`.
+
+**PdfTextExtractor_Extract_Exclude_HiddenLettersDroppedButCounted**: invisible and off-layer glyphs are left out of the
+letters and the text, counted (3), and the issue ends with "; they were excluded". This scenario is tested by
+`PdfTextExtractor_Extract_Exclude_HiddenLettersDroppedButCounted`.
+
+**PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit** (boundary): 50 invisible glyphs and two visible ones
+with a text limit of 5 truncate the page when included and not when excluded. This scenario is tested by
+`PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit`.
+
+**PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting**: glyphs dropped by `IncludeInvisibleText`
+are neither counted nor reported. This scenario is tested by
+`PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting`.
+
+**PdfTextExtractor_Extract_ExcludeWithActualText_ReplacementOfHiddenSpanNotWritten**: replacement text of a span whose
+letter is invisible and of a span in the off layer is applied when included and not written when excluded. This scenario
+is tested by `PdfTextExtractor_Extract_ExcludeWithActualText_ReplacementOfHiddenSpanNotWritten`.
+
+**PdfTextExtractor_Constructor_UndefinedHiddenTextHandling_ThrowsArgumentOutOfRangeException** (error path): an
+undefined handling is refused by the constructor and by `Extract`. This scenario is tested by
+`PdfTextExtractor_Constructor_UndefinedHiddenTextHandling_ThrowsArgumentOutOfRangeException`.
+
+**PdfTextExtractor_OwnInterpreter_HiddenReasonsReported**: a page run by the caller's own interpreter reports the
+reasons for an off-layer glyph and an invisible glyph. This scenario is tested by
+`PdfTextExtractor_OwnInterpreter_HiddenReasonsReported`.

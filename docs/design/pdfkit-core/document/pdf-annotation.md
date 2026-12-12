@@ -63,6 +63,12 @@ points are taken as written.
 
 **ReadFlags**: an integer from `int.MinValue` to `uint.MaxValue` is taken bit for bit; anything else is `None`.
 
+**OptionalContent and IsOptionalContentVisible**: the annotation keeps its `/OC` entry as stored (the reference, not the
+dictionary) and its owning document (the source's document, else its resolver when that is a `PdfDocument`).
+`IsOptionalContentVisible(context)` evaluates the entry with `PdfDocument.OptionalContent.IsVisible`; an annotation
+without an entry, without a document, or in a document without optional content is visible. Only the annotation's own
+entry is considered: optional content inside its appearance stream is not evaluated.
+
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped and reported as `PdfAnnotationIssue`, other

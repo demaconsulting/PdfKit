@@ -29,7 +29,8 @@ Tables 51 and 52):
 - Parameters: `LastExtGState` (null), the last graphics state parameter dictionary applied.
 
 `IsTextInvisible` is derived: the rendering mode is 3. The text matrices are not part of the state (ISO 32000-2
-§9.4.2), and the clipping path is not tracked.
+§9.4.2), and the clipping path is not tracked, only its page-space bounds (`ClipBounds`, null) and whether they are
+empty (`IsClipEmpty`, false), described below.
 
 `PdfSoftMask` (public sealed positional record `PdfSoftMask(PdfDictionary Dictionary, PdfMatrix Transform)`):
 `Dictionary` (the soft-mask dictionary, the same instance as `PdfGraphicsState.SoftMask`), `Transform` (the CTM when
@@ -55,6 +56,14 @@ equality compares the lengths element by element and the phase by bits.
 The records have no behavior beyond their properties; changes use `with` expressions, which copy the record and share
 every unchanged reference. `PdfColorState.ToString()` gives `/DeviceRGB 1 0 0`; `PdfDashPattern.ToString()` gives
 `[3 2] 1`.
+
+**Clip bounds.** `ClipBounds` (`PdfRectangle?`, null when nothing clips) and `IsClipEmpty` (false initially) are
+ordinary record members, so copy on write, `q`, and `Q` carry them. `WithClip(bounds)` (internal) returns the state with
+the bounds intersected: an empty clip stays empty, a null (pathless) clip changes nothing, the first clip must have an
+area, and a later one must overlap the current bounds in an area, or the clip becomes empty. `IsOutsideClip(box)` is
+true for an empty clip, or when the box lies strictly outside the bounds on some side (touching is inside), so a box is
+never reported outside unless nothing of it can be inside the **bounds**. Approximation: the bounds over-cover the clip
+path.
 
 #### Error Handling
 
