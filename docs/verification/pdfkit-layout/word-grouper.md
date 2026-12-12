@@ -16,6 +16,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while glyphs are grouped, ends the grouping with `OperationCanceledException`.
 - Words split at explicit spaces and at gaps above the row threshold, and not inside kerned, tracked, or tightly set
   words.
 - Directions, ligatures, combining marks, duplicates, replacement spans, and unmapped letters give the specified text.
@@ -98,3 +99,8 @@ non-finite values complete with every content index exactly once. This scenario 
 **WordGrouper_Group_InvalidOptions_Throws**: eight options each out of range throw naming the option; a null unmapped
 text, null arguments, and a null glyph throw; no glyph gives no word. This scenario is tested by
 `WordGrouper_Group_InvalidOptions_Throws`.
+
+**WordGrouper_Group_CancelledToken_ThrowsOperationCanceled**: the glyphs of a line are grouped with a cancelled token
+(throws), and with a list that cancels a source at its fifth read (throws); a token that is not cancelled gives the
+words "Some", "words", "to", and "group". This scenario is tested by
+`WordGrouper_Group_CancelledToken_ThrowsOperationCanceled`.

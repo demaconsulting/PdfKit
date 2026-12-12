@@ -87,3 +87,12 @@ sections:
               Size-relative thresholds work at every font size, and unusable options must fail clearly.
             tests:
               - LineGrouper_Group_InvalidOptions_Throws
+
+          - id: PdfKitLayout-LineGrouper-Cancellation
+            title: >-
+              The LineGrouper unit shall poll a cancellation token before it starts and before each row of words it
+              splits into lines, and throw the standard cancellation exception when it is cancelled.
+            justification: |
+              Line grouping is a bulk stage over every word of a page and must stop promptly when the caller cancels.
+            tests:
+              - LineGrouper_Group_CancelledToken_ThrowsOperationCanceled

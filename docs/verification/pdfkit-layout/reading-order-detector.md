@@ -15,6 +15,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while items are ordered, ends the ordering with `OperationCanceledException`.
 - Every pair of intervals gets exactly one of the thirteen relations, inverse-consistent.
 - Single-, two-, and three-column pages and banded pages with full-width titles, paragraphs, and figures are read in
   the expected order whatever the content order; images are read by their position among the text.
@@ -88,3 +89,8 @@ columns give no figure and the columns are read left first. This scenario is tes
 **ReadingOrderDetector_Order_InvalidOptions_Throws**: a tolerance of 0 and a graph item limit of 0 throw naming the
 option; null arguments and entries throw; no items give an empty order. This scenario is tested by
 `ReadingOrderDetector_Order_InvalidOptions_Throws`.
+
+**ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled**: three separate blocks are ordered with a
+cancelled token (throws), and with a list that cancels a source at its second read (throws); a token that is not
+cancelled reads them top to bottom and not approximately. This scenario is tested by
+`ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled`.

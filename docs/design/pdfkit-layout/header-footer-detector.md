@@ -99,6 +99,11 @@ number, else `Artifact`. `IsArtifact` is true and the score 1. Non-artifact glyp
 naming the option for values outside the ranges above. With fewer than two pages nothing repeats and every block stays
 in the body; with two pages only page numbers can be decorations (see `Restrict`).
 
+**Cancellation.** `Detect` and `Artifacts` take an optional `CancellationToken` (default none). `Detect` polls it before
+its work and before it scores each page; `Artifacts` polls it before its work and passes it to the word and line
+grouping of each artifact sequence, which polls it before each sequence. `OperationCanceledException` propagates
+unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `LayoutGlyph` (artifact sequence and subtype), `LayoutGeometry.Overlap`, and the option checks.

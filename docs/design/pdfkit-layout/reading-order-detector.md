@@ -77,6 +77,11 @@ same relations is this library's extension.
 `Tolerance` that is not finite and positive or a `MaxGraphItems` below 1. Item bounds are always finite display
 rectangles.
 
+**Cancellation.** `Order` takes an optional `CancellationToken` (default none) and polls it before its work, once per
+item in each of the two quadratic passes that build the relation graph (so at most one linear pass of work follows a
+cancellation), and after every 256 items read in the topological sort. The approximate path (more items than
+`MaxGraphItems`) is a single sort and is not polled. `OperationCanceledException` propagates unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `TextFrame`, `LayoutGeometry.WeightedMode`, and the option checks.

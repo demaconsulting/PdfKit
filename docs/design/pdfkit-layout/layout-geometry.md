@@ -101,6 +101,11 @@ positive, a candidate limit below 1, and invalid options. Letter values are neve
 sizes are sanitized as described, so a crafted letter cannot fail the analysis. No exception from PdfKitCore is caught;
 the unit reads only properties of already extracted letters, which do not throw.
 
+**Cancellation.** `LayoutGlyph.Project` takes an optional `CancellationToken` (default none) and polls it before its
+work and after every 1,024 letters (letter indexes 1,023, 2,047, and so on), so a token cancelled while a page of
+hundreds of thousands of letters is projected ends the projection at the next check and throws
+`OperationCanceledException` without projecting the rest.
+
 ### Dependencies
 
 - **PdfKitCore PdfTextExtractor** — `PdfLetter` is the input of the projection.

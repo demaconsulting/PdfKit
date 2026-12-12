@@ -80,6 +80,10 @@ naming the option for a ratio that is not finite and positive, `MinWordGapRatio`
 `DirectionTolerance` above 45, or `AdaptiveMinGaps` below 2. Glyph values are already sanitized by the LayoutGeometry
 unit, so no glyph can fail the grouping; all loops are bounded (duplicate look-back of 8, three neighbors per mark).
 
+**Cancellation.** `Group` takes an optional `CancellationToken` (default none) and polls it before its work and before
+each row of glyphs it splits into words; a row is bounded work, so the polling interval is one row.
+`OperationCanceledException` propagates unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `LayoutGlyph` and `TextFrame` (frame coordinates and text classes), `LayoutGeometry.TwoMeans`,

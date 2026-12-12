@@ -21,6 +21,11 @@ N/A - standard test environment; the documents are built in memory.
 - The page and document results report their documented values and text.
 - Caller-extracted letters are analyzed by geometry with artifacts and the letter limit.
 - The default options are the documented ones, and invalid arguments and options are rejected naming them.
+- Pages and the document report the issues of their extraction, the structure tree's issues attributed to the page that
+  has the element (the others once, at the document level, first), the unmapped glyph count with one issue per font,
+  and a limit issue that explains every truncation and an approximate reading order.
+- A cancelled token, given before or during the analysis, stops every analysis method with
+  `OperationCanceledException`, before any work when it is already cancelled.
 
 ### Test Scenarios
 
@@ -73,3 +78,69 @@ and artifacts not honored the text "Caller", truncated, without decorations. Thi
 **PdfLayoutAnalyzer_Options_Defaults_Documented**: the default options are automatic mode, all pages, images
 included, artifacts honored, 250 000 letters, no text or reading options, and each step's default options. This
 scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
+
+Some scenarios use hand-written one-page documents (`RawPdfFile`) because the PdfKitCore writer would not produce their
+defects; the cancellation scenarios use `CancelOnReadList`, a read-only list that cancels a token source when its N-th
+element is read, so that cancellation happens in the middle of the analysis without any timing.
+
+**PdfLayoutAnalyzer_Analyze_MalformedContent_PageAndDocumentIssues**: a page with text, an unknown operator at operation
+5, a `Td` with a name operand, and a stray parenthesis is laid out by geometry with its text intact; its issues hold the
+unknown operator once (the image pass does not repeat it) as a content operation warning with page index 0 and the
+operation index, the operand mismatch, and a content syntax warning; the document's issues equal the page's, with no
+document-level issue. This scenario is tested by `PdfLayoutAnalyzer_Analyze_MalformedContent_PageAndDocumentIssues`.
+
+**PdfLayoutAnalyzer_Analyze_TaggedPage_IssuesAndStructureIssuesOnPage**: a tagged page whose structure has an element
+with content and no type (object 7) and an empty element with no type (object 8), and whose content has an unknown
+operator, is laid out from the structure; the page has the content issue and the structure defect of object 7 (page 0,
+original kind `MissingType`), the document has the defect of object 8 once, first, without a page, and no page issue
+names object 8. This scenario is tested by `PdfLayoutAnalyzer_Analyze_TaggedPage_IssuesAndStructureIssuesOnPage`.
+
+**PdfLayoutAnalyzer_Analyze_GeometryMode_TreeIssuesAreDocumentLevel**: the same kind of tree issue in geometry mode is
+the document's alone and the page has no issue. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_GeometryMode_TreeIssuesAreDocumentLevel`.
+
+**PdfLayoutAnalyzer_Analyze_BrokenFont_WarningOnLayoutPage**: a font whose widths are names gives font defect warnings
+on the page that name the font resource and base font, and the document lists the same ones. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_BrokenFont_WarningOnLayoutPage`.
+
+**PdfLayoutAnalyzer_Analyze_MaxLetters_LimitIssueExplainsTruncation**: with a letter limit of 5, a geometric and a
+tagged page with 11 letters are truncated and each has exactly one limit issue that names `MaxLetters`, the value 5,
+severity error, and page 0; without the limit there is neither truncation nor limit issue. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_MaxLetters_LimitIssueExplainsTruncation`.
+
+**PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction**: a text length limit of 5 truncates the page and
+the document, and PdfKitCore's limit issue naming `MaxTextLength` and 5 is on the page and in the document. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction`.
+
+**PdfLayoutAnalyzer_Analyze_GraphLimit_ApproximateOrderIssue**: four separate blocks with a graph limit of 2 give an
+approximate, not truncated page whose only issue is a limit issue of severity information that names `MaxGraphItems`
+and 2; the default limit gives an exact order and no issue. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_GraphLimit_ApproximateOrderIssue`.
+
+**PdfLayoutAnalyzer_Analyze_CidFontWithoutToUnicode_UnmappedCountAndIssue**: a known glyph, three glyphs of an
+Identity-H font without ToUnicode, and a known glyph give page and document counts of 3 and one issue with count 3, font
+name, and the message `font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)`. This scenario
+is tested by `PdfLayoutAnalyzer_Analyze_CidFontWithoutToUnicode_UnmappedCountAndIssue`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_UnmappedLetters_CountAndIssuePerFont**: caller letters with three unmapped glyphs
+give the count 3 and one issue for the font (and none for the content defect, which the analysis of letters cannot see);
+letters whose text an `/ActualText` span supplies give 0 with replacement text applied and 3 when it is not applied.
+This scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_UnmappedLetters_CountAndIssuePerFont`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue**: 11 caller letters with a limit of 5 give a truncated page
+whose only issue is the limit issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue`.
+
+**PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder**: a document built from two pages with issues and
+unmapped counts and one document-level issue lists the document issue, then the first page's issue, then the second
+page's two, and sums the counts; without a document issue the list is the pages' issues. This scenario is tested by
+`PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder`.
+
+**PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every overload (document, page, and
+letters, with and without options) throws `OperationCanceledException`, argument validation still comes first, and the
+document analyzes normally afterwards. This scenario is tested by `PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws`.
+
+**PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws**: a list of letters that cancels a source at its third
+read, and a page list that cancels one at its first read, make the analysis of letters and of the document throw
+`OperationCanceledException` instead of completing. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws`.

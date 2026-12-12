@@ -40,6 +40,21 @@ sections:
                 tests:
                   - TextCommand_Run_IncludeDecorations_KeepsDecorationsInPosition
 
+              - id: PdfKitTool-TextCommand-ShowIssues
+                title: >-
+                  The TextCommand class shall, with the --show-issues option, write the issues found while extracting
+                  each printed page (and the issues of the document, once) and the number of glyphs without Unicode
+                  text as warnings to stderr, in reading order and with --raw, without changing the text on stdout or
+                  the exit code, and report no issue without the option.
+                justification: |
+                  A reader of the extracted text must be able to tell a page that is damaged or whose fonts have no
+                  Unicode mapping from a page that is simply empty, and to do so without polluting the text that
+                  scripts pipe from stdout or failing the run.
+                tests:
+                  - TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout
+                  - TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount
+                  - TextCommand_Run_ShowIssuesAbsent_NoIssueOutput
+
               - id: PdfKitTool-TextCommand-PageSelection
                 title: >-
                   The TextCommand class shall limit the pages with a --pages range list and report an

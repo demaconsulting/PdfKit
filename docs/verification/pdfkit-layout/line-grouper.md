@@ -14,6 +14,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while words are grouped, ends the grouping with `OperationCanceledException`.
 - Paragraph lines, tightly leaded lines, lines beside a drop capital, column lines on one baseline, and rotated lines
   are separate lines; justified word gaps, superscripts, and subscripts stay in their line.
 - Words are ordered along the baseline and the line text is joined as specified.
@@ -63,3 +64,7 @@ same lines, top to bottom and left to right. This scenario is tested by `LineGro
 **LineGrouper_Group_InvalidOptions_Throws**: a vertical overlap of 0 or 1.5 and a NaN word gap throw naming the option;
 null arguments and a null word throw; no word gives no line. This scenario is tested by
 `LineGrouper_Group_InvalidOptions_Throws`.
+
+**LineGrouper_Group_CancelledToken_ThrowsOperationCanceled**: the words of two lines are grouped with a cancelled token
+(throws), and with a list that cancels a source at its third read (throws); a token that is not cancelled gives the two
+lines. This scenario is tested by `LineGrouper_Group_CancelledToken_ThrowsOperationCanceled`.

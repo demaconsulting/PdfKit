@@ -159,7 +159,11 @@ reading order and with `--raw`. Both outputs hold the `--- Page 2 ---` separator
 text of page 1, and the exit code is 0. This scenario is tested by
 `PdfKitTool_TextCommand_PageRange_PrintsSelectedPages`.
 
-**PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
+**PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage**: `text issues.pdf` is run with and without `--show-issues` on
+a file with an unknown operator and three glyphs without Unicode text. The exit code is 0 both times; the output with
+the option has the separator, the text, `page 1: [Warning] ContentOperation:`, and
+`page 1: 3 glyphs had no Unicode mapping`; the output without it has no warning. This scenario is tested by
+`PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage`.: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by
 `PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree`.
 

@@ -103,3 +103,73 @@ sections:
               - PdfLayoutAnalyzer_Options_Defaults_Documented
               - PdfLayoutAnalyzer_Analyze_InvalidArguments_Throws
               - PdfLayoutAnalyzer_Analyze_DisposedDocument_ThrowsObjectDisposed
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Issues
+            title: >-
+              The PdfLayoutAnalyzer unit shall report for each page the issues PdfKitCore found while extracting it
+              (defects of the content with their locations, defects of the fonts, and the limits reached), followed on
+              a page laid out from the structure by the defects of the structure tree that name an element with
+              content on the page, and by the layout's own limits, each issue naming its page.
+            justification: |
+              A consumer that converts or indexes a page must be able to tell a clean page from one that was damaged
+              or tolerated, without parsing messages, and must see the structure defects that concern the page it
+              reads.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_MalformedContent_PageAndDocumentIssues
+              - PdfLayoutAnalyzer_Analyze_TaggedPage_IssuesAndStructureIssuesOnPage
+              - PdfLayoutAnalyzer_Analyze_BrokenFont_WarningOnLayoutPage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-UnmappedGlyphs
+            title: >-
+              The PdfLayoutAnalyzer unit shall report for each page and for the document the number of letters that
+              have no Unicode text and that no applied replacement text supplies, with one issue per font that names the
+              font and the reason, and shall count and report the same for letters a caller extracted.
+            justification: |
+              Pages whose text is lost to missing font mappings must be recognizable, for example to run text
+              recognition on them.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_CidFontWithoutToUnicode_UnmappedCountAndIssue
+              - PdfLayoutAnalyzer_AnalyzeLetters_UnmappedLetters_CountAndIssuePerFont
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-DocumentIssues
+            title: >-
+              The PdfLayoutAnalyzer unit shall report the issues of the document as a list that holds first the
+              document-level issues (those of the structure tree that no analyzed page lays out from, listed once and
+              never repeated on pages) and then the issues of each page in page order, and the sum of the pages'
+              unmapped glyph counts.
+            justification: |
+              A consumer that reads the document as a whole needs one list in a stable order, without duplicates.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_TaggedPage_IssuesAndStructureIssuesOnPage
+              - PdfLayoutAnalyzer_Analyze_GeometryMode_TreeIssuesAreDocumentLevel
+              - PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-LimitIssues
+            title: >-
+              The PdfLayoutAnalyzer unit shall explain every truncated page by at least one issue of kind limit
+              reached that names the limit and its configured value (the layout's letter limit or a limit of the text
+              extraction), and shall report an approximate reading order by an informational issue that names the
+              graph item limit.
+            justification: |
+              A consumer must be able to tell why a page is incomplete, and which option to raise, without parsing
+              messages.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_MaxLetters_LimitIssueExplainsTruncation
+              - PdfLayoutAnalyzer_Analyze_MaxTextLength_LimitIssueFromExtraction
+              - PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue
+              - PdfLayoutAnalyzer_Analyze_GraphLimit_ApproximateOrderIssue
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Cancellation
+            title: >-
+              The PdfLayoutAnalyzer unit shall take a cancellation token in overloads of the document, page, and letter
+              analysis, poll it between pages and between the stages of each page, pass it to the structure reading,
+              the extraction, and the layout units, and throw the standard cancellation exception, never converted to
+              an issue and without a partial result, when a token that is already cancelled is given (before any work)
+              or the token is cancelled during the analysis.
+            justification: |
+              Analysis of a hostile or very large document can take long even within its limits; a service with a
+              deadline or a user interface must be able to abandon it and to tell a cancelled analysis from a failed
+              one.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws
+              - PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws

@@ -4,7 +4,7 @@ package PdfKitLayout_LineGrouper {
     private import PdfKitLayout_WordGrouper::*;
 
     part def LineGrouper {
-        doc /* Groups the words of a page into lines: per text direction, words whose bands across the baseline overlap the row's main band enough form a row (so superscripts and subscripts stay in their line), and each row is split into lines at gaps wider than a size-relative threshold (column gutters and table cells); lines are ordered along the baseline with their text, bounds, direction, and font statistics; with its options and the public line result. */
+        doc /* Groups the words of a page into lines: per text direction, words whose bands across the baseline overlap the row's main band enough form a row (so superscripts and subscripts stay in their line), and each row is split into lines at gaps wider than a size-relative threshold (column gutters and table cells); lines are ordered along the baseline with their text, bounds, direction, and font statistics; with its options and the public line result; polls a cancellation token before each row. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

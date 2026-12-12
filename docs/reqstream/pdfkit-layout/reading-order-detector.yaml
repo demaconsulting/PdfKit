@@ -127,3 +127,14 @@ sections:
               A size-relative tolerance works at every font size, and unusable options must fail clearly.
             tests:
               - ReadingOrderDetector_Order_InvalidOptions_Throws
+
+          - id: PdfKitLayout-ReadingOrderDetector-Cancellation
+            title: >-
+              The ReadingOrderDetector unit shall poll a cancellation token before it starts, for each item while it
+              builds the relation graph, and every 256 items while it sorts the graph, and throw the standard
+              cancellation exception when it is cancelled.
+            justification: |
+              The relation graph is quadratic in the number of items; the order must stop promptly when the caller
+              cancels.
+            tests:
+              - ReadingOrderDetector_Order_CancelledToken_ThrowsOperationCanceled

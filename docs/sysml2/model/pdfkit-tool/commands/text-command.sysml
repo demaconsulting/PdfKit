@@ -6,7 +6,7 @@ package PdfKitTool_TextCommand {
     private import PdfKitTool_Context::*;
 
     part def TextCommand {
-        doc /* Implements the text command: prints the text of a PDF file page by page. */
+        doc /* Implements the text command: prints the text of a PDF file page by page, and with --show-issues reports the extraction issues and the glyphs without Unicode text as warnings on standard error. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/TextCommand.cs");

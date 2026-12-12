@@ -15,6 +15,8 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while pages are scored or artifacts grouped, ends the call with
+  `OperationCanceledException`.
 - Repeating headers, footers, page numbers, odd and even headers (with parity only), and margin texts are found with
   their kinds, and body paragraphs at the same place with different text stay in the body.
 - A single page has no repeating decorations; artifacts become decorations by subtype or text.
@@ -92,3 +94,8 @@ similar, and blocks at different places are not similar. This scenario is tested
 **HeaderFooterDetector_Detect_InvalidOptions_Throws**: each option out of range throws naming the option; null arguments
 and entries throw for detection and artifacts; no pages give no results. This scenario is tested by
 `HeaderFooterDetector_Detect_InvalidOptions_Throws`.
+
+**HeaderFooterDetector_Detect_CancelledToken_ThrowsOperationCanceled**: three pages with a repeating header, and the
+glyphs of an artifact, are processed with a cancelled token (detection and artifact grouping throw), and with lists that
+cancel a source at their second read (both throw); tokens that are not cancelled give three results and one artifact
+decoration. This scenario is tested by `HeaderFooterDetector_Detect_CancelledToken_ThrowsOperationCanceled`.

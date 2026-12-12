@@ -169,3 +169,14 @@ sections:
               Size-relative thresholds work at every font size, and unusable options must fail clearly.
             tests:
               - BlockSegmenter_Segment_InvalidOptions_Throws
+
+          - id: PdfKitLayout-BlockSegmenter-Cancellation
+            title: >-
+              The BlockSegmenter unit shall poll a cancellation token before it starts, every 256 lines while it links
+              and chains the lines of a direction, and before each block the column detection tests, and throw the
+              standard cancellation exception when it is cancelled.
+            justification: |
+              Segmentation and the column test are the quadratic-risk stages of a page and must stop promptly when the
+              caller cancels.
+            tests:
+              - BlockSegmenter_Segment_CancelledToken_ThrowsOperationCanceled

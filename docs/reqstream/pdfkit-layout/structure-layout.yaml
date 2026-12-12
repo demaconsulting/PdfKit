@@ -134,3 +134,26 @@ sections:
               Mismatched inputs would silently produce the content of another page.
             tests:
               - StructureLayout_Layout_InvalidArguments_Throws
+
+          - id: PdfKitLayout-StructureLayout-Cancellation
+            title: >-
+              The StructureLayout unit shall poll a cancellation token while it is constructed (every 256 elements),
+              before a page is laid out, while it walks the structure (every 256 steps), and before each item it
+              builds, pass the token to the grouping, figure, and reading order units, and throw the standard
+              cancellation exception when it is cancelled.
+            justification: |
+              A structure tree can hold a million elements and a page very many items; the layout must stop promptly
+              when the caller cancels.
+            tests:
+              - StructureLayout_Layout_CancelledToken_ThrowsOperationCanceled
+
+          - id: PdfKitLayout-StructureLayout-PageIssues
+            title: >-
+              The StructureLayout unit shall tell which pages each indirect structure element has content of its own
+              on, so that an issue of the structure tree that names the element can be attributed to those pages, and
+              shall report when the letter limit cut a page's letters.
+            justification: |
+              The issues of the structure tree carry no page; the layout is the only unit that knows which elements
+              a page is laid out from, and the letter limit must be explained by an issue.
+            tests:
+              - StructureLayout_PagesOf_ElementObjects_PagesWithContent

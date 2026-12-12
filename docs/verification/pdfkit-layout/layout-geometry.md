@@ -15,6 +15,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 ### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
+- A cancelled token, given before or while letters are projected, ends the projection with `OperationCanceledException`.
 - Frame conversions round-trip, quarter-turned frames are exact, and directions within the tolerance share a frame.
 - Letter directions follow the display advance (rotation only for a zero advance), with upright letters in display
   coordinates.
@@ -113,3 +114,8 @@ scenario is tested by `LayoutGeometry_OverlapAndUnion_IntervalsAndRectangles`.
 **PdfFontStatistics_From_MixedGlyphs_DominantValues**: three 10-point Helvetica glyphs (one bold), a 14-point italic
 Times glyph, and a Courier space give Helvetica, 10, mean 11, ratios 0.25, and four letters; a space alone is counted;
 no glyph gives the empty statistics. This scenario is tested by `PdfFontStatistics_From_MixedGlyphs_DominantValues`.
+
+**LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled**: 3,000 letters are projected with a cancelled token
+(throws), and with a list that cancels a source at its 1,500th read (throws at the next check, so at most 2,048 letters
+were read, not all 3,000); a token that is not cancelled projects all 3,000. This scenario is tested by
+`LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled`.

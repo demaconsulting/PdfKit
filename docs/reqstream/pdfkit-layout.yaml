@@ -234,7 +234,7 @@ sections:
       - id: PdfKitLayout-Bounded
         title: >-
           The library shall complete with bounded work on hostile or very large pages (letters at one point, extreme
-          sizes and coordinates, many items) and report when a limit cut the analysis short.
+          sizes and coordinates, many items) and report when a limit cut the analysis short and which limit it was.
         tags: [system]
         justification: |
           Layout analysis runs on untrusted documents; a crafted page must not exhaust time or memory.
@@ -249,9 +249,55 @@ sections:
           - PdfKitLayout-HeaderFooterDetector-Bounded
           - PdfKitLayout-StructureLayout-Limit
           - PdfKitLayout-PdfLayoutAnalyzer-Limits
+          - PdfKitLayout-PdfLayoutAnalyzer-LimitIssues
         tests:
           - PdfKitLayout_Analyze_HostilePages_BoundedAndFlagged
           - PdfKitLayout_Analyze_TableGrid_CompletesDeterministically
+
+      - id: PdfKitLayout-Diagnostics
+        title: >-
+          The library shall tell the caller what the analysis could not read or had to tolerate: for each page and for
+          the document, the typed issues found (defects of the content and fonts that PdfKitCore reports, the defects of
+          the structure tree attributed to the pages they concern, and the limits that cut a page short, each naming the
+          limit and its value) and the number of letters that have no Unicode text with the font and the reason, so that
+          an incomplete or unreadable page is never mistaken for a complete one.
+        tags: [system]
+        justification: |
+          Converters and indexers that lay out damaged, scanned, or CJK documents silently lose text when a font has no
+          Unicode mapping or a limit stops a page; they need to detect and report such pages (and to decide, for
+          example, to run text recognition on them) without parsing messages.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Issues
+          - PdfKitLayout-PdfLayoutAnalyzer-UnmappedGlyphs
+          - PdfKitLayout-PdfLayoutAnalyzer-DocumentIssues
+          - PdfKitLayout-PdfLayoutAnalyzer-LimitIssues
+          - PdfKitLayout-StructureLayout-PageIssues
+        tests:
+          - PdfKitLayout_Diagnostics_Page_IssuesAndUnmappedReported
+
+      - id: PdfKitLayout-Cancellation
+        title: >-
+          The library shall let a caller cancel the analysis of a document, of a page, and of caller-extracted letters
+          with a cancellation token: a token that is already cancelled stops the call before it does any work, and a
+          token cancelled during the call ends it promptly, between pages and inside the long loops of every stage,
+          with the standard cancellation exception and no partial result.
+        tags: [system]
+        justification: |
+          Layout analysis of hostile or very large documents can keep a service busy for a long time even within the
+          safety limits; a caller with a deadline or a user interface must be able to abandon the work and to tell a
+          cancelled analysis from a failed one.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Cancellation
+          - PdfKitLayout-LayoutGeometry-Cancellation
+          - PdfKitLayout-WordGrouper-Cancellation
+          - PdfKitLayout-LineGrouper-Cancellation
+          - PdfKitLayout-BlockSegmenter-Cancellation
+          - PdfKitLayout-ReadingOrderDetector-Cancellation
+          - PdfKitLayout-HeaderFooterDetector-Cancellation
+          - PdfKitLayout-FigureDetector-Cancellation
+          - PdfKitLayout-StructureLayout-Cancellation
+        tests:
+          - PdfKitLayout_Cancellation_Analyze_Honored
 
       - id: PdfKitLayout-Deterministic
         title: The library shall give the same result for the same document and options.

@@ -56,6 +56,9 @@ superscript set on its own baseline. Text is not reordered for right-to-left scr
 a `VerticalOverlap` outside (0, 1] or a `MaxWordGap` that is not finite and positive. Word values come from sanitized
 glyphs, so no word can fail the grouping.
 
+**Cancellation.** `Group` takes an optional `CancellationToken` (default none) and polls it before its work and before
+each row of words it splits into lines. `OperationCanceledException` propagates unchanged.
+
 ### Dependencies
 
 - **LayoutGeometry** — `TextFrame`, `LayoutGeometry.Overlap`, `Median`, `Union`, the option checks, and

@@ -135,3 +135,13 @@ sections:
               Unusable options must fail clearly.
             tests:
               - HeaderFooterDetector_Detect_InvalidOptions_Throws
+
+          - id: PdfKitLayout-HeaderFooterDetector-Cancellation
+            title: >-
+              The HeaderFooterDetector unit shall poll a cancellation token before it starts, before each page it
+              scores, and before each artifact sequence it groups, and throw the standard cancellation exception when
+              it is cancelled.
+            justification: |
+              Detection compares every page with its neighbors and must stop promptly when the caller cancels.
+            tests:
+              - HeaderFooterDetector_Detect_CancelledToken_ThrowsOperationCanceled

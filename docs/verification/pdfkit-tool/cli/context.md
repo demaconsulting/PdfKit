@@ -27,7 +27,8 @@ N/A - standard test environment.
 - `ArgumentException` is thrown for all unknown options before the command and malformed
   arguments, including an option of
   the tool given in place of a required value, and its message has no parameter-name suffix.
-- `ExitCode` is 1 after `WriteError` is called and 0 otherwise.
+- `ExitCode` is 1 after `WriteError` is called and 0 otherwise; `WriteWarning` does not change it and writes to standard
+  error (never standard output) and the log file.
 - Silent mode suppresses console output but does not affect the log file.
 - An existing log file is replaced (never appended to) only once the new log is open, so it is kept when the new log
   cannot be opened; a link or hard link at the log path is replaced as a name and the file it points to is not changed.
@@ -177,6 +178,15 @@ after the call. This scenario is tested by `Context_WriteError_SetsErrorExitCode
 **Context_WriteError_NotSilent_WritesToConsole**: A non-silent `Context` calls `WriteError`
 with a test message; the message appears on standard error. This scenario is tested by
 `Context_WriteError_NotSilent_WritesToConsole`.
+
+**Context_WriteWarning_StderrWithoutErrorExitCode**: A `Context` created with `["--log", "<tmp>.log"]` calls
+`WriteWarning` with a test message; the message appears on standard error and in the log file and not on standard
+output, and `ExitCode` is still 0; a following `WriteError` sets it to 1. This scenario is tested by
+`Context_WriteWarning_StderrWithoutErrorExitCode`.
+
+**Context_WriteWarning_Silent_LogOnly**: A silent `Context` with a log file calls `WriteWarning`; standard error
+receives nothing, the log file holds the message, and `ExitCode` is 0. This scenario is tested by
+`Context_WriteWarning_Silent_LogOnly`.
 
 **Context_WriteError_WritesToLogFile**: A `Context` created with
 `["--silent", "--log", "<tmp>.log"]` calls `WriteError` with a test message; the message appears
