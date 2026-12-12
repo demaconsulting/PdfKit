@@ -566,6 +566,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Outline.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -841,6 +842,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelRange.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelStyle.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfOutline Review (one per unit)
+  - id: PdfKitCore-Document-PdfOutline
+    title: Review that PdfKitCore Document PdfOutline Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-outline.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-outline.md"                     # unit design
+      - "docs/verification/pdfkit-core/document/pdf-outline.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutline.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutline.Reader.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItem.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItemStyles.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineTests.cs"   # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo

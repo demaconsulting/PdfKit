@@ -100,6 +100,18 @@ sections:
                   - InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage
                   - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
 
+              - id: PdfKitTool-InfoCommand-Outline
+                title: >-
+                  The InfoCommand class shall, for a document with an outline (bookmarks), print after the page labels
+                  the number of items and how many are at the top level, adding "incomplete" when a limit cut the
+                  reading short, and print nothing for a document without an outline.
+                justification: |
+                  The outline is the author's own table of contents; users and scripts check whether a file has one
+                  and how large it is before reading or converting it.
+                tests:
+                  - InfoCommand_Run_OutlineDocument_PrintsOutlineSummary
+                  - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
+
               - id: PdfKitTool-InfoCommand-EmbeddedFiles
                 title: >-
                   The InfoCommand class shall, for a document with embedded files or a portfolio description, print the

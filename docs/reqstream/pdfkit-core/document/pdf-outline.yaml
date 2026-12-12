@@ -1,0 +1,84 @@
+---
+# PdfOutline Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfOutline unit of the Document subsystem: the snapshot of the outline (bookmarks) of a
+#   document as a tree of items with titles, levels, resolved destinations, actions, open state, color, and style,
+#   read within bounds and without failing on damage (PdfOutline, PdfOutlineItem, and PdfOutlineItemStyles)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfOutline Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfOutline-Tree
+                title: >-
+                  The PdfOutline unit shall read the catalog's /Outlines tree, following /First and /Next, into the
+                  top-level items in document order, each with its children, its level (0 for the top level), its open
+                  state (a positive /Count), and its dictionary, enumerate every item depth first in pre-order, and be
+                  empty for a document without an outline.
+                justification: |
+                  The outline is the author's own table of contents; consumers need the tree, the level of each item,
+                  and a walk in reading order without following references by hand.
+                tests:
+                  - PdfOutline_Items_NestedTree_LevelsChildrenAndPreOrder
+                  - PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached
+
+              - id: PdfKitCore-PdfOutline-Titles
+                title: >-
+                  The PdfOutline unit shall decode the title of an item as a PDF text string (UTF-16 with a byte order
+                  mark, or PDFDocEncoding), read a missing or wrongly typed title as empty, and cut a title at 4,096
+                  characters, reporting each as one issue.
+                justification: |
+                  A title is the heading text of an untagged document; it must be readable in every encoding writers
+                  use and bounded for hostile files.
+                tests:
+                  - PdfOutline_Titles_Utf16AndPdfDocEncoding_Decoded
+                  - PdfOutline_Titles_MissingOrTooLong_EmptyOrCutWithIssue
+
+              - id: PdfKitCore-PdfOutline-Destinations
+                title: >-
+                  The PdfOutline unit shall give each item the resolved destination of its /Dest (explicit or named) or,
+                  when it has none, of a go-to action in its /A, with the zero-based index of the target page, give the
+                  action of the item as read elsewhere, leave the destination null for an item with no destination and
+                  no go-to action, and give an unresolved destination for a name that is not found.
+                justification: |
+                  For an untagged document the target page of a bookmark is the evidence of where a heading is; the same
+                  destination model as links keeps named destinations and actions consistent.
+                tests:
+                  - PdfOutline_Destinations_ExplicitNamedAndActions_Resolved
+
+              - id: PdfKitCore-PdfOutline-Style
+                title: >-
+                  The PdfOutline unit shall give the title color of an item (/C, three numbers; null otherwise) and its
+                  text style (/F, the bold and italic bits only).
+                justification: |
+                  Producers mark headings by color and style; consumers use them to rank items, and undefined bits or a
+                  malformed color must not be taken for data.
+                tests:
+                  - PdfOutline_Style_ColorAndFlags_Read
+
+              - id: PdfKitCore-PdfOutline-Links
+                title: >-
+                  The PdfOutline unit shall read each outline item once, end a list at an item that was already read
+                  (a cycle or a shared item) or at a link that does not lead to a dictionary, keep the items read
+                  before, and report each such defect as one metadata defect issue without throwing.
+                justification: |
+                  Outline links in real files are often broken and a hostile file can make them cyclic; the rest of the
+                  outline must stay usable, the read must end, and the damage must be visible.
+                tests:
+                  - PdfOutline_Links_CyclesAndBrokenChains_EndWithIssues
+                  - PdfOutline_Links_SelfReference_ReadOnce
+
+              - id: PdfKitCore-PdfOutline-Bounds
+                title: >-
+                  The PdfOutline unit shall keep at most 100,000 items and follow at most 64 levels of nesting,
+                  reporting each limit as a limit-reached issue with the truncated flag set, and keep the items read
+                  before the limit.
+                justification: |
+                  A hostile file must not make the outline snapshot grow without bound or hide that it was cut short.
+                tests:
+                  - PdfOutline_Bounds_TooDeep_TruncatedWithLimitIssue
+                  - PdfOutline_Bounds_TooManyItems_TruncatedWithLimitIssue

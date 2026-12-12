@@ -173,8 +173,8 @@ public enum PdfExtractionIssueKind
     EmbeddedFileDefect = 20,
 
     /// <summary>
-    ///     A defect of document-level metadata that is not an embedded file: a page label range, the document
-    ///     language, or an XMP packet that cannot be read. The damaged part is skipped or read as absent. A limit that
+    ///     A defect of document-level metadata that is not an embedded file: a page label range, an outline item or
+    ///     link, the document language, or an XMP packet that cannot be read. The damaged part is skipped or read as absent. A limit that
     ///     cut the reading short is reported as <see cref="LimitReached"/> instead.
     /// </summary>
     MetadataDefect = 21,

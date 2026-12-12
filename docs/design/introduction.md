@@ -78,6 +78,8 @@ here.
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
       files, and the portfolio description
     - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
+      actions, read within bounds
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
@@ -353,7 +355,8 @@ src/
 │   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
 │   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
 │   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabelRange.cs,
-│   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfXmpInfo.cs,
+│   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,
+│   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)

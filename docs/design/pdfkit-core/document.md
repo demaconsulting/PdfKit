@@ -71,6 +71,9 @@ consumer needs a single `using` directive for the common types. It contains twen
   ranges of the page label number tree, the label of each page, and the page of a label. The document
   (`PdfDocument.PageLabels`, `GetPageLabel`, and `TryGetPageIndex`) and the page (`PdfPage.Label`) give it to
   consumers.
+- **PdfOutline** — the outline (bookmarks) of a document (`PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`): the
+  tree of items with their titles, levels, resolved destinations, actions, open state, color, and style, read within
+  fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -264,6 +267,20 @@ the document reports.
   `/AF` array, and fixed name and description lengths; defects are `EmbeddedFileDefect` issues and limits
   `LimitReached` issues in `Issues`, with `IsTruncated`; the library never writes a file and the name is untrusted text;
   `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+
+**PdfOutline and its companions**: the outline (bookmarks) of a document.
+
+- *Type*: The sealed public classes `PdfOutline` (created only by `PdfDocument.Outline`, a read-only list of the
+  top-level items) and `PdfOutlineItem`, and the enumeration `PdfOutlineItemStyles`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A snapshot read on first access, under a lock, and cached (never null; without items when the catalog has
+  no `/Outlines` dictionary) of the tree of items: each has its title (a PDF text string), level (0 for the top level),
+  children, destination (its `/Dest` or that of a go-to action, resolved to a page index), action, open state, color,
+  and style, and `Descendants()` walks the items depth first in pre-order.
+- *Constraints*: Never throw for malformed data; each item is read once (a cycle or a shared item ends its list), at
+  most 100,000 items, 64 levels, and 4,096 characters of title are kept; defects are `MetadataDefect` issues and limits
+  `LimitReached` issues (`OutlineItems`, `OutlineDepth`) in `Issues`, with `IsTruncated`; `ObjectDisposedException` once
+  the document is disposed; additive to `0.1.0-beta.1`.
 
 **PdfPageLabels and its companions**: the page labels of a document.
 
@@ -475,7 +492,12 @@ Metadata and annotations work as follows:
    `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
    document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
    bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`.
-9. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
+9. **Outline.** `PdfDocument.Outline` reads the catalog's `/Outlines` tree once, on first access and under a lock, into
+   a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
+   identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items
+   are numbered in document order, and resolves each destination with `PdfDestination.Read` (or that of a go-to action
+   read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`.
+10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an
    incremental save, after the refusals and before the changes are collected). The completion writes the parent tree

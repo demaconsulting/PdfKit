@@ -65,6 +65,8 @@ not software items, and have no verification design here.
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
       files, and the portfolio description
     - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+    - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
+      actions, read within bounds
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages

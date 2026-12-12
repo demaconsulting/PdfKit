@@ -212,7 +212,8 @@ and `PdfAnnotationTextSource`, the optional content types
 and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
 types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`, the
 embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
-`PdfPortfolioField`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfXmpInfo`, and
+`PdfPortfolioField`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`,
+`PdfOutlineItem`, `PdfOutlineItemStyles`, `PdfXmpInfo`, and
 `PdfAIdentification`,
 `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
@@ -367,11 +368,14 @@ The system exposes the following public API to external consumers:
   `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
   enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
   extraction
-- **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`,
-  `TryGetPageIndex`, and `PdfPage.Label`; `PdfPageLabels` (a read-only list of `PdfPageLabelRange` records with
-  `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and the enumeration `PdfPageLabelStyle`;
-  `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema
-  properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
+- **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`, `TryGetPageIndex`, and
+  `PdfPage.Label`; `PdfPageLabels` (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`,
+  `IsTruncated`, and `Issues`) and the enumeration `PdfPageLabelStyle`; `PdfDocument.Outline` (never null) with
+  `PdfOutline` (a read-only list of top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`,
+  `IsTruncated`, and `Issues`; an item has `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`,
+  `Style`, `IsBold`, `IsItalic`, `PageIndex`, `Dictionary`, and `Descendants()`) and the enumeration
+  `PdfOutlineItemStyles`; `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and
+  PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
   `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 

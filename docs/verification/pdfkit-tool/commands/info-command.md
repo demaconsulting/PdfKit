@@ -36,6 +36,8 @@ temporary folder and deletes it afterward.
 - A document with a language, page labels, embedded files, or PDF/A or PDF/UA metadata prints a line for each, after the
   form line and before the signatures, and a plain document prints none of them; page label examples are at most four
   and end with the last page; metadata that cannot be read does not fail the command.
+- A document with an outline prints the number of items and top-level items after the page labels line and before the
+  embedded files line; a document without one prints no such line.
 
 #### Test Scenarios
 
@@ -55,12 +57,17 @@ times (one over the limit of the associated files array) gives the same line fol
 is tested by `InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete`.
 
 **InfoCommand_Run_PlainDocument_PrintsNoFeatureLines**: a plain document is summarized; the output has no `Language:`,
-`Page labels:`, `Embedded files:`, `PDF/A:`, or `PDF/UA:` line. This scenario is tested by
+`Page labels:`, `Outline:`, `Embedded files:`, `PDF/A:`, or `PDF/UA:` line. This scenario is tested by
 `InfoCommand_Run_PlainDocument_PrintsNoFeatureLines`.
 
 **InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage**: eight pages with six label ranges give the
 examples of pages 1, 2, and 3 and of the last page, `Page labels: page 1 = "i", page 2 = "1", page 3 = "A",
 page 8 = "III"`. This scenario is tested by `InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage`.
+
+**InfoCommand_Run_OutlineDocument_PrintsOutlineSummary**: a document whose outline has three items, two at the top
+level, prints `Outline: 3 items (2 top-level)` after the `Page labels:` line and before the `Embedded files:` line; a
+plain document prints no `Outline:` line. This scenario is tested by
+`InfoCommand_Run_OutlineDocument_PrintsOutlineSummary`.
 
 **InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds**: a file whose metadata is not XML prints
 no `PDF/A:` or `PDF/UA:` line and still prints `Signatures: none` with exit code 0; a file whose metadata declares only

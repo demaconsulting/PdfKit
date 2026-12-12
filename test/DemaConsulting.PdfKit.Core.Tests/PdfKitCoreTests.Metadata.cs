@@ -3,12 +3,12 @@ using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 namespace DemaConsulting.PdfKit.Core.Tests;
 
 /// <summary>
-///     System-level tests of the page labels, language, and typed XMP metadata read API.
+///     System-level tests of the page labels, outline, language, and typed XMP metadata read API.
 /// </summary>
 /// <remarks>
 ///     Like the other system tests, the tests use only the public API on whole PDF files written by the independent
 ///     <see cref="PdfTestFileBuilder"/> in PDF syntax and opened with <see cref="PdfDocument"/>: a book with front
-///     matter and a PDF/A-2b file with metadata.
+///     matter, a document with bookmarks, and a PDF/A-2b file with metadata.
 /// </remarks>
 public partial class PdfKitCoreTests
 {
@@ -36,6 +36,44 @@ public partial class PdfKitCoreTests
         Assert.Equal(1, romanIndex);
         Assert.Equal(["1", "2"], plain.Pages.Select(page => page.Label).ToArray());
         Assert.Null(plain.PageLabels);
+    }
+
+    /// <summary>
+    ///     Proves that the bookmarks of a document are read as the author's table of contents: the titles in document
+    ///     order, their levels, their style and color, and the pages they lead to through an explicit destination, a
+    ///     go-to action, and a named destination.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages()
+    {
+        // Arrange: three pages; a chapter (open, bold, red) with a section under it, and a chapter that uses a named destination
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Dests << /chapter2 [5 0 R /Fit] >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(6, "<< /Type /Outlines /First 7 0 R /Last 9 0 R /Count 3 >>")
+            .Object(7, "<< /Title (Introduction) /Parent 6 0 R /Next 9 0 R /First 8 0 R /Last 8 0 R /Count 1 /F 2 /C [1 0 0] /Dest [3 0 R /Fit] >>")
+            .Object(8, "<< /Title (Background) /Parent 7 0 R /A << /S /GoTo /D [4 0 R /XYZ 72 700 0] >> >>")
+            .Object(9, "<< /Title (Findings) /Parent 6 0 R /Prev 7 0 R /Dest /chapter2 >>");
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+
+        // Act: read the outline
+        var outline = document.Outline;
+        var items = outline.Descendants().ToArray();
+
+        // Assert: the table of contents in order, with levels and target pages
+        Assert.Equal(["Introduction", "Background", "Findings"], items.Select(item => item.Title));
+        Assert.Equal([0, 1, 0], items.Select(item => item.Level));
+        Assert.Equal([0, 1, 2], items.Select(item => item.PageIndex));
+        Assert.Equal((2, 3), (outline.Count, outline.TotalCount));
+
+        // Assert: the first chapter is open, bold, and red, and nothing was reported
+        Assert.True(items[0].IsOpen);
+        Assert.True(items[0].IsBold);
+        Assert.Equal(new[] { 1.0, 0.0, 0.0 }, items[0].Color!);
+        Assert.Empty(outline.Issues);
     }
 
     /// <summary>

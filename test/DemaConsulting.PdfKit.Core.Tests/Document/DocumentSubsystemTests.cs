@@ -1697,6 +1697,40 @@ public class DocumentSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the Document subsystem reads the outline of a hand-written document end to end: a title written as
+    ///     UTF-16, destinations that are explicit, named, and in a go-to action, the levels and the pre-order walk, and
+    ///     a damaged link (an item that lists an earlier item as its sibling) that ends its list with one issue.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations()
+    {
+        // Arrange: two pages; a "Café" chapter with a section, a chapter that names a destination, and a link back to the first
+        var builder = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Dests << /end [4 0 R /Fit] >> >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(5, "<< /Type /Outlines /First 6 0 R /Last 8 0 R >>")
+            .Object(6, "<< /Title <FEFF00430061006600E9> /Parent 5 0 R /Next 8 0 R /First 7 0 R /Last 7 0 R /Dest [3 0 R /Fit] >>")
+            .Object(7, "<< /Title (Section) /Parent 6 0 R /A << /S /GoTo /D [4 0 R /Fit] >> /Next 6 0 R >>")
+            .Object(8, "<< /Title (End) /Parent 5 0 R /Prev 6 0 R /Dest /end >>");
+        using var document = PdfDocument.Open(builder.ClassicXref("/Root 1 0 R").Build());
+
+        // Act: read the outline
+        var outline = document.Outline;
+
+        // Assert: the decoded title, the levels, the pre-order walk, and the pages
+        Assert.Equal(["Café", "Section", "End"], outline.Descendants().Select(item => item.Title));
+        Assert.Equal([0, 1, 0], outline.Descendants().Select(item => item.Level));
+        Assert.Equal([0, 1, 1], outline.Descendants().Select(item => item.PageIndex));
+        Assert.Equal("end", outline[1].Destination!.Name);
+
+        // Assert: the repeated sibling is one defect that does not hide the other items
+        Assert.Equal(PdfExtractionIssueKind.MetadataDefect, Assert.Single(outline.Issues).Kind);
+        Assert.False(outline.IsTruncated);
+    }
+
+    /// <summary>
     ///     Proves that the Document subsystem reads the page labels, the language, and the typed XMP metadata of a
     ///     document end to end: the labels of three pages in two ranges and both lookups, the catalog language, and the
     ///     PDF/A identification and title of the metadata stream, with no issues.

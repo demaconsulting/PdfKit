@@ -1834,6 +1834,22 @@ sections:
         tests:
           - PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays
 
+      - id: PdfKitCore-Outline
+        title: >-
+          The library shall read the outline (bookmarks) of a document as a tree of items with their titles, levels,
+          resolved destinations and actions, open state, color, and style, enumerate it depth first, and read damaged
+          and hostile outlines (cycles, broken links, huge or deep trees) within fixed bounds, reporting each defect
+          and limit as a typed issue.
+        tags: [system]
+        justification: |
+          The outline is the author's own table of contents and, for untagged documents, the best available evidence
+          of headings, levels, and target pages; a damaged or hostile outline must not make the document unreadable or
+          the read unbounded.
+        children:
+          - PdfKitCore-Document-Outline
+        tests:
+          - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP

@@ -861,6 +861,29 @@ sections:
             tests:
               - DocumentSubsystem_PageLabelsAndXmp_Document_Read
 
+          - id: PdfKitCore-Document-Outline
+            title: >-
+              The Document subsystem shall read the outline (bookmarks) of a document from the catalog on first use and
+              cache it, as a tree of items with their titles decoded as text strings, levels, destinations (explicit,
+              named, or from a go-to action) with their target pages, actions, open state, color, and style, enumerate
+              the items depth first, and read damaged and hostile outlines (cycles, broken links, more than 100,000
+              items, more than 64 levels) within fixed bounds, reporting each defect and limit as an issue without
+              failing.
+            justification: |
+              The outline is the author's own table of contents and the best evidence of headings in an untagged
+              document; reading it once with one set of bounds lets every consumer share it, and a damaged or hostile
+              outline must not prevent reading the document.
+            children:
+              - PdfKitCore-PdfOutline-Tree
+              - PdfKitCore-PdfOutline-Titles
+              - PdfKitCore-PdfOutline-Destinations
+              - PdfKitCore-PdfOutline-Style
+              - PdfKitCore-PdfOutline-Links
+              - PdfKitCore-PdfOutline-Bounds
+              - PdfKitCore-PdfDocument-Outline
+            tests:
+              - DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —

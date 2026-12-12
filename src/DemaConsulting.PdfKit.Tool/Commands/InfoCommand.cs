@@ -31,7 +31,7 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
 ///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the
 ///     optional content (layer) summary when the document has layers, the form summary when the document has an
-///     interactive form, the document language, page label examples, the embedded file summary, the PDF/A and PDF/UA
+///     interactive form, the document language, page label examples, the outline summary, the embedded file summary, the PDF/A and PDF/UA
 ///     identification declared in the XMP metadata, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
@@ -90,6 +90,7 @@ internal static class InfoCommand
         WriteForm(context, document);
         WriteLanguage(context, document);
         WritePageLabels(context, document);
+        WriteOutline(context, document);
         WriteEmbeddedFiles(context, document);
         WriteConformance(context, document);
         WriteSignatures(context, bytes, password);
@@ -293,6 +294,29 @@ internal static class InfoCommand
         {
             // The summary is informational; labels that cannot be read do not fail the command
         }
+    }
+
+    /// <summary>
+    ///     Writes the outline (bookmark) summary: the number of items and how many are at the top level.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without an outline. The line is
+    ///     <c>Outline: N items (M top-level)</c> (<c>1 item</c> for a single item), with <c>, incomplete</c> added when
+    ///     a limit cut the reading of the outline short.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteOutline(Context context, PdfDocument document)
+    {
+        var outline = document.Outline;
+        if (outline.Count == 0)
+        {
+            return;
+        }
+
+        var total = outline.TotalCount;
+        var incomplete = outline.IsTruncated ? ", incomplete" : string.Empty;
+        context.WriteLine($"Outline: {total} {(total == 1 ? "item" : "items")} ({outline.Count} top-level){incomplete}");
     }
 
     /// <summary>

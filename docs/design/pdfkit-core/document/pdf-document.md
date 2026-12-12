@@ -21,11 +21,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import with its options),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
-structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
-`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
-`Document/PdfRevision.cs`, `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and
-`Document/PdfDocument.PageLabels.cs` (the page labels members). The `PdfDocument`
-files are one partial class.
+structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues, `ValidatePages`,
+and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and `Document/PdfRevision.cs`,
+`Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and `Document/PdfDocument.PageLabels.cs` (the page
+labels members), and `Document/PdfDocument.Outline.cs` (the outline member). The `PdfDocument` files are one partial
+class.
 
 #### Data Model
 
@@ -297,6 +297,11 @@ access reads the catalog with `PdfPageLabels.Read` and caches the result, which 
 one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
 is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
 
+**Outline** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; under a lock, on
+first access reads the catalog with `PdfOutline.Read` and caches the result, so concurrent first accesses share one
+instance; the result is never null (an outline without items when the catalog has no `/Outlines` dictionary), and a
+`PdfException` while loading the catalog gives an outline without items.
+
 **Language** (property, in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; resolves the
 catalog's `/Lang` and returns its text (`PdfString.ToText`) when it is a non-empty string; absent, empty, or non-string
 values and a `PdfException` while loading the catalog give null. The value is read on each call and not checked to be a
@@ -362,6 +367,7 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
+- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own).
 - **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
   creates (both report their defects as `MetadataDefect` issues of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`

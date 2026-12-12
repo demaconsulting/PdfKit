@@ -241,7 +241,7 @@ public class InfoCommandTests
 
         // Assert: nothing about language, labels, attachments, or conformance
         Assert.Equal(0, exitCode);
-        foreach (var prefix in new[] { "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:" })
+        foreach (var prefix in new[] { "Language:", "Page labels:", "Outline:", "Embedded files:", "PDF/A:", "PDF/UA:" })
         {
             Assert.DoesNotContain(prefix, output, StringComparison.Ordinal);
         }
@@ -265,6 +265,31 @@ public class InfoCommandTests
         // Assert: the first three examples and the last page
         Assert.Equal(0, exitCode);
         Assert.Contains("Page labels: page 1 = \"i\", page 2 = \"1\", page 3 = \"A\", page 8 = \"III\"", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a document with an outline prints the number of items and top-level items after the page labels and
+    ///     before the embedded files, and that a document without one prints no outline line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_OutlineDocument_PrintsOutlineSummary()
+    {
+        // Arrange: a document with a three-item outline (two top-level), and a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("outline.pdf", CreateFeaturesDocument(outline: true));
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command on both
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+        var (plainOutput, plainExit) = Run(folder, InfoCommand.Run, plain);
+
+        // Assert: the summary line between the page labels and the embedded files, and nothing for the plain document
+        Assert.Equal((0, 0), (exitCode, plainExit));
+        Assert.Contains("Outline: 3 items (2 top-level)", output, StringComparison.Ordinal);
+        var positions = new[] { "Page labels:", "Outline:", "Embedded files:" }.Select(prefix => output.IndexOf(prefix, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+        Assert.DoesNotContain("Outline:", plainOutput, StringComparison.Ordinal);
     }
 
     /// <summary>

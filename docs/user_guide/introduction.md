@@ -205,15 +205,18 @@ and print state, as `Hidden layer (off by default; intent View; print ON)`; for 
 value, how many signature fields are signed, and whether the form asks viewers to regenerate the appearances of its
 fields, so that the stored appearances may be out of date); the document language when the file declares one
 (`Language: en-US`); for a file with page labels, a few examples of how the pages are numbered (the first page, the
-first page of each later label range, and the last page, at most four, as `Page labels: page 1 = "i", page 4 = "1",
-page 10 = "7"`); for a file with embedded files (attachments) or a portfolio description, how many files and where they
-are, as `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several
-places counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
+first page of each later label range, and the last page, at most four, as
+`Page labels: page 1 = "i", page 4 = "1", page 10 = "7"`); for a file with an outline (bookmarks), how many items it has
+and how many are at the top level, as `Outline: 3 items (2 top-level)` (`, incomplete` is added when a limit cut the
+reading short; use the library, see *Reading the Outline*, to read the titles); for a file with embedded files
+(attachments) or a portfolio description, how many files and where they are, as
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several places
+counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
 library, see *Reading Embedded Files*, to read the data); the PDF/A and PDF/UA identification the XMP metadata declares
 (`PDF/A: PDF/A-2b`, `PDF/UA: PDF/UA-1`), which is the file's claim and not a check (use `pdfkit check-ua` for
-accessibility problems); the number of signatures and how many are
-intact; and the document information, including custom entries. A line for a feature appears only when the file has the
-feature, and metadata that cannot be read never fails the command.
+accessibility problems); the number of signatures and how many are intact; and the document information, including
+custom entries. A line for a feature appears only when the file has the feature, and metadata that cannot be read never
+fails the command.
 
 `pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
 [--annotations <kinds>] [--show-issues]`
@@ -477,6 +480,43 @@ Reading never throws for a damaged tree: a range that cannot be read is skipped 
 (1,024 characters), and the length of a Roman or letter numeral (a larger number is written in decimal digits) are
 bounded, with `IsTruncated` and a `LimitReached` issue when a limit cuts the reading short. The snapshot does not
 follow later edits of the document, in particular not the insertion or removal of pages.
+
+### Reading the Outline
+
+`PdfDocument.Outline` gives the outline (the bookmarks) of the document: the author's own table of contents. For an
+untagged document it is the best evidence of its headings, with the title, the level, and the target page of each.
+It is a read-only list of the top-level `PdfOutlineItem` objects; `Descendants()` walks every item depth first, an
+item before its children, which is reading order:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("manual.pdf");
+foreach (var item in document.Outline.Descendants())
+{
+    var page = item.PageIndex is { } index ? $"  (page {document.GetPageLabel(index)})" : string.Empty;
+    var style = item.IsBold ? " [bold]" : string.Empty;
+    Console.WriteLine($"{new string(' ', item.Level * 2)}{item.Title}{page}{style}");
+}
+
+// Introduction  (page 1)
+//   Background  (page 2)
+// Findings  (page 3)
+```
+
+Each item has its `Title` (decoded as a PDF text string), `Level` (0 for the top level), `Children`, `IsOpen` (the
+bookmark is shown expanded), `Color` (red, green, and blue from 0 to 1, or `null`), `Style` (`PdfOutlineItemStyles`:
+`Bold` and `Italic`, also as `IsBold` and `IsItalic`), and its `Dictionary`. `Destination` is the resolved
+`PdfDestination` of the item: its `/Dest` (explicit or named) or, when it has none, the destination of a go-to action;
+`PageIndex` is its page. `Action` is the item's `/A` action as for links (see *Annotations and Links*), so an item that
+opens a web address has a `PdfUriAction` and no destination. A name that is not found gives an unresolved destination.
+
+An outline without items is empty, never `null`. Reading never throws for a damaged outline: each item is read once, so
+a cycle or a shared item ends its list, a link that leads to nothing ends its list, and every such defect is reported in
+`Outline.Issues` (kind `MetadataDefect`). The items (100,000), the levels (64), and the length of a title (4,096
+characters) are bounded, with `IsTruncated` and a `LimitReached` issue (`OutlineItems` or `OutlineDepth`) when a limit
+cuts the reading short. The snapshot is read once, safely from several threads, and does not follow later edits of the
+document.
 
 ### Page Geometry
 
@@ -4877,6 +4917,7 @@ new.
 - `PdfPageLabels? PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
   pageIndex)`: the page label snapshot (`null` without labels), the label of a page (the decimal page number without
   labels), and the first page that has a label (see *Page Labels*).
+- `PdfOutline Outline`: the outline (bookmarks) snapshot, never `null` (see *Reading the Outline*).
 - `void Dispose()`: releases the file data and the cached objects.
 
 ### PdfPage
@@ -5433,6 +5474,15 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
 (`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
 string? FieldType, int? Order, bool IsVisible, bool IsEditable)`.
+
+### PdfOutline
+
+`public sealed class PdfOutline : IReadOnlyList<PdfOutlineItem>`: `Count` (top-level items), the indexer, `TotalCount`,
+`IEnumerable<PdfOutlineItem> Descendants()`, `IsTruncated`, and `Issues`.
+`public sealed class PdfOutlineItem`: `Title`, `Level`, `Children`, `PdfDestination? Destination`, `PdfAction? Action`,
+`IsOpen`, `IReadOnlyList<double>? Color`, `PdfOutlineItemStyles Style`, `IsBold`, `IsItalic`, `int? PageIndex`,
+`PdfDictionary Dictionary`, and `IEnumerable<PdfOutlineItem> Descendants()`.
+`[Flags] public enum PdfOutlineItemStyles`: `None`, `Italic`, and `Bold`.
 
 ### PdfPageLabels and PdfXmpInfo
 

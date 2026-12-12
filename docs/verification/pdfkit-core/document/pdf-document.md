@@ -504,6 +504,12 @@ the label of a page index outside the pages is refused, with and without labels,
 decimal page numbers. These scenarios are tested by the tests of the same names, which belong to the *PdfPageLabels*
 unit.
 
+**PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached** and
+**PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance** (boundary, error path): the outline member is the
+same instance on every access and on eight concurrent first accesses, is never null (empty for a document without an
+outline or with an `/Outlines` that is not a dictionary), and throws `ObjectDisposedException` after disposal. These
+scenarios are tested by the tests of the same names, which belong to the *PdfOutline* unit.
+
 **PdfDocument_GetXmpInfo_Metadata_ReadsEachCallAndThrowsWhenDisposed** and
 **PdfDocument_GetXmpInfo_SetXmpMetadata_ReadBack** (boundary, error path): the typed XMP member gives a new object on
 each call from the stream of the XMP text member, reads metadata written with `SetXmpMetadata`, and throws

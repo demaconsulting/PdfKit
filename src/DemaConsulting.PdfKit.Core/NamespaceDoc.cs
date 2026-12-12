@@ -74,7 +74,9 @@ namespace DemaConsulting.PdfKit;
 ///             <description>
 ///                 <b>Document metadata</b>: <see cref="PdfDocument.GetPageLabel(int)"/> and
 ///                 <see cref="PdfDocument.PageLabels"/> (<see cref="PdfPageLabels"/>) give the page labels a viewer
-///                 shows, <see cref="PdfDocument.Language"/> the catalog language, and
+///                 shows, <see cref="PdfDocument.Outline"/> (<see cref="PdfOutline"/>) the outline (bookmarks) as a tree of
+///                 <see cref="PdfOutlineItem"/> objects with titles, levels, and destinations,
+///                 <see cref="PdfDocument.Language"/> the catalog language, and
 ///                 <see cref="PdfDocument.GetXmpInfo"/> the typed <see cref="PdfXmpInfo"/> of the XMP metadata: Dublin
 ///                 Core, XMP Basic, and PDF properties with the PDF/A (<see cref="PdfAIdentification"/>) and PDF/UA
 ///                 identification. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,

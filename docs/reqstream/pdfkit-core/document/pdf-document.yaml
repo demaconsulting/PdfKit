@@ -599,6 +599,19 @@ sections:
                   - PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches
                   - PdfPageLabels_Default_NoLabels_DecimalPageNumbers
 
+              - id: PdfKitCore-PdfDocument-Outline
+                title: >-
+                  The PdfDocument unit shall give the outline (bookmarks) of the document, read on first access under
+                  a lock and cached so that every access returns the same instance, as an outline without items (never
+                  null) when the catalog has none, and throw the disposed-object exception once the document is
+                  disposed.
+                justification: |
+                  Consumers ask the document for its table of contents; reading it once, safely from several threads,
+                  keeps documents without an outline free of cost.
+                tests:
+                  - PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance
+                  - PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each
