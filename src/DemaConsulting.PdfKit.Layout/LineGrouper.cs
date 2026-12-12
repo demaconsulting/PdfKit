@@ -128,7 +128,7 @@ internal static partial class LineGrouper
                 row.Add(word);
 
                 // The tallest word that is not tall defines the main band; a tall word only while there is no other
-                if ((!isTall && (coreIsTall || height > coreHeight)) || (isTall && coreIsTall && height > coreHeight))
+                if (IsBetterCore(isTall, coreIsTall, height, coreHeight))
                 {
                     core = band;
                     coreIsTall = isTall;
@@ -145,6 +145,18 @@ internal static partial class LineGrouper
 
         return rows;
     }
+
+    /// <summary>
+    ///     Decides whether a word replaces the main band of a row: the tallest word that is not tall defines the band,
+    ///     and a tall word only while no other word does.
+    /// </summary>
+    /// <param name="isTall">Whether the word is tall.</param>
+    /// <param name="coreIsTall">Whether the current main band comes from a tall word.</param>
+    /// <param name="height">The height of the word's band.</param>
+    /// <param name="coreHeight">The height of the current main band.</param>
+    /// <returns><see langword="true"/> when the word's band becomes the main band.</returns>
+    private static bool IsBetterCore(bool isTall, bool coreIsTall, double height, double coreHeight) =>
+        isTall ? coreIsTall && height > coreHeight : coreIsTall || height > coreHeight;
 
     /// <summary>
     ///     Splits one row into lines at gaps wider than the maximum word gap.

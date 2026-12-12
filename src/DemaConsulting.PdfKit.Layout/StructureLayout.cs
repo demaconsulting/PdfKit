@@ -308,7 +308,7 @@ internal sealed class StructureLayout
 
         // Artifacts become decorations; the items are numbered in their final order
         var decorations = _settings.HonorArtifacts
-            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, cancellationToken, _settings.MarkHidden)
+            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, _settings.MarkHidden, cancellationToken)
             : [];
         PdfLayoutItem.Number(builder.Items);
         var regions = _settings.StructuredRegions
@@ -677,7 +677,7 @@ internal sealed class StructureLayout
             // Segment the missed letters into blocks as the geometry path does
             var glyphs = Take(letters);
             var blocks = BlockSegmenter.Segment(
-                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words, _cancellationToken, Settings.MarkHidden), Settings.Lines, _cancellationToken),
+                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words, Settings.MarkHidden, _cancellationToken), Settings.Lines, _cancellationToken),
                 Settings.Blocks,
                 _cancellationToken);
 
@@ -711,19 +711,8 @@ internal sealed class StructureLayout
         /// </summary>
         /// <param name="letters">The letters.</param>
         /// <returns>The glyphs.</returns>
-        private List<LayoutGlyph> Take(IEnumerable<PdfLetter> letters)
-        {
-            var glyphs = new List<LayoutGlyph>();
-            foreach (var letter in letters)
-            {
-                if (_glyphOf.TryGetValue(letter, out var glyph) && _used.Add(glyph))
-                {
-                    glyphs.Add(glyph);
-                }
-            }
-
-            return glyphs;
-        }
+        private List<LayoutGlyph> Take(IEnumerable<PdfLetter> letters) =>
+            [.. letters.Select(letter => _glyphOf.GetValueOrDefault(letter)).OfType<LayoutGlyph>().Where(_used.Add)];
 
         /// <summary>
         ///     Groups glyphs into lines ordered by the logical order of their glyphs.
@@ -740,7 +729,7 @@ internal sealed class StructureLayout
             }
 
             var inContentOrder = glyphs.OrderBy(glyph => glyph.ContentIndex).ToList();
-            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words, _cancellationToken, Settings.MarkHidden), Settings.Lines, _cancellationToken)
+            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words, Settings.MarkHidden, _cancellationToken), Settings.Lines, _cancellationToken)
                 .OrderBy(line => line.Glyphs.Min(glyph => rank[glyph]))
                 .ThenBy(line => line.ContentIndex)];
         }

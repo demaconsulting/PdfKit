@@ -54,16 +54,11 @@ internal static class WordGrouper
     private const double MarkReachRatio = 0.25;
 
     /// <summary>
-    ///     Groups glyphs into words.
+    ///     Groups glyphs into words; hidden and visible glyphs are grouped alike.
     /// </summary>
     /// <param name="glyphs">The glyphs of a page (normally from <see cref="LayoutGlyph.Project"/>); must not be null or hold null.</param>
     /// <param name="options">The word options; must not be null and must be valid.</param>
     /// <param name="cancellationToken">The token that cancels the grouping; polled before each row of glyphs.</param>
-    /// <param name="splitHidden">
-    ///     Whether a word ends where the hidden state of the glyphs changes (a hidden glyph never joins a visible word,
-    ///     and a hidden duplicate or combining mark is not attached to a visible glyph), so that every word is hidden or
-    ///     visible as a whole; false (the default) groups hidden and visible glyphs alike.
-    /// </param>
     /// <returns>The words, ordered by content index (then by direction, baseline, and position along the baseline).</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
@@ -71,8 +66,29 @@ internal static class WordGrouper
     public static IReadOnlyList<PdfLayoutWord> Group(
         IReadOnlyList<LayoutGlyph> glyphs,
         PdfWordOptions options,
-        CancellationToken cancellationToken = default,
-        bool splitHidden = false)
+        CancellationToken cancellationToken = default) =>
+        Group(glyphs, options, false, cancellationToken);
+
+    /// <summary>
+    ///     Groups glyphs into words, optionally splitting words where the hidden state of the glyphs changes.
+    /// </summary>
+    /// <param name="glyphs">The glyphs of a page (normally from <see cref="LayoutGlyph.Project"/>); must not be null or hold null.</param>
+    /// <param name="options">The word options; must not be null and must be valid.</param>
+    /// <param name="splitHidden">
+    ///     Whether a word ends where the hidden state of the glyphs changes (a hidden glyph never joins a visible word,
+    ///     and a hidden duplicate or combining mark is not attached to a visible glyph), so that every word is hidden or
+    ///     visible as a whole; false groups hidden and visible glyphs alike.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the grouping; polled before each row of glyphs.</param>
+    /// <returns>The words, ordered by content index (then by direction, baseline, and position along the baseline).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutWord> Group(
+        IReadOnlyList<LayoutGlyph> glyphs,
+        PdfWordOptions options,
+        bool splitHidden,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(options);
@@ -116,12 +132,10 @@ internal static class WordGrouper
             return starts;
         }
 
-        foreach (var glyph in glyphs)
+        foreach (var glyph in glyphs.Where(glyph => glyph.ActualTextSpan is not null))
         {
-            if (glyph.ActualTextSpan is { } span)
-            {
-                starts[span] = starts.TryGetValue(span, out var start) ? Math.Min(start, glyph.ContentIndex) : glyph.ContentIndex;
-            }
+            var span = glyph.ActualTextSpan!.Value;
+            starts[span] = starts.TryGetValue(span, out var start) ? Math.Min(start, glyph.ContentIndex) : glyph.ContentIndex;
         }
 
         return starts;

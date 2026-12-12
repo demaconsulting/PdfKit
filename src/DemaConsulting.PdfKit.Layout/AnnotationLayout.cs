@@ -108,7 +108,20 @@ internal sealed class AnnotationLayout
         LayoutSettings settings,
         CancellationToken cancellationToken)
     {
-        // The letters of each annotation, by its position in /Annots; hidden letters go when they are to be excluded
+        var (groups, order) = GroupBySource(letters, settings);
+        return entries is null
+            ? BuildFromLetters(page, groups, order, settings, cancellationToken)
+            : BuildFromEntries(page, groups, entries, settings, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Collects the letters of each annotation, by its position in <c>/Annots</c>.
+    /// </summary>
+    /// <param name="letters">The annotation letters in content order.</param>
+    /// <param name="settings">The settings of the analysis; hidden letters are left out when they are to be excluded.</param>
+    /// <returns>The letters of each annotation, and the positions of the annotations in order of first appearance.</returns>
+    private static (Dictionary<int, List<PdfLetter>> Groups, List<int> Order) GroupBySource(IReadOnlyList<PdfLetter> letters, LayoutSettings settings)
+    {
         var groups = new Dictionary<int, List<PdfLetter>>();
         var order = new List<int>();
         foreach (var letter in letters)
@@ -128,22 +141,55 @@ internal sealed class AnnotationLayout
             group.Add(letter);
         }
 
-        var items = new List<PdfLayoutAnnotationText>();
-        if (entries is null)
-        {
-            foreach (var index in order)
-            {
-                var group = groups[index];
-                var (words, text) = Group(page, group, settings, cancellationToken);
-                if (text.Length > 0)
-                {
-                    items.Add(new PdfLayoutAnnotationText(group[0].SourceAnnotation!, group[0].SourceFieldName, PdfAnnotationTextSource.Appearance, text, words));
-                }
-            }
+        return (groups, order);
+    }
 
-            return items;
+    /// <summary>
+    ///     Makes one item per annotation of the letters, in order of first appearance.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="groups">The letters of each annotation, by its position in <c>/Annots</c>.</param>
+    /// <param name="order">The positions of the annotations in order of first appearance.</param>
+    /// <param name="settings">The settings of the analysis.</param>
+    /// <param name="cancellationToken">The token that cancels the layout.</param>
+    /// <returns>The annotation texts with text.</returns>
+    private static List<PdfLayoutAnnotationText> BuildFromLetters(
+        PdfPage page,
+        Dictionary<int, List<PdfLetter>> groups,
+        List<int> order,
+        LayoutSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var items = new List<PdfLayoutAnnotationText>();
+        foreach (var group in order.Select(index => groups[index]))
+        {
+            var (words, text) = Group(page, group, settings, cancellationToken);
+            if (text.Length > 0)
+            {
+                items.Add(new PdfLayoutAnnotationText(group[0].SourceAnnotation!, group[0].SourceFieldName, PdfAnnotationTextSource.Appearance, text, words));
+            }
         }
 
+        return items;
+    }
+
+    /// <summary>
+    ///     Makes one item per entry of the extraction, with the words of the entry's appearance letters when it has them.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="groups">The letters of each annotation, by its position in <c>/Annots</c>.</param>
+    /// <param name="entries">The extraction's entries, in <c>/Annots</c> order.</param>
+    /// <param name="settings">The settings of the analysis.</param>
+    /// <param name="cancellationToken">The token that cancels the layout.</param>
+    /// <returns>The annotation texts.</returns>
+    private static List<PdfLayoutAnnotationText> BuildFromEntries(
+        PdfPage page,
+        Dictionary<int, List<PdfLetter>> groups,
+        IReadOnlyList<PdfAnnotationText> entries,
+        LayoutSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var items = new List<PdfLayoutAnnotationText>();
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -177,7 +223,7 @@ internal sealed class AnnotationLayout
         CancellationToken cancellationToken)
     {
         var glyphs = LayoutGlyph.Project(page, letters, settings.Words.DirectionTolerance, cancellationToken);
-        var words = WordGrouper.Group(glyphs, settings.Words, cancellationToken, settings.MarkHidden);
+        var words = WordGrouper.Group(glyphs, settings.Words, settings.MarkHidden, cancellationToken);
         var lines = LineGrouper.Group(words, settings.Lines, cancellationToken);
         return (words, string.Join("\n", lines.Select(line => line.Text).Where(text => text.Length > 0)));
     }

@@ -38,6 +38,16 @@ internal sealed class SpatialGrid<T>
     public const int MaxCellsPerItem = 64;
 
     /// <summary>
+    ///     The largest cell index; coordinates beyond it saturate, far outside the range of a long.
+    /// </summary>
+    private const long CellMax = long.MaxValue / 2;
+
+    /// <summary>
+    ///     The smallest cell index; coordinates beyond it saturate, far outside the range of a long.
+    /// </summary>
+    private const long CellMin = long.MinValue / 2;
+
+    /// <summary>
     ///     The number of cells and entries a query may visit per candidate it may return, bounding the work of one query.
     /// </summary>
     public const int ScanBudgetFactor = 16;
@@ -278,8 +288,8 @@ internal sealed class SpatialGrid<T>
         var cell = Math.Floor(value / _cellSize);
         return cell switch
         {
-            >= long.MaxValue / 2 => long.MaxValue / 2,
-            <= long.MinValue / 2 => long.MinValue / 2,
+            >= CellMax => CellMax,
+            <= CellMin => CellMin,
             _ => (long)cell,
         };
     }

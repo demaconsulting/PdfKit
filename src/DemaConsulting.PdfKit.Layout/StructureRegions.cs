@@ -72,18 +72,16 @@ internal sealed class StructureRegions
         _ranges = ranges;
         _pageIndex = pageIndex;
         _cancellationToken = cancellationToken;
-        foreach (var item in items)
+        foreach (var item in items.Where(item => item.StructureElement is not null))
         {
-            if (item.StructureElement is { } element)
+            var element = item.StructureElement!;
+            if (!_itemsOf.TryGetValue(element, out var list))
             {
-                if (!_itemsOf.TryGetValue(element, out var list))
-                {
-                    list = [];
-                    _itemsOf[element] = list;
-                }
-
-                list.Add(item);
+                list = [];
+                _itemsOf[element] = list;
             }
+
+            list.Add(item);
         }
     }
 
@@ -232,6 +230,44 @@ internal sealed class StructureRegions
         }
 
         // The rows of the whole table in logical order, with their sections, and the caption
+        var (rows, captions) = CollectTableParts(table);
+
+        // Place every cell in the grid of the whole table, so rows on other pages are accounted for, and build the
+        // rows that have content on the page; rows without any content are not counted or numbered
+        var occupied = new int[MaxColumns];
+        var columnCount = 0;
+        var contentRowCount = 0;
+        var built = new List<PdfLayoutTableRow>();
+        foreach (var (row, section) in rows)
+        {
+            var isOnPage = Covers(row);
+            var cells = PlaceRowCells(row, section, isOnPage, level, occupied, ref columnCount);
+
+            // A row with content on some page counts and is numbered among the rows of the whole table; one with
+            // content on this page is built
+            if (_ranges.TryGetValue(row, out var range) && range.First <= range.Last)
+            {
+                if (isOnPage)
+                {
+                    built.Add(new PdfLayoutTableRow(row, contentRowCount, section?.StandardType, cells));
+                }
+
+                contentRowCount++;
+            }
+        }
+
+        var captionBlocks = captions.SelectMany(caption => Collect(caption, level, excludeNested: true)).OfType<PdfLayoutBlock>().ToList();
+        var (first, last) = _ranges[table];
+        return new PdfLayoutTable(table, contentItems, first, last, captionBlocks, built, contentRowCount, columnCount);
+    }
+
+    /// <summary>
+    ///     Finds the rows and the captions of a <c>/Table</c> element.
+    /// </summary>
+    /// <param name="table">The element.</param>
+    /// <returns>The rows in logical order, each with its section (<c>/THead</c>, <c>/TBody</c>, or <c>/TFoot</c>) or null, and the captions.</returns>
+    private (List<(PdfLogicalElement Row, PdfLogicalElement? Section)> Rows, List<PdfLogicalElement> Captions) CollectTableParts(PdfLogicalElement table)
+    {
         var rows = new List<(PdfLogicalElement Row, PdfLogicalElement? Section)>();
         var captions = new List<PdfLogicalElement>();
         foreach (var child in table.Children)
@@ -262,76 +298,73 @@ internal sealed class StructureRegions
             }
         }
 
-        // Place every cell in the grid of the whole table, so rows on other pages are accounted for, and build the
-        // rows that have content on the page; rows without any content are not counted or numbered
-        var occupied = new int[MaxColumns];
-        var columnCount = 0;
-        var contentRowCount = 0;
-        var built = new List<PdfLayoutTableRow>();
-        foreach (var (row, section) in rows)
+        return (rows, captions);
+    }
+
+    /// <summary>
+    ///     Places the cells of a row in the grid of the table and builds those of a row on the page.
+    /// </summary>
+    /// <param name="row">The <c>/TR</c> element.</param>
+    /// <param name="section">The section the row is in, or null.</param>
+    /// <param name="isOnPage">Whether the row has content on the page, so its cells are built.</param>
+    /// <param name="level">The nesting level of the table.</param>
+    /// <param name="occupied">For each column, the number of rows the cell above it still spans; updated.</param>
+    /// <param name="columnCount">The number of columns of the table so far; updated.</param>
+    /// <returns>The cells of the row; empty when the row is not on the page.</returns>
+    private List<PdfLayoutTableCell> PlaceRowCells(
+        PdfLogicalElement row,
+        PdfLogicalElement? section,
+        bool isOnPage,
+        int level,
+        int[] occupied,
+        ref int columnCount)
+    {
+        var cells = new List<PdfLayoutTableCell>();
+        var column = 0;
+        foreach (var cell in row.Children)
         {
-            var cells = new List<PdfLayoutTableCell>();
-            var isOnPage = Covers(row);
-            var column = 0;
-            foreach (var cell in row.Children)
+            Poll();
+            if (TypeName(cell) is not ("TH" or "TD"))
             {
-                Poll();
-                if (TypeName(cell) is not ("TH" or "TD"))
-                {
-                    continue;
-                }
-
-                while (column < MaxColumns && occupied[column] > 0)
-                {
-                    column++;
-                }
-
-                if (column >= MaxColumns)
-                {
-                    break;
-                }
-
-                var source = cell.Element;
-                var span = Math.Min(source.ColSpan, MaxColumns - column);
-                for (var covered = column; covered < column + span; covered++)
-                {
-                    occupied[covered] = source.RowSpan;
-                }
-
-                columnCount = Math.Max(columnCount, column + span);
-                if (isOnPage)
-                {
-                    cells.Add(BuildCell(cell, column, section is not null && TypeName(section) == "THead", level));
-                }
-
-                column += span;
+                continue;
             }
 
-            // A row ends: every span has one row less to go
-            for (var index = 0; index < columnCount; index++)
+            while (column < MaxColumns && occupied[column] > 0)
             {
-                if (occupied[index] > 0)
-                {
-                    occupied[index]--;
-                }
+                column++;
             }
 
-            // A row with content on some page counts and is numbered among the rows of the whole table; one with
-            // content on this page is built
-            if (_ranges.TryGetValue(row, out var range) && range.First <= range.Last)
+            if (column >= MaxColumns)
             {
-                if (isOnPage)
-                {
-                    built.Add(new PdfLayoutTableRow(row, contentRowCount, section?.StandardType, cells));
-                }
+                break;
+            }
 
-                contentRowCount++;
+            var source = cell.Element;
+            var span = Math.Min(source.ColSpan, MaxColumns - column);
+            for (var covered = column; covered < column + span; covered++)
+            {
+                occupied[covered] = source.RowSpan;
+            }
+
+            columnCount = Math.Max(columnCount, column + span);
+            if (isOnPage)
+            {
+                cells.Add(BuildCell(cell, column, section is not null && TypeName(section) == "THead", level));
+            }
+
+            column += span;
+        }
+
+        // A row ends: every span has one row less to go
+        for (var index = 0; index < columnCount; index++)
+        {
+            if (occupied[index] > 0)
+            {
+                occupied[index]--;
             }
         }
 
-        var captionBlocks = captions.SelectMany(caption => Collect(caption, level, excludeNested: true)).OfType<PdfLayoutBlock>().ToList();
-        var (first, last) = _ranges[table];
-        return new PdfLayoutTable(table, contentItems, first, last, captionBlocks, built, contentRowCount, columnCount);
+        return cells;
     }
 
     /// <summary>

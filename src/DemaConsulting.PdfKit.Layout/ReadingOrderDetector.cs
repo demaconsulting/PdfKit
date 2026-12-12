@@ -86,14 +86,7 @@ internal static class ReadingOrderDetector
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
         cancellationToken.ThrowIfCancellationRequested();
-        for (var index = 0; index < items.Count; index++)
-        {
-            LayoutGeometry.Poll(index, cancellationToken);
-            if (items[index] is null)
-            {
-                throw new ArgumentNullException(nameof(items), "An item is null.");
-            }
-        }
+        RequireNoNullItems(items, cancellationToken);
 
         // Measure the items in the reading frame with the tolerance of the body size
         var blocks = items.OfType<PdfLayoutBlock>().ToList();
@@ -108,44 +101,10 @@ internal static class ReadingOrderDetector
             boxes[index] = FrameBox(frame, items[index].DisplayBounds);
         }
 
-        // Order a page beyond the item limit approximately, by rows and then along the row, polling the token while
-        // the rows are measured and the items sorted
+        // Order a page beyond the item limit approximately, by rows and then along the row
         if (items.Count > options.MaxGraphItems)
         {
-            var rows = new double[items.Count];
-            for (var index = 0; index < rows.Length; index++)
-            {
-                LayoutGeometry.Poll(index, cancellationToken);
-                rows[index] = Math.Floor(boxes[index].V0 / tolerance);
-            }
-
-            var approximate = new List<PdfLayoutItem>(items.Count);
-            foreach (var index in SortIndexes(
-                items.Count,
-                (first, second) =>
-                {
-                    var byRow = rows[first].CompareTo(rows[second]);
-                    if (byRow != 0)
-                    {
-                        return byRow;
-                    }
-
-                    var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
-                    if (byLeft != 0)
-                    {
-                        return byLeft;
-                    }
-
-                    var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
-                    return byContent != 0 ? byContent : first.CompareTo(second);
-                },
-                cancellationToken))
-            {
-                approximate.Add(items[index]);
-            }
-
-            PdfLayoutItem.Number(approximate);
-            return (approximate, true);
+            return (OrderApproximately(items, boxes, tolerance, cancellationToken), true);
         }
 
         // Build the relation graph and sort it topologically
@@ -153,6 +112,76 @@ internal static class ReadingOrderDetector
         var ordered = Sort(items, boxes, successors, cancellationToken).Select(index => items[index]).ToList();
         PdfLayoutItem.Number(ordered);
         return (ordered, false);
+    }
+
+    /// <summary>
+    ///     Checks that no item is null, polling the token.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    /// <param name="cancellationToken">The token that cancels the check.</param>
+    /// <exception cref="ArgumentNullException">Thrown when an item is null.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    private static void RequireNoNullItems(IReadOnlyList<PdfLayoutItem> items, CancellationToken cancellationToken)
+    {
+        for (var index = 0; index < items.Count; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            if (items[index] is null)
+            {
+                throw new ArgumentNullException(nameof(items), "An item is null.");
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Orders the items of a page beyond the item limit approximately, by rows and then along the row, and
+    ///     numbers them.
+    /// </summary>
+    /// <remarks>
+    ///     The token is polled while the rows are measured and the items sorted.
+    /// </remarks>
+    /// <param name="items">The items.</param>
+    /// <param name="boxes">The frame boxes of the items.</param>
+    /// <param name="tolerance">The row height.</param>
+    /// <param name="cancellationToken">The token that cancels the ordering.</param>
+    /// <returns>The items in approximate reading order.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static List<PdfLayoutItem> OrderApproximately(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, double tolerance, CancellationToken cancellationToken)
+    {
+        var rows = new double[items.Count];
+        for (var index = 0; index < rows.Length; index++)
+        {
+            LayoutGeometry.Poll(index, cancellationToken);
+            rows[index] = Math.Floor(boxes[index].V0 / tolerance);
+        }
+
+        var approximate = new List<PdfLayoutItem>(items.Count);
+        foreach (var index in SortIndexes(
+            items.Count,
+            (first, second) =>
+            {
+                var byRow = rows[first].CompareTo(rows[second]);
+                if (byRow != 0)
+                {
+                    return byRow;
+                }
+
+                var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
+                if (byLeft != 0)
+                {
+                    return byLeft;
+                }
+
+                var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
+                return byContent != 0 ? byContent : first.CompareTo(second);
+            },
+            cancellationToken))
+        {
+            approximate.Add(items[index]);
+        }
+
+        PdfLayoutItem.Number(approximate);
+        return approximate;
     }
 
     /// <summary>
@@ -315,33 +344,8 @@ internal static class ReadingOrderDetector
     /// <returns>The item indexes in reading order.</returns>
     private static List<int> Sort(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, List<int>[] successors, CancellationToken cancellationToken)
     {
-        // Rank the items by the tie-breaker: content order, then top, then left
         var count = items.Count;
-        var rank = new int[count];
-        var byTieBreak = SortIndexes(
-            count,
-            (first, second) =>
-            {
-                var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
-                if (byContent != 0)
-                {
-                    return byContent;
-                }
-
-                var byTop = boxes[first].V0.CompareTo(boxes[second].V0);
-                if (byTop != 0)
-                {
-                    return byTop;
-                }
-
-                var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
-                return byLeft != 0 ? byLeft : first.CompareTo(second);
-            },
-            cancellationToken);
-        for (var position = 0; position < count; position++)
-        {
-            rank[byTieBreak[position]] = position;
-        }
+        var rank = RankByTieBreak(items, boxes, cancellationToken);
 
         // Count the predecessors of each item
         var incoming = new int[count];
@@ -386,6 +390,46 @@ internal static class ReadingOrderDetector
         }
 
         return order;
+    }
+
+    /// <summary>
+    ///     Ranks the items by the tie-breaker: content order, then top, then left.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    /// <param name="boxes">The frame boxes of the items.</param>
+    /// <param name="cancellationToken">The token that cancels the ranking.</param>
+    /// <returns>The rank of each item.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static int[] RankByTieBreak(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, CancellationToken cancellationToken)
+    {
+        var count = items.Count;
+        var rank = new int[count];
+        var byTieBreak = SortIndexes(
+            count,
+            (first, second) =>
+            {
+                var byContent = Comparer<LayoutContentKey>.Default.Compare(items[first].ContentKey, items[second].ContentKey);
+                if (byContent != 0)
+                {
+                    return byContent;
+                }
+
+                var byTop = boxes[first].V0.CompareTo(boxes[second].V0);
+                if (byTop != 0)
+                {
+                    return byTop;
+                }
+
+                var byLeft = boxes[first].U0.CompareTo(boxes[second].U0);
+                return byLeft != 0 ? byLeft : first.CompareTo(second);
+            },
+            cancellationToken);
+        for (var position = 0; position < count; position++)
+        {
+            rank[byTieBreak[position]] = position;
+        }
+
+        return rank;
     }
 
     /// <summary>
