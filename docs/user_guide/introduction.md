@@ -1397,6 +1397,65 @@ such as CanvasNet.
 in the resources of the page (and of the forms it draws) that the content never draws, with `IsDrawn` `false` and no
 placement.
 
+### Color Spaces and Masks as Typed Values
+
+A decoder needs more than the raw `ColorSpace` array and the raw `SoftMask` and `Mask` objects, so each image also has
+typed members that describe what PDF object semantics define (the raw members stay). `ColorSpaceInfo` is a
+`PdfColorSpaceInfo` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
+parameters. Names the resources define (an inline image's `/CS0`, or a base space written as a name) are resolved
+through `Resources`, and the abbreviations of inline images are already expanded. It is `null` when the image has no
+color space.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
+{
+    switch (image.ColorSpaceInfo)
+    {
+        case PdfIndexedColorSpace indexed:
+            // The palette is HighValue + 1 entries of Base.ComponentCount bytes each
+            Console.WriteLine($"Indexed over {indexed.Base.Family}, {indexed.HighValue + 1} entries, {indexed.Lookup.Length} bytes");
+            break;
+        case PdfIccBasedColorSpace icc:
+            Console.WriteLine($"ICC profile of {icc.GetProfileBytes().Length} bytes, {icc.N} components");
+            break;
+        case PdfSeparationColorSpace spot:
+            Console.WriteLine($"{spot.Family}: {string.Join(", ", spot.Colorants)} over {spot.Alternate.Family}");
+            break;
+        case PdfCalibratedColorSpace cie:
+            Console.WriteLine($"{cie.Family}, white point {string.Join(' ', cie.WhitePoint)}");
+            break;
+    }
+
+    if (image.SoftMaskImage is { } mask)
+    {
+        Console.WriteLine($"Soft mask {mask.Width} x {mask.Height}, {mask.BitsPerComponent} bits, matte: {mask.Matte is not null}");
+    }
+}
+```
+
+An `Indexed` space has its `Base`, its `HighValue` (0 to 255), and its `Lookup` palette as bytes, from a string or a
+decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range`, and `GetProfileBytes()`, which
+decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
+`PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
+function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored; PdfKit does not
+evaluate functions. `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with `WhitePoint`,
+`BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the standard where
+the entry is absent.
+
+A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
+with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
+first use it and needs the document to be open.
+
+`SoftMaskImage` is the `/SMask` as a `PdfPageImage` of its own, with its `Width`, `Height`, `BitsPerComponent`,
+`DecodeArray`, `Filters`, and data (`Decode()`), and its `Matte` (the `/Matte` colors the image was preblended with),
+which is `null` unless the dictionary has one. `StencilMaskImage` is an explicit `/Mask` stream as a stencil mask image
+(`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and a
+maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The mask
+images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
+
 ## Content Operations
 
 `GetContentOperations()` parses the content of a page into a list of `PdfContentOperation` values in content order,
@@ -5208,6 +5267,18 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`PdfName?`), `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
 `PdfStreamDecodeResult Decode()`.
+
+`public class PdfColorSpaceInfo` (returned by `PdfPageImage.ColorSpaceInfo`; the constructor is internal): `Family`
+(`PdfColorSpaceFamily`: `Unknown`, `DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`,
+`Indexed`, `Separation`, `DeviceN`, and `Pattern`), `ComponentCount` (`int?`), and `Definition` (`PdfObject`). Its
+sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
+`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
+and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
+`IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
+stored), and `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
+`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none). The members of
+`PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
+`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 

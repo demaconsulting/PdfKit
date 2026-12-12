@@ -1733,8 +1733,16 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs"    # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIccBasedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfSeparationColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfCalibratedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ColorSpaceReader.cs"     # unit source (typed color spaces)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"  # unit tests (typed color spaces and masks)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure

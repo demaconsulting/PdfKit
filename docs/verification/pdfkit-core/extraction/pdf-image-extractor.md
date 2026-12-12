@@ -2,7 +2,8 @@
 
 #### Verification Approach
 
-The `PdfImageExtractor` unit is verified with unit tests in `Extraction/PdfImageExtractorTests.cs`. Each test opens a
+The `PdfImageExtractor` unit is verified with unit tests in `Extraction/PdfImageExtractorTests.cs`, and the typed color
+space and mask model with unit tests in `Extraction/PdfColorSpaceInfoTests.cs`. Each test opens a
 hand-written one-page document from the `ExtractionTestFile` helper with the images, forms, and resources of its case;
 image data is compressed with the independent test encoders and JPEG data comes from the `TestJpegBuilder` helper. The
 extractor runs with its documented dependencies, the content interpreter, the page, and `PdfStream.Decode`; nothing is
@@ -32,6 +33,14 @@ N/A - standard test environment; all inputs are created in memory.
   components is told for each color space family, and the rendering intent is returned; an unusable /Decode array is
   not returned and is reported once per image dictionary with the page and the object.
 - A null page is refused.
+- Every image has a typed color space: the device spaces and a pattern with their components, an indexed space with its
+  base, highest index, and palette (string, compressed stream, and ICC base), an ICC based space with `/N`, alternate,
+  range, and profile bytes, separation and DeviceN spaces with colorants, alternate, and tint function, and the CIE
+  spaces with their parameters and defaults; inline abbreviations and resource names are resolved, also nested; a
+  damaged, self-referencing, or too deeply nested space is unknown and never throws.
+- The soft mask and a stencil mask stream are images of their own (with size, depth, decode array, filters, data, and
+  matte), without masks of their own and shared by the draws of an image; color-key ranges are integers, and an unusable
+  array is not returned and is reported.
 - An image limit of the interpreter is reported as one limit issue that names the option and its value, with the page
   index and the operation; a page within its limits has no issues.
 - A content defect found while listing, such as a missing resource, is an issue with the page index and its operation.
@@ -153,3 +162,59 @@ values (drawn twice), a gray image whose `/Decode` is a number, an RGB image wit
 array, and five `ImageDefect` warnings are recorded, one for each image dictionary (the one drawn twice once), each
 with page index 0, the image object (none for the inline image), and a message that names the image and the problem.
 This scenario is tested by `PdfImageExtractor_Issues_InvalidDecode_NullWithImageDefectPerImage`.
+
+The typed color space and mask scenarios are in `Extraction/PdfColorSpaceInfoTests.cs`, with hand-written one-page
+documents from the `ExtractionTestFile` helper.
+
+**PdfPageImage_ColorSpaceInfo_DeviceSpacesAndPattern_FamilyAndComponents**: gray, RGB, and CMYK images give the families
+`DeviceGray`, `DeviceRgb`, and `DeviceCmyk` with 1, 3, and 4 components; `/Pattern` and an array of an unknown family
+have none (the unknown family keeps its array as the definition); a stencil mask has no color space information; the
+information is read once. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_DeviceSpacesAndPattern_FamilyAndComponents`.
+
+**PdfPageImage_ColorSpaceInfo_Indexed_BaseHighValueAndLookup**: an indexed space over RGB with a string palette, one
+with a Flate-compressed palette stream, and one over an ICC based space give their base family, highest index, and
+palette bytes. This scenario is tested by `PdfPageImage_ColorSpaceInfo_Indexed_BaseHighValueAndLookup`.
+
+**PdfPageImage_ColorSpaceInfo_IccBased_ComponentsAlternateRangeAndProfile**: an ICC based space with `/N 3`, an
+alternate, a range, and a compressed profile gives those and the decoded profile bytes (a new array for each call); a
+profile with only `/N 1` has no alternate and no range. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_IccBased_ComponentsAlternateRangeAndProfile`.
+
+**PdfPageImage_ColorSpaceInfo_SeparationAndDeviceN_ColorantsAlternateAndTint**: a separation space gives its one
+colorant (a name with escaped spaces), `DeviceCMYK` as alternate, and its function dictionary; a DeviceN space gives two
+colorants, a calibrated gray alternate, and its function stream. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_SeparationAndDeviceN_ColorantsAlternateAndTint`.
+
+**PdfPageImage_ColorSpaceInfo_CieBased_ParametersAndDefaults**: a CalGray space with white point, black point, and
+gamma, a CalRGB space with only a white point (default black point, gamma, and identity matrix), and a Lab space with a
+range give those values, and no members that do not exist for their family. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_CieBased_ParametersAndDefaults`.
+
+**PdfPageImage_ColorSpaceInfo_InlineImages_AbbreviationsAndResourceNames**: an inline image with `[/I /RGB 1 <…>]` is an
+indexed space over RGB, a resource name is resolved to the page's separation space, the same name nested as the base of
+an abbreviated indexed space is resolved too, and an undefined name has no information. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_InlineImages_AbbreviationsAndResourceNames`.
+
+**PdfPageImage_ColorSpaceInfo_DamagedAndCyclicSpaces_UnknownWithoutThrowing** (error path): an indexed space without a
+palette and a CalRGB space without a white point are unknown with their definition kept; an indexed space whose base is
+itself, one whose base is a resource name that names itself, a chain of 12 indexed spaces, and an ICC based space whose
+alternate is the space itself end in an unknown space (the chain after at most 9 levels) without throwing. This
+scenario is tested by `PdfPageImage_ColorSpaceInfo_DamagedAndCyclicSpaces_UnknownWithoutThrowing`.
+
+**PdfPageImage_SoftMaskImage_OwnParametersAndMatte**: a 4 by 4 RGB image with a soft mask of 2 by 2 samples of 4 bits,
+an inverted decode array, a matte, a Flate filter, and a soft mask of its own lists a soft mask image with those
+parameters, the mask stream and object, no drawing, decoded samples, no masks of its own, and no matte on the parent;
+an image without masks has none. This scenario is tested by `PdfPageImage_SoftMaskImage_OwnParametersAndMatte`.
+
+**PdfPageImage_StencilMaskImageAndColorKeyMask_TypedMasks**: an explicit mask stream is a stencil mask image (1 bit, one
+component, its decode array, no color space), also when the stream lacks `/ImageMask`; a color-key array with a damaged
+element is not returned, and a usable one is returned as six integers. This scenario is tested by
+`PdfPageImage_StencilMaskImageAndColorKeyMask_TypedMasks`.
+
+**PdfPageImage_ColorKeyMask_Unusable_NullWithImageDefect** (error path): color-key arrays with too few ranges, a real
+number, and no elements are not returned, and each image has one `ImageDefect` warning that names it, the first with
+its object. This scenario is tested by `PdfPageImage_ColorKeyMask_Unusable_NullWithImageDefect`.
+
+**PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks**: an image with a soft mask drawn twice lists the same soft
+mask image for both draws. This scenario is tested by `PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks`.

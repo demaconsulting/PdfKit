@@ -303,8 +303,9 @@ The system exposes the following public API to external consumers:
   `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
   `PdfImageExtractionOptions`
   (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source, names, parameters, masks, `DecodeArray`,
-  `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and the hidden members of the letter), and
-  `PdfPageImageSource`
+  `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and the hidden members of the letter; the
+  typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with `PdfColorSpaceFamily`, `SoftMaskImage`,
+  `StencilMaskImage`, `ColorKeyMask`, and `Matte`), and `PdfPageImageSource`
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
