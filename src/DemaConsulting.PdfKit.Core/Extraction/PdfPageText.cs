@@ -26,19 +26,31 @@ public sealed class PdfPageText
     /// <param name="isTruncated">Whether the text is incomplete because a limit was reached.</param>
     /// <param name="issues">The problems found while extracting; null for none.</param>
     /// <param name="unmappedGlyphCount">The number of letters without Unicode text that no replacement text covers.</param>
+    /// <param name="hiddenGlyphCount">The number of hidden glyphs seen.</param>
+    /// <param name="hiddenGlyphReasonCounts">The number of hidden glyphs per single reason; null for none.</param>
     internal PdfPageText(
         IReadOnlyList<PdfLetter> letters,
         string text,
         bool isTruncated = false,
         IReadOnlyList<PdfExtractionIssue>? issues = null,
-        int unmappedGlyphCount = 0)
+        int unmappedGlyphCount = 0,
+        int hiddenGlyphCount = 0,
+        IReadOnlyDictionary<PdfHiddenReason, int>? hiddenGlyphReasonCounts = null)
     {
         Letters = letters is PdfLetter[] array ? Array.AsReadOnly(array) : letters;
         Text = text;
         IsTruncated = isTruncated;
         Issues = issues ?? [];
         UnmappedGlyphCount = unmappedGlyphCount;
+        HiddenGlyphCount = hiddenGlyphCount;
+        HiddenGlyphReasonCounts = hiddenGlyphReasonCounts ?? EmptyReasonCounts;
     }
+
+    /// <summary>
+    ///     The reason counts of a page without hidden glyphs.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<PdfHiddenReason, int> EmptyReasonCounts =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>());
 
     /// <summary>
     ///     Gets the letters in content order.
@@ -71,7 +83,9 @@ public sealed class PdfPageText
     /// </summary>
     /// <remarks>
     ///     Issues are in the order they were found, except that the summaries of unmapped glyphs (one per font, kind
-    ///     <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>) follow the others. The list is bounded by
+    ///     <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
+    ///     <see cref="PdfExtractionIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
+    ///     is not <see cref="PdfHiddenTextHandling.Include"/>) follow the others. The list is bounded by
     ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> (limit issues are always kept). Each issue has
     ///     <see cref="PdfExtractionIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
     /// </remarks>
@@ -90,6 +104,29 @@ public sealed class PdfPageText
     ///     affected fonts are named by issues of kind <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>.
     /// </remarks>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of hidden glyphs the extraction saw on the page (see <see cref="PdfHiddenReason"/>), whether
+    ///     the letters were kept (<see cref="PdfHiddenTextHandling.Include"/> and <see cref="PdfHiddenTextHandling.Mark"/>)
+    ///     or dropped (<see cref="PdfHiddenTextHandling.Exclude"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Glyphs that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> set to false dropped before
+    ///     anything was counted are not included, and neither are glyphs after a limit truncated the page. A glyph is
+    ///     counted once however many reasons apply. A zero count does not prove that all text is visible: the
+    ///     <see cref="PdfHiddenReason"/> remarks list what is not detected. Consumers that pass the text to a program
+    ///     that must not be misled by hidden text (a language model) should treat a page with a nonzero count as
+    ///     untrusted.
+    /// </remarks>
+    public int HiddenGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of hidden glyphs per reason: one entry for each single <see cref="PdfHiddenReason"/> flag
+    ///     that applied to at least one glyph (never <see cref="PdfHiddenReason.None"/>). A glyph with several reasons
+    ///     is counted once for each, so the counts can add up to more than <see cref="HiddenGlyphCount"/>. Empty when
+    ///     no glyph is hidden; never null.
+    /// </summary>
+    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; }
 
     /// <summary>
     ///     Returns the plain text.

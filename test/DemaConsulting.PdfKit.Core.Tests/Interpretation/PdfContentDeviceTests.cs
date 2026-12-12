@@ -153,6 +153,37 @@ public class PdfContentDeviceTests
     }
 
     /// <summary>
+    ///     Proves that the optional content flag of every event is false unless set, and that the clipped-out members
+    ///     of the glyph and image events follow the clip of their state.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_Events_OptionalContentAndClipFlags_DefaultsAndClippedOut()
+    {
+        // Arrange: events in the unclipped state, and a glyph and image outside a clipped state
+        var state = PdfGraphicsState.Initial;
+        var clipped = state with { ClipBounds = new PdfRectangle(0, 0, 10, 10) };
+        var outside = new PdfRectangle(100, 100, 105, 110);
+
+        // Act: create the events
+        var glyph = new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = state, Bounds = outside };
+        var clippedGlyph = glyph with { State = clipped, IsOptionalContentHidden = true };
+        var image = new PdfImageEvent { Dictionary = [], State = state, Quad = PdfQuadrilateral.FromRectangle(outside, PdfMatrix.Identity) };
+        var clippedImage = image with { State = clipped };
+
+        // Assert: nothing is hidden or clipped by default, and the flags follow what was set
+        Assert.False(glyph.IsOptionalContentHidden);
+        Assert.False(glyph.IsClippedOut);
+        Assert.True(clippedGlyph.IsOptionalContentHidden);
+        Assert.True(clippedGlyph.IsClippedOut);
+        Assert.False(image.IsOptionalContentHidden);
+        Assert.False(image.IsClippedOut);
+        Assert.True(clippedImage.IsClippedOut);
+        Assert.False(new PdfPathEvent { Path = PdfPath.Empty, State = state }.IsOptionalContentHidden);
+        Assert.False(new PdfShadingEvent { Shading = new PdfDictionary(), ResourceName = new PdfName("Sh1"), State = state }.IsOptionalContentHidden);
+        Assert.False(new PdfClipEvent { Path = PdfPath.Empty, State = state }.IsOptionalContentHidden);
+    }
+
+    /// <summary>
     ///     Proves that events are values with value equality that carry their payload, location, state, and marked
     ///     content, and that the glyph event derives its code length and visibility.
     /// </summary>

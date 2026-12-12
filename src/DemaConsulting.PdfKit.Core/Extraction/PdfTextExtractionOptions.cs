@@ -68,4 +68,29 @@ public sealed record PdfTextExtractionOptions
     ///     <see cref="PdfPageText.IsTruncated"/>: the text is not affected.
     /// </remarks>
     public int MaxIssues { get; init; } = 1_000;
+
+    /// <summary>
+    ///     Gets what is done with hidden text (see <see cref="PdfHiddenReason"/>); <see cref="PdfHiddenTextHandling.Include"/>
+    ///     by default, which extracts it like any other text, as <c>0.1.0-beta.1</c> did.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfExtractionIssueKind.HiddenText"/> warning
+    ///     per page that has hidden glyphs; <see cref="PdfHiddenTextHandling.Exclude"/> also leaves the hidden letters
+    ///     out of <see cref="PdfPageText.Letters"/> and <see cref="PdfPageText.Text"/>. The text length limit
+    ///     (<see cref="MaxTextLength"/>) is not charged for excluded text. Must be a defined value (the extractor's
+    ///     constructor refuses another). Interplay with <see cref="IncludeInvisibleText"/>: glyphs it drops are never
+    ///     seen by this option, so are neither counted nor reported.
+    /// </remarks>
+    public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
+
+    /// <summary>
+    ///     Gets the context optional content is evaluated in by <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>,
+    ///     or null for <see cref="PdfOptionalContentContext.Default"/>. Use <see cref="PdfOptionalContentContext.ForPrint"/>
+    ///     to extract the text of the printed page.
+    /// </summary>
+    /// <remarks>
+    ///     Used when the static <c>Extract</c> methods create the interpreter. A caller that runs the page with its own
+    ///     interpreter sets <see cref="PdfInterpreterOptions.OptionalContent"/> there instead.
+    /// </remarks>
+    public PdfOptionalContentContext? OptionalContent { get; init; }
 }

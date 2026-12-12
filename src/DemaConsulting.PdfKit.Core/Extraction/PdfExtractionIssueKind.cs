@@ -126,4 +126,21 @@ public enum PdfExtractionIssueKind
     ///     <see cref="PdfDocument.Issues"/>.
     /// </summary>
     PageAccessFailure = 15,
+
+    /// <summary>
+    ///     Text found hidden on a page: glyphs that a reader does not see (invisible render mode, zero opacity or size,
+    ///     clipped away, outside the crop box, or in optional content that is off). One issue is reported per page
+    ///     when <see cref="PdfTextExtractionOptions.HiddenText"/> is not <see cref="PdfHiddenTextHandling.Include"/>
+    ///     and the page has hidden glyphs; <see cref="PdfExtractionIssue.Count"/> is their number and
+    ///     <see cref="PdfExtractionIssue.Context"/> has the count of each reason.
+    /// </summary>
+    HiddenText = 16,
+
+    /// <summary>
+    ///     A defect of the document's optional content (layers): an <c>/OCProperties</c> entry that cannot be read, a
+    ///     group that is missing or listed twice, a visibility expression that is malformed or too deep, or a limit
+    ///     that cut the reading short. Evaluation treats the damaged part as visible. Reported in
+    ///     <see cref="PdfOptionalContent.Issues"/>.
+    /// </summary>
+    OptionalContent = 17,
 }

@@ -29,6 +29,50 @@ public class InterpretationSubsystemTests
     private static PdfDocument SaveAndOpen(PdfDocument document) => PdfDocument.Open(document.ToArray());
 
     /// <summary>
+    ///     Proves that the Interpretation subsystem tracks the clip while it evaluates optional content: a page with
+    ///     hidden and visible layers, a form in a hidden layer, and a clip set inside a hidden layer reports every
+    ///     event with its hidden and clipped-out flags, and the same page run with hidden content skipped delivers
+    ///     only the visible content while the state events and the clip still apply.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_OptionalContentAndClips_FlaggedSkippedAndTracked()
+    {
+        // Arrange: a glyph in the off layer, a clip to [0 0 300 300] inside the off layer, then a glyph inside the
+        // clip and one outside it in the on layer, and a form of the off layer that draws a glyph
+        using var document = OptionalContentTestFile.Open(
+            "/OC /Off BDC BT /F1 10 Tf 50 50 Td (a) Tj ET 0 0 300 300 re W n EMC " +
+            "/OC /On BDC BT /F1 10 Tf 100 100 Td (b) Tj 1 0 0 1 400 400 Tm (c) Tj ET EMC /FmOff Do",
+            OptionalContentTestFile.StandardProperties,
+            OptionalContentTestFile.StandardObjects,
+            OptionalContentTestFile.StandardResources + " /XObject << /FmOff 12 0 R >>",
+            more: builder => builder.Stream(
+                12,
+                "/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] /OC 11 0 R /Resources << /Font << /F1 5 0 R >> >>",
+                PdfTestFileBuilder.Latin1("BT /F1 10 Tf 10 10 Td (f) Tj ET")));
+
+        // Act: run the page by default and with hidden content skipped
+        var all = new RecordingContentDevice();
+        new PdfContentInterpreter(all).Run(document.Pages[0], PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var skipped = new RecordingContentDevice();
+        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipHiddenOptionalContent = true })
+            .Run(document.Pages[0], PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: by default every glyph arrives with its flags: hidden (a and the form's f), clipped out (c: the clip
+        // that the hidden layer set applies to what follows it; a was shown before the clip, and f lies inside it)
+        Assert.Equal("abcf", all.Text);
+        Assert.Equal([true, false, false, true], all.Glyphs.Select(glyph => glyph.IsOptionalContentHidden).ToArray());
+        Assert.Equal([false, false, true, false], all.Glyphs.Select(glyph => glyph.IsClippedOut).ToArray());
+
+        // Assert: skipping leaves the visible glyphs, the clip event, and not the hidden form
+        Assert.Equal("bc", skipped.Text);
+        Assert.Single(skipped.Clips);
+        Assert.True(skipped.Glyphs[1].IsClippedOut);
+        Assert.Single(skipped.ContentBegun);
+        Assert.Equal(2, all.ContentBegun.Count);
+        Assert.True(all.ContentBegun[1].Scope.IsOptionalContentHidden);
+    }
+
+    /// <summary>
     ///     Runs a page into a new recording device.
     /// </summary>
     /// <param name="page">The page.</param>

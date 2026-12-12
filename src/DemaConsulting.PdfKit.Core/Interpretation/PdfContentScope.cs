@@ -57,6 +57,9 @@ public sealed class PdfContentScope
         Stream = stream;
         Resources = resources;
         Resolver = resolver ?? parent?.Resolver ?? NoReferences.Instance;
+
+        // Content drawn by hidden content is hidden with it
+        IsOptionalContentHidden = parent?.IsOptionalContentHidden ?? false;
     }
 
     /// <summary>
@@ -121,6 +124,14 @@ public sealed class PdfContentScope
     ///     make a transparency group. Type 3 glyph procedures and operation lists are never groups.
     /// </remarks>
     public bool IsTransparencyGroup { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the content is optional content that is off: a form XObject whose
+    ///     <c>/OC</c> entry is hidden in <see cref="PdfInterpreterOptions.OptionalContent"/>, or content drawn by such
+    ///     a form (the flag is inherited from <see cref="Parent"/>). Everything the scope paints is not visible to a
+    ///     reader.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; internal init; }
 
     /// <summary>
     ///     Gets a value indicating whether the transparency group is isolated (<c>/I</c>); false when absent and for

@@ -246,4 +246,44 @@ public class PdfGraphicsStateTests
         Assert.Equal("[3 2] 1", pattern.ToString());
         Assert.Throws<ArgumentNullException>(() => new PdfDashPattern(null!, 0));
     }
+
+    /// <summary>
+    ///     Proves that the initial state has no clip, that a box outside the clip bounds is reported outside, and that a
+    ///     box that overlaps or only touches the bounds is not.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_IsOutsideClip_BoundsOverlap_ConservativeAtEdges()
+    {
+        // Arrange: the unclipped state, and a state clipped to [0 0 100 100]
+        var unclipped = PdfGraphicsState.Initial;
+        var clipped = unclipped with { ClipBounds = new PdfRectangle(0, 0, 100, 100) };
+
+        // Act / Assert: nothing is outside without a clip
+        Assert.Null(unclipped.ClipBounds);
+        Assert.False(unclipped.IsClipEmpty);
+        Assert.False(unclipped.IsOutsideClip(new PdfRectangle(1000, 1000, 1001, 1001)));
+
+        // Assert: inside, partly inside, touching each edge, and outside on each side
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(10, 10, 20, 20)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(90, 90, 110, 110)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(100, 0, 110, 10)));
+        Assert.False(clipped.IsOutsideClip(new PdfRectangle(-10, -10, 0, 0)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(100.5, 0, 110, 10)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(-10, 0, -0.5, 10)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(0, 100.5, 10, 110)));
+        Assert.True(clipped.IsOutsideClip(new PdfRectangle(0, -10, 10, -0.5)));
+    }
+
+    /// <summary>
+    ///     Proves that an empty clip puts everything outside, whatever the bounds say.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_IsOutsideClip_EmptyClip_EverythingOutside()
+    {
+        // Arrange: a state whose clip is empty
+        var empty = PdfGraphicsState.Initial with { IsClipEmpty = true };
+
+        // Act / Assert: even a box at the origin is outside
+        Assert.True(empty.IsOutsideClip(new PdfRectangle(0, 0, 1, 1)));
+    }
 }

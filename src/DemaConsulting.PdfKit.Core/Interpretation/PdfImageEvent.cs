@@ -102,4 +102,16 @@ public readonly record struct PdfImageEvent
     ///     Gets the innermost open marked-content sequence, or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is inside optional content that is off: its own <c>/OC</c> entry,
+    ///     a marked-content sequence, or a form that is hidden. False unless the document has optional content.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image lies entirely outside the clip in effect (see
+    ///     <see cref="PdfGraphicsState.IsOutsideClip"/>).
+    /// </summary>
+    public bool IsClippedOut => State.IsOutsideClip(Bounds);
 }

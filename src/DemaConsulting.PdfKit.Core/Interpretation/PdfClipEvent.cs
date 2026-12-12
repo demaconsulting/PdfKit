@@ -5,8 +5,10 @@ namespace DemaConsulting.PdfKit;
 ///     <see cref="PdfContentDevice.Clip"/>.
 /// </summary>
 /// <remarks>
-///     The interpreter does not track the clipping region; a renderer intersects each reported path with its own clip
-///     and restores the clip when the graphics state is restored (<c>Q</c>, the end of a form). An immutable value.
+///     The interpreter does not track the clipping region as a path; a renderer intersects each reported path with its
+///     own clip and restores the clip when the graphics state is restored (<c>q</c> and <c>Q</c>, the end of a form).
+///     The bounds of the clip are tracked in <see cref="PdfGraphicsState.ClipBounds"/>: the
+///     <see cref="State"/> of this event already includes this clip. An immutable value.
 /// </remarks>
 public readonly record struct PdfClipEvent
 {
@@ -54,4 +56,11 @@ public readonly record struct PdfClipEvent
     ///     reference.
     /// </remarks>
     public IReadOnlyList<PdfGlyphEvent>? Glyphs { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the clip is applied inside optional content that is off. The clip is
+    ///     delivered and applied to the state either way (a clip in hidden content still clips what follows); this only
+    ///     says where it came from.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; init; }
 }

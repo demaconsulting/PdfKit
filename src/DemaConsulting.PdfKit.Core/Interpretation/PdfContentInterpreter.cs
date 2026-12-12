@@ -388,6 +388,7 @@ public sealed partial class PdfContentInterpreter
         {
             // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
             // parsed is reported and runs as empty content
+            SelectOptionalContent(page.Resolver);
             var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
             var groupInfo = ReadTransparencyGroup(group, page.Resolver);
             var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null, page.Resources, page.Resolver)
@@ -480,6 +481,7 @@ public sealed partial class PdfContentInterpreter
         BeginRun(cancellationToken);
         try
         {
+            SelectOptionalContent(resolver);
             var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null, resources, resolver);
             RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform, null, null);
         }
@@ -531,13 +533,23 @@ public sealed partial class PdfContentInterpreter
             // A form run on its own is the root scope; a placeholder frame with no operations holds its resolver so
             // that defects found before its operations run are reported at the form's scope
             var setup = GetFormSetup(form, resolver);
+            SelectOptionalContent(resolver);
+
+            // A form with an /OC entry that is off is hidden; with SkipHiddenOptionalContent it is not run
+            var formHidden = IsHiddenByOptionalContent(setup.OptionalContent, resolver);
             var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver)
             {
                 IsTransparencyGroup = setup.Transparency.IsGroup,
                 IsIsolated = setup.Transparency.IsIsolated,
                 IsKnockout = setup.Transparency.IsKnockout,
                 GroupColorSpace = setup.Transparency.ColorSpace,
+                IsOptionalContentHidden = formHidden,
             };
+            if (SkipsHiddenContent(formHidden))
+            {
+                return;
+            }
+
             _state = PdfGraphicsState.Initial with { Transform = initialTransform };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
 
@@ -582,6 +594,7 @@ public sealed partial class PdfContentInterpreter
         _extGStates.Clear();
         _resources.Clear();
         _forms.Clear();
+        _hiddenByOptionalContent.Clear();
         _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
         _contentValues = 0;
         _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
@@ -614,6 +627,7 @@ public sealed partial class PdfContentInterpreter
         _extGStates.Clear();
         _resources.Clear();
         _forms.Clear();
+        ReleaseOptionalContent();
         _frame = null;
         _cancellationToken = CancellationToken.None;
         _running = false;

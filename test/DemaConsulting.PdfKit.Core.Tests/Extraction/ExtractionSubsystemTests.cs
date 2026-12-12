@@ -18,6 +18,83 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that the Extraction subsystem tells a reader from a program what is hidden on a page: a scanned
+    ///     page's invisible text layer, a clipped glyph, an off-layer glyph, and an off-crop-box glyph are flagged with
+    ///     their reasons and counted, and the three handling modes keep, mark, or leave out the hidden letters, with
+    ///     the text of the page identical to <c>0.1.0-beta.1</c> by default.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HiddenText_FlaggedCountedMarkedAndExcluded()
+    {
+        // Arrange: visible text, invisible text, a glyph clipped out, a glyph in the off layer, and one outside the crop box
+        using var document = OptionalContentTestFile.Open(
+            "BT /F1 10 Tf 72 100 Td (A) Tj 3 Tr (b) Tj 0 Tr ET q 0 0 10 10 re W n BT /F1 10 Tf 72 100 Td (c) Tj ET Q " +
+            "BT /F1 10 Tf 72 100 Td /OC /Off BDC (d) Tj EMC 1 0 0 1 300 300 Tm (e) Tj 1 0 0 1 100 100 Tm (F) Tj ET",
+            pageEntries: "/CropBox [0 0 200 200]");
+        var page = document.Pages[0];
+
+        // Act: extract with each handling
+        var included = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var marked = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: by default all text, each hidden letter with its own reason, and no issue
+        Assert.Equal("AbcdeF", included.Text);
+        Assert.Equal(
+            [
+                PdfHiddenReason.None,
+                PdfHiddenReason.InvisibleRenderMode,
+                PdfHiddenReason.ClippedOut,
+                PdfHiddenReason.OptionalContentHidden,
+                PdfHiddenReason.OutsideCropBox,
+                PdfHiddenReason.None,
+            ],
+            included.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(4, included.HiddenGlyphCount);
+        Assert.Equal(4, included.HiddenGlyphReasonCounts.Count);
+        Assert.Empty(included.Issues);
+
+        // Assert: marking keeps the text and adds one warning with the count; excluding keeps only the visible text
+        Assert.Equal("AbcdeF", marked.Text);
+        var issue = Assert.Single(marked.Issues);
+        Assert.Equal(PdfExtractionIssueKind.HiddenText, issue.Kind);
+        Assert.Equal(4, issue.Count);
+        Assert.Equal("AF", excluded.Text);
+        Assert.Equal(4, excluded.HiddenGlyphCount);
+        Assert.Equal(PdfExtractionIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem flags the images of a page that a reader does not see: one in the off
+    ///     layer, one clipped out, one outside the crop box, and one with no area, and lists a visible one unflagged.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HiddenImages_FlaggedByReason()
+    {
+        // Arrange: a visible image, the same image in the off layer, clipped out, outside the crop box, and flattened
+        using var document = OptionalContentTestFile.Open(
+            "q 50 0 0 50 10 10 cm /Im0 Do Q /OC /Off BDC q 50 0 0 50 10 10 cm /Im0 Do Q EMC " +
+            "q 0 0 5 5 re W n 50 0 0 50 100 100 cm /Im0 Do Q q 50 0 0 50 300 300 cm /Im0 Do Q q 50 0 0 0 10 10 cm /Im0 Do Q",
+            resources: "/Properties << /Off 11 0 R >> /XObject << /Im0 12 0 R >>",
+            pageEntries: "/CropBox [0 0 200 200]",
+            more: builder => builder.Stream(12, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0]));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: each image has its own reason
+        Assert.Equal(
+            [
+                PdfHiddenReason.None,
+                PdfHiddenReason.OptionalContentHidden,
+                PdfHiddenReason.ClippedOut,
+                PdfHiddenReason.OutsideCropBox,
+                PdfHiddenReason.ZeroSize,
+            ],
+            images.Select(image => image.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Proves that a damaged page with a CID font that has no ToUnicode map reports its defects, the unmapped glyphs
     ///     of the font, and its image defects, from the text and the image extractors, in the same terms.
     /// </summary>

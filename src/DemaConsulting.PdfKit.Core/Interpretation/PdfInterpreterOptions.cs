@@ -75,6 +75,39 @@ public sealed record PdfInterpreterOptions
     public bool ResetGroupTransparency { get; init; } = true;
 
     /// <summary>
+    ///     Gets the context optional content (<c>/OC</c>) is evaluated in, or null for
+    ///     <see cref="PdfOptionalContentContext.Default"/> (how a viewer opens the document). Use
+    ///     <see cref="PdfOptionalContentContext.ForPrint"/> to see what printing shows.
+    /// </summary>
+    /// <remarks>
+    ///     Optional content is evaluated against the optional content of the document the run's resolver is (a page of
+    ///     a <see cref="PdfDocument"/>, or a form or operation list run with the document as resolver); a run with
+    ///     another resolver has no optional content and nothing is hidden. The result is carried by
+    ///     <see cref="PdfMarkedContent.IsOptionalContentHidden"/>, <see cref="PdfContentScope.IsOptionalContentHidden"/>,
+    ///     and the <c>IsOptionalContentHidden</c> member of the events.
+    /// </remarks>
+    public PdfOptionalContentContext? OptionalContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether content in optional content that is off is skipped instead of reported;
+    ///     false by default, which reports everything as <c>0.1.0-beta.1</c> did, with the hidden flag set.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         When true, glyph (also inside Type 3 glyph procedures), path painting, image, and shading events inside
+    ///         hidden optional content are not delivered, and a form XObject that is hidden is not run (no
+    ///         <see cref="PdfContentDevice.BeginContent"/> and <see cref="PdfContentDevice.EndContent"/>). A renderer
+    ///         that sets this draws only what a viewer shows.
+    ///     </para>
+    ///     <para>
+    ///         Always still delivered, so the state stays exact: operations, marked-content events, clip events and
+    ///         their effect on the graphics state (a clip set inside hidden content still clips what follows after the
+    ///         sequence ends), the glyphs of a text clip, and the advance of the text matrix.
+    ///     </para>
+    /// </remarks>
+    public bool SkipHiddenOptionalContent { get; init; }
+
+    /// <summary>
     ///     Gets the largest number of graphics states saved by <c>q</c> at once, and of open marked-content sequences;
     ///     256 by default. Deeper saves are counted, so that their <c>Q</c> stays balanced, but not stored.
     /// </summary>

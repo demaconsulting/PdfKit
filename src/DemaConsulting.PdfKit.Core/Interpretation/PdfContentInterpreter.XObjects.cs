@@ -74,8 +74,15 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        // The form's own resources else the invoking content's are the effective resources of its scope
+        // The form's own resources else the invoking content's are the effective resources of its scope; a form that
+        // is optional content that is off, or is drawn by hidden content, is hidden (and, when asked, not run at all)
         var setup = GetFormSetup(stream, Frame.Resolver);
+        var hidden = InHiddenOptionalContent || IsHiddenByOptionalContent(setup.OptionalContent, Frame.Resolver);
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
         var formScope = new PdfContentScope(
             PdfContentScopeKind.Form, scope, Frame.OperationIndex, name, objectId, stream, setup.Resources ?? Frame.Resources, Frame.Resolver)
         {
@@ -83,6 +90,7 @@ public sealed partial class PdfContentInterpreter
             IsIsolated = setup.Transparency.IsIsolated,
             IsKnockout = setup.Transparency.IsKnockout,
             GroupColorSpace = setup.Transparency.ColorSpace,
+            IsOptionalContentHidden = hidden,
         };
         RunFormContent(formScope, stream, setup);
     }
@@ -159,7 +167,8 @@ public sealed partial class PdfContentInterpreter
             boundingBox,
             TryResolve(resolver, dictionary.Get(PdfName.Resources)) as PdfDictionary,
             group,
-            ReadTransparencyGroup(group, resolver));
+            ReadTransparencyGroup(group, resolver),
+            dictionary.Get("OC"));
     }
 
     /// <summary>
@@ -333,6 +342,13 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
+        // An image XObject can name optional content itself (/OC); an inline image cannot (marked content covers it)
+        var hidden = InHiddenOptionalContent || (stream is not null && IsHiddenByOptionalContent(stream.Dictionary.Get("OC"), Frame.Resolver));
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
         var imageEvent = new PdfImageEvent
         {
             Stream = stream,
@@ -347,6 +363,7 @@ public sealed partial class PdfContentInterpreter
             Location = CurrentLocation,
             State = _state,
             MarkedContent = Frame.MarkedContent,
+            IsOptionalContentHidden = hidden,
         };
         _device.PaintImage(in imageEvent);
     }
@@ -362,6 +379,12 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
+        var hidden = InHiddenOptionalContent;
+        if (SkipsHiddenContent(hidden))
+        {
+            return;
+        }
+
         var shadingEvent = new PdfShadingEvent
         {
             Shading = shading,
@@ -369,6 +392,7 @@ public sealed partial class PdfContentInterpreter
             Location = CurrentLocation,
             State = _state,
             MarkedContent = Frame.MarkedContent,
+            IsOptionalContentHidden = hidden,
         };
         _device.PaintShading(in shadingEvent);
     }
@@ -381,7 +405,14 @@ public sealed partial class PdfContentInterpreter
     /// <param name="Resources">The form's own resources, or null.</param>
     /// <param name="Group">The transparency group dictionary, or null.</param>
     /// <param name="Transparency">The transparency group parameters.</param>
-    private sealed record FormSetup(PdfMatrix Matrix, PdfRectangle? BoundingBox, PdfDictionary? Resources, PdfDictionary? Group, GroupInfo Transparency);
+    /// <param name="OptionalContent">The raw <c>/OC</c> entry, or null.</param>
+    private sealed record FormSetup(
+        PdfMatrix Matrix,
+        PdfRectangle? BoundingBox,
+        PdfDictionary? Resources,
+        PdfDictionary? Group,
+        GroupInfo Transparency,
+        PdfObject? OptionalContent);
 
     /// <summary>
     ///     The parameters of a transparency group: whether the <c>/Group</c> dictionary is of subtype

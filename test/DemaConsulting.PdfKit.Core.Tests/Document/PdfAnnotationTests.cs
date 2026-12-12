@@ -477,6 +477,59 @@ public class PdfAnnotationTests
     }
 
     /// <summary>
+    ///     Proves that an annotation's optional content entry is kept as written and evaluated against the document's
+    ///     optional content: visible in a group that is on, hidden in one that is off, and visible without an entry or
+    ///     without document optional content.
+    /// </summary>
+    [Fact]
+    public void PdfAnnotation_OptionalContent_EvaluatedAgainstDocument()
+    {
+        // Arrange: a document with a layer that is on and one that is off, and three notes: on, off, and without /OC
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var on = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("On") });
+        var off = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Off") });
+        document.Catalog["OCProperties"] = new PdfDictionary
+        {
+            ["OCGs"] = new PdfArray([on, off]),
+            ["D"] = new PdfDictionary { ["OFF"] = new PdfArray([off]) },
+        };
+        var shown = AnnotationTestFile.Annotation("Text");
+        shown["OC"] = on;
+        var hidden = AnnotationTestFile.Annotation("Text");
+        hidden["OC"] = off;
+        AnnotationTestFile.Add(document, document.Pages[0], shown);
+        AnnotationTestFile.Add(document, document.Pages[0], hidden);
+        AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.Annotation("Text"));
+
+        // Act: read the annotations
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Assert: the entry as stored, and the visibility of each
+        Assert.Equal(on, annotations[0].OptionalContent);
+        Assert.Equal(off, annotations[1].OptionalContent);
+        Assert.Null(annotations[2].OptionalContent);
+        Assert.Equal([true, false, true], annotations.Select(annotation => annotation.IsOptionalContentVisible()).ToArray());
+        Assert.Equal([true, false, true], annotations.Select(annotation => annotation.IsOptionalContentVisible(PdfOptionalContentContext.ForPrint)).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an annotation with an optional content entry is visible when the document has no optional
+    ///     content.
+    /// </summary>
+    [Fact]
+    public void PdfAnnotation_OptionalContent_DocumentWithoutLayers_Visible()
+    {
+        // Arrange: a note that names a group the document does not define
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var note = AnnotationTestFile.Annotation("Text");
+        note["OC"] = new PdfReference(77, 0);
+        AnnotationTestFile.Add(document, document.Pages[0], note);
+
+        // Act / Assert: visible
+        Assert.True(AnnotationTestFile.SingleAnnotation(document).IsOptionalContentVisible());
+    }
+
+    /// <summary>
     ///     Adds an object that is a reference to itself, which cannot be resolved.
     /// </summary>
     /// <param name="document">The document.</param>

@@ -144,7 +144,8 @@ public sealed class PdfImageExtractor : PdfContentDevice
     public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)
     {
         var extractor = new PdfImageExtractor(page, options);
-        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var interpreterOptions = options?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
+        new PdfContentInterpreter(extractor, interpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
         return extractor.GetResult();
     }
 
@@ -328,6 +329,15 @@ public sealed class PdfImageExtractor : PdfContentDevice
 
         var quad = drawn?.Quad;
         PdfDisplayRectangle? displayBounds = quad is { } outline && PdfDisplayRectangle.TryCreate(_display, outline, out var bounds) ? bounds : null;
+
+        // Why a reader cannot see the image: only a drawn image can be hidden
+        var hidden = PdfHiddenReason.None;
+        if (drawn is { } paint)
+        {
+            hidden = ExtractionVisibility.Classify(
+                paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(paint.Quad));
+        }
+
         return new PdfPageImage(_page.Resolver)
         {
             Source = stream is null ? PdfPageImageSource.Inline : PdfPageImageSource.XObject,
@@ -355,6 +365,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             DisplayBounds = displayBounds,
             Location = drawn?.Location,
             MarkedContent = drawn?.MarkedContent,
+            HiddenReasons = hidden,
         };
     }
 

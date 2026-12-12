@@ -145,4 +145,22 @@ public readonly record struct PdfGlyphEvent
     ///     Gets the innermost open marked-content sequence, or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph is inside optional content that is off (a marked-content sequence
+    ///     or form with an <c>/OC</c> entry that is hidden in <see cref="PdfInterpreterOptions.OptionalContent"/>).
+    ///     False unless the document has optional content; the glyph is reported either way unless
+    ///     <see cref="PdfInterpreterOptions.SkipHiddenOptionalContent"/> is set.
+    /// </summary>
+    public bool IsOptionalContentHidden { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the glyph box lies entirely outside the clip in effect
+    ///     (<see cref="PdfGraphicsState.IsOutsideClip"/> of <see cref="State"/> applied to <see cref="Bounds"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Approximate in the conservative direction: the clip is its axis-aligned bounds and the glyph box is the
+    ///     font-metric estimate, so a glyph partly or barely inside is not clipped out.
+    /// </remarks>
+    public bool IsClippedOut => State.IsOutsideClip(Bounds);
 }

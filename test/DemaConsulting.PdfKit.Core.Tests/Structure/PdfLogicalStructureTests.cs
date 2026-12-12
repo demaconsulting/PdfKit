@@ -71,6 +71,28 @@ public class PdfLogicalStructureTests
     }
 
     /// <summary>
+    ///     Proves that a logical page reports the hidden glyphs of its text extraction and their reasons, and that a
+    ///     page without hidden text reports none.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalPage_HiddenGlyphs_CountedWithReasons()
+    {
+        // Arrange: page 1 has visible tagged text and two invisible glyphs; page 2 has visible text only
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+            [TaggedTestFile.Tagged("P", 0, "A") + "BT /F1 10 Tf 3 Tr 72 500 Td (xy) Tj ET\n", TaggedTestFile.Tagged("P", 0, "B")]);
+
+        // Act: read the logical structure of both pages
+        var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: page 1 counts two glyphs hidden by render mode; page 2 has none
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
+        Assert.Empty(structure.Pages[1].HiddenGlyphReasonCounts);
+    }
+
+    /// <summary>
     ///     Proves that elements are given in tree order, not page order, with their content from the right pages.
     /// </summary>
     [Fact]

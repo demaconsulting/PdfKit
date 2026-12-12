@@ -197,6 +197,38 @@ public sealed class PdfPageImage
     public int? Mcid => MarkedContent?.NearestMcid;
 
     /// <summary>
+    ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReason"/>): fully transparent
+    ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, or placed
+    ///     with no area. <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
+    /// </summary>
+    /// <remarks>
+    ///     Images are always listed with their flags; <see cref="PdfTextExtractionOptions.HiddenText"/> concerns text
+    ///     only. Detection is conservative and from the content alone.
+    /// </remarks>
+    public PdfHiddenReason HiddenReasons { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is hidden for any reason.
+    /// </summary>
+    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image lies entirely outside the clipping region.
+    /// </summary>
+    public bool IsClippedOut => (HiddenReasons & PdfHiddenReason.ClippedOut) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image lies entirely outside the page's crop box.
+    /// </summary>
+    public bool IsOutsideCropBox => (HiddenReasons & PdfHiddenReason.OutsideCropBox) != 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the image is in optional content that is off (its own <c>/OC</c> entry, a
+    ///     marked-content sequence, or a form).
+    /// </summary>
+    public bool IsInHiddenOptionalContent => (HiddenReasons & PdfHiddenReason.OptionalContentHidden) != 0;
+
+    /// <summary>
     ///     Decodes the image data through its general-purpose filters, stopping before the first image compression
     ///     filter.
     /// </summary>

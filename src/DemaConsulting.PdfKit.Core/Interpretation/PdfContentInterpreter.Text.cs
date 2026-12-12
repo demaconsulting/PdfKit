@@ -426,13 +426,25 @@ public sealed partial class PdfContentInterpreter
             if (frame.Text.TryGetRenderingMatrix(_state, out var renderingMatrix) &&
                 TryCreateGlyphEvent(font, new GlyphCode(bytes, code, glyphIndex), renderingMatrix, (width, vx, vy), (tx, ty), out var glyphEvent))
             {
-                _device.ShowGlyph(in glyphEvent);
+                // Glyphs in hidden optional content are flagged; with SkipHiddenOptionalContent they are not delivered
+                // and their Type 3 procedure is not run, but a text clip still collects them (the clip is state)
+                var hidden = InHiddenOptionalContent;
+                glyphEvent = glyphEvent with { IsOptionalContentHidden = hidden };
+                var skipped = SkipsHiddenContent(hidden);
+                if (!skipped)
+                {
+                    _device.ShowGlyph(in glyphEvent);
+                }
+
                 if (mode >= PdfTextRenderingMode.FillClip)
                 {
                     frame.TextClip.Add(glyphEvent);
                 }
 
-                RunType3Glyph(font, code, renderingMatrix);
+                if (!skipped)
+                {
+                    RunType3Glyph(font, code, renderingMatrix);
+                }
             }
             else
             {

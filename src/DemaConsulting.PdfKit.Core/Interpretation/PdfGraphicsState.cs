@@ -16,8 +16,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The state is an immutable record: each change creates a new instance (copy on write) and unchanged states
 ///         are shared, so a device may keep the instance it received. The text matrices are not part of the state
-///         (ISO 32000-2 §9.4.2); events that need them carry them. The clipping path is not tracked: clipping is
-///         reported as events instead.
+///         (ISO 32000-2 §9.4.2); events that need them carry them. The clipping path itself is not tracked (clipping
+///         is also reported as events), but its page-space bounds are: <see cref="ClipBounds"/> and
+///         <see cref="IsClipEmpty"/> let a consumer tell whether a glyph or image lies entirely outside the clip.
 ///     </para>
 /// </remarks>
 public sealed record PdfGraphicsState
@@ -201,8 +202,69 @@ public sealed record PdfGraphicsState
     public PdfDictionary? LastExtGState { get; init; }
 
     /// <summary>
+    ///     Gets the page-space bounds of the intersection of every clip applied so far in this content (clipping paths,
+    ///     form bounding boxes, and text clips), or null when nothing has clipped (unclipped).
+    /// </summary>
+    /// <remarks>
+    ///     Approximation: each clip is represented by the axis-aligned bounds of its path (control points of curves
+    ///     included, so the box only ever over-covers), not by the exact path, so a rotated or non-rectangular clip can
+    ///     leave a point in a corner of the box "inside". Meaningful only while <see cref="IsClipEmpty"/> is false.
+    ///     Saved and restored with the rest of the state by <c>q</c> and <c>Q</c> and at the end of a form.
+    /// </remarks>
+    public PdfRectangle? ClipBounds { get; init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the intersection of the clips applied so far is empty or has no area, so
+    ///     that nothing drawn in this state is visible (for example <c>0 0 0 0 re W n</c>); false initially. Once true,
+    ///     it stays true until the state is restored.
+    /// </summary>
+    public bool IsClipEmpty { get; init; }
+
+    /// <summary>
     ///     Gets a value indicating whether text shown in this state is invisible: rendering mode 3, neither filled
     ///     nor stroked.
     /// </summary>
     public bool IsTextInvisible => TextRenderingMode == PdfTextRenderingMode.Invisible;
+
+    /// <summary>
+    ///     Determines whether a box lies entirely outside the clip: the clip is empty, or the box does not touch
+    ///     <see cref="ClipBounds"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Conservative by design, so that a visible glyph is never reported hidden: a box that touches the clip's edge
+    ///     or overlaps it only partly is not outside. See <see cref="ClipBounds"/> for the approximation of the clip.
+    /// </remarks>
+    /// <param name="bounds">The page-space bounds of the glyph, image, or path.</param>
+    /// <returns><see langword="true"/> when the box is entirely outside the clip.</returns>
+    public bool IsOutsideClip(PdfRectangle bounds) =>
+        IsClipEmpty ||
+        (ClipBounds is { } clip &&
+            (bounds.Right < clip.Left || bounds.Left > clip.Right || bounds.Top < clip.Bottom || bounds.Bottom > clip.Top));
+
+    /// <summary>
+    ///     Returns the state after a clip with the given bounds is intersected with the current clip.
+    /// </summary>
+    /// <param name="bounds">The page-space bounds of the clipping path, or null for a path without points.</param>
+    /// <returns>This state when nothing changes; otherwise a copy with the new <see cref="ClipBounds"/> or an empty clip.</returns>
+    internal PdfGraphicsState WithClip(PdfRectangle? bounds)
+    {
+        // An empty clip stays empty; a path without points does not clip (as W n with an empty path)
+        if (IsClipEmpty || bounds is not { } box)
+        {
+            return this;
+        }
+
+        // The intersection of two boxes; no overlap in an area means nothing can be visible
+        PdfRectangle? overlap;
+        if (ClipBounds is { } current)
+        {
+            overlap = current.Intersect(box);
+        }
+        else
+        {
+            overlap = box.Width > 0 && box.Height > 0 ? box : null;
+        }
+
+        return overlap is { } area ? this with { ClipBounds = area } : this with { IsClipEmpty = true };
+    }
 }

@@ -1466,4 +1466,57 @@ public class DocumentSubsystemTests
         Assert.True(boundedTruncated);
         Assert.True(bounded.Count < labels.Count);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the optional content of a layered document and evaluates what its
+    ///     content names — a group, a membership dictionary, and a visibility expression — and the optional content
+    ///     entry of an annotation, for viewing and for printing.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated()
+    {
+        // Arrange: a document with a layer that is on, one that is off but prints, and one that never prints; and a
+        // note annotation in the printing layer
+        using var document = OptionalContentTestFile.Open(
+            string.Empty,
+            "<< /OCGs [10 0 R 11 0 R 12 0 R] /D << /OFF [11 0 R] /AS [<< /Event /Print /Category [/Print] /OCGs [10 0 R 11 0 R 12 0 R] >>] " +
+            "/Order [10 0 R 11 0 R 12 0 R] >> /Configs [<< /Name (Everything) /BaseState /ON >>] >>",
+            [
+                "<< /Type /OCG /Name (On) >>",
+                "<< /Type /OCG /Name (Prints) /Usage << /Print << /PrintState /ON >> >> >>",
+                "<< /Type /OCG /Name (Screen) /Usage << /Print << /PrintState /OFF >> >> >>",
+                "<< /Type /Annot /Subtype /Text /Rect [10 10 20 20] /OC 11 0 R >>",
+            ],
+            pageEntries: "/Annots [13 0 R]");
+        var optionalContent = document.OptionalContent!;
+        var membership = ContentTestWorld.Parse("<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOn >>");
+        var expression = ContentTestWorld.Parse("<< /Type /OCMD /VE [/And 10 0 R [/Not 11 0 R]] >>");
+        var annotation = Assert.Single(document.Pages[0].GetAnnotations());
+
+        // Act: evaluate when viewing and when printing
+        var print = PdfOptionalContentContext.ForPrint;
+        bool Visible(PdfObject oc, PdfOptionalContentContext? context = null) => optionalContent.IsVisible(oc, context);
+
+        // Assert: three groups in order, with a default configuration, an alternate one, and the order
+        Assert.Equal(["On", "Prints", "Screen"], optionalContent.Groups.Select(group => group.Name).ToArray());
+        Assert.Equal(3, optionalContent.DefaultConfiguration.Order.Count);
+        Assert.Equal("Everything", Assert.Single(optionalContent.AlternateConfigurations).Name);
+        Assert.Empty(optionalContent.Issues);
+
+        // Assert: groups follow the default configuration, and the print event applies the usage of the groups
+        Assert.Equal([true, false, true], optionalContent.Groups.Select(group => group.IsOnByDefault).ToArray());
+        Assert.Equal([true, true, false], optionalContent.Groups.Select(group => optionalContent.IsOn(group, print)).ToArray());
+        Assert.False(Visible(new PdfReference(11, 0)));
+        Assert.True(Visible(new PdfReference(11, 0), print));
+
+        // Assert: a membership dictionary and an expression combine the groups in each context
+        Assert.False(Visible(membership));
+        Assert.True(Visible(membership, print));
+        Assert.True(Visible(expression));
+        Assert.False(Visible(expression, print));
+
+        // Assert: the annotation in the off layer is hidden when viewing and visible when printing
+        Assert.False(annotation.IsOptionalContentVisible());
+        Assert.True(annotation.IsOptionalContentVisible(print));
+    }
 }

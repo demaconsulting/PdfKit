@@ -16,6 +16,28 @@ namespace DemaConsulting.PdfKit.Core.Tests.Structure;
 public class StructureSubsystemTests
 {
     /// <summary>
+    ///     Proves that a logical page of a tagged document reports the hidden glyphs of its page through the
+    ///     subsystem's whole read — tree, linked content, and logical reading — and that a page without hidden text
+    ///     reports none.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_HiddenText_LogicalPagesCountHiddenGlyphs()
+    {
+        // Arrange: page 1 has tagged visible text and invisible text in two glyphs; page 2 has tagged visible text only
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+            [TaggedTestFile.Tagged("P", 0, "Visible") + "BT /F1 10 Tf 3 Tr 72 500 Td (xy) Tj ET\n", TaggedTestFile.Tagged("P", 0, "Clean")]);
+
+        // Act: read the logical structure
+        var structure = PdfLogicalStructure.Read(document, null, TestContext.Current.CancellationToken);
+
+        // Assert: the hidden glyphs of page 1 with their reason, and none on page 2
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
+    }
+
+    /// <summary>
     ///     Proves that cancellation reaches every entry point of the subsystem: a token that is already cancelled stops
     ///     reading the tree, linking a page, and reading the logical structure of a document and of a page, and the same
     ///     calls with a live token give the structure and its issues.

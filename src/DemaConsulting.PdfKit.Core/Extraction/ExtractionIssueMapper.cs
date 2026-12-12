@@ -162,6 +162,78 @@ internal static class ExtractionIssueMapper
         };
 
     /// <summary>
+    ///     Creates the issue that summarizes the hidden glyphs of a page.
+    /// </summary>
+    /// <remarks>
+    ///     The wording says the page "likely" has an OCR text layer when invisible-render-mode glyphs are at least half
+    ///     of the glyphs the extraction saw: a documented heuristic, since the text layer of a scanned page is hidden
+    ///     by rendering mode 3 while ordinary pages rarely hide most of their text that way.
+    /// </remarks>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="count">The number of hidden glyphs; at least 1.</param>
+    /// <param name="reasons">The number of hidden glyphs per single reason.</param>
+    /// <param name="glyphsSeen">The number of glyphs the extraction classified, hidden or not.</param>
+    /// <param name="excluded">Whether the hidden letters were left out of the result.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.HiddenText"/> warning with <see cref="PdfExtractionIssue.Count"/>.</returns>
+    internal static PdfExtractionIssue CreateHiddenText(
+        int pageIndex,
+        int count,
+        IReadOnlyDictionary<PdfHiddenReason, int> reasons,
+        int glyphsSeen,
+        bool excluded)
+    {
+        // The characters of a scanned page's text layer are invisible by rendering mode
+        var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
+        var isTextLayer = invisible > 0 && invisible * 2 >= glyphsSeen;
+        var characters = $"{count.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
+        string message;
+        if (isTextLayer)
+        {
+            message = $"page {pageIndex + 1} contains {characters} (likely an OCR text layer)";
+        }
+        else
+        {
+            var why = string.Join(", ", reasons.OrderBy(entry => entry.Key).Select(entry => $"{DescribeReason(entry.Key)}: {entry.Value}"));
+            message = $"page {pageIndex + 1} contains {characters} ({why})";
+        }
+
+        if (excluded)
+        {
+            message += "; they were excluded";
+        }
+
+        // One context entry per reason, plus whether the letters were kept
+        var context = new Dictionary<string, string> { ["handling"] = excluded ? nameof(PdfHiddenTextHandling.Exclude) : nameof(PdfHiddenTextHandling.Mark) };
+        foreach (var (reason, number) in reasons)
+        {
+            context[reason.ToString()] = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return new PdfExtractionIssue(PdfExtractionIssueKind.HiddenText, PdfExtractionIssueSeverity.Warning, message)
+        {
+            PageIndex = pageIndex,
+            Count = count,
+            Context = new ReadOnlyDictionary<string, string>(context),
+        };
+    }
+
+    /// <summary>
+    ///     Describes one hidden-text reason for a message.
+    /// </summary>
+    /// <param name="reason">A single reason.</param>
+    /// <returns>The description.</returns>
+    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    {
+        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReason.Transparent => "transparent",
+        PdfHiddenReason.ClippedOut => "clipped out",
+        PdfHiddenReason.OutsideCropBox => "outside the crop box",
+        PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
+        PdfHiddenReason.ZeroSize => "zero size",
+        _ => reason.ToString(),
+    };
+
+    /// <summary>
     ///     Creates a context with one entry.
     /// </summary>
     /// <param name="key">The key.</param>

@@ -652,6 +652,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _store = null;
         _pages = null;
         _info = null;
+        _optionalContent = null;
         DiscardPageIssues();
     }
 

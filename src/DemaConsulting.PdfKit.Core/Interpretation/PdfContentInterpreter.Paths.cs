@@ -98,8 +98,9 @@ public sealed partial class PdfContentInterpreter
         };
 
         var frame = Frame;
+        var hidden = InHiddenOptionalContent;
         var path = frame.Path.Build(close);
-        if (!path.IsEmpty && (fill || stroke) && TryCountPathSegments(path))
+        if (!path.IsEmpty && (fill || stroke) && TryCountPathSegments(path) && !SkipsHiddenContent(hidden))
         {
             var pathEvent = new PdfPathEvent
             {
@@ -111,6 +112,7 @@ public sealed partial class PdfContentInterpreter
                 Location = CurrentLocation,
                 State = _state,
                 MarkedContent = frame.MarkedContent,
+                IsOptionalContentHidden = hidden,
             };
             _device.PaintPath(in pathEvent);
         }
@@ -126,14 +128,21 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Reports a clipping path to the device, counting its segments against the path segment limit.
+    ///     Applies a clipping path to the clip bounds of the state, then reports it to the device, counting its
+    ///     segments against the path segment limit.
     /// </summary>
+    /// <remarks>
+    ///     The clip bounds are updated before the limit check, so that tracking does not depend on the segment limit,
+    ///     and whether or not the clip is inside hidden optional content (a clip in hidden content still clips what
+    ///     follows). The reported event carries the state after the intersection.
+    /// </remarks>
     /// <param name="path">The path in page space.</param>
     /// <param name="rule">The fill rule.</param>
     /// <param name="kind">The source of the clip.</param>
     /// <param name="glyphs">The glyphs of a text clip, or null for the other kinds.</param>
     private void ReportClip(PdfPath path, PdfFillRule rule, PdfClipKind kind, IReadOnlyList<PdfGlyphEvent>? glyphs = null)
     {
+        _state = _state.WithClip(path.GetBounds());
         if (!TryCountPathSegments(path))
         {
             return;
@@ -148,6 +157,7 @@ public sealed partial class PdfContentInterpreter
             State = _state,
             MarkedContent = Frame.MarkedContent,
             Glyphs = glyphs,
+            IsOptionalContentHidden = InHiddenOptionalContent,
         };
         _device.Clip(in clipEvent);
     }

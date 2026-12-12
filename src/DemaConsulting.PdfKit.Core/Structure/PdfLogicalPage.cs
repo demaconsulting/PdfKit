@@ -22,6 +22,8 @@ public sealed class PdfLogicalPage
         IsTruncated = content.Text.IsTruncated;
         Issues = content.Issues;
         UnmappedGlyphCount = content.Text.UnmappedGlyphCount;
+        HiddenGlyphCount = content.Text.HiddenGlyphCount;
+        HiddenGlyphReasonCounts = content.Text.HiddenGlyphReasonCounts;
         IsUsable = treeUsable && !IsTruncated && IsCovered(Coverage, options.MinimumCoverage);
         if (options.IncludeArtifacts)
         {
@@ -73,6 +75,19 @@ public sealed class PdfLogicalPage
     ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/>).
     /// </summary>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of hidden glyphs the page's text extraction saw (see <see cref="PdfPageText.HiddenGlyphCount"/>);
+    ///     0 unless the page has text a reader cannot see. A nonzero count marks the page's text as untrusted for
+    ///     consumers that must not be misled by hidden text.
+    /// </summary>
+    public int HiddenGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of hidden glyphs per single reason (see <see cref="PdfPageText.HiddenGlyphReasonCounts"/>);
+    ///     empty when no glyph is hidden. Never null.
+    /// </summary>
+    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; }
 
     /// <summary>
     ///     Gets the page's artifacts; empty unless <see cref="PdfLogicalReadingOptions.IncludeArtifacts"/>.
