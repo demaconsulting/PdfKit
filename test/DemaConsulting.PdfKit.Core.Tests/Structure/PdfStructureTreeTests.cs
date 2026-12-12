@@ -42,7 +42,7 @@ public class PdfStructureTreeTests
         using var document = TaggedTestFile.Open(string.Empty, 1);
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: empty and unusable, lookups give nothing, standard types still resolve to themselves
         Assert.False(tree.IsPresent);
@@ -75,8 +75,8 @@ public class PdfStructureTreeTests
         using var odd = TaggedTestFile.Open("/MarkInfo << /Marked (yes) >>", 1);
 
         // Act: read both
-        var markedTree = PdfStructureTree.Read(marked, cancellationToken: TestContext.Current.CancellationToken);
-        var oddTree = PdfStructureTree.Read(odd, cancellationToken: TestContext.Current.CancellationToken);
+        var markedTree = PdfStructureTree.Read(marked, null, cancellationToken: TestContext.Current.CancellationToken);
+        var oddTree = PdfStructureTree.Read(odd, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: every flag of the first; the second has mark information but is not marked
         Assert.Equal(new PdfMarkInfo(true, true, true, true), markedTree.MarkInfo);
@@ -105,7 +105,7 @@ public class PdfStructureTreeTests
                 .Object(105, "<< /S /P /P 101 0 R /K 3 >>"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the root element and its kids in order
         var root = Assert.Single(tree.Children);
@@ -145,7 +145,7 @@ public class PdfStructureTreeTests
             builder => builder.Object(101, $"<< /S /Sect /Pg {TaggedTestFile.PageRef(0)} /K << /S /P /K 7 >> >>"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: Sect, its direct P without an identifier, and the P's MCID
         var sect = Assert.Single(tree.Children);
@@ -172,7 +172,7 @@ public class PdfStructureTreeTests
                 .Object(110, "<< /Limits [(cell1) (head1)] /Names [(cell1) 102 0 R (head1) 101 0 R] >>"));
 
         // Act: look up both identifiers and a missing one
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var head = tree.FindById("head1");
         var cell = tree.FindById("cell1"u8);
         var missing = tree.FindById("none");
@@ -196,10 +196,10 @@ public class PdfStructureTreeTests
         var page = document.Pages[0];
         var form = document.Resolve<PdfStream>(new PdfReference(110, 0))!;
         var annotation = Assert.Single(page.GetAnnotations());
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: look up each kind of content
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var first = tree.FindElement(page, 0);
         var second = tree.FindElement(page, 1);
         var beyond = tree.FindElement(page, 2);
@@ -232,8 +232,8 @@ public class PdfStructureTreeTests
         using var wrong = OpenParentTreeDocument("/ParentTree << /Nums [0 102 0 R 2 [105 0 R]] >>");
 
         // Act: look up the page MCID and the annotation in both
-        var missingTree = PdfStructureTree.Read(missing, cancellationToken: TestContext.Current.CancellationToken);
-        var wrongTree = PdfStructureTree.Read(wrong, cancellationToken: TestContext.Current.CancellationToken);
+        var missingTree = PdfStructureTree.Read(missing, null, cancellationToken: TestContext.Current.CancellationToken);
+        var wrongTree = PdfStructureTree.Read(wrong, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: nothing found, nothing thrown
         Assert.Null(missingTree.FindElement(missing.Pages[0], 0));
@@ -270,7 +270,7 @@ public class PdfStructureTreeTests
         Assert.Single(tree.Issues);
 
         // Assert: with the default limit the whole parent tree is read and nothing is reported
-        var unlimited = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var unlimited = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.NotNull(unlimited.FindElement(document.Pages[0], 0));
         Assert.Empty(unlimited.Issues);
     }
@@ -292,9 +292,9 @@ public class PdfStructureTreeTests
         using var empty = TaggedTestFile.Open("/StructTreeRoot << /K << /S /Document >> >>", 1);
 
         // Act: read each
-        var goodTree = PdfStructureTree.Read(good, cancellationToken: TestContext.Current.CancellationToken);
-        var suspectsTree = PdfStructureTree.Read(suspects, cancellationToken: TestContext.Current.CancellationToken);
-        var emptyTree = PdfStructureTree.Read(empty, cancellationToken: TestContext.Current.CancellationToken);
+        var goodTree = PdfStructureTree.Read(good, null, cancellationToken: TestContext.Current.CancellationToken);
+        var suspectsTree = PdfStructureTree.Read(suspects, null, cancellationToken: TestContext.Current.CancellationToken);
+        var emptyTree = PdfStructureTree.Read(empty, null, cancellationToken: TestContext.Current.CancellationToken);
         var truncatedTree = PdfStructureTree.Read(good, new PdfStructureReadOptions { MaxNodes = 1 }, TestContext.Current.CancellationToken);
 
         // Assert: only the good tree is usable
@@ -323,7 +323,7 @@ public class PdfStructureTreeTests
                 .Object(103, "<< /S /P /P 102 0 R >>"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: three elements, two cycles reported, the P still read after them
         Assert.Equal(3, tree.ElementCount);
@@ -349,7 +349,7 @@ public class PdfStructureTreeTests
                 .Object(103, "<< /S /P >>"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the P under the first Div only, a shared-element issue naming it
         Assert.Equal(3, tree.ElementCount);
@@ -380,7 +380,7 @@ public class PdfStructureTreeTests
             });
 
         // Act: read with the default limit and with a limit of 3
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var shallow = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxDepth = 3 }, TestContext.Current.CancellationToken);
 
         // Assert: 256 and 3 elements, each with one depth issue and truncated
@@ -408,7 +408,7 @@ public class PdfStructureTreeTests
 
         // Act: read with four nodes, and with the default budget
         var limited = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 4 }, TestContext.Current.CancellationToken);
-        var full = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var full = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the four nodes read (Document, P, MCID, P) and one limit issue; the full read has every node
         Assert.Equal(3, limited.ElementCount);
@@ -440,7 +440,7 @@ public class PdfStructureTreeTests
                 .Object(200, "200 0 R"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the type-less element and the good MCID read; every defect reported
         var paragraph = Assert.Single(tree.Children);
@@ -461,12 +461,12 @@ public class PdfStructureTreeTests
     {
         // Arrange: a document, a tree, and a disposed document
         using var document = TaggedTestFile.Open("/StructTreeRoot << >>", 1);
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var disposed = TaggedTestFile.Open(string.Empty, 1);
         disposed.Dispose();
 
         // Act / Assert: null arguments, limits below 1, and the disposed document
-        Assert.Throws<ArgumentNullException>(() => PdfStructureTree.Read(null!, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureTree.Read(null!, null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxDepth = 0 }, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 0 }, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => tree.FindElement((PdfPage)null!, 0));
@@ -477,7 +477,7 @@ public class PdfStructureTreeTests
         Assert.Throws<ArgumentNullException>(() => tree.FindById((string)null!));
         Assert.Throws<ArgumentNullException>(() => tree.GetStandardType(null!));
         Assert.Throws<ArgumentNullException>(() => tree.GetClassAttributes(null!));
-        Assert.Throws<ObjectDisposedException>(() => PdfStructureTree.Read(disposed, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ObjectDisposedException>(() => PdfStructureTree.Read(disposed, null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>

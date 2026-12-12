@@ -370,7 +370,7 @@ public class StructureLayoutTests
         using var document = LayoutTestDocuments.Build(content => content
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc")
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "de"));
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         PdfLetter[] shuffled = [letters[4], letters[1], letters[3], letters[0], letters[2], letters[1]];
 
         // Act: put them in content order

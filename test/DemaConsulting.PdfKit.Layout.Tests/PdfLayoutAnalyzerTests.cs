@@ -39,15 +39,15 @@ public class PdfLayoutAnalyzerTests
         // Arrange: a two-page document and its first page's letters
         using var document = LayoutTestDocuments.BuildPages(2, (content, _) => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Text"));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act / Assert: null arguments
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzePage(null!, 0, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(null!, letters, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, null!, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, [null!], cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, [null!], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzePage(null!, 0, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(null!, letters, null, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, null!, null, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, [null!], null, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, [null!], null, cancellationToken: TestContext.Current.CancellationToken));
 
         // Act / Assert: invalid options name the option
         Assert.Equal("Words", Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Words = null! }, TestContext.Current.CancellationToken)).ParamName);
@@ -60,8 +60,8 @@ public class PdfLayoutAnalyzerTests
         // Act / Assert: invalid page indexes
         Assert.Equal("PageIndexes", Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [2] }, TestContext.Current.CancellationToken)).ParamName);
         Assert.Equal("PageIndexes", Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [1, 1] }, TestContext.Current.CancellationToken)).ParamName);
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.AnalyzePage(document, -1, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 2, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.AnalyzePage(document, -1, null, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 2, null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -75,7 +75,7 @@ public class PdfLayoutAnalyzerTests
         document.Dispose();
 
         // Act / Assert: analysis throws
-        Assert.Throws<ObjectDisposedException>(() => PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ObjectDisposedException>(() => PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public class PdfLayoutAnalyzerTests
         });
 
         // Act: analyze by default, with a lower coverage threshold, and in geometry mode
-        var automatic = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var automatic = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var lenient = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Reading = new PdfLogicalReadingOptions { MinimumCoverage = 0.4 } }, TestContext.Current.CancellationToken);
         var geometry = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, TestContext.Current.CancellationToken);
 
@@ -161,7 +161,7 @@ public class PdfLayoutAnalyzerTests
             .Picture(72, 300, 200, 150));
 
         // Act: analyze by default, without invisible text, and without images
-        var all = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var all = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
         var visible = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { IncludeInvisibleText = false } }, TestContext.Current.CancellationToken).Pages[0];
         var noImages = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { IncludeImages = false }, TestContext.Current.CancellationToken).Pages[0];
 
@@ -187,7 +187,7 @@ public class PdfLayoutAnalyzerTests
             .Picture(72, 520, 200, 100));
 
         // Act: analyze by default and with an item limit of 2
-        var exact = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var exact = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
         var limited = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 2 } }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the complete sequence, numbered, with the figure between the blocks and the order exact
@@ -217,8 +217,8 @@ public class PdfLayoutAnalyzerTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 72, 700, 468, Leading, LayoutTestDocuments.Filler(200 + index, 60)));
 
         // Act: analyze the document, and one page alone
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
-        var alone = PdfLayoutAnalyzer.AnalyzePage(document, 1, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var alone = PdfLayoutAnalyzer.AnalyzePage(document, 1, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the header is a decoration of every page, only by repetition
         Assert.All(layout.Pages, page =>
@@ -248,7 +248,7 @@ public class PdfLayoutAnalyzerTests
         var letters = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { MaxLettersPerPage = 5 }, TestContext.Current.CancellationToken).Pages[0];
         var extraction = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 3 } }, TestContext.Current.CancellationToken).Pages[0];
         var items = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 2 } }, TestContext.Current.CancellationToken).Pages[0];
-        var none = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var none = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: each limit is reported
         Assert.Equal((true, "first"), (letters.IsTruncated, letters.GetText()));
@@ -284,7 +284,7 @@ public class PdfLayoutAnalyzerTests
         using var document = PdfDocument.Open(bytes);
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var page = layout.Pages[0];
 
         // Assert: the display size, the body sizes, the items by kind, and the texts
@@ -313,11 +313,11 @@ public class PdfLayoutAnalyzerTests
             .Picture(72, 400, 200, 150)
             .Artifact("Footer", footer => footer.TextLines(PdfStandardFont.Helvetica, 9, 72, 30, 11, "Footer")));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: analyze the letters without images, with images, and with a letter limit and artifacts not honored
-        var textOnly = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, cancellationToken: TestContext.Current.CancellationToken);
-        var withImages = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, PdfImageExtractor.Extract(page, TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
+        var textOnly = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, cancellationToken: TestContext.Current.CancellationToken);
+        var withImages = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken), null, cancellationToken: TestContext.Current.CancellationToken);
         var limited = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { MaxLettersPerPage = 6, HonorArtifacts = false }, TestContext.Current.CancellationToken);
 
         // Assert: the geometry path on the caller's letters
@@ -360,7 +360,7 @@ public class PdfLayoutAnalyzerTests
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Hi) Tj ET foo /X Td ) 1 0 0 rg");
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text is intact and the page was laid out by geometry
         var page = Assert.Single(layout.Pages);
@@ -402,7 +402,7 @@ public class PdfLayoutAnalyzerTests
             });
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page is laid out from the structure and its text is intact
         var page = Assert.Single(layout.Pages);
@@ -468,7 +468,7 @@ public class PdfLayoutAnalyzerTests
             });
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text is there, and every warning of the font is an issue of the page that names the font
         var page = Assert.Single(layout.Pages);
@@ -505,7 +505,7 @@ public class PdfLayoutAnalyzerTests
         // Act: analyze both with and without the limit
         var geometryPage = PdfLayoutAnalyzer.Analyze(geometric, options, TestContext.Current.CancellationToken).Pages[0];
         var structurePage = PdfLayoutAnalyzer.Analyze(tagged, options, TestContext.Current.CancellationToken).Pages[0];
-        var unlimited = PdfLayoutAnalyzer.Analyze(geometric, cancellationToken: TestContext.Current.CancellationToken);
+        var unlimited = PdfLayoutAnalyzer.Analyze(geometric, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: both pages are truncated by the layout's limit, and the paths are the ones intended
         Assert.Equal((PdfLayoutSource.Geometry, PdfLayoutSource.Structure), (geometryPage.Source, structurePage.Source));
@@ -561,7 +561,7 @@ public class PdfLayoutAnalyzerTests
 
         // Act: analyze with the small limit and with the default
         var page = PdfLayoutAnalyzer.Analyze(document, options, TestContext.Current.CancellationToken).Pages[0];
-        var exact = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var exact = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the order is approximate and explained, and it does not truncate the page
         Assert.True(page.IsReadingOrderApproximate);
@@ -583,7 +583,7 @@ public class PdfLayoutAnalyzerTests
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (a) Tj /F2 10 Tf <000700080009> Tj /F1 10 Tf (b) Tj ET", withCidFont: true);
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page and the document count the three glyphs
         var page = Assert.Single(layout.Pages);
@@ -608,13 +608,13 @@ public class PdfLayoutAnalyzerTests
         // the analysis of letters cannot see
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (a) Tj /F2 10 Tf <000700080009> Tj ET foo", withCidFont: true);
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         using var coveredDocument = RawPdfFile.OpenText("/Span << /ActualText (xyz) >> BDC BT /F2 10 Tf 72 700 Td <000700080009> Tj ET EMC", withCidFont: true);
-        var covered = PdfTextExtractor.Extract(coveredDocument.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var covered = PdfTextExtractor.Extract(coveredDocument.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: analyze the letters, and the letters whose text a replacement supplies, with and without applying it
-        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, TestContext.Current.CancellationToken);
-        var coveredLayout = PdfLayoutAnalyzer.AnalyzeLetters(page, covered, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var coveredLayout = PdfLayoutAnalyzer.AnalyzeLetters(page, covered, null, null, cancellationToken: TestContext.Current.CancellationToken);
         var uncoveredLayout = PdfLayoutAnalyzer.AnalyzeLetters(page, covered, null, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
 
         // Assert: three letters are unmapped, with one issue for the font and none for the defect
@@ -637,7 +637,7 @@ public class PdfLayoutAnalyzerTests
         // Arrange: eleven letters and a limit of five
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Hello world) Tj ET");
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: analyze the letters with the limit
         var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { MaxLettersPerPage = 5 }, TestContext.Current.CancellationToken);
@@ -687,22 +687,18 @@ public class PdfLayoutAnalyzerTests
         // Arrange: a document with a page of text and its letters, and a cancelled token
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Hello world) Tj ET");
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         using var source = new CancellationTokenSource();
         source.Cancel();
 
         // Act / Assert: every overload that takes a token throws OperationCanceledException
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, source.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, null, source.Token));
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 0, source.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 0, null, source.Token));
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, source.Token));
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, source.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, source.Token));
 
         // Act / Assert: argument validation still comes first, and the document is usable afterwards
         Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!, null, source.Token));
-        Assert.Equal("Hello world", PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).GetText());
+        Assert.Equal("Hello world", PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).GetText());
     }
 
     /// <summary>
@@ -716,7 +712,7 @@ public class PdfLayoutAnalyzerTests
         // Arrange: a document, its letters, and lists that cancel the source while the analysis reads them
         using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Hello world) Tj ET");
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         using var lettersSource = new CancellationTokenSource();
         var cancelLettersOnRead = new CancelOnReadList<PdfLetter>(letters, lettersSource, 3);
         using var pagesSource = new CancellationTokenSource();

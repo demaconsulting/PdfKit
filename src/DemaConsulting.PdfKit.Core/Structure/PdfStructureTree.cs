@@ -236,22 +236,6 @@ public sealed class PdfStructureTree
         Read(document, options, CancellationToken.None);
 
     /// <summary>
-    ///     Reads the structure tree of a document with the default limits, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="document">The document; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The tree; for a document without a structure tree, an empty tree with <see cref="IsPresent"/> false.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfStructureTree Read(PdfDocument document, CancellationToken cancellationToken) =>
-        Read(document, null, cancellationToken);
-
-    /// <summary>
     ///     Reads the structure tree of a document, honoring a cancellation token.
     /// </summary>
     /// <remarks>

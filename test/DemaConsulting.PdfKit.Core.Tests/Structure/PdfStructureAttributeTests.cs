@@ -32,7 +32,7 @@ public class PdfStructureAttributeTests
                 .Object(111, "<< /Type /Namespace /NS (urn:x) >>"));
 
         // Act: read the attributes
-        var elements = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children;
+        var elements = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children;
 
         // Assert: owners, values, revisions, and the namespace
         var layout = Assert.Single(elements[0].Attributes);
@@ -63,7 +63,7 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: read the tree and the class
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var (cell, header) = (tree.Children[0], tree.Children[1]);
 
         // Assert: own first, then Cell, then Wide's two; class names without the revision
@@ -93,7 +93,7 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: look up the attributes
-        var cell = Assert.Single(PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children);
+        var cell = Assert.Single(PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children);
         var rowSpan = cell.GetAttribute(new PdfName("Table"), new PdfName("RowSpan"));
         var colSpan = cell.GetAttribute(new PdfName("Table"), new PdfName("ColSpan"));
         var otherOwner = cell.GetAttribute(new PdfName("Layout"), new PdfName("RowSpan"));
@@ -120,7 +120,7 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: read the elements
-        var elements = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children;
+        var elements = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children;
 
         // Assert: the values and the defaults
         Assert.Equal("Sales", elements[0].TableSummary);
@@ -146,7 +146,7 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: read the elements
-        var elements = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children;
+        var elements = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children;
 
         // Assert: the values and the defaults
         Assert.Equal("Decimal", elements[0].ListNumbering.Value);
@@ -170,7 +170,7 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: read the element
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var cell = Assert.Single(tree.Children);
 
         // Assert: the good attribute objects kept, defaults used, the one valid header kept
@@ -217,8 +217,8 @@ public class PdfStructureAttributeTests
             1);
 
         // Act: read both trees
-        var sharedTree = PdfStructureTree.Read(shared, cancellationToken: TestContext.Current.CancellationToken);
-        var repeatedTree = PdfStructureTree.Read(repeated, cancellationToken: TestContext.Current.CancellationToken);
+        var sharedTree = PdfStructureTree.Read(shared, null, cancellationToken: TestContext.Current.CancellationToken);
+        var repeatedTree = PdfStructureTree.Read(repeated, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the node limit cut the shared classes short and was reported; the first class still applies
         var cell = sharedTree.Children[0];
@@ -254,7 +254,7 @@ public class PdfStructureAttributeTests
         // Act: read with a limit of 10 nodes (the TD and its attribute object cost 2, leaving 8 identifiers), and with
         // the default limit
         var limited = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 10 }, TestContext.Current.CancellationToken);
-        var complete = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var complete = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the limit cut the identifiers short, ended the read before the P, and was reported once
         Assert.True(limited.IsTruncated);

@@ -50,7 +50,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.EnumerateElements().ToList();
 
         // Assert: tagged, every element in tree order with its standard type and properties
@@ -117,11 +117,11 @@ public partial class PdfKitCoreTests
         structure.ParentTree(2, link);
         structure.Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: link both pages
-        var page1 = PdfStructureContent.Link(tree, document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
-        var page2 = PdfStructureContent.Link(tree, document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+        var page1 = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
+        var page2 = PdfStructureContent.Link(tree, document.Pages[1], null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.Children[0].Elements.ToList();
 
         // Assert: the paragraph on both pages, the link's text and annotation, the figure's image, the artifact
@@ -192,7 +192,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: read the logical structure and write an outline from it, as a converter would
-        var logical = PdfLogicalStructure.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var outline = new List<string>();
         foreach (var element in logical.EnumerateElements())
         {
@@ -256,9 +256,9 @@ public partial class PdfKitCoreTests
         using var tagged = PdfDocument.Open(Build(tagged: true, suspects: false));
 
         // Act: read the three trees
-        var untaggedTree = PdfStructureTree.Read(untagged, cancellationToken: TestContext.Current.CancellationToken);
-        var suspectTree = PdfStructureTree.Read(suspect, cancellationToken: TestContext.Current.CancellationToken);
-        var taggedTree = PdfStructureTree.Read(tagged, cancellationToken: TestContext.Current.CancellationToken);
+        var untaggedTree = PdfStructureTree.Read(untagged, null, cancellationToken: TestContext.Current.CancellationToken);
+        var suspectTree = PdfStructureTree.Read(suspect, null, cancellationToken: TestContext.Current.CancellationToken);
+        var taggedTree = PdfStructureTree.Read(tagged, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: only the good tree is usable; the suspect one still claims to be tagged
         Assert.Equal((false, false), (untaggedTree.IsTagged, untaggedTree.IsUsable));
@@ -266,9 +266,9 @@ public partial class PdfKitCoreTests
         Assert.Equal((true, true), (taggedTree.IsTagged, taggedTree.IsUsable));
 
         // Assert: the logical reading agrees, page by page
-        Assert.False(PdfLogicalStructure.Read(untagged, cancellationToken: TestContext.Current.CancellationToken).IsUsable);
-        Assert.False(PdfLogicalStructure.Read(suspect, cancellationToken: TestContext.Current.CancellationToken).Pages[0].IsUsable);
-        var logical = PdfLogicalStructure.Read(tagged, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.False(PdfLogicalStructure.Read(untagged, null, cancellationToken: TestContext.Current.CancellationToken).IsUsable);
+        Assert.False(PdfLogicalStructure.Read(suspect, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0].IsUsable);
+        var logical = PdfLogicalStructure.Read(tagged, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(logical.IsUsable);
         Assert.True(logical.Pages[0].IsUsable);
     }
@@ -297,7 +297,7 @@ public partial class PdfKitCoreTests
             });
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: cut at the default depth, every defect reported, unusable
         Assert.Equal(3 + PdfStructureReadOptions.Default.MaxDepth, tree.ElementCount);

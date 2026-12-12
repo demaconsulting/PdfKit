@@ -257,21 +257,6 @@ public sealed class PdfTextExtractor : PdfContentDevice
         Extract(page, options, CancellationToken.None);
 
     /// <summary>
-    ///     Extracts the text of a page with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the extraction.</param>
-    /// <returns>The letters and the plain text of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfPageText Extract(PdfPage page, CancellationToken cancellationToken) =>
-        Extract(page, null, cancellationToken);
-
-    /// <summary>
     ///     Extracts the text of a page, honoring a cancellation token.
     /// </summary>
     /// <remarks>

@@ -62,10 +62,8 @@ The system exposes the following public API to external consumers (namespace `De
   and `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?)`, each with
   an overload that takes a trailing `CancellationToken` (`Analyze(PdfDocument, PdfLayoutOptions?, CancellationToken)`,
   `AnalyzePage(PdfDocument, int, PdfLayoutOptions?, CancellationToken)`, and
-  `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`),
-  and shorthands that take the token with the default options (`Analyze(PdfDocument, CancellationToken)`,
-  `AnalyzePage(PdfDocument, int, CancellationToken)`, `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>,
-  CancellationToken)`, and the same with images)
+  `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
+  the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
   `MaxLettersPerPage`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
   `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`,

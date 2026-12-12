@@ -30,7 +30,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf 72 700 Td (Hi) Tj ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: two letters 5 points wide, from the descent to the ascent, at the Tj operation (index 3)
         Assert.Equal("Hi", text.Text);
@@ -62,7 +62,7 @@ public class PdfTextExtractorTests
             "/P <</MCID 5>> BDC /Span BMC 1 0 0 rg 0 0 1 RG BT /F1 10 Tf 2 Tr (A) Tj ET EMC EMC BT /F1 10 Tf (B) Tj ET");
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: the first letter carries the state and sequences; the second lies in none
         var first = letters[0];
@@ -92,7 +92,7 @@ public class PdfTextExtractorTests
             "( ) Tj /Span <</ActualText <FEFF00E9>>> BDC (e) Tj EMC ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: each replacement once; letters keep their own text with the outermost replacement and span number
         Assert.Equal("fi \u00E9", text.Text);
@@ -113,7 +113,7 @@ public class PdfTextExtractorTests
             "/Span <</ActualText (-)>> BDC EMC BT /F1 10 Tf (a) Tj /Span <</ActualText 5>> BDC (b) Tj EMC ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the empty span's replacement, then the glyphs' own text
         Assert.Equal("-ab", text.Text);
@@ -156,7 +156,7 @@ public class PdfTextExtractorTests
 
         // Act: extract with the default and with an empty unmapped-character text
         var page = document.Pages[0];
-        var defaults = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var defaults = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var dropped = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { UnmappedCharacter = string.Empty }, TestContext.Current.CancellationToken);
 
         // Assert: the letter has no text but its CID; the plain text has U+FFFD or nothing
@@ -178,7 +178,7 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract with and without invisible text
-        var included = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var included = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { IncludeInvisibleText = false }, TestContext.Current.CancellationToken);
 
         // Assert: both glyphs by default, the first flagged; only the visible one otherwise
@@ -201,7 +201,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf 100 200 Td (a) Tj 0 2 -2 0 300 400 Tm (b) Tj ET", pageEntries: "/Rotate 90");
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: upright text runs down the rotated display; the turned text runs right; page-space boxes are mapped
         Assert.Equal(90, letters[0].Rotation, 9);
@@ -228,7 +228,7 @@ public class PdfTextExtractorTests
                 .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 100 100]", form));
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: two letters, each in a form scope invoked by its Do operation (indexes 0 and 2), at Tj (index 2)
         Assert.Equal(2, letters.Count);
@@ -257,7 +257,7 @@ public class PdfTextExtractorTests
                 .Stream(7, string.Empty, procedure));
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: only the Type 3 glyph
         Assert.Equal("a", text.Text);
@@ -282,7 +282,7 @@ public class PdfTextExtractorTests
                 .Stream(7, string.Empty, procedure));
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the three Type 3 glyphs without any replacement text
         Assert.Equal("aaa", text.Text);
@@ -310,7 +310,7 @@ public class PdfTextExtractorTests
         // Assert: nothing before the run; the same text as Extract after it
         Assert.Empty(before.Letters);
         Assert.Equal(string.Empty, before.Text);
-        Assert.Equal(PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Text, after.Text);
+        Assert.Equal(PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Text, after.Text);
         Assert.Equal(2, after.Letters.Count);
 
         // Assert: the letters cannot be changed through the list, which stays what the run gave
@@ -331,7 +331,7 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract with the default limit, with a limit of 4, and with a limit of 0
-        var full = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var full = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 }, TestContext.Current.CancellationToken);
         var none = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 0 }, TestContext.Current.CancellationToken);
 
@@ -421,7 +421,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont(content);
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the first glyph is replaced by XY, the second is its own text
         Assert.Equal("XYb", text.Text);
@@ -442,7 +442,7 @@ public class PdfTextExtractorTests
 
         // Act / Assert: null page and null unmapped-character text are refused
         Assert.Throws<ArgumentNullException>(() => new PdfTextExtractor(null!));
-        Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!, null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { UnmappedCharacter = null! }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = -1 }));
     }
@@ -459,7 +459,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf (Hi) Tj ET foo /X Td ) 1 0 0 rg");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text is intact, the page is not truncated, and every issue names page 0
         Assert.Equal("Hi", text.Text);
@@ -498,7 +498,7 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract the page, and then the page twice with one shared interpreter, which caches the font
-        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var device = new ForwardingContentDevice();
         var interpreter = new PdfContentInterpreter(device);
         var first = new PdfTextExtractor(page);
@@ -542,7 +542,7 @@ public class PdfTextExtractorTests
 
         // Act: extract with a limit of 4 and with the default limit
         var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 }, TestContext.Current.CancellationToken);
-        var full = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var full = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: truncated, explained by one error that names the limit, its value, the page, and the glyph's operation
         Assert.True(limited.IsTruncated);
@@ -598,7 +598,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithCidFont("BT /F1 10 Tf (a) Tj /F2 10 Tf <000700080009> Tj /F1 10 Tf (b) Tj ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: three unmapped glyphs, flagged on their letters only; the plain text holds placeholders
         Assert.Equal(3, text.UnmappedGlyphCount);
@@ -624,7 +624,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithCidFont("BT /F2 10 Tf <3042> Tj ET", "/UniJIS-UCS2-H", "Japan1");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one unmapped glyph without CID; the reason names the CMap and the character collection
         Assert.Equal(1, text.UnmappedGlyphCount);
@@ -647,7 +647,7 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract with replacement text applied (the default) and not applied
-        var applied = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var applied = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var notApplied = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: applied, the plain text holds A, nothing is unmapped, and the letter still has no Unicode of its own

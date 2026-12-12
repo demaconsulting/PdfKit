@@ -1651,10 +1651,10 @@ in page order; its `UnmappedGlyphCount` is the sum over the pages. For letters y
 `AnalyzeLetters` cannot see the content or the fonts of the page: it counts the unmapped letters and reports one issue
 per font, and the letter limit, and nothing else. The kinds and severities are not exhaustive; handle unknown values.
 
-### Analysis Cancellation that take a `CancellationToken` as the last argument (with
+### Analysis Cancellation
 
-`Analyze(document, token)`, `AnalyzePage(document, pageIndex, token)`, and `AnalyzeLetters(page, letters, token)` as
-shorthands for the default options):
+`Analyze`, `AnalyzePage`, and `AnalyzeLetters` have overloads that take a `CancellationToken` as the last argument,
+after the options (pass `null` for the default options):
 
 ```csharp
 using var source = new CancellationTokenSource();
@@ -3990,9 +3990,8 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `public sealed class PdfTextExtractor : PdfContentDevice`: extracts the text of a page.
 
 - `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`,
-  `Extract(PdfPage page, CancellationToken cancellationToken)`, and
-  `Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)`: the overloads with
-  a token throw `OperationCanceledException` when it is cancelled (see *Cancellation*).
+  and `Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)`: the overload with
+  a token throws `OperationCanceledException` when it is cancelled (see *Cancellation*).
 - `PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)` and `PdfPageText GetResult()`: for a run
   with your own interpreter.
 
@@ -4023,8 +4022,7 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `public sealed class PdfImageExtractor : PdfContentDevice`: lists the images of a page.
 
 - `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`, with the
-  overloads `Extract(PdfPage page, CancellationToken cancellationToken)` and
-  `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
+  overload `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
 - `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)`,
   `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfExtractionIssue> Issues`: the defects and limits of
   a run with your own interpreter.
@@ -4075,8 +4073,7 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 
 `public sealed class PdfStructureTree`: the structure tree of a tagged document, read once.
 
-- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`, with the overloads
-  `Read(PdfDocument document, CancellationToken cancellationToken)` and
+- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`, with the overload
   `Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)`.
 - `Document`, `MarkInfo`, `IsPresent`, `IsTagged`, `Dictionary`, `Children`, `RoleMap`, `Namespaces`,
   `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`, `Issues`, and `IsUsable`.
@@ -4112,7 +4109,7 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfStructureContent`: a structure tree linked to one page's content.
 
 - `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)`
-  (with the overloads `Link(tree, page, CancellationToken)` and `Link(tree, page, options, CancellationToken)`)
+  (with the overload `Link(tree, page, options, CancellationToken)`)
   and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
   IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
 - `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
@@ -4138,8 +4135,8 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfLogicalStructure`: the logical reading order.
 
 - `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)` and
-  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`, each with overloads
-  that take a `CancellationToken` (alone, or after the options).
+  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`, each with an
+  overload that takes a `CancellationToken` after the options.
 - `Tree`, `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`, and
   `IEnumerable<PdfLogicalElement> EnumerateElements()`.
 
@@ -4213,15 +4210,12 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public static class PdfLayoutAnalyzer`: layout analysis.
 
-- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`, with the overloads
-  `Analyze(PdfDocument document, CancellationToken cancellationToken)` and
+- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`, with the overload
   `Analyze(PdfDocument document, PdfLayoutOptions? options, CancellationToken cancellationToken)`.
 - `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`, with the
-  overloads `AnalyzePage(document, pageIndex, CancellationToken)` and
-  `AnalyzePage(document, pageIndex, PdfLayoutOptions? options, CancellationToken)`.
+  overload `AnalyzePage(document, pageIndex, PdfLayoutOptions? options, CancellationToken)`.
 - `static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters,
-  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`, with the overloads
-  `AnalyzeLetters(page, letters, CancellationToken)`, `AnalyzeLetters(page, letters, images, CancellationToken)`, and
+  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`, with the overload
   `AnalyzeLetters(page, letters, images, options, CancellationToken)`.
 - Throws `ArgumentNullException` for null arguments or step options, `ArgumentOutOfRangeException` for option values
   out of range and invalid or repeated page indexes, PdfKitCore's `ObjectDisposedException` and `PdfFormatException`,

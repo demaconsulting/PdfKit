@@ -116,7 +116,7 @@ public class FigureDetectorTests
             .Picture(72, 700, 100, 50)
             .EndMarkedContent());
         var page = document.Pages[0];
-        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: detect with and without honoring artifacts
         var honored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default, TestContext.Current.CancellationToken);
@@ -305,7 +305,7 @@ public class FigureDetectorTests
         var page = document.Pages[0];
         var glyphs = LayoutTestDocuments.Glyphs(document);
         var blocks = LayoutTestDocuments.PageBlocks(document, 0);
-        var images = PdfImageExtractor.Extract(page, TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         using var source = new CancellationTokenSource();

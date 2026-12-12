@@ -22,7 +22,7 @@ public partial class PdfKitLayoutTests
             withCidFont: true);
 
         // Act: analyze the document, and again with a letter limit that cuts the page
-        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var limited = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { MaxLettersPerPage = 4 }, TestContext.Current.CancellationToken);
 
         // Assert: the readable text is laid out, three glyphs are unmapped, and nothing is truncated
@@ -58,15 +58,55 @@ public partial class PdfKitLayoutTests
         var cancelOnRead = new CancelOnReadList<int>([0, 1, 2], source, 2);
 
         // Act / Assert: the cancelled token stops the analysis of the document and of a page
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, cancelled.Token));
-        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 1, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, null, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.AnalyzePage(document, 1, null, cancelled.Token));
 
         // Act / Assert: the token cancelled while the analysis reads its page list stops it too
         Assert.ThrowsAny<OperationCanceledException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = cancelOnRead }, source.Token));
 
         // Assert: the cancellation left no state behind; a token that is not cancelled analyzes all three pages
-        var layout = PdfLayoutAnalyzer.Analyze(document, TestContext.Current.CancellationToken);
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, TestContext.Current.CancellationToken);
         Assert.Equal(["Page 1 text", "Page 2 text", "Page 3 text"], layout.Pages.Select(page => page.GetText()));
         Assert.Empty(layout.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the cancellation overloads did not break any call that compiled against 0.1.0-beta.1: each
+    ///     analyzer method still binds a <c>default</c> or <c>null</c> argument to its trailing optional parameter,
+    ///     which would fail to compile if a token overload made the call ambiguous.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Cancellation_Beta1Calls_StillBind()
+    {
+        // Arrange: a one-page document and the letters of its page
+        using var document = LayoutTestDocuments.BuildPages(1, (content, _) => content
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Hello world"));
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken).Letters;
+
+        // Act: bind every beta.1 signature with default and null for the trailing optional parameters. The analyzer
+        // that asks for a cancellation token is switched off because passing none is exactly what is being proven.
+#pragma warning disable xUnit1051 // Calls without a token are the point: they are the 0.1.0-beta.1 call shapes
+        var calls = new Func<PdfLayoutPage>[]
+        {
+            () => PdfLayoutAnalyzer.Analyze(document).Pages[0],
+            () => PdfLayoutAnalyzer.Analyze(document, null).Pages[0],
+            () => PdfLayoutAnalyzer.Analyze(document, default).Pages[0],
+            () => PdfLayoutAnalyzer.AnalyzePage(document, 0),
+            () => PdfLayoutAnalyzer.AnalyzePage(document, 0, null),
+            () => PdfLayoutAnalyzer.AnalyzePage(document, 0, default),
+            () => PdfLayoutAnalyzer.AnalyzeLetters(page, letters),
+            () => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null),
+            () => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, default),
+            () => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null),
+            () => PdfLayoutAnalyzer.AnalyzeLetters(page, letters, default, default),
+        };
+#pragma warning restore xUnit1051
+
+        // Assert: every call gives the page's text
+        foreach (var call in calls)
+        {
+            Assert.Equal("Hello world", call().GetText());
+        }
     }
 }

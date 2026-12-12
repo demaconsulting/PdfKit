@@ -272,24 +272,6 @@ public sealed class PdfStructureContent
         Link(tree, page, options, CancellationToken.None);
 
     /// <summary>
-    ///     Links a structure tree to a page's content with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/>
-    ///     with null options.
-    /// </remarks>
-    /// <param name="tree">The document's structure tree; must not be null.</param>
-    /// <param name="page">A page of the tree's document; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the linking.</param>
-    /// <returns>The linked content.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tree"/> or <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="page"/> is not a page of the tree's document.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, CancellationToken cancellationToken) =>
-        Link(tree, page, null, cancellationToken);
-
-    /// <summary>
     ///     Links a structure tree to a page's content, extracting the page's text and images, honoring a
     ///     cancellation token.
     /// </summary>

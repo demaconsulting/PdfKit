@@ -44,7 +44,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Read(PdfDocument, PdfStructureReadOptions?)` returns the tree; `Read(PdfDocument,
-  PdfStructureReadOptions?, CancellationToken)` and `Read(PdfDocument, CancellationToken)` honor a cancellation token.
+  PdfStructureReadOptions?, CancellationToken)` honors a cancellation token.
   Properties: `Document`, `MarkInfo`
   (`PdfMarkInfo`: `IsPresent`, `Marked`, `Suspects`, `UserProperties`), `IsPresent`, `IsTagged`, `Dictionary`,
   `Children`, `RoleMap`, `Namespaces`, `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`,
@@ -84,8 +84,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)` extracts the page and links it;
-  `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?, CancellationToken)` and
-  `Link(PdfStructureTree, PdfPage, CancellationToken)` honor a cancellation token;
+  `Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?, CancellationToken)` honors a cancellation token;
   `Link(tree, page, PdfPageText, images, annotations)` links the caller's results. Properties: `Tree`, `Page`, `Text`,
   `Images`, `Annotations`, `Artifacts` (`PdfArtifact`: `Sequence`, `Type`, `Subtype`, `BoundingBox`, `Attached`,
   `Letters`, `Images`, `Text`), `UnreferencedLetters`, `UnreferencedImages`, `UnreferencedAnnotations`,
@@ -105,8 +104,7 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`, each
-  with overloads that take a trailing `CancellationToken` (also `Read(PdfDocument, CancellationToken)` and
-  `ReadPage(PdfPage, CancellationToken)`).
+  with an overload that takes the options and a trailing `CancellationToken`.
   Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`,
   `Issues`, `UnmappedGlyphCount`, and on
   request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and

@@ -298,6 +298,7 @@ sections:
           - PdfKitLayout-StructureLayout-Cancellation
         tests:
           - PdfKitLayout_Cancellation_Analyze_Honored
+          - PdfKitLayout_Cancellation_Beta1Calls_StillBind
 
       - id: PdfKitLayout-Deterministic
         title: The library shall give the same result for the same document and options.

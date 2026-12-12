@@ -38,12 +38,12 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
-  `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` and `Extract(PdfPage, CancellationToken)` honor a
-  cancellation token. `PdfPageText` has `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues`
-  (read-only list of `PdfExtractionIssue`), and `UnmappedGlyphCount`. `PdfLetter` is an immutable
-  record of the letter's text, codes, font, sizes, geometry, rendering mode, colors, marked content, replacement text,
-  and location, with `HasUnicode`. `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter`
-  (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000), and `MaxIssues` (1,000).
+  `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
+  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfExtractionIssue`),
+  and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
+  rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
+  has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
+  (16,000,000), and `MaxIssues` (1,000).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -66,8 +66,8 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `Extract(PdfPage, PdfImageExtractionOptions?)` returns a read-only list of `PdfPageImage`; the
   constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
-  the content. The overloads `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` and
-  `Extract(PdfPage, CancellationToken)` honor a cancellation token. `PdfPageImage` gives the source, names, dictionary,
+  the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
+  cancellation token. `PdfPageImage` gives the source, names, dictionary,
   parameters, masks, data, placement, bounds, location, and marked content, and `Decode()`.
   `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false).
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or

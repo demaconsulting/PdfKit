@@ -31,7 +31,7 @@ public class PdfStructureElementTests
                 .Object(110, "(A bar chart)"));
 
         // Act: read the elements
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var (figure, second, span) = (tree.Children[0], tree.Children[1], tree.Children[2]);
 
         // Assert: every entry of the first, the shared description, and nulls for the Span
@@ -66,7 +66,7 @@ public class PdfStructureElementTests
                 .Object(104, "<< /S /P >>"));
 
         // Act: read the elements
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.EnumerateElements().ToList();
 
         // Assert: own and effective languages
@@ -93,7 +93,7 @@ public class PdfStructureElementTests
                 .Object(103, $"<< /S /P /Pg {TaggedTestFile.PageRef(1)} /K [0 << /Type /MCR /MCID 5 /Pg {TaggedTestFile.PageRef(0)} >>] >>"));
 
         // Act: read the elements
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var root = Assert.Single(tree.Children);
         var (first, second) = ((PdfStructureElement)root.Kids[0], (PdfStructureElement)root.Kids[1]);
 
@@ -123,7 +123,7 @@ public class PdfStructureElementTests
                 .Object(120, "<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] >>"));
 
         // Act: read the kids
-        var link = Assert.Single(PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children);
+        var link = Assert.Single(PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children);
 
         // Assert: their types, values, parents, and positions
         Assert.IsType<PdfStructureElement>(link.Kids[0]);
@@ -157,7 +157,7 @@ public class PdfStructureElementTests
                 .Object(120, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] >>"));
 
         // Act: read the reference
-        var reference = Assert.IsType<PdfMarkedContentReference>(Assert.Single(Assert.Single(PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken).Children).Kids));
+        var reference = Assert.IsType<PdfMarkedContentReference>(Assert.Single(Assert.Single(PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Children).Kids));
 
         // Assert: the stream and its owner
         Assert.False(reference.IsInPageContent);
@@ -181,7 +181,7 @@ public class PdfStructureElementTests
             1);
 
         // Act: read the elements
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.Children;
 
         // Assert: standard types and heading levels
@@ -211,7 +211,7 @@ public class PdfStructureElementTests
                 .Object(111, "<< /Type /Namespace /NS (urn:example:book) /RoleMapNS << /Chapter [/Sect 110 0 R] >> >>"));
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.Children;
 
         // Assert: the namespaces, shared by identity; the standard types in and out of the PDF 2.0 namespace

@@ -118,22 +118,6 @@ public sealed class PdfLogicalStructure
         Read(document, options, CancellationToken.None);
 
     /// <summary>
-    ///     Reads the logical structure of a whole document with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="document">The document; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The logical structure; for an untagged document, no elements and an unusable verdict.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLogicalStructure Read(PdfDocument document, CancellationToken cancellationToken) =>
-        Read(document, null, cancellationToken);
-
-    /// <summary>
     ///     Reads the logical structure of a whole document, honoring a cancellation token.
     /// </summary>
     /// <remarks>
@@ -186,23 +170,6 @@ public sealed class PdfLogicalStructure
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     public static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null) =>
         ReadPage(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Reads the logical structure of one page with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="ReadPage(PdfPage, PdfLogicalReadingOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="page">A page of an open document; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The logical structure of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the page belongs to no document.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLogicalStructure ReadPage(PdfPage page, CancellationToken cancellationToken) =>
-        ReadPage(page, null, cancellationToken);
 
     /// <summary>
     ///     Reads the logical structure of one page, honoring a cancellation token.

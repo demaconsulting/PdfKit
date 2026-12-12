@@ -28,7 +28,7 @@ public class StructureSubsystemTests
             $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
             [TaggedTestFile.Tagged("P", 0, "Hello") + "foo\n"]);
         var page = document.Pages[0];
-        var tree = PdfStructureTree.Read(document, TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, TestContext.Current.CancellationToken);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
@@ -85,7 +85,7 @@ public class StructureSubsystemTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: read the tree
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var headingElement = tree.FindById("h-1");
         var cell = tree.Children[1];
 
@@ -136,10 +136,10 @@ public class StructureSubsystemTests
         structure.Mcid(structure.Element(root, "Figure", entries: new PdfDictionary { ["Alt"] = PdfString.FromText("Red square") }), 2);
         structure.Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: link the page
-        var content = PdfStructureContent.Link(tree, document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.Children[0].Elements.ToList();
 
         // Assert: the tree, each element's content, the artifact, and the untagged page number
@@ -198,10 +198,10 @@ public class StructureSubsystemTests
         structure.ParentTree(0, new PdfArray([link])).ParentTree(1, new PdfArray([note])).ParentTree(2, link);
         structure.Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: link the page and look the content up both ways
-        var content = PdfStructureContent.Link(tree, document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var (linkElement, noteElement) = (tree.Children[0].Elements.First(), tree.Children[0].Elements.Last());
         var letters = content.Text.Letters;
 
@@ -263,7 +263,7 @@ public class StructureSubsystemTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: read the logical structure
-        var logical = PdfLogicalStructure.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var elements = logical.EnumerateElements().ToList();
 
         // Assert: every type in tree order, the leaves' text, the heading level, and the figure's image and description
@@ -313,9 +313,9 @@ public class StructureSubsystemTests
         using var untagged = Build(tagged: false);
 
         // Act: read both documents and the tagged one's pages alone
-        var taggedStructure = PdfLogicalStructure.Read(tagged, cancellationToken: TestContext.Current.CancellationToken);
-        var untaggedStructure = PdfLogicalStructure.Read(untagged, cancellationToken: TestContext.Current.CancellationToken);
-        var secondPage = PdfLogicalStructure.ReadPage(tagged.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+        var taggedStructure = PdfLogicalStructure.Read(tagged, null, cancellationToken: TestContext.Current.CancellationToken);
+        var untaggedStructure = PdfLogicalStructure.Read(untagged, null, cancellationToken: TestContext.Current.CancellationToken);
+        var secondPage = PdfLogicalStructure.ReadPage(tagged.Pages[1], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: page 1 usable, page 2 not, the document not (6 of 14 letters); the untagged document has no elements
         Assert.Equal([true, false], taggedStructure.Pages.Select(page => page.IsUsable));
@@ -356,7 +356,7 @@ public class StructureSubsystemTests
             ["/StructParents 0"]);
 
         // Act: read with the defaults and with a budget of 50 nodes
-        var tree = PdfStructureTree.Read(document, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
         var budgeted = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 50 }, TestContext.Current.CancellationToken);
 
         // Assert: every defect reported, the depth cut at 256 levels, the tree truncated
@@ -383,13 +383,13 @@ public class StructureSubsystemTests
         using var fanOutDocument = TaggedTestFile.Open(
             $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K [{string.Join(' ', Enumerable.Repeat("0", 100_000))}] >> >>",
             [TaggedTestFile.Tagged("P", 0, "Shared")]);
-        var fanOutTree = PdfStructureTree.Read(fanOutDocument, cancellationToken: TestContext.Current.CancellationToken);
-        var fanOut = PdfStructureContent.Link(fanOutTree, fanOutDocument.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var fanOutTree = PdfStructureTree.Read(fanOutDocument, null, cancellationToken: TestContext.Current.CancellationToken);
+        var fanOut = PdfStructureContent.Link(fanOutTree, fanOutDocument.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one shared content list, counted once in the element's text
         Assert.Equal("Shared", fanOut.GetText(fanOutTree.Children[0]));
         Assert.Equal(100_000, fanOut.Coverage.ReferenceCount);
         Assert.Empty(fanOut.EmptyReferences);
-        Assert.Equal(PdfLogicalContentKind.Text, Assert.Single(PdfLogicalStructure.Read(fanOutDocument, cancellationToken: TestContext.Current.CancellationToken).Elements[0].Content).Kind);
+        Assert.Equal(PdfLogicalContentKind.Text, Assert.Single(PdfLogicalStructure.Read(fanOutDocument, null, cancellationToken: TestContext.Current.CancellationToken).Elements[0].Content).Kind);
     }
 }

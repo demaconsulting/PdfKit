@@ -2191,7 +2191,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(["From source", "From source/Ch1", "From source/Ch2@0"], ImportFeatureFixture.Outline(removed));
         Assert.Equal(["Third"], ImportFeatureFixture.FieldNames(removed));
         Assert.Equal(2, ImportFeatureFixture.StructureElementCount(removed));
-        var logical = PdfLogicalStructure.Read(removed, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(removed, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(logical.IsTagged);
         var page = Assert.Single(logical.Pages);
         Assert.True(page.IsUsable);

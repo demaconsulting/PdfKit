@@ -84,7 +84,7 @@ public class LayoutGeometryTests
     {
         // Arrange: "Hi" in 10-point Helvetica with the baseline at y = 700 on a Letter page (display y = 92)
         using var document = LayoutTestDocuments.Build(content => content.TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "Hi"));
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: project the letters
         var glyphs = LayoutGlyph.Project(document.Pages[0], letters, 1.0, TestContext.Current.CancellationToken);
@@ -551,7 +551,7 @@ public class LayoutGeometryTests
         using var document = LayoutTestDocuments.Build(content => content
             .TextLines(PdfStandardFont.Helvetica, 8, 40, 780, 11, [.. Enumerable.Repeat(line, 60)]));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         using var source = new CancellationTokenSource();

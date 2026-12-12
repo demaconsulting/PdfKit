@@ -305,7 +305,7 @@ public class PageFeatureEditorTests
         using var reopened = Reopen(target);
 
         // Assert: Part { Document { P, P } } reads back, the pages are usable, and the text is in the source's logical order (not the order of the import)
-        var logical = PdfLogicalStructure.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(logical.IsTagged);
         Assert.All(logical.Pages, page => Assert.True(page.IsUsable));
         Assert.All(logical.Pages, page => Assert.Equal(1.0, page.Coverage.TextCoverage));
@@ -332,7 +332,7 @@ public class PageFeatureEditorTests
         using var reopened = Reopen(target);
 
         // Assert: both pages usable; the link annotation is found through its element
-        var logical = PdfLogicalStructure.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, logical.Pages.Count);
         Assert.All(logical.Pages, page => Assert.True(page.IsUsable));
         var tree = logical.Tree;
@@ -501,16 +501,16 @@ public class PageFeatureEditorTests
     {
         // Arrange: a tagged document of three pages
         using var document = Reopen(BuildTaggedDocument(3));
-        var before = PdfLogicalStructure.Read(document, cancellationToken: TestContext.Current.CancellationToken).Tree.ElementCount;
+        var before = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Tree.ElementCount;
 
         // Act: move a page, then remove another
         document.MovePage(0, 2);
-        Assert.Equal(before, PdfLogicalStructure.Read(document, cancellationToken: TestContext.Current.CancellationToken).Tree.ElementCount);
+        Assert.Equal(before, PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken).Tree.ElementCount);
         document.RemovePage(0);
         using var reopened = Reopen(document);
 
         // Assert: one paragraph less, two pages, both usable, with their text
-        var logical = PdfLogicalStructure.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(before - 1, logical.Tree.ElementCount);
         Assert.Equal(2, logical.Pages.Count);
         Assert.All(logical.Pages, page => Assert.True(page.IsUsable));

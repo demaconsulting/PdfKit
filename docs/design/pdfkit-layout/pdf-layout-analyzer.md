@@ -67,8 +67,7 @@ occurrence, with the count, the font name, the first letter's location, and `Pdf
 
 ### Key Methods
 
-**Analyze(document, options, cancellationToken)** (the overload without a token passes `CancellationToken.None`;
-the shorthand `Analyze(document, cancellationToken)` passes null options):
+**Analyze(document, options, cancellationToken)** (the overload without a token passes `CancellationToken.None`):
 
 1. Validate the options; resolve the page list (`PageList`: all pages, or the requested ones, each in range and given
    once); throw `OperationCanceledException` when the token is already cancelled, before any work.

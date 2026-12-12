@@ -122,22 +122,6 @@ public static class PdfLayoutAnalyzer
         Analyze(document, options, CancellationToken.None);
 
     /// <summary>
-    ///     Analyzes the layout of the pages of a document with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="document">The document; must not be null and must be open.</param>
-    /// <param name="cancellationToken">The token that cancels the analysis.</param>
-    /// <returns>The layout of all pages, in page order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutDocument Analyze(PdfDocument document, CancellationToken cancellationToken) =>
-        Analyze(document, null, cancellationToken);
-
-    /// <summary>
     ///     Analyzes the layout of the pages of a document, honoring a cancellation token.
     /// </summary>
     /// <remarks>
@@ -250,25 +234,6 @@ public static class PdfLayoutAnalyzer
         AnalyzePage(document, pageIndex, options, CancellationToken.None);
 
     /// <summary>
-    ///     Analyzes the layout of one page of a document with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> with null
-    ///     options.
-    /// </remarks>
-    /// <param name="document">The document; must not be null and must be open.</param>
-    /// <param name="pageIndex">The zero-based index of the page; must be a page of the document.</param>
-    /// <param name="cancellationToken">The token that cancels the analysis.</param>
-    /// <returns>The layout of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="pageIndex"/> is out of range.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, CancellationToken cancellationToken) =>
-        AnalyzePage(document, pageIndex, null, cancellationToken);
-
-    /// <summary>
     ///     Analyzes the layout of one page of a document, honoring a cancellation token.
     /// </summary>
     /// <remarks>
@@ -327,47 +292,6 @@ public static class PdfLayoutAnalyzer
         IReadOnlyList<PdfPageImage>? images = null,
         PdfLayoutOptions? options = null) =>
         AnalyzeLetters(page, letters, images, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Analyzes the layout of letters a caller has already extracted from a page, with the default options,
-    ///     honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for
-    ///     <see cref="AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
-    ///     with no images and null options.
-    /// </remarks>
-    /// <param name="page">The page the letters come from; must not be null.</param>
-    /// <param name="letters">The letters in content order; must not be null or hold null.</param>
-    /// <param name="cancellationToken">The token that cancels the analysis.</param>
-    /// <returns>The layout of the page, with <see cref="PdfLayoutSource.Geometry"/> as its source.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/>, <paramref name="letters"/>, or a letter is null.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters, CancellationToken cancellationToken) =>
-        AnalyzeLetters(page, letters, null, null, cancellationToken);
-
-    /// <summary>
-    ///     Analyzes the layout of letters and images a caller has already extracted from a page, with the default
-    ///     options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for
-    ///     <see cref="AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
-    ///     with null options.
-    /// </remarks>
-    /// <param name="page">The page the letters come from; must not be null.</param>
-    /// <param name="letters">The letters in content order; must not be null or hold null.</param>
-    /// <param name="images">The images of the page, or null for none; must not hold null.</param>
-    /// <param name="cancellationToken">The token that cancels the analysis.</param>
-    /// <returns>The layout of the page, with <see cref="PdfLayoutSource.Geometry"/> as its source.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/>, <paramref name="letters"/>, a letter, or an image is null.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutPage AnalyzeLetters(
-        PdfPage page,
-        IReadOnlyList<PdfLetter> letters,
-        IReadOnlyList<PdfPageImage>? images,
-        CancellationToken cancellationToken) =>
-        AnalyzeLetters(page, letters, images, null, cancellationToken);
 
     /// <summary>
     ///     Analyzes the layout of letters (and images) a caller has already extracted from a page, by geometry,

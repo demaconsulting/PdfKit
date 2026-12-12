@@ -126,21 +126,6 @@ public sealed class PdfImageExtractor : PdfContentDevice
         Extract(page, options, CancellationToken.None);
 
     /// <summary>
-    ///     Lists the images of a page with the default options, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     Shorthand for <see cref="Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/> with null options.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="cancellationToken">The token that cancels the listing.</param>
-    /// <returns>The drawn images in content order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, CancellationToken cancellationToken) =>
-        Extract(page, null, cancellationToken);
-
-    /// <summary>
     ///     Lists the images of a page, honoring a cancellation token.
     /// </summary>
     /// <remarks>

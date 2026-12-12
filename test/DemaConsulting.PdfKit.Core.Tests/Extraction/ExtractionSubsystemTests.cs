@@ -37,7 +37,7 @@ public class ExtractionSubsystemTests
         var images = new PdfImageExtractor(page);
 
         // Act: extract the text, and list the images with an interpreter of its own
-        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         new PdfContentInterpreter(images).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the text pass reports the unmapped glyphs of the font, the unknown operator, and the missing resource
@@ -109,8 +109,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images
-        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
-        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text in content order with no space between the two lines; Helvetica's H is 0.722 em wide
         Assert.Equal("HelloGr\u00FC\u00DFe", text.Text);
@@ -151,7 +151,7 @@ public class ExtractionSubsystemTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the run's text once; three letters, all in one replacement span, advancing along the baseline
         Assert.Equal(Shaped, text.Text);
@@ -180,8 +180,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images
-        var letter = Assert.Single(PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters);
-        var image = Assert.Single(PdfImageExtractor.Extract(page, TestContext.Current.CancellationToken));
+        var letter = Assert.Single(PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters);
+        var image = Assert.Single(PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken));
 
         // Assert: upright text runs up the display (270 degrees); bounds are the display images of page-space bounds:
         // display x = 700 - y and display y = 550 - x
@@ -213,7 +213,7 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list every image
-        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
         var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
 
         // Assert: the form's text twice and the invisible text; the form's image twice, the inline image, and the
@@ -260,8 +260,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images with the default options
-        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
-        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: every letter's text cut to 256 Bs; the text truncated near the default limit of 16,000,000
         var limit = PdfTextExtractionOptions.Default.MaxTextLength;
@@ -304,7 +304,7 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: list the images with the default options
-        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: 50,000 draws of the XObject sharing one filter list, refused when decoded; 50,000 inline draws
         // sharing the parameters of the two inline image operations

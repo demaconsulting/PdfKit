@@ -613,7 +613,7 @@ public partial class PdfKitCoreTests
         // of 100,000 bytes, and list the images with the defaults
         var operandPage = document.Pages[3];
         var byContent = Run(operandPage, new PdfInterpreterOptions { MaxContentValues = 20_000, MaxContentBytes = 100_000 });
-        var operandImages = PdfImageExtractor.Extract(operandPage, cancellationToken: TestContext.Current.CancellationToken);
+        var operandImages = PdfImageExtractor.Extract(operandPage, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the 100 inline images share one parameter dictionary, and the 100 lines one dash pattern of 1,024
         // lengths (the long dash arrays ignored) with the graphics state's line width
@@ -641,8 +641,8 @@ public partial class PdfKitCoreTests
         // Act: on the fifth page, run with a font limit of 6 MiB, and extract the text and the images with the defaults
         var fontPage = document.Pages[4];
         var byFonts = Run(fontPage, new PdfInterpreterOptions { MaxFontBytes = 6 * 1024 * 1024 });
-        var fontText = PdfTextExtractor.Extract(fontPage, cancellationToken: TestContext.Current.CancellationToken);
-        var fontImages = PdfImageExtractor.Extract(fontPage, cancellationToken: TestContext.Current.CancellationToken);
+        var fontText = PdfTextExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
+        var fontImages = PdfImageExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit;
         // G's copy does not fit, is reported once naming the limit, and shows its codes through its encoding; with
@@ -681,7 +681,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text of the page
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the plain text joins the three strings in content order without inserting anything
         Assert.Equal("Total:Gr\u00FC\u00DFe \u20AC5fine", text.Text);
@@ -717,7 +717,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet." + fixture));
 
         // Act: extract the text of its page
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text, one letter per character, each with a box of positive height (fonts without /Widths
         // give glyphs no width: widths are not read from font programs)
@@ -737,7 +737,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet.text-composite-truetype-identity-h.pdf"));
 
         // Act: extract the letters
-        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: "H" at (10, 20), "O" 42 points to the right, both with their CIDs
         Assert.Equal((10.0, 20.0), letters[0].Origin);
@@ -761,7 +761,7 @@ public partial class PdfKitCoreTests
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
         var page = document.Pages[0];
-        var letter = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters.First(found => found.Text == "D");
+        var letter = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters.First(found => found.Text == "D");
 
         // Act: remove the letter's operation, store the operations, save, and reopen
         var operations = page.GetContentOperations();
@@ -773,7 +773,7 @@ public partial class PdfKitCoreTests
         // Assert: the removed operation showed the letter; the saved page shows only "Keep"
         Assert.Equal(PdfContentScopeKind.Page, letter.Location.Scope.Kind);
         Assert.Equal("Tj", removed.Operator);
-        Assert.Equal("Keep", PdfTextExtractor.Extract(saved.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Text);
+        Assert.Equal("Keep", PdfTextExtractor.Extract(saved.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Text);
     }
 
     /// <summary>
@@ -801,7 +801,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text, with and without applying replacement text
-        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: each replacement once; one letter per glyph, in two spans, with the glyphs' own text kept
@@ -837,8 +837,8 @@ public partial class PdfKitCoreTests
 
         // Act: list the images
         var builtImages = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
-        var singleImage = Assert.Single(PdfImageExtractor.Extract(single.Pages[0], TestContext.Current.CancellationToken));
-        var combinedImage = Assert.Single(PdfImageExtractor.Extract(combined.Pages[0], TestContext.Current.CancellationToken));
+        var singleImage = Assert.Single(PdfImageExtractor.Extract(single.Pages[0], null, TestContext.Current.CancellationToken));
+        var combinedImage = Assert.Single(PdfImageExtractor.Extract(combined.Pages[0], null, TestContext.Current.CancellationToken));
 
         // Assert: the PNG's samples after its Flate filter and predictor, the soft mask of the transparent pixels,
         // and the JPEG's bytes; nothing undrawn
@@ -875,7 +875,7 @@ public partial class PdfKitCoreTests
 
         // Act: read the display geometry and extract the letter
         var fixturePage = rotated.Pages[0];
-        var letter = Assert.Single(PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters);
+        var letter = Assert.Single(PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters);
 
         // Assert: the fixture displays 100 wide and 200 tall, with the page-space origin at the top left
         Assert.Equal((100.0, 200.0), (fixturePage.DisplayWidth, fixturePage.DisplayHeight));
@@ -908,7 +908,7 @@ public partial class PdfKitCoreTests
         var token = TestContext.Current.CancellationToken;
 
         // Act: extract the page, and again with a text limit that cuts it short
-        var text = PdfTextExtractor.Extract(page, cancellationToken: token);
+        var text = PdfTextExtractor.Extract(page, null, token);
         var cut = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 2 }, token);
 
         // Assert: the unknown operator and the font's unmapped glyphs are reported, and the letters tell which glyphs
@@ -945,15 +945,76 @@ public partial class PdfKitCoreTests
         var live = TestContext.Current.CancellationToken;
 
         // Act / Assert: every entry point throws the cancellation for the cancelled token
-        Assert.Throws<OperationCanceledException>(() => PdfTextExtractor.Extract(page, cancelled.Token));
-        Assert.Throws<OperationCanceledException>(() => PdfImageExtractor.Extract(page, cancelled.Token));
-        Assert.Throws<OperationCanceledException>(() => PdfStructureTree.Read(document, cancelled.Token));
-        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, cancelled.Token));
-        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.ReadPage(page, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfTextExtractor.Extract(page, null, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfImageExtractor.Extract(page, null, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfStructureTree.Read(document, null, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, null, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.ReadPage(page, null, cancelled.Token));
 
         // Assert: the same calls with a live token give the page's content
-        Assert.Equal("Hi", PdfTextExtractor.Extract(page, live).Text);
-        Assert.Single(PdfImageExtractor.Extract(page, live));
-        Assert.False(PdfStructureTree.Read(document, live).IsPresent);
+        Assert.Equal("Hi", PdfTextExtractor.Extract(page, null, live).Text);
+        Assert.Single(PdfImageExtractor.Extract(page, null, live));
+        Assert.False(PdfStructureTree.Read(document, null, live).IsPresent);
+    }
+
+    /// <summary>
+    ///     Proves that the cancellation overloads did not break any call that compiled against 0.1.0-beta.1: each
+    ///     method that gained a token overload still binds a <c>default</c> or <c>null</c> argument to its trailing
+    ///     optional parameter, which would fail to compile if a token overload made the call ambiguous. The calls are
+    ///     compiled; only those that are safe to run on a one-page document are run.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Cancellation_Beta1Calls_StillBind()
+    {
+        // Arrange: a one-page document and a text extractor to use as a device
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (Hi) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var page = document.Pages[0];
+        var interpreter = new PdfContentInterpreter(new PdfTextExtractor(page));
+        IReadOnlyList<PdfContentOperation> operations = [];
+
+        // Act: bind every beta.1 signature with default and null for the trailing optional parameter. The analyzer that
+        // asks for a cancellation token is switched off because passing none is exactly what is being proven.
+#pragma warning disable xUnit1051 // Calls without a token are the point: they are the 0.1.0-beta.1 call shapes
+        var runnable = new Action[]
+        {
+            () => PdfTextExtractor.Extract(page),
+            () => PdfTextExtractor.Extract(page, null),
+            () => PdfTextExtractor.Extract(page, default),
+            () => PdfImageExtractor.Extract(page),
+            () => PdfImageExtractor.Extract(page, null),
+            () => PdfImageExtractor.Extract(page, default),
+            () => PdfStructureTree.Read(document),
+            () => PdfStructureTree.Read(document, null),
+            () => PdfStructureTree.Read(document, default),
+            () => PdfLogicalStructure.Read(document),
+            () => PdfLogicalStructure.Read(document, null),
+            () => PdfLogicalStructure.Read(document, default),
+            () => PdfLogicalStructure.ReadPage(page),
+            () => PdfLogicalStructure.ReadPage(page, null),
+            () => PdfLogicalStructure.ReadPage(page, default),
+            () => PdfStructureContent.Link(PdfStructureTree.Read(document), page),
+            () => PdfStructureContent.Link(PdfStructureTree.Read(document), page, null),
+            () => PdfStructureContent.Link(PdfStructureTree.Read(document), page, default),
+            () => interpreter.Run(page),
+            () => interpreter.Run(page, PdfMatrix.Identity),
+        };
+        var compileOnly = new Action[]
+        {
+            () => interpreter.Run(page, default),
+            () => interpreter.Run(operations, null, document, default),
+            () => interpreter.RunForm(null!, document, default),
+        };
+#pragma warning restore xUnit1051
+
+        // Assert: the calls that are safe to run do not throw, and the rest bound
+        foreach (var call in runnable)
+        {
+            call();
+        }
+
+        Assert.Equal(3, compileOnly.Length);
     }
 }

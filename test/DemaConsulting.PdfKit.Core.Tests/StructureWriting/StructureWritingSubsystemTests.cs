@@ -69,8 +69,8 @@ public class StructureWritingSubsystemTests
         using var reopened = PdfDocument.Open(built.ToArray());
 
         // Act
-        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
-        var linked = PdfStructureContent.Link(tree, reopened.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var noteElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Note");
 
         // Assert: both content references resolve to letters of their elements, nothing is unreferenced or reported
@@ -111,7 +111,7 @@ public class StructureWritingSubsystemTests
         using var reopened = PdfDocument.Open(target.ToArray());
 
         // Assert: three pages, each with its own parent tree key, and their text found through the elements
-        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(tree.IsUsable);
         Assert.Equal(3, reopened.PageCount);
         var keys = reopened.Pages.Select(item => Assert.IsType<PdfInteger>(item.Dictionary["StructParents"]).Value).ToList();
@@ -121,10 +121,10 @@ public class StructureWritingSubsystemTests
         Assert.Equal(3, paragraphs.Count);
         for (var index = 0; index < 3; index++)
         {
-            Assert.Equal(expected[index], PdfStructureContent.Link(tree, reopened.Pages[index], cancellationToken: TestContext.Current.CancellationToken).GetText(paragraphs[index]).Trim());
+            Assert.Equal(expected[index], PdfStructureContent.Link(tree, reopened.Pages[index], null, cancellationToken: TestContext.Current.CancellationToken).GetText(paragraphs[index]).Trim());
         }
 
-        Assert.All(reopened.Pages, item => Assert.Equal(0, PdfStructureContent.Link(tree, item, cancellationToken: TestContext.Current.CancellationToken).Coverage.UnreferencedLetterCount));
+        Assert.All(reopened.Pages, item => Assert.Equal(0, PdfStructureContent.Link(tree, item, null, cancellationToken: TestContext.Current.CancellationToken).Coverage.UnreferencedLetterCount));
     }
 
     /// <summary>
@@ -176,7 +176,7 @@ public class StructureWritingSubsystemTests
         }
 
         using var reopened = PdfDocument.Open(document.ToArray());
-        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the remaining ids are found, a removed one is not, and the first root object, no longer needed, is emptied
         Assert.NotEqual(before, treeRoot["IDTree"]);
@@ -224,7 +224,7 @@ public class StructureWritingSubsystemTests
         // Act
         var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
         using var reopened = PdfDocument.Open(updated);
-        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(updated.AsSpan().StartsWith(original));
