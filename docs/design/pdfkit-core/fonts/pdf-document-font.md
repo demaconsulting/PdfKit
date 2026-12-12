@@ -11,9 +11,11 @@ program only for what maps codes to glyphs (built-in encodings, charsets, charac
 the font abstraction of text extraction and content interpretation, and it is not a `PdfFont`, because it cannot show
 new text.
 
-Source files (all in `src/DemaConsulting.PdfKit.Core/Fonts/`): `PdfDocumentFont.cs` (loading, codes, text, CIDs,
+Source files (all in `src/DemaConsulting.PdfKit.Core/Fonts/`): `PdfDocumentFont.cs` (loading, codes, text,
+`GetUnmappedReason`, CIDs,
 glyph IDs), `PdfDocumentFont.Simple.cs` (encoding of simple fonts), `PdfDocumentFont.Composite.cs` (descendant
-CIDFont, encoding CMap, CIDToGIDMap), `PdfDocumentFont.Type3.cs`, `PdfDocumentFont.Widths.cs`,
+CIDFont, encoding CMap, CIDToGIDMap, character collection description), `PdfDocumentFont.Type3.cs`,
+`PdfDocumentFont.Widths.cs`,
 `PdfDocumentFont.Programs.cs` (embedded programs: built-in encodings, glyph IDs, program text, advances),
 `PdfDocumentFont.Streams.cs` (the font-stream size limits and the `StreamCache`), and the value types
 `PdfDocumentFontKind.cs`, `PdfFontDescriptor.cs`, `PdfFontProgram.cs`, `PdfFontProgramKind.cs`, and
@@ -146,6 +148,16 @@ space values are multiplied by 0.001, or by the font matrix's `A` for Type 3 fon
 **GetVerticalMetrics(code)**: the CID's `/W2` values divided by 1000, else (`DW2[1]`, half the width, `DW2[0]`) /
 1000.
 
+**GetUnmappedReason()**: a short explanation, for diagnostics, of why codes of this font have no Unicode text; never
+null or empty, never throws. It answers by inspecting the font, not a code: `the ToUnicode map has no entry for these
+codes`
+when the font has a ToUnicode map; for a simple font `no ToUnicode map, and the encoding and glyph names give no text
+for these codes`; for a composite font `CID font without ToUnicode`, or, when the encoding CMap is a predefined CMap
+the library does not have, `CID font without ToUnicode; predefined CMap UniJIS-UCS2-H (character collection
+Adobe-Japan1) is not available` (naming the CMap and, when its descendant font's `/CIDSystemInfo` gives both
+`/Registry` and `/Ordering`, the character collection, read lazily by the private `DescribeCharacterCollection` through
+`ResolveDescendant`; a `PdfException` from a damaged entry only drops the collection from the text).
+
 **GetType3CharProc(code)**: the `/CharProcs` stream named by the code's glyph name; null when absent or unreadable.
 
 **PdfFontDescriptor.Read** (internal) and **PdfFontProgram.Find** (internal) read the descriptor and locate the
@@ -167,7 +179,8 @@ and without its encoding CMap it uses Identity-H. Memory and time are bounded: e
 size limit, the CMap parser keeps at most one entry's operands, and with a budget the streams of all fonts loaded with
 one cache decode to at most the budget, a shared stream once. The program readers never
 throw for malformed program data; their defects are copied into the warnings. Malformed entries of the wrong type are
-recorded as warnings without exceptions. `ReadCode` throws `ArgumentException` for an empty span. `GetType3CharProc`
+recorded as warnings without exceptions. `ReadCode` throws `ArgumentException` for an empty span. `GetUnmappedReason`
+never throws (an unreadable `/CIDSystemInfo` only drops the character collection from its text). `GetType3CharProc`
 returns null when the stream cannot be read. `PdfFontProgram.GetData` propagates the decoding exceptions of `PdfStream`
 (including `PdfFormatException` beyond 64 MiB) because the caller asked for the data explicitly. A font is immutable
 after loading and thread-safe; a `StreamCache` is used by one thread at a time.
@@ -196,5 +209,6 @@ after loading and thread-safe; a `StreamCache` is used by one thread at a time.
 - **PdfContentInterpreter** (Interpretation subsystem) — loads the fonts content selects (or `Fallback`) through its
   `StreamCache` with the run's font budget (`PdfInterpreterOptions.MaxFontBytes`), splits shown
   strings into codes, and reports each code's text, CID, glyph ID, glyph name, widths, and Type 3 glyph procedure.
-- **PdfTextExtractor** (Extraction subsystem) — letters carry the decoded font; **PdfImageExtractor** reads the
+- **PdfTextExtractor** (Extraction subsystem) — letters carry the decoded font, its `Warnings` are reported as issues,
+  and `GetUnmappedReason()` explains the glyphs without Unicode text; **PdfImageExtractor** reads the
   resources of Type 3 glyph procedures.

@@ -20,7 +20,7 @@ package PdfKitCore_PdfStructureTree {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfStructureTree {
-        doc /* The public entry point of the structure subsystem: reads a document's mark information and its structure tree with a bounded walk without recursion (cycles cut, shared elements read once, depth and node limits, truncation and issues reported, at most 1,024 issues kept), the page and language inherited as each node is built, the role map, namespaces, and next parent tree key; enumerates elements in tree order; resolves standard types and class attributes; finds elements by identifier through the ID tree and from page, form, annotation, letter, and image content through the parent tree, read once; judges usability; and classifies extracted content by its innermost artifact or MCID sequence into keys of the content stream that owns it. */
+        doc /* The public entry point of the structure subsystem: reads a document's mark information and its structure tree with a bounded walk without recursion (cycles cut, shared elements read once, depth and node limits, truncation and issues reported, at most 1,024 issues kept), the page and language inherited as each node is built, the role map, namespaces, and next parent tree key; enumerates elements in tree order; resolves standard types and class attributes; finds elements by identifier through the ID tree and from page, form, annotation, letter, and image content through the parent tree, read once; judges usability; and classifies extracted content by its innermost artifact or MCID sequence into keys of the content stream that owns it; and overloads that honor a cancellation token by throwing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (

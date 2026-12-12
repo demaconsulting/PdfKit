@@ -91,3 +91,24 @@ sections:
                   Invalid calls are programming errors that must fail at once.
                 tests:
                   - PdfLogicalStructure_Read_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfLogicalStructure-Issues
+                title: >-
+                  The PdfLogicalStructure unit shall give each logical page the extraction issues of its page and the
+                  number of its glyphs without Unicode text, and an empty list for a page without problems.
+                justification: |
+                  Callers that read a document through its structure must be able to tell, per page, whether its text is
+                  complete and readable.
+                tests:
+                  - PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount
+
+              - id: PdfKitCore-PdfLogicalStructure-Cancellation
+                title: >-
+                  The PdfLogicalStructure unit shall, when given a cancellation token, throw the standard cancellation
+                  exception for a token that is already cancelled when reading a document or a page, and honor a token
+                  cancelled between pages or during the read of a page.
+                justification: |
+                  Reading every page of a large document is long work; callers with deadlines must be able to abandon
+                  it.
+                tests:
+                  - PdfLogicalStructure_Read_PreCancelledToken_Throws

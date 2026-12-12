@@ -23,6 +23,7 @@ N/A - standard test environment.
 - The usability verdict holds for good, suspect, empty, and truncated trees.
 - Cycles, shared elements, deep nesting, node budgets, and damaged kids are cut, skipped, and reported with their kind.
 - Invalid arguments and a disposed document are refused.
+- A cancelled token stops the read with `OperationCanceledException`.
 
 #### Test Scenarios
 
@@ -87,3 +88,7 @@ with a `/Pg` that is not a page gives two page issues; the last good MCID is rea
 
 **PdfStructureTree_Read_InvalidArguments_Throw** (error path): null arguments, limits of 0, and a disposed document
 throw the documented exceptions. This scenario is tested by `PdfStructureTree_Read_InvalidArguments_Throw`.
+
+**PdfStructureTree_Read_PreCancelledToken_Throws** (error path): with a token that is already cancelled, `Read` throws
+`OperationCanceledException`, and with a token that is not cancelled it reads the tree. This scenario is tested by
+`PdfStructureTree_Read_PreCancelledToken_Throws`.

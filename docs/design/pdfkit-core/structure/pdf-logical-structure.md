@@ -33,7 +33,10 @@ group), `Image`, `Annotation`, `PageIndex` (-1 for elements), and `Source` (the 
 `PdfLogicalPage` (public sealed class): `PageIndex`, `Coverage`, `IsUsable` (`Tree.IsUsable`, the page's text
 extraction not truncated, the page's text
 coverage at least `MinimumCoverage`, and, when the page has references, at least one that found content; the internal
-`IsCovered` applies the last two to a page or to the summed coverage), `IsTruncated` (the page's text extraction), and,
+`IsCovered` applies the last two to a page or to the summed coverage), `IsTruncated` (the page's text extraction),
+`Issues` (the extraction issues of the page's content: `PdfStructureContent.Issues`; structure-tree issues are the
+document's, in `Tree.Issues`), `UnmappedGlyphCount` (the page's text extraction's, `PdfPageText.UnmappedGlyphCount`),
+and,
 only with `IncludeArtifacts`,
 `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`, and `UnreferencedAnnotations`.
 
@@ -42,10 +45,14 @@ only with `IncludeArtifacts`,
 
 #### Key Methods
 
-**Read(document, options)** and **ReadPage(page, options)**: validate the options, read the tree, and build:
+**Read(document, options)** and **ReadPage(page, options)**: run the overloads with `CancellationToken.None`;
+**Read(document, cancellationToken)** and **ReadPage(page, cancellationToken)** run them with null options. The
+overloads **Read(document, options, cancellationToken)** and **ReadPage(page, options, cancellationToken)** validate
+the options, read the tree with the token (`PdfStructureTree.Read(document, options.Structure, cancellationToken)`),
+and build, polling the token between pages and passing it to each `Link`:
 
-1. Link each page read with `PdfStructureContent.Link`, in page order, exactly once (never in the tree's order, which a
-   hostile tree could make alternate between pages), and create its `PdfLogicalPage`.
+1. Link each page read with `PdfStructureContent.Link` (with the token), in page order, exactly once (never in the
+   tree's order, which a hostile tree could make alternate between pages), and create its `PdfLogicalPage`.
 2. Mirror the tree with an explicit stack. A root element, and each element kid, is created when its parent is
    processed, its `Element` item added to the parent's content in kid order; when it comes off the stack its kids are
    read: element kids become items and are pushed; a reference kid whose page was read adds the content it owns on that
@@ -67,7 +74,9 @@ Never throws for malformed structure or content (the tree and the linking report
 `ArgumentNullException`; a negative text limit, a minimum coverage outside 0 to 1 (or NaN), and out-of-range structure
 options throw `ArgumentOutOfRangeException`; invalid text options throw the extractor's `ArgumentException`; a page that
 belongs to no document throws `ArgumentException`; `ObjectDisposedException` and the `PdfFormatException` of a catalog
-or page tree that cannot be loaded propagate. Reading is not thread-safe (it loads objects); the result may be read from
+or page tree that cannot be loaded propagate; `OperationCanceledException` propagates when the token is cancelled
+(before the tree is read, while it is read, between pages, or while a page is extracted), with no partial result and no
+issue. Reading is not thread-safe (it loads objects); the result may be read from
 several threads.
 
 Work is bounded: each page is extracted once within the extractors' limits; the tree is read within its limits; the

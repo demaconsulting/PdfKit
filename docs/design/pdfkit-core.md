@@ -64,7 +64,9 @@ thirteen subsystems and one unit:
   plain text in content order with `/ActualText` applied once per span, and lists the images the page draws (image
   XObjects and inline images, once per draw, with placement, parameters, masks, and data decoded through the
   general-purpose filters only), optionally with the image resources never drawn; it decodes no pixels, converts no
-  colors, and does not group letters into words or lines
+  colors, and does not group letters into words or lines; it reports what it could not read or had to cut short as
+  extraction issues (content and font defects, glyphs without Unicode text, limits) instead of hiding it, and honors a
+  cancellation token
 - **Structure Subsystem**: Reads the logical structure of tagged documents: the mark information, the structure tree
   of elements in logical order with standard types resolved through the role maps, properties, inherited languages and
   pages, and attributes; links the tree to each page's extracted letters, images, and annotations in both directions,
@@ -190,7 +192,8 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`,
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
 `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
-`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfImageExtractor`, `PdfPageImage`,
+`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfExtractionIssue`,
+`PdfExtractionIssueKind`, `PdfExtractionIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`,
 `PdfPageImageSource`, and `PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`,
 `PdfStructureReadOptions`, `PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`,
 `PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`,
@@ -259,9 +262,11 @@ The system exposes the following public API to external consumers:
   `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`; `PdfContentParser` (`ReadOperations`, `Issues`,
   and the static `Parse` overloads), `PdfContentOperation` (`Operator`, `Operands`, `IsInlineImage`,
   `InlineImageParameters`, `InlineImageData`, `GetExpandedInlineImageParameters`, `Offset`, `CreateInlineImage`,
-  `Serialize`), `PdfContentIssue` (with `Location`), and `PdfContentIssueKind`
+  `Serialize`), `PdfContentIssue` (with `Location`, and the font and limit context `Font`, `FontResourceName`,
+  `LimitName`, and `LimitValue` that the interpreter sets), and `PdfContentIssueKind`
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
-  `Run` for an operation list, `Options`), `PdfInterpreterOptions` (`SkipInvisibleText`, `InterpretType3Glyphs`,
+  `Run` for an operation list, each also with a trailing `CancellationToken`, and `Options`), `PdfInterpreterOptions`
+  (`SkipInvisibleText`, `InterpretType3Glyphs`,
   `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`,
   `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`),
   `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
@@ -269,21 +274,31 @@ The system exposes the following public API to external consumers:
   `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`, and the protected `RequestStop`), the event values,
   scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
   and `PdfPathSegmentKind`
-- **Extraction**: `PdfTextExtractor` (`Extract`, `GetResult`, a content device), `PdfTextExtractionOptions`
-  (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`), `PdfPageText` (`Letters`, `Text`), `PdfLetter`
-  (text, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked content, replacement
-  text, location), `PdfImageExtractor` (`Extract`, `GetResult`, a content device), `PdfImageExtractionOptions`
+- **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device),
+  `PdfTextExtractionOptions` (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`,
+  `MaxIssues`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`, `UnmappedGlyphCount`), `PdfLetter`
+  (text, `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked
+  content, replacement text, location), `PdfExtractionIssue` (`Kind`, `Severity`, `Message`, and optional page,
+  location,
+  font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`,
+  `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
+  `PdfImageExtractionOptions`
   (`IncludeUndrawnImages`), `PdfPageImage` (source, names, parameters, masks, data, `Decode`, placement, bounds,
   location), and `PdfPageImageSource`
-- **Structure**: `PdfStructureTree` (`Read`, `MarkInfo`, `IsPresent`, `IsTagged`, `Children`, `RoleMap`, `Namespaces`,
+- **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
+  `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
   `FindById`, `FindElement`), `PdfStructureReadOptions` (`MaxDepth`, `MaxNodes`), `PdfStructureElement` (types, kids,
   properties, inherited values, attributes and typed standard attributes), `PdfMarkedContentReference`,
-  `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent` (`Link`, content of
-  references and elements, text, reverse lookups, `Artifacts`, unreferenced content, `EmptyReferences`, `Coverage`),
-  `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure` (`Read`, `ReadPage`, `Elements`, `Pages`, `Coverage`,
+  `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent` (`Link`, also with a
+  `CancellationToken`, content of
+  references and elements, text, reverse lookups, `Artifacts`, unreferenced content, `EmptyReferences`, `Coverage`,
+  `Issues`),
+  `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure` (`Read`, `ReadPage`, also with a `CancellationToken`,
+  `Elements`, `Pages`, `Coverage`,
   `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`, `Content`, `GetText`),
-  `PdfLogicalContent`, `PdfLogicalPage`, and `PdfLogicalReadingOptions` (`MaxTextLength`, `MinimumCoverage`,
+  `PdfLogicalContent`, `PdfLogicalPage` (with `Issues` and `UnmappedGlyphCount`), and `PdfLogicalReadingOptions`
+  (`MaxTextLength`, `MinimumCoverage`,
   `IncludeArtifacts`)
 - **Structure writing**: `PdfDocument.StructureBuilder`, `PdfStructureBuilder` (`BeginElement` of a standard or a custom
   type, `DefineClass`, `Language`, `DisplayDocumentTitle`, `TabOrderFollowsStructure`, `UntaggedContent`,
@@ -320,7 +335,7 @@ The system exposes the following public API to external consumers:
 | `PdfDocumentFont` lookups | Outbound | Codes, text, CIDs, glyph IDs, widths, descriptor, program | Thread-safe |
 | `PdfContentInterpreter` runs | Inbound | A page, a form XObject, or operations | Not thread-safe; bounded |
 | `PdfContentDevice` events | Outbound | Located drawing events and issues | In content order |
-| `PdfTextExtractor.Extract` | Outbound | Letters and content-order text of a page | Never throws for content |
+| `PdfTextExtractor.Extract` | Outbound | Letters, content-order text, and issues of a page | Never throws for content |
 | `PdfImageExtractor.Extract` | Outbound | Images drawn by a page, data decoded on request | Never throws for content |
 | `PdfDocument.GetXmpMetadata` | Outbound | XMP metadata as text or `XDocument` | DTDs refused; no resolver |
 | `PdfDocument.SetXmpMetadata` | Inbound | Well-formed XML text or `XDocument` | Stored uncompressed UTF-8 |
@@ -424,8 +439,10 @@ not segregated items.
    by `PdfPage.DisplayTransform`, and its text (or the outermost `/ActualText` span's replacement, once) is appended to
    the plain text; each image painted becomes a page image with its parameters and placement, inline color space
    names resolved through the resources of the drawing content
-4. **Output**: `PdfPageText` (letters and text) or the list of `PdfPageImage` (then the undrawn image resources when
-   asked); `PdfPageImage.Decode` undoes the general-purpose filters on request
+4. **Output**: `PdfPageText` (letters, text, and the extraction issues with the unmapped glyph count) or the list of
+   `PdfPageImage` (then the undrawn image resources when asked; the issues are read from the image extractor);
+   `PdfPageImage.Decode` undoes the general-purpose filters on request. With a cancellation token the interpreter polls
+   it while it runs, and a cancelled extraction throws `OperationCanceledException` instead of returning a result
 
 **Structure path:**
 
@@ -543,6 +560,10 @@ not segregated items.
   positions of written values, so that the signing step can build on the reader and writer
 - **Output fidelity**: Saved files are read back by the library's own reader as a check; output is deterministic for
   the same document on the same runtime (only the platform compressor may differ between .NET versions)
+- **Diagnostics and cancellation**: Extraction never fails for malformed content, so it reports what it could not read
+  or had to cut short as `PdfExtractionIssue` values (bounded by an issue limit, with limits always reported); the
+  overloads that take a `CancellationToken` (interpreter runs, extraction, structure reading and linking) end a long
+  run with `OperationCanceledException` and no partial result, and cancellation is never reported as an issue
 
 ### Platform Support
 

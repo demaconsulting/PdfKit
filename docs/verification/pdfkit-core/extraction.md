@@ -8,7 +8,10 @@ real units (PdfTextExtractor and PdfImageExtractor); nothing is mocked. Pages ar
 builder, the *Fonts* subsystem's standard and embedded fonts, and the *Images* subsystem's images, saved, and reopened
 with the *Document* subsystem, or written by the independent `PdfTestFileBuilder` (through the `ExtractionTestFile`
 helper); the *Interpretation* subsystem runs them. These are the subsystem's documented dependencies and are used as
-they are.
+they are. Cancellation is tested with a token that is cancelled before the call and with the `ForwardingContentDevice`
+test double, which forwards the events a `PdfTextExtractor` needs to the extractor that is its target (so one
+interpreter can run several pages into one extractor each) and cancels a `CancellationTokenSource` after it has been
+shown a given number of operations; the tests assert operation counts within the polling interval, never timing.
 
 ### Test Environment
 
@@ -31,6 +34,12 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
 - A small hostile file that repeats an image XObject with a long filter chain and an inline image with many
   parameters through a fan-out of forms is listed with the default limits, each image's parameters read once and
   shared by all its draws, and the long chain refused when decoded.
+- Damaged content never fails extraction: a page with an unknown operator, an image resource that is not defined, and
+  glyphs of a CID font without ToUnicode extracts its readable text and reports typed issues, the unmapped glyphs
+  counted and summarized once for the font, and the image pass describes the same content defects the same way as the
+  text pass.
+- A cancelled token stops the text and the image extraction with `OperationCanceledException`, and one cancelled during
+  the run of a long page ends it within the polling interval, leaving the extractor with only what was shown before.
 
 ### Test Scenarios
 
@@ -69,3 +78,15 @@ filters 50 times and an inline image of 1,003 parameters 50 times (49 of them th
 options exactly `MaxImages` (100,000) images are listed, 50,000 of each source; the XObject draws share one filter list
 and decoding one is refused; the inline draws share the two parameter dictionaries of the two inline image operations,
 each of 1,003 entries. This scenario is tested by `ExtractionSubsystem_HostileImageFanOut_ParametersShared`.
+
+**ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported** (error path): a page with a known glyph, three glyphs of
+an Identity-H font without ToUnicode, an unknown operator, and an image the resources do not define extracts with an
+unmapped count of 3 and the issues `ContentOperation`, `MissingResource`, and `UnmappedGlyphs`; the image pass with an
+interpreter of its own reports the same content defects with the same kinds, messages, and page index, has no font
+issue, and lists no image. This scenario is tested by `ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported`.
+
+**ExtractionSubsystem_Cancellation_TextAndImages** (boundary, error path): with a token that is already cancelled, the
+text and the image extraction both throw `OperationCanceledException`; a page of 10,000 text-showing operations run
+into a text extractor through a device that cancels the token after 200 operations throws, the device having been shown
+between 200 and 200 plus the polling interval of operations and the extractor holding between 198 and 200 plus the
+polling interval of letters. This scenario is tested by `ExtractionSubsystem_Cancellation_TextAndImages`.

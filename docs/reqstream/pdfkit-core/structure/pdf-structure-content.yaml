@@ -124,3 +124,24 @@ sections:
                 tests:
                   - PdfStructureContent_Link_HostileSharedMcidFanOut_ListsShared
                   - PdfStructureContent_Link_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfStructureContent-Issues
+                title: >-
+                  The PdfStructureContent unit shall give the extraction issues of the linked page: those of the page's
+                  text, and the limit issues that only the image pass reached, without repeating a limit the text pass
+                  reported.
+                justification: |
+                  The two passes run the same content; callers want each problem once, and want to know about a limit
+                  that cut only the images short.
+                tests:
+                  - PdfStructureContent_Issues_PageIssuesAndCancellation
+
+              - id: PdfKitCore-PdfStructureContent-Cancellation
+                title: >-
+                  The PdfStructureContent unit shall, when given a cancellation token, throw the standard cancellation
+                  exception for a token that is already cancelled, before extracting the page, and honor a token
+                  cancelled during the extraction.
+                justification: |
+                  Linking runs two interpreter passes over a page; callers with deadlines must be able to abandon it.
+                tests:
+                  - PdfStructureContent_Issues_PageIssuesAndCancellation

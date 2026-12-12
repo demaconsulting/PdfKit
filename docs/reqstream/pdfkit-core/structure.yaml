@@ -198,3 +198,33 @@ sections:
               - PdfKitCore-PdfLogicalStructure-Arguments
             tests:
               - StructureSubsystem_HostileTrees_BoundedAndReported
+
+          - id: PdfKitCore-Structure-ExtractionIssues
+            title: >-
+              The Structure subsystem shall give the linked content of a page and each logical page the extraction
+              issues of the page (including limits that only the image pass reached, without repeating defects found by
+              both passes) and the number of its glyphs without Unicode text.
+            justification: |
+              Callers that read a document through its structure must be able to tell, per page, whether the text is
+              complete and readable, exactly as callers that extract text directly.
+            children:
+              - PdfKitCore-PdfStructureContent-Issues
+              - PdfKitCore-PdfLogicalStructure-Issues
+            tests:
+              - StructureSubsystem_Cancellation_ReadAndLink
+
+          - id: PdfKitCore-Structure-Cancellation
+            title: >-
+              The Structure subsystem shall let a caller cancel the reading of the structure tree, the linking of a
+              page, and the reading of the logical structure of a document or a page with a cancellation token, throwing
+              the standard cancellation exception for a token that is already cancelled before reading, and ending the
+              work promptly for a token cancelled during it, without returning a partial result.
+            justification: |
+              Hostile or very large documents can keep structure reading busy within its limits; callers with deadlines
+              must be able to abandon it.
+            children:
+              - PdfKitCore-PdfStructureTree-Cancellation
+              - PdfKitCore-PdfStructureContent-Cancellation
+              - PdfKitCore-PdfLogicalStructure-Cancellation
+            tests:
+              - StructureSubsystem_Cancellation_ReadAndLink

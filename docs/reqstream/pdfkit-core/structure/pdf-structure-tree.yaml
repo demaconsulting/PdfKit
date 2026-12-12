@@ -111,3 +111,13 @@ sections:
                   Invalid calls are programming errors that must fail at once.
                 tests:
                   - PdfStructureTree_Read_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfStructureTree-Cancellation
+                title: >-
+                  The PdfStructureTree unit shall, when given a cancellation token, throw the standard cancellation
+                  exception before reading the document when the token is already cancelled, and end the walk of a large
+                  tree within a bounded number of further nodes when the token is cancelled during it.
+                justification: |
+                  A tree of millions of nodes can keep the read busy; callers with deadlines must be able to abandon it.
+                tests:
+                  - PdfStructureTree_Read_PreCancelledToken_Throws

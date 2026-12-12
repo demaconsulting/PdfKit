@@ -57,7 +57,9 @@ are:
   and expected positions and display-space bounds are computed by hand from the fonts' widths and the page geometry. The
   tests reside in `PdfKitCoreTests.Extraction.cs`. Their results were also compared by hand with PyMuPDF, pdfplumber,
   and pypdf outside the suite (identical text; identical horizontal positions; vertical extents differ only by each
-  tool's choice of font ascent and descent).
+  tool's choice of font ascent and descent). The extraction diagnostics scenario extracts a hand-written damaged page
+  and the cancellation scenario uses a token that is cancelled before the call, so neither depends on timing; the
+  deterministic cancellation of a run in progress is verified by the unit and subsystem tests.
 - **Metadata and annotations**: XMP metadata in a hand-written cross-reference stream file and set on built documents
   (saved in full and incrementally), and annotations and links added as low-level objects (PdfKit writes no
   annotations) to built documents with text, saved, and reopened; expected values are the entries written, the page
@@ -902,6 +904,25 @@ the display bounds (10, 30, 60, 60).
 Reads the display geometry of the CanvasNet page of 200 by 100 points rotated by 90 degrees (100 by 200 displayed, the
 page-space origin at the top left) and extracts a letter from a saved page cropped to 300 by 400 and rotated by 180
 degrees. Asserts the letter's display bounds mirrored in both axes and its baseline direction of 180 degrees.
+
+### Extraction Diagnostics: Malformed and CID Page Reports Its Issues
+
+**Test**: `PdfKitCore_ExtractionDiagnostics_MalformedAndCidPage_IssuesReported`
+
+Extracts a hand-written page that shows a known glyph, three glyphs of an Identity-H font without a ToUnicode map, and
+an unknown operator, with the default options and again with a text length limit of 2. Asserts an unmapped glyph count
+of 3 with letters that tell the mapped glyph from the three that are not, a `ContentOperation` issue at operation 6, one
+`UnmappedGlyphs` issue with count 3 and font name `CidFont`, and a result that is not truncated; and that the cut result
+is truncated and holds a `LimitReached` issue naming `MaxTextLength` and the value 2.
+
+### Cancellation: Extraction and Structure Reading Honor the Token
+
+**Test**: `PdfKitCore_Cancellation_ExtractText_Honored`
+
+Calls the text and image extraction of a page with text and an image, the structure tree read, and the logical
+structure read of the document and of the page with a token that is already cancelled, and again with a token that is
+not. Asserts that each cancelled call throws `OperationCanceledException`, and that the same calls with the live token
+extract the text "Hi", list the one image, and read a tree that is not present.
 
 ### XMP Metadata: File from Another Producer
 

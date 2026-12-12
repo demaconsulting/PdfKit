@@ -2,6 +2,7 @@ package PdfKitCore_PdfImageExtractor {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfContentDevice::*;
     private import PdfKitCore_PdfContentInterpreter::*;
+    private import PdfKitCore_PdfContentParser::*;
     private import PdfKitCore_PdfDocumentFont::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfMatrix::*;
@@ -11,7 +12,7 @@ package PdfKitCore_PdfImageExtractor {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfImageExtractor {
-        doc /* The public image listing device: lists every image XObject and inline image drawn, once per draw in content order, with its resource name, object, dictionary, size, bits per component, color space (an inline resource name resolved through the resources of the drawing content), filters, parameters, masks, interpolation, encoded data, placement, outline and bounds in page and display space, location, and marked content, and optionally the image XObjects of the page's and drawn forms' resources never drawn; the parameters of each image dictionary read once and shared by all its draws; each image decodes its data through the general-purpose filters only. */
+        doc /* The public image listing device: lists every image XObject and inline image drawn, once per draw in content order, with its resource name, object, dictionary, size, bits per component, color space (an inline resource name resolved through the resources of the drawing content), filters, parameters, masks, interpolation, encoded data, placement, outline and bounds in page and display space, location, and marked content, and optionally the image XObjects of the page's and drawn forms' resources never drawn; the parameters of each image dictionary read once and shared by all its draws; each image decodes its data through the general-purpose filters only; reports the typed extraction issues of the content it ran; and offers overloads that honor a cancellation token by throwing. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -30,6 +31,9 @@ package PdfKitCore_PdfImageExtractor {
     // Receives image and content-scope events as a device, and runs pages with the interpreter
     dependency PdfImageExtractor to PdfContentDevice;
     dependency PdfImageExtractor to PdfContentInterpreter;
+
+    // Maps the parser's content issues to extraction issues
+    dependency PdfImageExtractor to PdfContentParser;
 
     // Tracks the resources of Type 3 glyph procedures for inline color space names
     dependency PdfImageExtractor to PdfDocumentFont;

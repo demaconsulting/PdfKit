@@ -6,7 +6,13 @@ The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextEx
 hand-written one-page document from the `ExtractionTestFile` helper (written with the independent `PdfTestFileBuilder`)
 whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every code, and descent and
 ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with its documented
-dependencies, the content interpreter and the page; nothing is mocked.
+dependencies, the content interpreter and the page; nothing is mocked. Damaged content, broken fonts, and CID fonts
+without a ToUnicode map are written directly in the content and resources of the test document. Tests that run one
+interpreter over several pages use the `ForwardingContentDevice` test double, which forwards the interpreter's events to
+a `PdfTextExtractor` that the test can replace between runs. Cancellation tests never depend on timing: they use a token
+that is cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a
+`CancellationTokenSource` after it has been shown a given number of operations or glyphs and counts the operations,
+glyphs, and content runs it was shown, so the tests assert counts within the polling interval of the interpreter.
 
 #### Test Environment
 
@@ -28,6 +34,24 @@ N/A - standard test environment; all inputs are created in memory.
 - Once the text is truncated the extractor asks the interpreter to stop the run; replacement text nested deep in
   marked content is found without walking the open sequences.
 - The extractor works with an interpreter of the caller's and refuses invalid arguments.
+- Damaged content never fails the extraction: the readable text is still extracted and each defect is a typed
+  `PdfExtractionIssue` in `PdfPageText.Issues` with its kind, severity, message, page index, and, where known, the
+  operation location, the font names, and the original issue kind as context.
+- Every truncation is explained by at least one limit issue that names the limit and its configured value: the text
+  length limit and the interpreter limits alike. Text that is complete has no issue.
+- The warnings of a font are reported once per font and page, with the resource name and base font name of the font,
+  also when a shared interpreter loads the font only on its first page; the interpreter's summary of the font is not
+  reported on top of them.
+- Glyphs without Unicode text are counted in `PdfPageText.UnmappedGlyphCount` and flagged on their letters; a glyph
+  whose text an applied `/ActualText` supplies is not counted. Each font with unmapped glyphs has one issue with the
+  count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
+- The issue limit (`MaxIssues`, 1,000 by default) bounds the issues kept; the issue that says so is added once, the
+  limit issue that explains a stopped run is kept, and the text is not marked truncated by the issue limit.
+- A cancelled token stops extraction with `OperationCanceledException`: a token cancelled before the call, before any
+  event is delivered; a token cancelled during the run, within `CancellationCheckInterval` (64) units of work after the
+  cancellation and without the end-of-content events; the interpreter is not left running and runs again normally.
+- The issue type needs only kind, severity, and message, its optional context members are empty by default and can be
+  set on a copy, and its enumeration values are explicit; a negative issue limit is refused.
 
 #### Test Scenarios
 
@@ -107,3 +131,72 @@ text length limit. This scenario is tested by `PdfTextExtractor_Run_TextLengthLi
 `Extract` (`ArgumentNullException`), a null unmapped text by the constructor (`ArgumentException`), and a negative
 text length limit by the constructor (`ArgumentOutOfRangeException`). This scenario is tested by
 `PdfTextExtractor_Constructor_InvalidArguments_Throw`.
+
+**PdfTextExtractor_Extract_MalformedContent_IssuesOnPageText** (error path): text followed by an unknown operator
+(operation 4), a `Td` with a name operand (operation 5), and a stray closing parenthesis extracts as "Hi", not
+truncated, without unmapped glyphs, with every issue naming page 0; the unknown operator is a `ContentOperation` warning
+at operation 4 in the page scope that names the operator and has its original kind as context, the operand mismatch a
+`ContentOperation` issue at operation 5, and the stray parenthesis a `ContentSyntax` warning. This scenario is tested by
+`PdfTextExtractor_Extract_MalformedContent_IssuesOnPageText`.
+
+**PdfTextExtractor_Extract_BrokenFont_WarningsOncePerFont** (error path): a font whose `/Widths` holds names, selected
+three times on the page, gives one `FontDefect` warning per warning of the font, in order and each once, with the
+resource name `F1`, the base font name `ABCDEF+Broken`, and page 0, and no issue for the interpreter's summary of the
+font. With one interpreter running the page twice, which loads the font only the first time, both extractors report the
+same warnings. This scenario is tested by `PdfTextExtractor_Extract_BrokenFont_WarningsOncePerFont`.
+
+**PdfTextExtractor_Extract_MaxTextLength_LimitIssueExplainsTruncation** (boundary): ten glyphs shown by operation 2
+with a text length limit of 4 give the truncated mark and one error `LimitReached` issue that names `MaxTextLength`, the
+value 4, page 0, and operation 2; with the default limit the text is complete and has no issue. This scenario is tested
+by `PdfTextExtractor_Extract_MaxTextLength_LimitIssueExplainsTruncation`.
+
+**PdfTextExtractor_Run_InterpreterLimit_LimitIssueNamesLimit** (boundary): five glyphs run with an operation limit of 2
+and with a glyph limit of 3 are each truncated and explained by one error `LimitReached` issue, naming `MaxOperations`
+with the value 2 and `MaxGlyphs` with the value 3. This scenario is tested by
+`PdfTextExtractor_Run_InterpreterLimit_LimitIssueNamesLimit`.
+
+**PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue**: "a", three glyphs (CIDs 7, 8, 9) of an
+Identity-H font without ToUnicode, and "b" give an unmapped count of 3, the letters flagged as having Unicode only for
+"a" and "b", and the text "a", three U+FFFD, "b"; the page has one `UnmappedGlyphs` warning with count 3, resource name
+`F2`, font name `CidFont`, page 0, the location of operation 4, and the message "font F2 (CidFont): 3 glyphs had no
+Unicode mapping (CID font without ToUnicode)". This scenario is tested by
+`PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue`.
+
+**PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap** (error path): one glyph of a font that uses the
+predefined CMap `UniJIS-UCS2-H` of the character collection Adobe-Japan1, which is not available, gives an unmapped
+count of 1, a letter without CID, and one `UnmappedGlyphs` issue with count 1 whose message says "1 glyph had no Unicode
+mapping" and names the CMap and its character collection as not available. This scenario is tested by
+`PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap`.
+
+**PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted** (boundary): an unmapped glyph inside a span whose
+`/ActualText` is "A" extracts as "A" with an unmapped count of 0 and no issue while the letter still has no Unicode of
+its own; with replacement text not applied, the glyph counts as 1 unmapped and has an `UnmappedGlyphs` issue. This
+scenario is tested by `PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted`.
+
+**PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated** (boundary): ten unknown operators after one glyph
+extract with an issue limit of 3 as three `ContentOperation` issues followed by one `IssueLimitReached` issue that names
+`MaxIssues` with the value 3, the text "a", and no truncated mark; the default is 1,000. With an issue limit of 0 and a
+stopping operation limit of 8, the result is truncated and holds the `LimitReached` issue followed by the
+`IssueLimitReached` issue. This scenario is tested by `PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated`.
+
+**PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents** (error path): with a token that is already cancelled,
+`Extract`, an interpreter running the page into an extractor, and an interpreter running it into a counting device all
+throw `OperationCanceledException`; the extractor has no letters and the device was shown no operation and no
+end-of-content event. This scenario is tested by `PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents`.
+
+**PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled** (boundary): a page of 50,000
+text-showing operations run with a device that cancels the token after 100 operations throws
+`OperationCanceledException`, the device having been shown between 100 and 100 plus the polling interval of operations
+and no end-of-content event; running the same interpreter again without cancellation shows all the operations and one
+end-of-content event. This scenario is tested by
+`PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled`.
+
+**PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible**: an issue made from kind, severity, and message
+has no page index, location, resource name, object identifier, limit name, or count and an empty context; a copy with a
+page index, count, and context entry carries them next to the typed members and leaves the original unchanged; the
+enumeration values are explicit (`Other` is 0, `LimitReached` is 7, `StructureDefect` is 10, and the severities are 0,
+1, and 2). This scenario is tested by `PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible`.
+
+**PdfTextExtractor_Constructor_NegativeIssueLimit_Throws** (error path): a negative issue limit is refused by the
+constructor (`ArgumentOutOfRangeException`). This scenario is tested by
+`PdfTextExtractor_Constructor_NegativeIssueLimit_Throws`.

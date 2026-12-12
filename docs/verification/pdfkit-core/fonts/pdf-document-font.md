@@ -37,6 +37,8 @@ N/A - standard test environment; all inputs are created in memory.
   select glyphs by the rules of ISO 32000-2 §9.6.5.4; CFF programs select glyphs by name and CID-keyed CFF charsets
   map CIDs to glyphs; symbolic TrueType codes take their text from the program's Unicode subtable; malformed programs
   are warnings, never exceptions.
+- The reason a code has no Unicode text is a stable sentence fragment for every font variant, naming the predefined CMap
+  and its character collection when the CMap is not available.
 
 #### Test Scenarios
 
@@ -168,3 +170,10 @@ scenario is tested by `PdfDocumentFont_Load_SharedStreams_ReadOnceWithinBudget`.
 without `/Widths` gives A, W, and i the advances of their glyphs divided by the 2,048 units per em (W wider than i), a
 code that selects no glyph width 0, and no warnings; the same program with `/Widths` for code 0x41 only gives 0.7 for
 it and 0 for 0x42. This scenario is tested by `PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances`.
+
+**PdfDocumentFont_GetUnmappedReason_Variants**: the reason a code has no Unicode text is a stable sentence fragment: a
+simple font without a ToUnicode map says that the encoding and glyph names give no text, one with a ToUnicode map says
+that the map has no entry, an Identity-H font says "CID font without ToUnicode", a font with an unavailable predefined
+CMap adds that the CMap is not available and names it with its character collection (`UniJIS-UCS2-H`, Adobe-Japan1) or
+without one (`UniKS-UCS2-H`), and the fallback font has a non-empty reason. This scenario is tested by
+`PdfDocumentFont_GetUnmappedReason_Variants`.

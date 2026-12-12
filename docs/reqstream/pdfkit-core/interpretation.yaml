@@ -231,3 +231,33 @@ sections:
               - InterpretationSubsystem_OperandFanOut_ReadOnceDefaultLimitsBound
               - InterpretationSubsystem_CompressedContent_ContentLimitsBound
               - InterpretationSubsystem_SharedFontStreams_FontLimitBound
+
+          - id: PdfKitCore-Interpretation-IssueContext
+            title: >-
+              The Interpretation subsystem shall give the issue of a font loaded with defects the font and its resource
+              name, and the issue of each limit it reports the name and the configured value of that limit, so that
+              devices can explain an incomplete run and read every warning of a font.
+            justification: |
+              The message of an issue is for people; extraction devices must know which font and which limit are
+              meant to report them in a typed form without parsing text.
+            children:
+              - PdfKitCore-PdfContentInterpreter-IssueContext
+              - PdfKitCore-PdfContentParser-IssueContext
+            tests:
+              - InterpretationSubsystem_IssueContext_LimitAndFontReported
+
+          - id: PdfKitCore-Interpretation-Cancellation
+            title: >-
+              The Interpretation subsystem shall let a caller cancel a run of a page, an operation list, or a form
+              XObject with a cancellation token: a token that is already cancelled stops the run before any event is
+              delivered, and a token cancelled during the run ends it within a bounded amount of further work, also
+              inside forms and long text arrays, with the standard cancellation exception, leaving the interpreter
+              ready for the next run.
+            justification: |
+              Hostile content can keep a run busy for a long time within its limits; a caller that must stay
+              responsive has to be able to abandon it, and an interpreter that serves many pages must survive a
+              cancelled run.
+            children:
+              - PdfKitCore-PdfContentInterpreter-Cancellation
+            tests:
+              - InterpretationSubsystem_Cancellation_AcrossForms

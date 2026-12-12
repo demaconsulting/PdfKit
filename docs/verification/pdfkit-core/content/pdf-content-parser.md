@@ -26,6 +26,8 @@ N/A - standard test environment; all inputs are created in memory.
   after an unterminated string, which ends it).
 - Nesting, operator length, operand count, and the value budget are limited as documented; issues are capped at
   1,000.
+- The interpretation context of an issue (the font, its resource name, the limit name, and the limit value) is empty on
+  the issues the parser reports and can be set on a copy that keeps the rest of the issue.
 
 #### Test Scenarios
 
@@ -136,3 +138,8 @@ operation after them is read. This scenario is tested by `PdfContentParser_Parse
 **PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException** (boundary, error path): with a budget of 50 units,
 a list of 30 operations and an array of 60 numbers throw `PdfFormatException`, while a lazy read of the 30 operations
 succeeds. This scenario is tested by `PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException`.
+
+**PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies**: the issue of a stray parenthesis read by the
+parser has no font, font resource name, limit name, or limit value; a copy that sets the limit name `MaxOperations`, the
+limit value 5, and the font resource name `F1` carries them and keeps the kind, message, and offset. This scenario is
+tested by `PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies`.

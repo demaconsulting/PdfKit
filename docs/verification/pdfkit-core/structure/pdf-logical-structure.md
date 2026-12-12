@@ -21,6 +21,9 @@ N/A - standard test environment.
 - Usability follows the coverage threshold per page and for the whole, needs some reference to find content when there
   are references, and never holds for a suspect tree.
 - Artifacts and unreferenced content are kept only on request; invalid arguments are refused.
+- A logical page exposes the extraction issues of its page and its count of glyphs without Unicode text, forms
+  included; a page without problems has none.
+- A cancelled token stops a read of the document or of a page with `OperationCanceledException`.
 
 #### Test Scenarios
 
@@ -66,3 +69,12 @@ only with `IncludeArtifacts`; the coverage is the same either way. This scenario
 
 **PdfLogicalStructure_Read_InvalidArguments_Throw** (error path): nulls, a negative text limit, coverages of 1.5 and
 NaN, and a depth limit of 0 are refused. This scenario is tested by `PdfLogicalStructure_Read_InvalidArguments_Throw`.
+
+**PdfLogicalStructure_Read_PreCancelledToken_Throws** (error path): with a token that is already cancelled, `Read` and
+`ReadPage` throw `OperationCanceledException`, and with a token that is not cancelled they read the text "A". This
+scenario is tested by `PdfLogicalStructure_Read_PreCancelledToken_Throws`.
+
+**PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount**: a page that shows an unknown operator and draws a form
+with two glyphs of a CID font without ToUnicode has an unmapped count of 2, a `ContentOperation` issue for page 0, and
+one `UnmappedGlyphs` issue with count 2 and font name `CidFont` located in a form scope; a page without problems has an
+unmapped count of 0 and no issues. This scenario is tested by `PdfLogicalPage_Issues_ExposesTextIssuesAndUnmappedCount`.

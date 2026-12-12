@@ -8,7 +8,10 @@ images, graphics states, color spaces, shadings, and property lists) are hand-bu
 in-memory `TestObjectResolver`; the events are recorded by `RecordingContentDevice`. The content parser, decoded fonts,
 the other Interpretation units, and the page and document types are documented dependencies used as they are; nothing
 is mocked. Two small devices in the test file throw from, or start a run in, the glyph event. Every expected position
-is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out in the test.
+is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out in the test. Cancellation tests use a token that is
+cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a `CancellationTokenSource`
+after it has been shown a given number of operations or glyphs and counts the operations, glyphs, and content runs
+begun and ended; they assert counts within the polling interval, never timing.
 
 #### Test Environment
 
@@ -41,6 +44,13 @@ N/A - standard test environment; all inputs are created in memory.
 - A device's stop request ends the run without an issue, and the next run starts afresh.
 - Images, inline images, and shadings are reported as defined.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
+- Every limit issue names the option and its configured value, and a font defect issue carries the font and its
+  resource name, so that a device can report each warning of the font; issues that are not about a limit or a font
+  carry neither.
+- A cancelled token stops every run method with `OperationCanceledException`: before any event when it is cancelled
+  before the call, and within `CancellationCheckInterval` (64) operations, glyphs, or array elements after it is
+  cancelled during the run, also inside nested forms and a long `TJ` array; the runs that were open are not ended, and
+  the interpreter is left idle and runs again normally.
 
 #### Test Scenarios
 
@@ -293,3 +303,31 @@ lists holding null are refused; the default operation, glyph, image, shading, pa
 **PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable** (error path): a device's exception
 propagates, a run started from a device is refused, and the interpreter runs again afterwards. This scenario is tested
 by `PdfContentInterpreter_Run_DeviceExceptions_PropagateAndInterpreterReusable`.
+
+**PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent** (error path): with a token that is already
+cancelled, `Run` and `RunForm` throw `OperationCanceledException` without a single event; the same interpreter then
+runs the content with a token that is not cancelled and shows its glyph. This scenario is tested by
+`PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent`.
+
+**PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable** (boundary): four levels of forms, each
+drawing the next ten times (10,000 paths), run with a device that cancels the token after 100 operations throw
+`OperationCanceledException` after between 100 and 100 plus the polling interval of operations, with more content runs
+begun than ended (the open runs are not ended); a simple content run afterwards completes with its two operations and
+its end-of-content event. This scenario is tested by
+`PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable`.
+
+**PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws** (boundary): a `TJ` array of 10,000 one-glyph strings run
+with a device that cancels the token after the tenth glyph throws `OperationCanceledException` after between 10 and 10
+plus the polling interval of glyphs, although the array is one operation. This scenario is tested by
+`PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws`.
+
+**PdfContentInterpreter_Run_LimitIssues_CarryLimitNameAndValue** (boundary): content that exceeds each run limit in turn
+gives issues that name their option and configured value: `MaxOperations` 2, `MaxGlyphs` 1, `MaxImages` 1,
+`MaxShadings` 1, `MaxPathSegments` 0, and `MaxIssues` 1; an issue that is not about a limit has neither. This scenario
+is tested by `PdfContentInterpreter_Run_LimitIssues_CarryLimitNameAndValue`.
+
+**PdfContentInterpreter_Run_FontDefects_IssueCarriesFont** (error path): a Type 3 font without glyph procedures gives a
+`FontError` issue that carries the font the glyph is shown in, its resource name, its warnings, and no limit; a font
+whose decoded ToUnicode map exceeds a font limit of 50,000 bytes gives an issue that carries the resource name, the
+limit name `MaxFontBytes` and value 50,000, and no font. This scenario is tested by
+`PdfContentInterpreter_Run_FontDefects_IssueCarriesFont`.

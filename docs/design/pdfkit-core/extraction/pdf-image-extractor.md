@@ -6,10 +6,12 @@
 
 The `PdfImageExtractor` unit lists the images of a page: every image XObject and inline image the page and the form
 XObjects it draws paint, once per draw, with the image's parameters, masks, data, and placement, and optionally the
-image resources that are never drawn. It is a content device run by the content interpreter.
+image resources that are never drawn. It is a content device run by the content interpreter. It also reports the content
+defects of the run as `PdfExtractionIssue` values and honors a cancellation token.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, `PdfPageImage.cs`,
-`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`.
+`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`; the issue types and `ExtractionIssueMapper.cs` belong to
+the *PdfTextExtractor* unit.
 
 #### Data Model
 
@@ -35,10 +37,24 @@ values are null for undrawn images.
 
 `PdfImageExtractionOptions` (public sealed record): `IncludeUndrawnImages` (false) and `Default`.
 
+`PdfImageExtractor` also holds the list of issues found while the content ran, read through `Issues`
+(`IReadOnlyList<PdfExtractionIssue>`, in the order found). It holds the content defects the interpreter reports,
+mapped with the table of the *PdfTextExtractor* unit (`ExtractionIssueMapper.FromContent`, page index of the page),
+limits such as `MaxImages` as `LimitReached` issues included; the interpreter's font summaries are dropped, since the
+image pass does not read text. The list is bounded by the interpreter's `MaxIssues` (10,000 by default); the image
+extractor has no issue budget of its own. Image data is never decoded, so an undecodable image is not an issue
+(`PdfPageImage.Decode` throws when asked): that is the documented boundary of the list.
+
 #### Key Methods
 
-**Extract(page, options)**: creates an extractor, runs the page with a new `PdfContentInterpreter`, and returns
-`GetResult()`.
+**Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
+the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
+new `PdfContentInterpreter` and the token (`Run(page, PdfMatrix.Identity, cancellationToken)`), and returns
+`GetResult()`; a cancelled listing throws `OperationCanceledException` and returns no partial list. The static methods
+return only the images; a caller that wants the issues creates the extractor, runs the page itself, and reads `Issues`.
+
+**ReportIssue(issue)**: maps the interpreter's issue with `ExtractionIssueMapper.FromContent` and adds it to `Issues`
+unless the mapper returns null (the font summary).
 
 **BeginContent(e)** / **EndContent(e)**: push and pop the resources of the content that runs: the page's for a page
 scope; for a form, its own `/Resources` (remembered for the undrawn listing) or else the invoking content's; for a
@@ -72,12 +88,16 @@ dictionary and data, with the document as resolver: general-purpose filters are 
 The constructor throws `ArgumentNullException` for a null page. Image dictionaries with missing, malformed, or
 unreadable entries give images with the corresponding values absent; nothing is thrown for them. `Decode` throws
 `PdfFormatException` for malformed filter entries or data and `PdfUnsupportedFeatureException` for an unknown filter,
-and `ObjectDisposedException` when the document is disposed. Content defects are the interpreter's.
+and `ObjectDisposedException` when the document is disposed. Content defects are the interpreter's: they are recorded in
+`Issues` instead of failing. Cancellation is not an issue: `OperationCanceledException` propagates. An image extractor
+is not thread-safe (one per page and run); a `CancellationToken` is.
 
 #### Dependencies
 
 - **PdfContentDevice** and **PdfContentInterpreter** (Interpretation subsystem) — the image and scope events, scopes,
   locations, and marked content; the interpreter that runs the page.
+- **PdfContentIssue** (Content subsystem) and **PdfTextExtractor** (this subsystem) — the issues the interpreter
+  reports, and the mapping to `PdfExtractionIssue`.
 - **PdfDocumentFont** (Fonts subsystem) — the resources of Type 3 glyph procedures.
 - **PdfPage** (Document subsystem) — the resources, the resolver, the display transformation, `PdfQuadrilateral`,
   `PdfRectangle`, and `PdfDisplayRectangle`.
@@ -88,3 +108,4 @@ and `ObjectDisposedException` when the document is disposed. Content defects are
 #### Callers
 
 - Applications — list and read the images of pages.
+- **PdfStructureContent** (Structure subsystem) — runs the image pass of a page with a token and reads its issues.

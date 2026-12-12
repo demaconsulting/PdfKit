@@ -31,7 +31,9 @@ procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and n
   `ExecutionFrame`), `_parsedStreams` (parsed operations and issues of forms and glyph procedures by stream
   reference), the run counters `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`,
   `_pathSegmentCount`, and `_issueCount`, `_issueLimitReported`, `_stopped`, `_stateDepthReported`,
-  `_markedContentDepthReported`, and `_running`.
+  `_markedContentDepthReported`, and `_running`. For cancellation, `_cancellationToken` (the token of the run, kept
+  only while it runs) and `_workSinceCancellationCheck` (the work counted since the token was last polled), with the
+  internal constant `CancellationCheckInterval` (64 units of work).
 
 `ExecutionFrame` (private sealed class), one per running content stream: `Scope`, `Operations`, `Resources`,
 `Resolver`, `StateBaseDepth`, `MarkedContentBase`, `MarkedContent`, `Path` (`PathBuilder`), `Text` (`TextPositioner`),
@@ -61,22 +63,43 @@ many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and
-`BeginMarkedContent` has its end event, even when the run stops at a run limit; the run counters only grow during a
-run and are reset when a run begins; at most one `OperationLimitReached` and one `IssueLimitReached` are reported per
-run.
+`BeginMarkedContent` has its end event, even when the run stops at a run limit (but not when it is cancelled: the
+`OperationCanceledException` propagates before the end events of the open runs are delivered); the run counters only
+grow during a run and are reset when a run begins; at most one `OperationLimitReached` and one `IssueLimitReached` are
+reported per run.
 
 #### Key Methods
 
-**Run(page[, initialTransform])**: creates a `Page` scope (with `Page` set), decodes the page's content with
+**Run(page, initialTransform, cancellationToken)** (the transformation and the token are optional): creates a `Page`
+scope (with `Page` set), decodes the page's content with
 `PdfPage.GetContentData(budget)` (charged to `_contentBytes`; content held in one stream is not copied) and parses it
 with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content), and runs the root with
-the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`.
+the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The overloads without a token run with
+`CancellationToken.None`; the transformation defaults to the identity.
 
-**RunForm(form, resolver, initialTransform)**: creates a root `Form` scope and a placeholder frame (no operations)
-holding the resolver, then `RunFormContent`.
+**RunForm(form, resolver, initialTransform[, cancellationToken])**: creates a root `Form` scope and a placeholder frame
+(no operations) holding the resolver, then `RunFormContent`.
 
-**Run(operations, resources, resolver, initialTransform)**: refuses a list holding null, creates an `Operations` scope,
-and runs the root.
+**Run(operations, resources, resolver, initialTransform[, cancellationToken])**: refuses a list holding null, creates
+an `Operations` scope, and runs the root.
+
+**Cancellation.** `BeginRun(cancellationToken)` polls the token (`ThrowIfCancellationRequested`) before it touches any
+state, so a token that is already cancelled throws before any event is delivered and leaves the interpreter idle; it
+then stores the token and clears the work counter. The token is polled again at these sites:
+
+- the start of every `RunFrame` (the page, every form, and every Type 3 glyph procedure), so a fan-out of forms that
+  does little work in each is still cancelled promptly;
+- every 64 units of work: `TryCountWork` (every operation and every counted element of a `TJ` array, dash array, or
+  inline image's parameters) and `TryCountGlyph` (every shown glyph) call `PollCancellation`, which adds the amount to
+  `_workSinceCancellationCheck` and polls when it reaches `CancellationCheckInterval`;
+- before a font load in `GetFont`, since loading parses font streams.
+
+A single filter decode and a single font parse cannot be interrupted; the polls bound the work between them. A
+cancelled run throws `OperationCanceledException` (never an issue and never swallowed: the interpreter catches only
+`PdfException` failures, and `ObjectStore.IsUnexpectedFailure` does not match it). Events already delivered stay
+delivered, and the end-of-content events of the runs still open are not delivered. `EndRun` runs in a `finally` and
+resets the token to `CancellationToken.None` and the running flag, so the interpreter can be used again afterwards.
+Tokens are thread-safe, but the interpreter is not (see *Error Handling*).
 
 **RunRoot / RunFrame / Step / Execute**: `RunRoot` sets the initial state (`Transform` = the initial transformation),
 reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` reports the parser's issues with their
@@ -88,10 +111,12 @@ applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose u
 of a dash array and the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`,
 `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond
 `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached`
-(naming the limit), sets the stopped flag that ends every loop of the run, and returns false; once stopped, or when the
+(naming the limit, and carrying it as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends
+every loop of the run, and returns false; once stopped, or when the
 device has asked to stop (`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns
 false without reporting. Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit
-it reports one `IssueLimitReached` (with the location of the first issue dropped) and drops the rest, except the stop
+it reports one `IssueLimitReached` (with the location of the first issue dropped, and `LimitName` `MaxIssues` with the
+limit as `LimitValue`) and drops the rest, except the stop
 of the run, which is always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
@@ -139,8 +164,11 @@ Type 3 glyph procedure, and advances Tm. `TryCreateGlyphEvent` computes the box 
 metrics, else −0.2 to 0.8), moves it by (−vx, −vy) for vertical writing, maps it by the text rendering matrix, and
 computes the page-space advance through the linear part of Tm × CTM. `GetFont` loads a font with
 `PdfDocumentFont.Load(dictionary, resolver, _fontStreams)`, caches it, and reports its first warning (with the count of
-the others) as a `FontError` when it is loaded; when `BudgetRefusals` of the stream cache grew during the load, it also
-reports a `FontError` naming `MaxFontBytes` and lists the font to be loaded again in the next run.
+the others) as a `FontError` when it is loaded, the issue carrying the `Font` (whose `Warnings` list every defect) and
+its `FontResourceName`, so a consumer can report each warning itself; when `BudgetRefusals` of the stream cache grew
+during the load, it also
+reports a `FontError` naming `MaxFontBytes` (with `FontResourceName`, `LimitName` `MaxFontBytes`, and the limit as
+`LimitValue`) and lists the font to be loaded again in the next run. It polls the cancellation token before a load.
 
 **Type 3 glyphs** (`RunType3Glyph`): only for Type 3 fonts, with `InterpretType3Glyphs` set, and in modes other than
 3 and 7. A missing procedure is a `FontError`; a procedure on the active scope chain is a `RecursiveForm`; nesting at
@@ -168,8 +196,11 @@ is reported). `d0` and `d1` are reported outside Type 3 glyph procedures.
 The constructor throws `ArgumentNullException` for a null device and `ArgumentOutOfRangeException` for negative
 limits; the run methods throw `ArgumentNullException` for null arguments, `ArgumentException` for an operation list
 holding null, `InvalidOperationException` when a run is in progress, and `ObjectDisposedException` when the document
-is disposed. Exceptions of the device propagate unchanged; the `finally` of each run resets the running flag, so the
-interpreter stays usable. Every content defect is handled locally and reported to `ReportIssue` as a
+is disposed. Exceptions of the device propagate unchanged; the `finally` of each run resets the running flag and the
+cancellation token, so the interpreter stays usable. Cancellation is not a content defect: a cancelled token makes the
+run throw `OperationCanceledException` (see *Cancellation* under *Key Methods*), which is never reported as an issue.
+The interpreter is not thread-safe (one run at a time, one interpreter per thread); only the token may be cancelled from
+another thread. Every content defect is handled locally and reported to `ReportIssue` as a
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
 unreadable content streams (`PdfException` from decoding, streams beyond the content limits, and filter chains beyond
@@ -199,4 +230,5 @@ rather than thrown.
 
 - Applications — run pages, forms, and operation lists with their own devices.
 - **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — run pages through the interpreter in their
-  `Extract` methods.
+  `Extract` methods (passing their cancellation token) and map the issues it reports, with their font and limit
+  context, to extraction issues.

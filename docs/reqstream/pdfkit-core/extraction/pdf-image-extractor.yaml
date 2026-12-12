@@ -123,3 +123,25 @@ sections:
                   Invalid arguments are programming errors that must surface immediately.
                 tests:
                   - PdfImageExtractor_Constructor_NullPage_ThrowsArgumentNullException
+
+              - id: PdfKitCore-PdfImageExtractor-Issues
+                title: >-
+                  The PdfImageExtractor unit shall give the issues of the content it ran, in the same terms as the text
+                  extractor — grouped kinds, severity, page index, and location — including the interpreter's limits
+                  (such as the image limit) as limit issues that name the limit and its value, without font issues.
+                justification: |
+                  A listing cut short by a limit, or made from damaged content, must say so; describing defects the same
+                  way as text extraction lets callers treat both passes alike.
+                tests:
+                  - PdfImageExtractor_Issues_ImageLimit_ReportedAsLimitReached
+                  - PdfImageExtractor_Issues_MissingResource_ReportedWithLocation
+
+              - id: PdfKitCore-PdfImageExtractor-Cancellation
+                title: >-
+                  The PdfImageExtractor unit shall, when given a cancellation token, throw the standard cancellation
+                  exception, without returning a list, for a token that is already cancelled, and honor a token
+                  cancelled during the run in the same way.
+                justification: |
+                  Callers with deadlines must be able to abandon a long listing.
+                tests:
+                  - PdfImageExtractor_Extract_PreCancelledToken_Throws

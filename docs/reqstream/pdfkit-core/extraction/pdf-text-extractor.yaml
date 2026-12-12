@@ -153,3 +153,102 @@ sections:
                   Invalid arguments are programming errors that must surface immediately.
                 tests:
                   - PdfTextExtractor_Constructor_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfTextExtractor-ContentIssues
+                title: >-
+                  The PdfTextExtractor unit shall give the page text an issue for each content defect the interpreter
+                  reports, grouped into the extraction issue kinds, with a severity, the page index, the location of
+                  the operation, the object of its scope, and the kind of the original issue, and shall not report the
+                  interpreter's one-line summary of a font's defects again.
+                justification: |
+                  Callers learn what was skipped or tolerated without parsing messages, and the operation lets them find
+                  it in the content; a summary that names only the first warning of a font would hide the others.
+                tests:
+                  - PdfTextExtractor_Extract_MalformedContent_IssuesOnPageText
+
+              - id: PdfKitCore-PdfTextExtractor-FontIssues
+                title: >-
+                  The PdfTextExtractor unit shall give the page text one issue for each warning of each font the page
+                  shows, exactly once per font and page, with the font's resource name and base font name, also when a
+                  shared interpreter loaded the font on an earlier page.
+                justification: |
+                  A damaged font can make text wrong or widths wrong without any other sign; the page that shows the
+                  font must say so, however the interpreter caches fonts.
+                tests:
+                  - PdfTextExtractor_Extract_BrokenFont_WarningsOncePerFont
+
+              - id: PdfKitCore-PdfTextExtractor-LimitIssues
+                title: >-
+                  The PdfTextExtractor unit shall give the page text, whenever it is truncated, at least one issue of
+                  the limit-reached kind with error severity that names the limit (the text length limit, or the
+                  interpreter limit that stopped the run) and its configured value, and shall not report a limit for a
+                  page that is not truncated.
+                justification: |
+                  A truncated page that does not say why cannot be acted on; a caller must see which limit to raise.
+                tests:
+                  - PdfTextExtractor_Extract_MaxTextLength_LimitIssueExplainsTruncation
+                  - PdfTextExtractor_Run_InterpreterLimit_LimitIssueNamesLimit
+
+              - id: PdfKitCore-PdfTextExtractor-IssueModel
+                title: >-
+                  The PdfTextExtractor unit shall describe an issue by a kind, a severity, and a message, with optional
+                  page index, location, font resource name, font name, object, limit name and value, count, and
+                  open-ended context, with explicit values for the kinds and severities, and shall keep at most a
+                  configurable number of issues (1,000 by default), adding one issue that names the budget when it is
+                  spent — without marking the text truncated and without dropping limit issues — and refuse a negative
+                  issue limit.
+                justification: |
+                  Later kinds of problem must be added without breaking callers, and a hostile page must not be able to
+                  fill memory with issues.
+                tests:
+                  - PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible
+                  - PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated
+                  - PdfTextExtractor_Constructor_NegativeIssueLimit_Throws
+
+              - id: PdfKitCore-PdfTextExtractor-UnmappedCount
+                title: >-
+                  The PdfTextExtractor unit shall count the letters of a page that have no Unicode text, leaving out a
+                  glyph whose text an applied replacement text supplies, and count it when replacement text is not
+                  applied.
+                justification: |
+                  The count is the measure of how much of the plain text is placeholders; text that the content
+                  replaces explicitly is not lost.
+                tests:
+                  - PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue
+                  - PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted
+
+              - id: PdfKitCore-PdfTextExtractor-UnmappedIssues
+                title: >-
+                  The PdfTextExtractor unit shall give the page text one issue of the unmapped-glyphs kind for each font
+                  that showed glyphs without Unicode text, with the font's names, the number of its glyphs, the location
+                  of the first, and the reason the font gives no text, naming an unavailable predefined CMap and its
+                  character collection.
+                justification: |
+                  The font and the reason tell the caller whether the page can be repaired (a missing CMap) or must be
+                  recognized by other means.
+                tests:
+                  - PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue
+                  - PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap
+
+              - id: PdfKitCore-PdfTextExtractor-LetterHasUnicode
+                title: >-
+                  The PdfTextExtractor unit shall tell for each letter whether its font gives Unicode text, true exactly
+                  when the text is not null (an empty text is known and is not unmapped).
+                justification: |
+                  Callers find the unmapped glyphs of a page without comparing against null, and the distinction between
+                  unknown and empty text is part of the contract.
+                tests:
+                  - PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue
+                  - PdfTextExtractor_Extract_UnmappedCode_ReplacementCharacterOrOption
+
+              - id: PdfKitCore-PdfTextExtractor-Cancellation
+                title: >-
+                  The PdfTextExtractor unit shall, when given a cancellation token, throw the standard cancellation
+                  exception without delivering any event for a token that is already cancelled, and end a run promptly,
+                  without returning a result, when the token is cancelled during it.
+                justification: |
+                  Callers with deadlines must be able to abandon a long extraction, and must be able to tell a cancelled
+                  extraction from a damaged one.
+                tests:
+                  - PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents
+                  - PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled

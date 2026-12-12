@@ -41,11 +41,17 @@ identity, the page's default user space (y up, crop box and rotation not applied
 - *Type*: Public sealed partial class with a public constructor taking a device and optional options.
 - *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
 - *Contract*: `Run(PdfPage)`, `Run(PdfPage, PdfMatrix)`, `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)`,
-  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`.
+  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`; each run
+  method has an overload that takes a trailing `CancellationToken` (the ones above run with
+  `CancellationToken.None`). Issues the interpreter creates carry context for consumers: a limit issue names its limit
+  (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its resource name
+  (`Font`, `FontResourceName`).
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device throws
   `InvalidOperationException`). Throws only for null or invalid arguments, a disposed document
-  (`ObjectDisposedException`), and exceptions of the device; malformed and hostile content, fonts included, is
-  reported as issues. Decoded fonts and the font streams they read are cached per interpreter, so one interpreter
+  (`ObjectDisposedException`), exceptions of the device, and `OperationCanceledException` when the token of the run is
+  cancelled (never an issue, and no end events are delivered for the runs still open); malformed and hostile content,
+  fonts included, is reported as issues. A token is thread-safe, the interpreter is not. Decoded fonts and the font
+  streams they read are cached per interpreter, so one interpreter
   should run the pages of one document.
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
@@ -128,7 +134,19 @@ invoking graphics state is restored afterwards, and marked content it left open 
 are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the limit, and every
 open content run still ends); streams beyond `MaxContentBytes` or `MaxContentValues` are skipped as unreadable, and font
 streams beyond `MaxFontBytes` are not read. Matrix products and transformed points that are not finite are refused and
-reported, so hostile numbers never throw.
+reported, so hostile numbers never throw. An issue about a limit that has an option (`MaxOperations`, `MaxGlyphs`,
+`MaxImages`, `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxFontBytes`) carries the option's name and value as
+`PdfContentIssue.LimitName` and `LimitValue`, and the issue about a font with defects carries the font and its resource
+name, so consumers do not parse messages.
+
+**Cancellation.** The run methods that take a `CancellationToken` poll it where the interpreter does work that can be
+large: when the run begins (a token already cancelled throws before any event, leaving the interpreter idle), at the
+start of every content stream (page, form, and Type 3 glyph procedure, so fan-outs of cheap forms are covered), every
+64 units of work (each operation, each element counted with `TryCountWork`, and each shown glyph), and before a font
+load. A single filter decode and a single font parse cannot be interrupted. Cancellation throws
+`OperationCanceledException`;
+it is not an issue and is not swallowed, events already delivered stay delivered, and the end events of the open runs
+are not delivered. The run's `finally` resets the token and the interpreter can run again.
 
 **Work bound.** A fan-out of forms (each form drawing the next many times) multiplies every execution of its leaf
 exponentially from a file of a few kilobytes. The interpreter therefore bounds three things: how many times anything
