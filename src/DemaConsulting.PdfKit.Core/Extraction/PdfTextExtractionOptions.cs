@@ -93,4 +93,35 @@ public sealed record PdfTextExtractionOptions
     ///     interpreter sets <see cref="PdfInterpreterOptions.OptionalContent"/> there instead.
     /// </remarks>
     public PdfOptionalContentContext? OptionalContent { get; init; }
+
+    /// <summary>
+    ///     Gets which kinds of annotations have the text of their appearance streams extracted after the page's own
+    ///     content; <see cref="PdfAnnotationAppearanceKinds.None"/> by default, which extracts the page's content only,
+    ///     as <c>0.1.0-beta.1</c> did. Must contain only defined flags (the extractor's constructor refuses other
+    ///     bits).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's appearance
+    ///         stream, not by the page's content. With a kind selected, the extractor runs the normal appearance
+    ///         (<see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/>) of each annotation of that kind, in the
+    ///         order of the page's <c>/Annots</c> array, placed in the annotation's rectangle. The letters are tagged with
+    ///         <see cref="PdfLetter.SourceAnnotation"/>, <see cref="PdfLetter.SourceAnnotationIndex"/>, and
+    ///         <see cref="PdfLetter.SourceFieldName"/>; each annotation that gave text has an entry in
+    ///         <see cref="PdfPageText.AnnotationTexts"/>, and <see cref="PdfPageText.Text"/> holds its text on a line of
+    ///         its own after the text of the page.
+    ///     </para>
+    ///     <para>
+    ///         Annotations that a viewer does not show are skipped: those with the <see cref="PdfAnnotationFlag.Hidden"/>
+    ///         or <see cref="PdfAnnotationFlag.NoView"/> flag, and those in optional content that is off in
+    ///         <see cref="OptionalContent"/>. Annotations without a usable appearance are skipped too, except a widget
+    ///         whose form field has a text or choice value (not a password), whose value is then reported with
+    ///         <see cref="PdfAnnotationTextSource.FormValue"/>; the same value replaces the appearance when the form
+    ///         says its appearances are stale (<see cref="PdfForm.NeedAppearances"/>). One
+    ///         <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> issue of severity information counts what was
+    ///         skipped. The text length and issue limits (<see cref="MaxTextLength"/>, <see cref="MaxIssues"/>) are
+    ///         shared with the page, and at most 10,000 annotations of a page are examined.
+    ///     </para>
+    /// </remarks>
+    public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
 }

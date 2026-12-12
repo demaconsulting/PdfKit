@@ -901,6 +901,62 @@ structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The
 pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
 *Inspecting Files*).
 
+### Annotation Text
+
+The text of a filled-in form field, a free text note, or a stamp is not in the page's content: the annotation's
+appearance stream draws it. By default `Extract` returns the page's own text, exactly as before. To include the text of
+annotations, choose their kinds with `PdfTextExtractionOptions.AnnotationAppearances`, a flags enum
+`PdfAnnotationAppearanceKinds` (`Widgets`, `FreeText`, `Stamps`, `Others` for every other subtype, and `All`; `None` is
+the default; popups are never extracted):
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("application.pdf");
+var options = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+var text = PdfTextExtractor.Extract(document.Pages[0], options);
+
+foreach (var annotation in text.AnnotationTexts)
+{
+    Console.WriteLine($"{annotation.FieldName ?? annotation.Annotation.Subtype?.Value}: {annotation.Text} ({annotation.Source})");
+}
+
+// name: Ann Lee (Appearance)
+// city: Oslo (FormValue)
+```
+
+After the page's content, the extractor runs the normal appearance of each selected annotation in `/Annots` order,
+placed in the annotation's rectangle. Each letter it produces has `SourceAnnotation`, `SourceAnnotationIndex`, and, for
+a widget, `SourceFieldName`, which are `null` for the page's own letters; `PdfPageText.AnnotationTexts` lists one
+`PdfAnnotationText` for each annotation that gave text (the annotation, its index, the field name and `Field`, the
+`Text`, the `Source`, and the rectangles), and `PdfPageText.Text` holds each annotation's text on a line of its own
+after the page's text. The letters of the appearances come after the letters of the page, so a program that maps letters
+to the page's structure (marked-content identifiers) should ignore letters that have a `SourceAnnotation`.
+
+The extractor skips what a viewer does not show: annotations with the `Hidden` or `NoView` flag, and annotations in
+optional content that is off in `PdfTextExtractionOptions.OptionalContent` (use `PdfOptionalContentContext.ForPrint` to
+extract what prints). The hidden text handling applies to the letters of an appearance like any other. Annotations that
+were skipped (and widgets with nothing to read) are counted in one issue of kind `AnnotationAppearance` and severity
+`Information` per page, with the count of each reason in its `Context` (`hidden`, `optionalContentOff`, and
+`noAppearance`); an appearance that cannot be used or run is a warning of the same kind that names the annotation.
+
+**Form values.** A widget whose field is a text, combo box, or list box field with a value, and that has no usable
+appearance or whose form sets `NeedAppearances` (the stored appearance may be out of date), gives the field's value
+instead, with the source `FormValue` and no letters (there is no glyph geometry): the text of a text field, or the
+display texts of the selected options joined by a comma and a space. The value of a password field is never extracted.
+Check boxes, radio buttons, push buttons, and signature fields give no form value; read them with the form API (see
+*Reading Forms*), because the symbol a check box draws says little.
+
+The text length limit (`MaxTextLength`) and the issue limit (`MaxIssues`) are shared with the page, and at most 10,000
+annotations of a page are examined, after which the page is `IsTruncated` and a `LimitReached` issue names
+`MaxAnnotations`. An appearance that draws itself is reported and stopped. Appearance runs are bounded one by one by the
+interpreter's limits, so pass a `CancellationToken` when the time must be bounded. As for all text extraction, strings
+shown without spaces run together: use the layout analysis to group the letters into words.
+
+`PdfTextExtractor.ExtractAnnotationAppearances(page, options)` extracts only the annotations (the letters, the text, and
+the issues of the annotation pass), for a caller that handles the page's content itself, and
+`AddAnnotationAppearances(interpreter, token)` runs the pass after a page that you ran with your own interpreter.
+
 ### Cancellation
 
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
@@ -1595,6 +1651,55 @@ skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `P
 a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
 
+### Appearance Streams
+
+An annotation is drawn by its appearance stream, a form XObject that its `/AP` dictionary names. `GetAppearance` selects
+the stream a viewer shows and tells where it goes on the page:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("application.pdf");
+foreach (var annotation in document.Pages[0].GetAnnotations())
+{
+    var appearance = annotation.GetAppearance(PdfAppearanceKind.Normal, out var problem);
+    if (appearance is null)
+    {
+        // problem is null for an annotation that simply has no appearance, a reason for one that is damaged
+        if (problem is not null)
+        {
+            Console.WriteLine($"{annotation.Subtype}: {problem}");
+        }
+
+        continue;
+    }
+
+    // The stream, the state it was selected by, and the matrix that places it in the annotation's rectangle
+    Console.WriteLine($"{annotation.Subtype}: {appearance.State ?? "-"} -> {appearance.FitMatrix}");
+}
+```
+
+The kind is `Normal` (`/N`, what a viewer shows at rest), `Rollover` (`/R`), or `Down` (`/D`); a missing rollover or
+down appearance is replaced by the normal one, and `IsFallback` says so. An entry that is a dictionary of states (check
+boxes, radio buttons, and push buttons have one stream for each state) is indexed by the annotation's `/AS`; without
+`/AS`, a widget takes the state its field's value names and then `Off`. An `Off` state without a stream means the
+annotation is drawn as nothing and is not a problem.
+
+The form is drawn in its own space. Following ISO 32000-2 §12.5.5, PdfKit transforms the corners of the form's `/BBox`
+with its `/Matrix` (`TransformedBox`), fits the smallest upright box around them to the annotation's `/Rect` with a
+translation and a scaling (`FitMatrix`), and `FormToPageMatrix` is the form's matrix followed by that fit. To draw or
+read the form where a viewer shows it, run the stream with the fit matrix as the initial transformation; the interpreter
+applies the form's own matrix itself:
+
+```csharp
+var extractor = new PdfTextExtractor(page);
+new PdfContentInterpreter(extractor).RunForm(appearance.Stream, document, appearance.FitMatrix);
+```
+
+A bounding box or rectangle without area, a missing or invalid `/BBox`, and values that overflow make the appearance
+unusable (`null` with a `problem`), never a division by zero. The `NoRotate` and `NoZoom` flags describe how a viewer
+anchors an annotation and are not applied.
+
 ## Reading Forms
 
 A form (AcroForm) lets a person fill in a document. `PdfDocument.Form` is a snapshot of the catalog's `/AcroForm`, or
@@ -1664,7 +1769,8 @@ list (10,000), and the length of a value (1 MiB) are bounded. Each defect is an 
 `form.Issues`, each limit an issue of kind `LimitReached` whose `LimitName` says which one (`FormFieldDepth`,
 `FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`, or
 `FormAnnotationScan`), and `IsTruncated` is then set. XFA data and the selection indexes (`/I`) are not read, and the
-appearances of widgets are not interpreted. The form is a snapshot, read when first requested: read `document.Form`
+stored appearances of widgets are read only through `GetAppearance` and the opt-in annotation text (see *Appearance
+Streams* and *Annotation Text*). The form is a snapshot, read when first requested: read `document.Form`
 again from a reopened document after changing the catalog.
 
 ## Reading Tagged Structure
@@ -4456,16 +4562,30 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
 `int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
-`PdfOptionalContentContext? OptionalContent` (null). `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
+`PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`).
+`PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
-`OptionalContentHidden`, and `ZeroSize`.
+`OptionalContentHidden`, and `ZeroSize`. `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
+`Stamps`, `Others`, and `All`.
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`, and
-`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`. `PdfLetter` and `PdfPageImage` have
+`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`,
+`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
+`IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
+`PdfPageImage` have
 `PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`.
-`PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, and `FormDefect`.
+`PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
+`AnnotationAppearance`.
+
+`public sealed class PdfAnnotationText`: `Annotation`, `AnnotationIndex`, `FieldName`, `Field`, `Text`, `Source`
+(`PdfAnnotationTextSource`: `Appearance` or `FormValue`), `Rectangle`, and `DisplayRectangle`.
+
+`PdfTextExtractor` also has
+`static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null)` and the
+overload with a `CancellationToken`, which extract only the annotations selected by the options, and
+`void AddAnnotationAppearances(PdfContentInterpreter interpreter, CancellationToken cancellationToken)`, which runs the
+annotation pass into an extractor whose page you ran yourself (see *Annotation Text*).
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
 Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
@@ -4479,7 +4599,8 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `GlyphId`, `GlyphName`, `Font`, `FontName`,
 `FontSize`, `PointSize`, `Origin`, `EndPoint`, `Quad`, `Bounds`, `DisplayBounds`, `Rotation`, `RenderingMode`,
 `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent`, `Mcid`, `MarkedContentTags`, `ActualText`,
-`ActualTextSpan`, `Location`, and `IndexInOperation`.
+`ActualTextSpan`, `Location`, `IndexInOperation`, `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`
+(the annotation and form field whose appearance drew the glyph; `null` for the page's own letters).
 
 ### PdfImageExtractor and PdfPageImage
 
@@ -4514,7 +4635,14 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public class PdfAnnotation`: an annotation of a page, read-only; `Subtype`, `Dictionary`, `ObjectId`, `Index`,
 `Rectangle`, `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags` (`PdfAnnotationFlag`:
 `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`, `ReadOnly`, `Locked`, `ToggleNoView`, and
-`LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, and `ReplyType`.
+`LockedContents`), `IsMarkup`, `Title`, `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`,
+`OptionalContent`, and `IsOptionalContentVisible`, and the appearance helper
+`PdfAppearance? GetAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal)` and
+`GetAppearance(PdfAppearanceKind kind, out string? problem)` (see *Appearance Streams*).
+
+`public sealed class PdfAppearance`: `Stream`, `StreamId`, `Kind`, `IsFallback`, `State`, `BBox`, `Matrix`, `Rectangle`,
+`FitMatrix`, `FormToPageMatrix`, and `TransformedBox`. `public enum PdfAppearanceKind`: `Normal`, `Rollover`, and
+`Down`.
 
 - `public sealed class PdfLinkAnnotation : PdfAnnotation`: `Action`, `Destination`, and `QuadPoints`.
 - `public sealed class PdfTextMarkupAnnotation : PdfAnnotation`: `QuadPoints`.

@@ -258,6 +258,28 @@ public sealed record PdfLetter
     public int IndexInOperation { get; internal init; }
 
     /// <summary>
+    ///     Gets the annotation whose appearance stream drew the glyph, or null for a glyph of the page's own content.
+    ///     Only set when <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selected the annotation's kind.
+    /// </summary>
+    /// <remarks>
+    ///     For such a letter <see cref="Location"/> is inside the appearance stream (a scope without a page), and the
+    ///     marked content and <see cref="Mcid"/> belong to the appearance, not to the page's structure tree.
+    /// </remarks>
+    public PdfAnnotation? SourceAnnotation { get; internal init; }
+
+    /// <summary>
+    ///     Gets the zero-based position of <see cref="SourceAnnotation"/> in the page's <c>/Annots</c> array, or null
+    ///     for a glyph of the page's own content.
+    /// </summary>
+    public int? SourceAnnotationIndex { get; internal init; }
+
+    /// <summary>
+    ///     Gets the full name of the form field of the widget whose appearance drew the glyph
+    ///     (<see cref="PdfFormField.FullName"/>); null for other glyphs.
+    /// </summary>
+    public string? SourceFieldName { get; internal init; }
+
+    /// <summary>
     ///     Describes the letter, for diagnostics.
     /// </summary>
     /// <returns>The text and the page-space bounds, for example <c>'A' [72 698.2 80.7 709.6]</c>.</returns>

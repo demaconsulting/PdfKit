@@ -52,6 +52,15 @@ N/A - standard test environment; all inputs are created in memory.
   cancellation and without the end-of-content events; the interpreter is not left running and runs again normally.
 - The issue type needs only kind, severity, and message, its optional context members are empty by default and can be
   set on a copy, and its enumeration values are explicit; a negative issue limit is refused.
+- Annotation text is opt-in: by default the result is exactly the page's own, with no tag and no annotation text. With
+  kinds selected, the appearances of those annotations are extracted in `/Annots` order after the page, placed in the
+  rectangles, with letters tagged by annotation and field and one entry and one line of text per annotation; popups,
+  hidden and no-view annotations, and annotations in layers that are off are skipped and counted in one information
+  issue; the value of a text or choice field replaces a missing or stale appearance and a password's value never
+  appears.
+- The annotation pass shares the text and issue limits with the page, examines at most 10,000 annotations, ends a
+  recursive appearance, reports a defect of one appearance with the annotation named while reading the rest, refuses
+  undefined kinds, and honors the cancellation token.
 
 #### Test Scenarios
 
@@ -267,3 +276,124 @@ undefined handling is refused by the constructor and by `Extract`. This scenario
 **PdfTextExtractor_OwnInterpreter_HiddenReasonsReported**: a page run by the caller's own interpreter reports the
 reasons for an off-layer glyph and an invisible glyph. This scenario is tested by
 `PdfTextExtractor_OwnInterpreter_HiddenReasonsReported`.
+
+Annotation text tests are in `Extraction/PdfTextExtractorAnnotationTests.cs`; each opens a hand-written one-page file
+from the `AppearanceTestFile` helper (the test font as object 5; annotations and their appearance streams from object
+10, each appearance a 100 by 12 box that shows its text at the lower left, so the glyph boxes are 5 wide and 10 high at
+computable places in the annotation's rectangle).
+
+**PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1**: a page with text and a filled widget,
+extracted with no options, the default instance, and None chosen, gives the text, letters (text, bounds, origin), and
+issues of the same page without annotations, no annotation texts, and no tag on any letter. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1`.
+
+**PdfTextExtractor_AnnotationAppearances_Widgets_TextFieldAppearance_LettersTaggedWithAnnotationAndField**: with widgets
+selected, "Page" is followed by a line break and "Hello", the nine letters' last five are tagged with the annotation,
+its index 0, and the field name, lie at the hand-computed boxes in the widget's rectangle, and one entry has the field,
+the rectangles, and the source Appearance. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_Widgets_TextFieldAppearance_LettersTaggedWithAnnotationAndField`.
+
+**PdfTextExtractor_AnnotationAppearances_FreeText_Included_WidgetsExcluded_ByKind**: a widget, a free text note, a
+stamp, a square, and a popup, each kind alone, a combination, All, and None give exactly the texts of the selected
+kinds, and never the popup. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_FreeText_Included_WidgetsExcluded_ByKind`.
+
+**PdfTextExtractor_AnnotationAppearances_Stamp_And_Others_ByKind**: the stamp and the square are annotations 2 and 3,
+their letters carry those indexes and no field name, and the entries have no field. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_Stamp_And_Others_ByKind`.
+
+**PdfTextExtractor_AnnotationAppearances_PopupNeverIncluded**: a popup with an appearance gives nothing for every kind,
+and no skip issue. This scenario is tested by `PdfTextExtractor_AnnotationAppearances_PopupNeverIncluded`.
+
+**PdfTextExtractor_AnnotationAppearances_LettersInRectViaFitMatrix_RotatedMatrix**: a stamp whose form is turned 90
+degrees puts "a" and "b" at the hand-computed boxes running up its rectangle, with a letter direction of 270 degrees.
+This scenario is tested by `PdfTextExtractor_AnnotationAppearances_LettersInRectViaFitMatrix_RotatedMatrix`.
+
+**PdfTextExtractor_AnnotationAppearances_OrderIsAnnotsOrder_AfterPageText**: with the stamp listed before the widget in
+`/Annots`, the text is the page, the stamp, then the widget, and the letters follow. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_OrderIsAnnotsOrder_AfterPageText`.
+
+**PdfTextExtractor_AnnotationAppearances_HiddenFlag_Skipped**, **_NoViewFlag_Skipped**, and
+**_PrintOnlyFlags_NoViewPlusPrint_Skipped**: annotations with the hidden flag, the no-view flag, print plus no-view, and
+print plus hidden are not extracted, and one with the print flag alone is. These scenarios are tested by
+`PdfTextExtractor_AnnotationAppearances_HiddenFlag_Skipped`,
+`PdfTextExtractor_AnnotationAppearances_NoViewFlag_Skipped`, and
+`PdfTextExtractor_AnnotationAppearances_PrintOnlyFlags_NoViewPlusPrint_Skipped`.
+
+**PdfTextExtractor_AnnotationAppearances_OptionalContentOff_Skipped** and
+**_OptionalContentPrintContext_Included**: a stamp in a layer that is off and prints is skipped and counted under
+`optionalContentOff` for viewing, and extracted, with no issue, with the print context. These scenarios are tested by
+`PdfTextExtractor_AnnotationAppearances_OptionalContentOff_Skipped` and
+`PdfTextExtractor_AnnotationAppearances_OptionalContentPrintContext_Included`.
+
+**PdfTextExtractor_AnnotationAppearances_SkippedAnnotations_ReportedAsOneInfoIssue**: two annotations hidden by flags,
+one without an appearance, and one visible give one issue of kind `AnnotationAppearance`, severity information, count 3,
+page index 0, and the counts 2, 0, and 1 in its context. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_SkippedAnnotations_ReportedAsOneInfoIssue`.
+
+**PdfTextExtractor_AnnotationAppearances_HiddenTextExclude_AppliesToAppearanceLetters**: an appearance that shows
+invisible text and then visible text gives all of it with hidden letters flagged when included, and only the visible
+text, the entry, and the hidden count of four when excluded. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_HiddenTextExclude_AppliesToAppearanceLetters`.
+
+**PdfTextExtractor_AnnotationAppearances_NeedAppearancesTrue_UsesFormValueEntry**: a text field with a stored appearance
+"Old" and the value "Hello" gives "Hello" with the source FormValue and no letters when the form sets `NeedAppearances`,
+and "Old" with the source Appearance when it does not. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_NeedAppearancesTrue_UsesFormValueEntry`.
+
+**PdfTextExtractor_AnnotationAppearances_WidgetWithoutAppearance_FormValueEntry**: a text field with a value and no
+appearance gives its value on a line after the page's text, no extra letters, and no issue. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_WidgetWithoutAppearance_FormValueEntry`.
+
+**PdfTextExtractor_AnnotationAppearances_CheckboxAndPushButton_NoFormValueEntry**: a checked box and a push button
+without appearances give no text and are counted as two skipped. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_CheckboxAndPushButton_NoFormValueEntry`.
+
+**PdfTextExtractor_AnnotationAppearances_ChoiceField_DisplayTextEntry**: a combo box with an export value that differs
+from its display name and a multiple selection list give the display texts "Norway" and "Art, Sport". This scenario is
+tested by `PdfTextExtractor_AnnotationAppearances_ChoiceField_DisplayTextEntry`.
+
+**PdfTextExtractor_AnnotationAppearances_PasswordField_ValueNotExtracted** (error path): a password field with a value
+and no appearance, in a form that sets `NeedAppearances`, gives no text and its value is nowhere in the result. This
+scenario is tested by `PdfTextExtractor_AnnotationAppearances_PasswordField_ValueNotExtracted`.
+
+**PdfTextExtractor_AnnotationAppearances_MaxTextLength_SharedAndTruncated** (boundary): a limit of 7 with page text of 4
+and a widget of 5 keeps "Page", the line break, and "He", marks the page truncated, and names `MaxTextLength` and 7.
+This scenario is tested by `PdfTextExtractor_AnnotationAppearances_MaxTextLength_SharedAndTruncated`.
+
+**PdfTextExtractor_AnnotationAppearances_MaxIssues_Shared** (boundary): four stamps with unusable appearances and an
+issue limit of 2 give two defects, the issue limit issue, and no summary. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_MaxIssues_Shared`.
+
+**PdfTextExtractor_AnnotationAppearances_AnnotationCountLimit_Reported** (boundary): one more widget than the annotation
+limit truncates the page and gives a limit issue that names `MaxAnnotations` and 10,000. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_AnnotationCountLimit_Reported`.
+
+**PdfTextExtractor_AnnotationAppearances_RecursiveAppearanceForm_ReportedNotHung** (error path): an appearance that
+draws itself terminates, keeps its text, and reports the recursion with the annotation's index and identifier. This
+scenario is tested by `PdfTextExtractor_AnnotationAppearances_RecursiveAppearanceForm_ReportedNotHung`.
+
+**PdfTextExtractor_AnnotationAppearances_BrokenAppearanceStream_IssueAndOtherAnnotationsRead** (error path): a stamp
+whose appearance has no bounding box gives a warning of kind `AnnotationAppearance` that names the annotation and
+`/BBox`, the next stamp is read, and the summary counts one. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_BrokenAppearanceStream_IssueAndOtherAnnotationsRead`.
+
+**PdfTextExtractor_AnnotationAppearances_InterpreterIssue_NamesAnnotation** (error path): an appearance that selects a
+missing font gives a missing-resource issue with the annotation's index in its context and its identifier. This scenario
+is tested by `PdfTextExtractor_AnnotationAppearances_InterpreterIssue_NamesAnnotation`.
+
+**PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange** (error path): a kind with an
+undefined bit is refused by the constructor, `Extract`, and `ExtractAnnotationAppearances`. This scenario is tested by
+`PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange`.
+
+**PdfTextExtractor_AnnotationAppearances_Cancellation_ThrowsOperationCanceled** (error path): a token cancelled before
+the call stops `ExtractAnnotationAppearances` and `Extract` with `OperationCanceledException`. This scenario is tested
+by `PdfTextExtractor_AnnotationAppearances_Cancellation_ThrowsOperationCanceled`.
+
+**PdfTextExtractor_ExtractAnnotationAppearances_OnlyAnnotationLetters**: the annotation-only extraction gives the
+widget's letters and text without the page's, and an empty result when no kind is selected. This scenario is tested by
+`PdfTextExtractor_ExtractAnnotationAppearances_OnlyAnnotationLetters`.
+
+**PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter**: a caller's interpreter that runs the page and then the
+annotation pass into one extractor gives the result of the static method, and a null interpreter is refused. This
+scenario is tested by `PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter`.

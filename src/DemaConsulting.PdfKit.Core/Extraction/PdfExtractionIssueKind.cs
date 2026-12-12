@@ -151,4 +151,15 @@ public enum PdfExtractionIssueKind
     ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfForm.Issues"/>.
     /// </summary>
     FormDefect = 18,
+
+    /// <summary>
+    ///     A summary or defect of annotation appearance text extraction
+    ///     (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>): annotations that were skipped (hidden by their
+    ///     flags or by optional content, or without a usable appearance), or an appearance that cannot be read. One
+    ///     summary of severity information is reported per page with <see cref="PdfExtractionIssue.Count"/> the number
+    ///     of annotations skipped and <see cref="PdfExtractionIssue.Context"/> the number for each reason; a defect of
+    ///     one appearance is a warning that names the annotation in its context. A limit that cut the pass short is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfPageText.Issues"/>.
+    /// </summary>
+    AnnotationAppearance = 19,
 }

@@ -1575,4 +1575,44 @@ public class DocumentSubsystemTests
         Assert.Equal(0, name.Widgets[0].GetAnnotation()!.Index);
         Assert.Empty(form.Issues);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem selects the appearance of widgets and free text annotations and maps it
+    ///     into their rectangles: a check box takes its appearance state, a text field the single stream, and a free
+    ///     text note whose form is turned fits its rectangle.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped()
+    {
+        // Arrange: a check box in the state Yes, a text field with one stream, and a rotated free text note
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 11 0 R 12 0 R",
+            builder =>
+            {
+                builder.Object(10, "<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /Rect [100 600 112 612] /AS /Yes /AP << /N << /Yes 20 0 R /Off 21 0 R >> >> >>");
+                builder.Object(11, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann) /Rect [100 580 200 592] /AP << /N 22 0 R >> >>");
+                builder.Object(12, "<< /Type /Annot /Subtype /FreeText /Rect [300 300 340 500] /AP << /N 23 0 R >> >>");
+                AppearanceTestFile.Form(builder, 20, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 21, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 22, "[0 0 100 12]", AppearanceTestFile.Text("Ann"));
+                AppearanceTestFile.Form(builder, 23, "[0 0 200 40]", AppearanceTestFile.Text("Note"), "/Matrix [0 1 -1 0 0 0]");
+            },
+            catalogEntries: "/AcroForm << /Fields [10 0 R 11 0 R] >>");
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Act: select the normal appearance of each annotation
+        var checkBox = annotations[0].GetAppearance();
+        var textField = annotations[1].GetAppearance();
+        var freeText = annotations[2].GetAppearance();
+
+        // Assert: the state of the check box, a pure translation for the text field
+        Assert.Equal("Yes", checkBox?.State);
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 100, 580), textField!.FitMatrix);
+        Assert.Null(textField.State);
+
+        // Assert: the turned note's 200 by 40 form becomes 40 by 200 and fills its rectangle
+        var corners = new[] { (0.0, 0.0), (200.0, 40.0) }.Select(corner => freeText!.FormToPageMatrix.Transform(corner.Item1, corner.Item2)).ToArray();
+        Assert.Equal((340.0, 300.0), (Math.Round(corners[0].X, 9), Math.Round(corners[0].Y, 9)));
+        Assert.Equal((300.0, 500.0), (Math.Round(corners[1].X, 9), Math.Round(corners[1].Y, 9)));
+    }
 }

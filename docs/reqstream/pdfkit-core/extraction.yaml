@@ -261,3 +261,24 @@ sections:
               - PdfKitCore-PdfImageExtractor-HiddenReasons
             tests:
               - ExtractionSubsystem_HiddenImages_FlaggedByReason
+
+          - id: PdfKitCore-Extraction-AnnotationText
+            title: >-
+              The Extraction subsystem shall, only when asked by kind (widgets, free text, stamps, others), extract the
+              text of the appearance streams of a page's annotations after the page's own text, tagging each letter with
+              its annotation and form field and listing each annotation's text with its source (the appearance, or the
+              form value of a widget without a usable appearance), skip annotations a viewer does not show and say how
+              many, share the text and issue limits with the page and examine a bounded number of annotations, and
+              return the page's own result unchanged by default.
+            justification: |
+              The text of filled-in forms, notes, and stamps lives outside the page content; opt-in keeps the default
+              output stable while letting consumers read, label, and trust it.
+            children:
+              - PdfKitCore-PdfTextExtractor-AnnotationAppearances
+              - PdfKitCore-PdfTextExtractor-AnnotationVisibility
+              - PdfKitCore-PdfTextExtractor-FormValueText
+              - PdfKitCore-PdfTextExtractor-AnnotationLimits
+              - PdfKitCore-PdfTextExtractor-AnnotationDefaultOff
+              - PdfKitCore-PdfTextExtractor-AnnotationArguments
+            tests:
+              - ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters

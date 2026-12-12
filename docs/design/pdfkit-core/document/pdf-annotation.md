@@ -10,10 +10,13 @@ annotation's rectangle in page space and in the page's display space, its common
 quadrilaterals of links and text markup in a known orientation, and the popup and reply relationships among the
 annotations of the page, and it reports the entries it cannot read instead of failing. It exists so that conversion,
 indexing, and review tools can place notes, highlights, and links next to the extracted text without interpreting
-annotation dictionaries themselves. New in PdfKit.
+annotation dictionaries themselves. New in PdfKit. It also selects the appearance stream an annotation shows and maps it
+into the annotation's rectangle (ISO 32000-2 §12.5.5), so that the text of widgets, free text, and stamps — which is in
+their appearance streams, not in the page content — can be rendered or extracted where a viewer draws it.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAnnotation.cs` (the base class, the internal page
-reader, and the internal `AnnotationSource`), `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
+reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the appearance selection and mapping),
+`PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfAnnotationFlag.cs`, and `PdfAnnotationIssue.cs`.
 
 #### Data Model
@@ -32,6 +35,12 @@ reader, and the internal `AnnotationSource`), `PdfLinkAnnotation.cs`, `PdfTextMa
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
 - **PdfAnnotationIssue** (record): `Index` (position in `/Annots`, -1 for the array itself), `ObjectId`, `Message`.
+- **PdfAppearance** (public sealed class, internal constructor): `Stream` and `StreamId` (the appearance form XObject),
+  `Kind` and `IsFallback` (the kind the stream was taken from, and whether it stands in for a missing rollover or
+  down), `State` (the state name, null for a single stream), `BBox`, `Matrix`, `Rectangle`, `FitMatrix` (the matrix `A`
+  of the standard's algorithm), `FormToPageMatrix` (`Matrix` followed by `FitMatrix`), and `TransformedBox` (the
+  `BBox` corners after `Matrix`, as a `PdfQuadrilateral`). An immutable snapshot.
+- **PdfAppearanceKind** (enum): `Normal` (`/N`), `Rollover` (`/R`), `Down` (`/D`).
 - **AnnotationSource** (internal record struct): the dictionary, identifier, index, validated rectangles, resolver, and
   owning document that the constructors read from, with tolerant `Resolve(key)` and `ReadText(key)` helpers.
 
@@ -69,26 +78,63 @@ dictionary) and its owning document (the source's document, else its resolver wh
 without an entry, without a document, or in a document without optional content is visible. Only the annotation's own
 entry is considered: optional content inside its appearance stream is not evaluated.
 
+**GetAppearance(kind, out problem)** (public, `PdfAnnotation.Appearance.cs`; `GetAppearance(kind)` discards the
+problem):
+
+1. Refuse a kind that is not defined. Resolve `/AP` tolerantly; no dictionary means no appearance and no problem.
+2. Select the stream of the requested kind (`/N`, `/R`, `/D`): an entry that is a stream is the appearance; an entry
+   that is a dictionary of states is indexed by the annotation's `/AS` name (a name without a stream gives a problem,
+   except `Off`, which is how a check box is drawn as nothing); without `/AS` the state the field value of the
+   annotation's widget names (found through `PdfForm.FindWidgetByDictionary`, the field's `ButtonState`) is tried, then
+   `Off`, and otherwise there is a problem. A requested rollover or down appearance that cannot be selected is replaced
+   by the normal one (`IsFallback`); the problem of the requested kind is kept when the normal one cannot be selected
+   either.
+3. Fit the stream (Algorithm 8.1): read `/BBox` with `PdfRectangle.TryRead` (a missing or invalid box is a problem) and
+   `/Matrix` with the interpreter's own reader (the identity unless six numbers, so the helper and the interpreter
+   always agree); transform the box corners by the matrix (`PdfQuadrilateral.TryCreate`, which refuses non-finite
+   results) and take the upright bounds `B`; require `B` and the annotation's `/Rect` to have a finite, positive width
+   and height; compute the scale `Rect/B` and the translations, giving the fit matrix `A = translate(-B) × scale ×
+   translate(Rect)`; and the form-to-page matrix is the form's matrix followed by `A`. Every product goes through
+   `TextPositioner.TryCreate` and `TryMultiply`, which refuse non-finite elements, so an overflow is a problem, never an
+   exception or an infinite matrix.
+4. A consumer draws the form by running the stream with `PdfContentInterpreter.RunForm(stream, resolver, FitMatrix)`:
+   the interpreter applies the form's own `/Matrix` before the initial transformation, which is exactly the product of
+   step 3. `NoRotate` and `NoZoom` are not applied: they anchor an annotation in a viewer, which has no meaning in page
+   space.
+
+`problem` is null when an appearance is returned and when the annotation has no `/AP` entry for the kind (a normal one
+to fall back to included); otherwise it describes the defect, so that an audit can tell a damaged appearance from an
+annotation that shows nothing.
+
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped and reported as `PdfAnnotationIssue`, other
 defects read as absent values. Tolerant resolution (`NameTreeReader.TryResolve`) turns `PdfException` into absence;
 `ObjectDisposedException` from the document propagates, so reading the annotations of a disposed document throws it.
 The snapshots are immutable after the page reader sets the relationships and are thread-safe; reading is not
-thread-safe, like the document.
+thread-safe, like the document. `GetAppearance` never throws for malformed data (a stream that cannot be loaded or a
+geometry that overflows is a problem); it throws `ArgumentOutOfRangeException` for an undefined kind and
+`ObjectDisposedException` for a disposed document.
 
 #### Dependencies
 
 - **PdfPage** — the page's dictionary, resolver, owning document, and display transformation.
-- **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, **PdfMatrix** — rectangles and their display image.
+- **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, **PdfMatrix** — rectangles and their display image;
+  the appearance geometry.
 - **PdfAction** — the actions and destinations of links.
-- **PdfDocument** — passed to `PdfAction` and `PdfDestination` to resolve destinations.
+- **PdfDocument** — passed to `PdfAction` and `PdfDestination` to resolve destinations; gives the form of a widget.
+- **PdfForm** — `FindWidgetByDictionary` and the field's button state, for the state of a widget without `/AS`.
+- **PdfContentInterpreter** — its form matrix reader, shared so that the helper and the interpreter read `/Matrix`
+  alike.
+- **TextPositioner** — the overflow-refusing matrix construction and product.
 - **NameTreeReader** — the shared tolerant resolution.
 - **PdfDate** — the modification date.
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfNumber`, `PdfInteger`,
-  `PdfBoolean`, `PdfReference`, `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — the damage it tolerates.
+  `PdfBoolean`, `PdfReference`, `PdfStream`, `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — the damage it
+  tolerates.
 
 #### Callers
 
 - **PdfPage** — `GetAnnotations` delegates to `ReadPage`.
-- Applications — read the annotations and their targets.
+- **PdfTextExtractor** — runs `GetAppearance` for each annotation whose text is extracted.
+- Applications — read the annotations and their targets; renderers and converters place appearance streams.

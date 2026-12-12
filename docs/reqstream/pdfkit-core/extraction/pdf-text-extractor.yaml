@@ -325,3 +325,101 @@ sections:
                   drop text.
                 tests:
                   - PdfTextExtractor_Constructor_UndefinedHiddenTextHandling_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfTextExtractor-AnnotationAppearances
+                title: >-
+                  The PdfTextExtractor unit shall, when the options select kinds of annotations (widgets, free text,
+                  stamps, others; popups never), run the normal appearance of each such annotation after the page's own
+                  content, in /Annots order and placed in the annotation's rectangle, tag each letter with its
+                  annotation, the annotation's index, and the full name of its form field, give each annotation that
+                  showed text an entry in the page's annotation texts, and put the text of each on a line of its own
+                  after the page's text; and offer the same pass alone (the annotation-only extraction) and for a
+                  caller's own interpreter.
+                justification: |
+                  The text of form fields, notes, and stamps is in their appearance streams; tagging keeps it apart from
+                  the page's own text so that consumers can label or filter it.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_Widgets_TextFieldAppearance_LettersTaggedWithAnnotationAndField
+                  - PdfTextExtractor_AnnotationAppearances_FreeText_Included_WidgetsExcluded_ByKind
+                  - PdfTextExtractor_AnnotationAppearances_Stamp_And_Others_ByKind
+                  - PdfTextExtractor_AnnotationAppearances_PopupNeverIncluded
+                  - PdfTextExtractor_AnnotationAppearances_LettersInRectViaFitMatrix_RotatedMatrix
+                  - PdfTextExtractor_AnnotationAppearances_OrderIsAnnotsOrder_AfterPageText
+                  - PdfTextExtractor_ExtractAnnotationAppearances_OnlyAnnotationLetters
+                  - PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter
+
+              - id: PdfKitCore-PdfTextExtractor-AnnotationVisibility
+                title: >-
+                  The PdfTextExtractor unit shall skip, and count in one issue of kind AnnotationAppearance with
+                  severity information (with the count of each reason in its context), the annotations a viewer does not
+                  show — those with the hidden or no-view flag (the print flag not making them visible) and those in
+                  optional content that is off in the context of the options — and apply the hidden text handling of the
+                  options to the letters of an appearance.
+                justification: |
+                  Text a viewer hides must not reach a consumer that trusts the extracted text, and the count tells that
+                  something was left out.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_HiddenFlag_Skipped
+                  - PdfTextExtractor_AnnotationAppearances_NoViewFlag_Skipped
+                  - PdfTextExtractor_AnnotationAppearances_PrintOnlyFlags_NoViewPlusPrint_Skipped
+                  - PdfTextExtractor_AnnotationAppearances_OptionalContentOff_Skipped
+                  - PdfTextExtractor_AnnotationAppearances_OptionalContentPrintContext_Included
+                  - PdfTextExtractor_AnnotationAppearances_SkippedAnnotations_ReportedAsOneInfoIssue
+                  - PdfTextExtractor_AnnotationAppearances_HiddenTextExclude_AppliesToAppearanceLetters
+
+              - id: PdfKitCore-PdfTextExtractor-FormValueText
+                title: >-
+                  The PdfTextExtractor unit shall, for a widget whose form field is a text or choice field with a value
+                  and that has no usable appearance or whose form sets NeedAppearances, give the field's value (the
+                  display texts of the selected options of a choice field, joined with a comma and a space) as an entry
+                  whose source is the form value, without letters, never for a password field and not for check boxes,
+                  radio buttons, push buttons, or signature fields.
+                justification: |
+                  A filled form without stored appearances still holds its answers; a password's value must never be
+                  disclosed through text extraction.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_NeedAppearancesTrue_UsesFormValueEntry
+                  - PdfTextExtractor_AnnotationAppearances_WidgetWithoutAppearance_FormValueEntry
+                  - PdfTextExtractor_AnnotationAppearances_CheckboxAndPushButton_NoFormValueEntry
+                  - PdfTextExtractor_AnnotationAppearances_ChoiceField_DisplayTextEntry
+                  - PdfTextExtractor_AnnotationAppearances_PasswordField_ValueNotExtracted
+
+              - id: PdfKitCore-PdfTextExtractor-AnnotationLimits
+                title: >-
+                  The PdfTextExtractor unit shall share the text length and issue limits of the options between the
+                  page and its annotations, examine at most 10,000 annotations of a page (truncating the page and
+                  reporting the limit by name), stop recursive appearance forms, report a defect of one appearance as an
+                  issue of kind AnnotationAppearance that names the annotation (and an interpreter issue with the
+                  annotation in its context) while still reading the other annotations.
+                justification: |
+                  A hostile page can multiply the text it shows through annotations; the limits and the per-annotation
+                  isolation keep the cost bounded and the rest of the page readable.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_MaxTextLength_SharedAndTruncated
+                  - PdfTextExtractor_AnnotationAppearances_MaxIssues_Shared
+                  - PdfTextExtractor_AnnotationAppearances_AnnotationCountLimit_Reported
+                  - PdfTextExtractor_AnnotationAppearances_RecursiveAppearanceForm_ReportedNotHung
+                  - PdfTextExtractor_AnnotationAppearances_BrokenAppearanceStream_IssueAndOtherAnnotationsRead
+                  - PdfTextExtractor_AnnotationAppearances_InterpreterIssue_NamesAnnotation
+
+              - id: PdfKitCore-PdfTextExtractor-AnnotationDefaultOff
+                title: >-
+                  The PdfTextExtractor unit shall, with the annotation option at its default (none), return exactly what
+                  the page's own content gives, as 0.1.0-beta.1 did: the same text, letters, and issues, no annotation
+                  texts, and no letter tagged with an annotation.
+                justification: |
+                  The feature is additive; existing callers must see no change.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_DefaultNone_ByteIdenticalToBeta1
+
+              - id: PdfKitCore-PdfTextExtractor-AnnotationArguments
+                title: >-
+                  The PdfTextExtractor unit shall refuse annotation kinds with an undefined flag by an
+                  argument-out-of-range exception, in its constructor and in the static methods, and honor a
+                  cancellation token in the annotation pass by an operation-cancelled exception.
+                justification: |
+                  An undefined flag is a programming error that must fail at once; a deadline must stop a pass over
+                  thousands of annotations.
+                tests:
+                  - PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange
+                  - PdfTextExtractor_AnnotationAppearances_Cancellation_ThrowsOperationCanceled

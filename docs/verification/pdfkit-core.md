@@ -74,6 +74,11 @@ are:
 - **Forms**: a hand-written two-page application form from the `FormTestFile` helper (written in PDF syntax by the
   independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with `PdfDocument`. Expected values
   are the field names, values, export values, and rectangles written. The test resides in `PdfKitCoreTests.Forms.cs`.
+- **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
+  (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
+  a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
+  and a filled text field. Expected values are the states, the hand-computed matrices, and the letters, texts, and tags
+  written. The tests reside in `PdfKitCoreTests.Forms.cs`.
 - **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
   a form XObject with its own MCIDs, and images), their structure tree added as low-level objects with the
   `TestStructureBuilder` test helper, independent of the structure writer so that the reader is verified on its own, and
@@ -932,6 +937,25 @@ button, and a signed signature field, and a file without a form. Asserts the eig
 (five filled, one signed), the form-level default appearance and signature flags, no issues, the text and maximum
 length, the export values of the check box and of the radio group, the selected export and display values, the pages
 and rectangle of the widgets, the push button caption, the signature, and no form for the plain file.
+
+### Annotation Appearance: Widget States Selected and Mapped
+
+**Test**: `PdfKitCore_AnnotationAppearance_WidgetStates_SelectedAndMapped`
+
+Opens a hand-written file with a checked and an unchecked check box that have states, a check box that has only a field
+value, and a stamp whose form is turned 90 degrees. Asserts the states Yes, Off, and Yes, that the missing rollover
+appearance is the normal one flagged as a fallback, and that the stamp's page map is the hand-computed matrix that puts
+the form's right end at the top of its rectangle.
+
+### Annotation Text: Filled Form Opt-In
+
+**Test**: `PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters`
+
+Extracts a page with the text "Name:" and a text field named "applicant.name" with the appearance "Ann", by default and
+with every annotation kind selected. Asserts that by default only "Name:" is extracted with no annotation text, and with
+the option the text is "Name:" and "Ann" on separate lines, the letters of "Ann" are tagged with the field name, the
+first lies at the hand-computed box in the widget's rectangle, and one entry has the field name, the text, and the
+source Appearance.
 
 ### Interpret Optional Content: Flagged and Skipped
 

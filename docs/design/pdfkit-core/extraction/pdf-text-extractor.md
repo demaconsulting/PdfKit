@@ -11,9 +11,14 @@ draws show, with everything known about it, and the plain text in content order,
 The extractor also reports what went wrong while it extracted (content and font defects, glyphs without Unicode text,
 and the limits that cut the page short) as `PdfExtractionIssue` values, and honors a cancellation token.
 
-Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfLetter.cs`, `PdfPageText.cs`,
-`PdfTextExtractionOptions.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`, `PdfExtractionIssueSeverity.cs`,
-and `ExtractionIssueMapper.cs` (shared with the image extractor).
+Opt-in, it also extracts the text of annotations (filled-in form fields, free text notes, stamps, and others), which is
+drawn by their appearance streams and not by the page's content: after the page it runs the normal appearance of each
+selected annotation, tags the letters with the annotation and form field, and reports each annotation's text.
+
+Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
+annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfAnnotationAppearanceKinds.cs`,
+`PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`,
+`PdfExtractionIssueSeverity.cs`, and `ExtractionIssueMapper.cs` (shared with the image extractor).
 
 #### Data Model
 
@@ -36,15 +41,22 @@ the glyph's displacement), `Quad` and `Bounds` (page space), `DisplayBounds` (di
 mapped box is out of range), `Rotation` (baseline direction in display space, degrees clockwise, 0 to below 360),
 `RenderingMode` and the derived `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent` with the
 derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`, `ActualTextSpan`, `Location`, and
-`IndexInOperation`.
+`IndexInOperation`, and (internal `init`) `SourceAnnotation` (`PdfAnnotation?`), `SourceAnnotationIndex` (`int?`), and
+`SourceFieldName` (`string?`), null for a glyph of the page's own content and set for a glyph an annotation's
+appearance draws.
 
 `PdfLetter.HasUnicode` (derived) is `Text is not null`: a null `Text` means unknown (an unmapped glyph), while an empty
 string means known to be no text and is not unmapped.
 
-`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null), and
-`UnmappedGlyphCount`. `PdfTextExtractionOptions` (public sealed record): `IncludeInvisibleText` (true),
-`UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000), `MaxIssues` (1,000), and
-`Default`.
+`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null),
+`UnmappedGlyphCount`, and `AnnotationTexts` (empty by default). `PdfTextExtractionOptions` (public sealed record):
+`IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
+`MaxIssues` (1,000), `AnnotationAppearances` (`PdfAnnotationAppearanceKinds.None`), and `Default`.
+
+`PdfAnnotationAppearanceKinds` (public `[Flags]` enum): `None` (0), `Widgets` (1), `FreeText` (2), `Stamps` (4),
+`Others` (8, every other subtype except `Popup`), and `All` (15). `PdfAnnotationText` (public sealed class, internal
+constructor): `Annotation`, `AnnotationIndex`, `FieldName`, `Field` (`PdfFormField?`), `Text` (never empty), `Source`
+(`PdfAnnotationTextSource`: `Appearance` or `FormValue`), and the derived `Rectangle` and `DisplayRectangle`.
 
 `PdfExtractionIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
 (`PdfExtractionIssueKind`), `Severity` (`PdfExtractionIssueSeverity`), and `Message`, and the optional `init` members
@@ -56,8 +68,9 @@ default; the key `source` carries the name of the original `PdfContentIssueKind`
 `RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and
 the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject`
 (14), and `PageAccessFailure` (15), which `PdfDocument.Issues`, `PdfDocument.ValidatePages`, and
-`PdfPage.GetContentStreams(out issues)` report (see the *Document* subsystem); consumers must tolerate values they do
-not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
+`PdfPage.GetContentStreams(out issues)` report (see the *Document* subsystem); then `HiddenText` (16), `OptionalContent`
+(17), `FormDefect` (18), and `AnnotationAppearance` (19, the summary or a defect of annotation text extraction);
+consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless) maps each
 `PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same
@@ -94,9 +107,46 @@ and the one `IssueLimitReached` issue.
 
 **Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
 the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
-new `PdfContentInterpreter` (default options) with the token (`Run(page, PdfMatrix.Identity, cancellationToken)`), and
-returns `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
+new `PdfContentInterpreter` (default options, the optional content context of the options) with the token
+(`Run(page, PdfMatrix.Identity, cancellationToken)`), then calls `AddAnnotationAppearances` with the same interpreter
+(a no-op for the default `None`, so the default result is the page's content alone, as in `0.1.0-beta.1`), and returns
+`GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
 `OperationCanceledException` and returns no result. The constructor refuses a negative `MaxIssues`.
+
+**AddAnnotationAppearances(interpreter, cancellationToken)** (`PdfTextExtractor.Annotations.cs`): returns at once when
+`AnnotationAppearances` is `None` or the text is already truncated. Otherwise it walks `PdfPage.GetAnnotations()` in
+order, examining only the annotations of a selected kind (`Widget` is `Widgets`, `FreeText`, `Stamp`, `Popup` never,
+every other or missing subtype `Others`) and at most `MaxAnnotations` (10,000, an internal constant) of them: the next
+one adds a `LimitReached` error (`LimitName` `MaxAnnotations`), sets the truncated flag, and ends the pass. For each
+examined annotation:
+
+1. A `Hidden` or `NoView` flag counts it in `_skippedHidden` (the `Print` flag does not make it visible); an `/OC` that
+   is off in the options' context (`IsOptionalContentVisible`) counts it in `_skippedOptionalContent`.
+2. A widget's field is found with `PdfForm.FindWidgetByDictionary` (the form is read once and cached by the document).
+3. `GetAppearance(Normal, out problem)` selects the appearance; a problem is reported as an `AnnotationAppearance`
+   warning (`CreateAnnotationDefect`: the annotation's subtype and index, its object identifier, `annotationIndex` in
+   the context), subject to the issue budget.
+4. A widget whose field has text (`Text` type, `Value`) or choice (`ComboBox`/`ListBox` with a selection, the display
+   texts joined with `, `) content, that is not a password field, and that has no usable appearance or whose form has
+   `NeedAppearances` (the stored appearance is stale), is recorded as a `FormValue` entry (`AddText`): the text is
+   charged to `TryCountText` and appended after a line break; no letters are created, since there is no glyph geometry.
+5. Without an appearance (and without a form value) it is counted in `_skippedNoAppearance`.
+6. Otherwise `RunAppearance` appends a line break when the text is not empty (charged to `TryCountText`), sets the
+   current annotation and field name that `ShowGlyph` copies into each letter, runs
+   `interpreter.RunForm(appearance.Stream, resolver, appearance.FitMatrix, token)` (the interpreter applies the form's
+   `/Matrix` and clips to `/BBox`; the same interpreter is reused, so fonts are shared), and in a `finally` clears the
+   current annotation, the open replacement-text span, and the remembered marked-content map so that an appearance that
+   leaves marked content open does not affect the next annotation. A `PdfException` becomes an `AnnotationAppearance`
+   warning. The annotation's text is the plain text added by the run (so `/ActualText` and the hidden text handling
+   apply); an appearance that showed no text gives no entry and its line break is taken back.
+
+`ReportIssue` copies an interpreter issue received during an appearance with the annotation's identifier and
+`annotationIndex` in the context (`TagWithAnnotation`). A limit reached by an appearance (the text limit or an
+interpreter limit) sets the truncated flag, which ends the pass. `ExtractAnnotationAppearances(page, options[, token])`
+(static) creates an extractor and an interpreter and runs only the pass, for callers (the layout analyzer) that extract
+the page's content separately. The cost of the pass is bounded per run by the interpreter's limits and across
+annotations by `MaxTextLength`, `MaxIssues`, the annotation count, and the token; a hostile page whose annotations each
+approach the interpreter's per-run limits costs their sum, which is why the token is honored.
 
 **GetResult()**: a new `PdfPageText` of a copy of the letters, the text so far, the truncated flag, the issues, and the
 unmapped glyph count. It appends to a copy of the issues found so far one `UnmappedGlyphs` warning per font in the
@@ -172,7 +222,13 @@ replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span i
 opened at all. Otherwise the letter keeps the reasons in `HiddenReasons`. `GetResult` adds, after the unmapped-glyph
 summaries and within the issue budget, the one `HiddenText` summary of `ExtractionIssueMapper.CreateHiddenText` for
 `Mark` and `Exclude` when something is hidden. The static `Extract` methods pass `options.OptionalContent` to the
-interpreter they create. The constructor refuses an undefined `HiddenText` with `ArgumentOutOfRangeException`.
+interpreter they create. The constructor refuses an undefined `HiddenText` with `ArgumentOutOfRangeException`, and an
+`AnnotationAppearances` with a bit outside `All` the same way.
+
+**Annotation summary.** `GetResult` also adds, after the hidden-text summary and within the issue budget, one
+`AnnotationAppearance` information issue (`CreateAnnotationSkips`) when the pass skipped any annotation: `Count` is the
+total and the context holds `hidden`, `optionalContentOff`, and `noAppearance`. It also gives `AnnotationTexts` (a copy
+of the entries in `/Annots` order).
 
 #### Error Handling
 
@@ -192,12 +248,15 @@ returned. Extractors are not thread-safe (one per page and run), while a `Cancel
 - **PdfGraphicsState** (Interpretation subsystem) — the colors (`PdfColorState`) of the letters.
 - **PdfDocumentFont** (Fonts subsystem) — the letter's font, its `Warnings`, and `GetUnmappedReason()`.
 - **PdfPage** (Document subsystem) — the display transformation, the resolver, `PdfQuadrilateral`, `PdfRectangle`, and
-  `PdfDisplayRectangle`.
+  `PdfDisplayRectangle`; the annotations of the page.
+- **PdfAnnotation**, **PdfAppearance**, **PdfForm**, **PdfFormField** (Document subsystem) — the annotation pass: the
+  annotation's flags, optional content, and normal appearance with its fit matrix, and the field of a widget with its
+  value.
 - **PdfMatrix** (Content subsystem) — the text rendering and display matrices.
 - **PdfContentIssue** (Content subsystem) — the issues the interpreter reports, mapped to extraction issues.
 - **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`.
 
 #### Callers
 
-- Applications — extract the text of pages and read its issues.
+- Applications — extract the text of pages and read its issues; opt in to annotation text.
 - **PdfStructureContent** (Structure subsystem) — runs the text pass of a page with a token and reads its issues.

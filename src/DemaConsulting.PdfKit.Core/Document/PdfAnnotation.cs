@@ -32,7 +32,7 @@ namespace DemaConsulting.PdfKit;
 ///         document's own mutable dictionary. Instances are created only by the library.
 ///     </para>
 /// </remarks>
-public class PdfAnnotation
+public partial class PdfAnnotation
 {
     /// <summary>
     ///     The name of the rectangle entry.
@@ -89,6 +89,11 @@ public class PdfAnnotation
     ///     read without one.
     /// </summary>
     private readonly PdfDocument? _document;
+
+    /// <summary>
+    ///     The resolver that loads the objects the annotation refers to, such as its appearance streams.
+    /// </summary>
+    private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
     ///     The name of the quadrilaterals entry of links and text markup annotations.
@@ -150,6 +155,7 @@ public class PdfAnnotation
         // Optional content: the entry as stored, and the document that evaluates it
         OptionalContent = source.Dictionary.Get(OptionalContentKey);
         _document = source.Document ?? source.Resolver as PdfDocument;
+        _resolver = source.Resolver;
     }
 
     /// <summary>

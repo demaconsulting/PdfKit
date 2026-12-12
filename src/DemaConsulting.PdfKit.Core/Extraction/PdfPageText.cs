@@ -28,6 +28,7 @@ public sealed class PdfPageText
     /// <param name="unmappedGlyphCount">The number of letters without Unicode text that no replacement text covers.</param>
     /// <param name="hiddenGlyphCount">The number of hidden glyphs seen.</param>
     /// <param name="hiddenGlyphReasonCounts">The number of hidden glyphs per single reason; null for none.</param>
+    /// <param name="annotationTexts">The text of the annotations, in <c>/Annots</c> order; null for none.</param>
     internal PdfPageText(
         IReadOnlyList<PdfLetter> letters,
         string text,
@@ -35,7 +36,8 @@ public sealed class PdfPageText
         IReadOnlyList<PdfExtractionIssue>? issues = null,
         int unmappedGlyphCount = 0,
         int hiddenGlyphCount = 0,
-        IReadOnlyDictionary<PdfHiddenReason, int>? hiddenGlyphReasonCounts = null)
+        IReadOnlyDictionary<PdfHiddenReason, int>? hiddenGlyphReasonCounts = null,
+        IReadOnlyList<PdfAnnotationText>? annotationTexts = null)
     {
         Letters = letters is PdfLetter[] array ? Array.AsReadOnly(array) : letters;
         Text = text;
@@ -44,6 +46,7 @@ public sealed class PdfPageText
         UnmappedGlyphCount = unmappedGlyphCount;
         HiddenGlyphCount = hiddenGlyphCount;
         HiddenGlyphReasonCounts = hiddenGlyphReasonCounts ?? EmptyReasonCounts;
+        AnnotationTexts = annotationTexts ?? [];
     }
 
     /// <summary>
@@ -60,14 +63,17 @@ public sealed class PdfPageText
     /// <summary>
     ///     Gets the plain text in content order: each letter's text (or
     ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> when unknown), with each replacement-text span
-    ///     written once in place of its letters when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set.
+    ///     written once in place of its letters when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set. When
+    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects annotations, the text of each annotation
+    ///     that gave text follows the page's text on a line of its own (see <see cref="AnnotationTexts"/>).
     /// </summary>
     public string Text { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the text is incomplete because a limit was reached: the text length limit
-    ///     of extraction (<see cref="PdfTextExtractionOptions.MaxTextLength"/>), or a limit of the interpreter that
-    ///     stopped the run (an issue of kind <see cref="PdfContentIssueKind.OperationLimitReached"/>). The letters and
+    ///     of extraction (<see cref="PdfTextExtractionOptions.MaxTextLength"/>), a limit of the interpreter that
+    ///     stopped the run (an issue of kind <see cref="PdfContentIssueKind.OperationLimitReached"/>), or the number of
+    ///     annotations examined for their text. The letters and
     ///     the text found before the limit are kept.
     /// </summary>
     /// <remarks>
@@ -85,7 +91,10 @@ public sealed class PdfPageText
     ///     Issues are in the order they were found, except that the summaries of unmapped glyphs (one per font, kind
     ///     <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>) and the hidden-text summary (kind
     ///     <see cref="PdfExtractionIssueKind.HiddenText"/>, only when <see cref="PdfTextExtractionOptions.HiddenText"/>
-    ///     is not <see cref="PdfHiddenTextHandling.Include"/>) follow the others. The list is bounded by
+    ///     is not <see cref="PdfHiddenTextHandling.Include"/>) follow the others, as does the summary of skipped
+    ///     annotations (kind <see cref="PdfExtractionIssueKind.AnnotationAppearance"/>, only when
+    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects annotations and some were skipped). The
+    ///     list is bounded by
     ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> (limit issues are always kept). Each issue has
     ///     <see cref="PdfExtractionIssue.PageIndex"/> set. Consumers must tolerate kinds they do not know.
     /// </remarks>
@@ -127,6 +136,20 @@ public sealed class PdfPageText
     ///     no glyph is hidden; never null.
     /// </summary>
     public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; }
+
+    /// <summary>
+    ///     Gets the text of the annotations whose appearance streams were extracted
+    ///     (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), one entry per annotation that gave text, in
+    ///     the order of the page's <c>/Annots</c> array. Empty by default and when no annotation gave text; never null.
+    /// </summary>
+    /// <remarks>
+    ///     The letters of an entry whose <see cref="PdfAnnotationText.Source"/> is
+    ///     <see cref="PdfAnnotationTextSource.Appearance"/> are in <see cref="Letters"/> after the letters of the page,
+    ///     tagged with <see cref="PdfLetter.SourceAnnotation"/>; each such entry's text is on a line of its own after the
+    ///     page's text in <see cref="Text"/>. An entry of source <see cref="PdfAnnotationTextSource.FormValue"/> has
+    ///     no letters.
+    /// </remarks>
+    public IReadOnlyList<PdfAnnotationText> AnnotationTexts { get; }
 
     /// <summary>
     ///     Returns the plain text.

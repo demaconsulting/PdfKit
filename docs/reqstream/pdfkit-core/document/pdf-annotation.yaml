@@ -105,3 +105,50 @@ sections:
                 tests:
                   - PdfAnnotation_OptionalContent_EvaluatedAgainstDocument
                   - PdfAnnotation_OptionalContent_DocumentWithoutLayers_Visible
+
+              - id: PdfKitCore-PdfAnnotation-AppearanceSelection
+                title: >-
+                  The PdfAnnotation unit shall select the appearance stream an annotation shows for the normal,
+                  rollover, or down kind: the stream of the /AP entry, or from a dictionary of states the stream named
+                  by /AS (an Off state without a stream being no appearance), without /AS the state its form field's
+                  value names and then Off; replace a missing rollover or down appearance by the normal one and say so;
+                  give null with a reason for an appearance that exists but cannot be used and null without one for an
+                  annotation that has none; and refuse an undefined kind and a disposed document.
+                justification: |
+                  Which stream a viewer draws depends on the annotation's state; consumers that render or read
+                  annotations need the same choice, and a defect must be told from an annotation that simply shows
+                  nothing.
+                tests:
+                  - PdfAnnotation_GetAppearance_NoAp_Null
+                  - PdfAnnotation_GetAppearance_NormalStream_Selected
+                  - PdfAnnotation_GetAppearance_StateDictionary_SelectedByAs
+                  - PdfAnnotation_GetAppearance_StateDictionary_NoAs_UsesFieldValueThenOff
+                  - PdfAnnotation_GetAppearance_DownAndRollover_FallBackToNormal_Flagged
+                  - PdfAnnotation_GetAppearance_DownDictionary_SelectedByAs
+                  - PdfAnnotation_GetAppearance_AsNamesMissingState_Null
+                  - PdfAnnotation_GetAppearance_UndefinedKind_ThrowsArgumentOutOfRangeException
+                  - PdfAnnotation_GetAppearance_DisposedDocument_ThrowsObjectDisposedException
+
+              - id: PdfKitCore-PdfAnnotation-AppearanceMapping
+                title: >-
+                  The PdfAnnotation unit shall map an appearance into the annotation's rectangle as ISO 32000-2
+                  §12.5.5 specifies: transform the corners of the form's /BBox by its /Matrix (the identity when it is
+                  not six numbers), fit the upright box around them to the rectangle by a translation and a scaling
+                  (the fit matrix), and give the form's matrix followed by the fit as the form-to-page matrix, so that
+                  running the stream with the fit matrix places its glyphs in the rectangle, also for turned (90 and 45
+                  degrees) and flipping matrices; and give no appearance, with a reason, for a missing or invalid
+                  /BBox, a box or rectangle without area, and coordinates that overflow.
+                justification: |
+                  A form is drawn in its own space; placing it wrongly moves, mirrors, or collapses the text of a field.
+                  Degenerate geometry is common in damaged files and must not divide by zero.
+                tests:
+                  - PdfAnnotation_Appearance_IdentityMatrix_FitsBBoxToRect
+                  - PdfAnnotation_Appearance_ScaleAndTranslate_BBoxOffset
+                  - PdfAnnotation_Appearance_RotatedMatrix90_BoundingBoxMapped
+                  - PdfAnnotation_Appearance_RotatedMatrix45_UprightBoundingBoxMapped
+                  - PdfAnnotation_Appearance_FlippingMatrix_Mapped
+                  - PdfAnnotation_Appearance_ZeroSizeOrDegenerateBoxes_NullWithProblem
+                  - PdfAnnotation_Appearance_NonFiniteValues_NullWithProblem
+                  - PdfAnnotation_Appearance_FitMatrixWithRunForm_PlacesGlyphsInRect
+                  - PdfAnnotation_Appearance_FormToPageMatrix_EqualsMatrixTimesFit
+                  - PdfAnnotation_Appearance_MalformedMatrix_Identity

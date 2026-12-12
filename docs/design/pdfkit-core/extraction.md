@@ -9,7 +9,8 @@ order, and the images it draws. Both extractors are content devices (`PdfContent
 `PdfContentInterpreter` runs over a page; a static `Extract` does both steps, and an application that needs other
 events in the same pass runs the page with its own interpreter and asks the extractor for its result. Both also tell
 which of the glyphs and images they find a reader does not see (invisible text, text in layers that are off, clipped
-or off-page content), because text extracted from such content can mislead whoever reads the text.
+or off-page content), because text extracted from such content can mislead whoever reads the text. On request, the text
+extractor also reads the text of annotations from their appearance streams.
 
 The subsystem lives in the `Extraction/` source folder; every type is public and in the root namespace
 `DemaConsulting.PdfKit`. It contains two units:
@@ -51,7 +52,11 @@ structure tree is not applied (marked-content `/ActualText` is).
   (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`),
   and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
   `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`, and
-  `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
+  `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances`
+  (a `PdfAnnotationAppearanceKinds` flags value, `None` by default) opts in to the text of annotations: `PdfLetter` has
+  `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a
+  `PdfAnnotationText` per annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` and
+  `AddAnnotationAppearances` run the annotation pass alone or on a caller's interpreter.
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -90,7 +95,8 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem), and the issues they
   report (`PdfContentIssue`, `PdfContentIssueKind`, Content subsystem).
 - `PdfPage` (`DisplayTransform`, `Resources`, the internal `Resolver`), `PdfRectangle`, `PdfQuadrilateral`, and
-  `PdfDisplayRectangle` (Document subsystem).
+  `PdfDisplayRectangle` (Document subsystem), and the annotations of a page with `PdfAnnotation.GetAppearance`,
+  `PdfAnnotation.IsOptionalContentVisible`, and the form (`PdfDocument.Form`) for annotation text.
 - `PdfDocumentFont` (Fonts subsystem) — the font of a letter, and the resources of Type 3 glyph procedures.
 - `PdfMatrix` (Content subsystem), and the object model with `PdfStream.Decode` (Objects subsystem, through Filters).
 
@@ -144,6 +150,22 @@ charge them to `MaxTextLength`, still counts them, and says in the issue that th
 bring the text back through replacement text: a replacement-text span is not opened inside optional content that is off,
 and a span from which a hidden letter was excluded is not written at its end. The summary issue counts against the issue
 budget like the other summaries.
+
+**Annotation text.** The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's
+appearance stream (ISO 32000-2 §12.5.5), not by the page's content, so a page's default text does not hold it. With
+`PdfTextExtractionOptions.AnnotationAppearances` the text extractor runs, after the page, the normal appearance of each
+annotation of a selected kind (widgets, free text, stamps, other subtypes; popups never) with the same interpreter and
+the appearance's fit matrix as the initial transformation, so the glyphs lie in the annotation's rectangle; each letter
+is tagged with its annotation (`SourceAnnotation`, `SourceAnnotationIndex`) and, for a widget, its field
+(`SourceFieldName`); and each annotation that showed text is listed in `PdfPageText.AnnotationTexts` and has a line of
+its own after the page's text. Annotations a viewer does not show (the `Hidden` or `NoView` flag, `/OC` off in the
+options' context) are skipped and counted in one `AnnotationAppearance` information issue; a widget with no usable
+appearance, or whose form says its appearances are stale (`NeedAppearances`), reports the value of its text or choice
+field instead (source `FormValue`, no letters, never for a password field). The pass shares `MaxTextLength` and
+`MaxIssues` with the page, examines at most 10,000 annotations, and isolates a defect of one appearance. The default
+(`None`) runs nothing, so default results are those of `0.1.0-beta.1`. Letters from appearances are an opt-in addition
+after the page's letters, so consumers that map letters to the page's structure tree (marked-content identifiers) must
+ignore letters that have a `SourceAnnotation`.
 
 **Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled

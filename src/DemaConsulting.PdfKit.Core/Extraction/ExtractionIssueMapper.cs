@@ -153,6 +153,71 @@ internal static class ExtractionIssueMapper
         new(PdfExtractionIssueKind.FormDefect, PdfExtractionIssueSeverity.Warning, message);
 
     /// <summary>
+    ///     Creates the issue that summarizes the annotations of a page that were skipped when their appearance text was
+    ///     extracted.
+    /// </summary>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="hidden">The number of annotations skipped for the hidden or no-view flag.</param>
+    /// <param name="optionalContentOff">The number of annotations skipped because their optional content is off.</param>
+    /// <param name="noAppearance">The number of annotations skipped for want of a usable appearance (or form value).</param>
+    /// <returns>
+    ///     An <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> information issue with
+    ///     <see cref="PdfExtractionIssue.Count"/>, which is at least 1 when the arguments are not all zero.
+    /// </returns>
+    internal static PdfExtractionIssue CreateAnnotationSkips(int pageIndex, int hidden, int optionalContentOff, int noAppearance)
+    {
+        // One part per reason that applied
+        var parts = new List<string>();
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (hidden > 0)
+        {
+            parts.Add($"{hidden.ToString(invariant)} hidden by flags");
+        }
+
+        if (optionalContentOff > 0)
+        {
+            parts.Add($"{optionalContentOff.ToString(invariant)} in optional content that is off");
+        }
+
+        if (noAppearance > 0)
+        {
+            parts.Add($"{noAppearance.ToString(invariant)} without a usable appearance or form value");
+        }
+
+        var total = hidden + optionalContentOff + noAppearance;
+        return new PdfExtractionIssue(
+            PdfExtractionIssueKind.AnnotationAppearance,
+            PdfExtractionIssueSeverity.Information,
+            $"page {pageIndex + 1}: {total.ToString(invariant)} annotation{(total == 1 ? string.Empty : "s")} skipped for text extraction ({string.Join(", ", parts)})")
+        {
+            PageIndex = pageIndex,
+            Count = total,
+            Context = CreateContext(
+                ("hidden", hidden.ToString(invariant)),
+                ("optionalContentOff", optionalContentOff.ToString(invariant)),
+                ("noAppearance", noAppearance.ToString(invariant))),
+        };
+    }
+
+    /// <summary>
+    ///     Creates the issue for an annotation whose appearance cannot be used or run.
+    /// </summary>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="annotation">The annotation.</param>
+    /// <param name="problem">What is wrong with its appearance.</param>
+    /// <returns>An <see cref="PdfExtractionIssueKind.AnnotationAppearance"/> warning that names the annotation.</returns>
+    internal static PdfExtractionIssue CreateAnnotationDefect(int pageIndex, PdfAnnotation annotation, string problem) =>
+        new(
+            PdfExtractionIssueKind.AnnotationAppearance,
+            PdfExtractionIssueSeverity.Warning,
+            $"{annotation.Subtype?.Value ?? "untyped"} annotation {annotation.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)}: {problem}")
+        {
+            PageIndex = pageIndex,
+            ObjectId = annotation.ObjectId,
+            Context = CreateContext("annotationIndex", annotation.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        };
+
+    /// <summary>
     ///     Creates the issue that says the budget of issues was spent.
     /// </summary>
     /// <param name="limit">The configured budget.</param>

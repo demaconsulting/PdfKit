@@ -738,12 +738,16 @@ reviews:
       - "docs/design/pdfkit-core/document/pdf-annotation.md"                  # unit design
       - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Appearance.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearance.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearanceKind.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
 
   # PdfKitCore-Document-PdfOptionalContent Review (one per unit)
   - id: PdfKitCore-Document-PdfOptionalContent
@@ -1628,6 +1632,10 @@ reviews:
       - "docs/design/pdfkit-core/extraction/pdf-text-extractor.md"          # unit design
       - "docs/verification/pdfkit-core/extraction/pdf-text-extractor.md"    # unit verification
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.Annotations.cs"  # unit source (annotation text)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationAppearanceKinds.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationText.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationTextSource.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
@@ -1640,6 +1648,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor

@@ -1737,3 +1737,36 @@ sections:
           - PdfKitCore-Document-Form
         tests:
           - PdfKitCore_Form_FilledFile_FieldsValuesAndWidgets
+
+      - id: PdfKitCore-AnnotationAppearance
+        title: >-
+          The library shall select the appearance stream an annotation shows — the normal, rollover, or down appearance,
+          a stream directly or the state of a dictionary of states chosen by the annotation's appearance state (or the
+          value of its form field, or Off) — and map it into the annotation's rectangle as the standard's algorithm
+          does, through the form's bounding box and matrix, reporting an appearance that cannot be used instead of
+          failing.
+        tags: [system]
+        justification: |
+          What an annotation looks like is in its appearance stream, positioned by a matrix that a consumer must apply
+          the way a viewer does; renderers, converters, and text extraction need the stream and its map to the page.
+        children:
+          - PdfKitCore-Document-AnnotationAppearance
+        tests:
+          - PdfKitCore_AnnotationAppearance_WidgetStates_SelectedAndMapped
+
+      - id: PdfKitCore-ExtractAnnotationText
+        title: >-
+          The library shall, only when asked, extract the text of the appearance streams of the annotations of a page
+          (widgets, free text, stamps, and other annotations by kind) after the page's own text, tag each letter with
+          its annotation and form field, list the text of each annotation with its source, skip annotations a viewer
+          does not show, report the form value of a widget without a usable appearance, and leave the default result of
+          extraction unchanged.
+        tags: [system]
+        justification: |
+          The answers people typed into a form, the text of notes, and the words of stamps are not in the page content;
+          a consumer that reads documents for their text needs them, labeled by where they came from, without changing
+          what existing callers get.
+        children:
+          - PdfKitCore-Extraction-AnnotationText
+        tests:
+          - PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters

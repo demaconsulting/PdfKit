@@ -203,7 +203,9 @@ the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`,
 `PdfStructurePlacement`, `PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`,
 `PdfMarkedContentScope`, `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and
 `PdfUaIssueKind`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
-`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, the optional content types
+`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, the appearance types
+`PdfAppearance` and `PdfAppearanceKind`, the annotation text types `PdfAnnotationAppearanceKinds`, `PdfAnnotationText`,
+and `PdfAnnotationTextSource`, the optional content types
 `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
 `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
 and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
@@ -279,13 +281,18 @@ The system exposes the following public API to external consumers:
   `EndMarkedContent`, `MarkPoint`, `Operation`, `ReportIssue`, and the protected `RequestStop`), the event values,
   scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
   and `PdfPathSegmentKind`
-- **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device),
+- **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device,
+  `ExtractAnnotationAppearances` and `AddAnnotationAppearances` for annotation text),
   `PdfTextExtractionOptions` (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`,
-  `MaxIssues`, `HiddenText`, `OptionalContent`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`), `PdfLetter`
+  `MaxIssues`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`,
+  `IsTruncated`, `Issues`,
+  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `AnnotationTexts`), `PdfLetter`
   (text, `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked
   content, replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
-  `IsInHiddenOptionalContent`), `PdfExtractionIssue` (`Kind`, `Severity`, `Message`, and optional page,
+  `IsInHiddenOptionalContent`, and `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`),
+  `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfExtractionIssue` (`Kind`, `Severity`, `Message`,
+  and optional page,
   location,
   font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`,
   `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
@@ -317,7 +324,9 @@ The system exposes the following public API to external consumers:
   table scopes, list numbering, artifacts, and untagged content handling
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
   `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
-  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`),
+  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`,
+  `GetAppearance`), `PdfAppearance` (stream, kind, state, box, matrix, rectangle, `FitMatrix`, `FormToPageMatrix`,
+  `TransformedBox`) with `PdfAppearanceKind`,
   `PdfLinkAnnotation` (`Action`, `Destination`,
   `QuadPoints`), `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`),
   `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
@@ -340,7 +349,7 @@ The system exposes the following public API to external consumers:
   value, default value, tooltip, maximum length, default appearance, quadding, widgets), `PdfFormWidget` (field,
   page index, rectangle and display rectangle, flags, appearance and on-state, checked state, export value, captions,
   `GetAnnotation`), the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
-  `PdfFormFieldFlag`; the issue kind `FormDefect` of extraction
+  `PdfFormFieldFlag`; the issue kinds `FormDefect` and `AnnotationAppearance` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

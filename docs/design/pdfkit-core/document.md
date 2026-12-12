@@ -46,8 +46,9 @@ consumer needs a single `using` directive for the common types. It contains eigh
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
-  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`), their flags (`PdfAnnotationFlag`), and the defects found reading
-  them (`PdfAnnotationIssue`).
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`), their flags (`PdfAnnotationFlag`), the defects found reading
+  them (`PdfAnnotationIssue`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
+  selected appearance stream mapped into the annotation's rectangle.
 - **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
   `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
   `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`), the context of an evaluation
@@ -189,7 +190,12 @@ the document reports.
   rectangles in page and display space; QuadPoints oriented along the text; popup and reply relationships among the
   page's annotations; link actions by type and destinations resolved to page indexes, named destinations included;
   remote and launch targets as written. `Dictionary` members are the document's live objects.
-- *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent);
+  `GetAppearance(kind)` (and the overload with an out `problem`) selects the normal, rollover, or down appearance stream
+  (a stream, or the state `/AS` names, the form field's value, or `Off`) and maps it into the rectangle as ISO 32000-2
+  §12.5.5 specifies: the `PdfAppearance` gives the stream, the state, the `FitMatrix` to run it with
+  (`PdfContentInterpreter.RunForm`), and the `FormToPageMatrix`.
+- *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent; an
+  appearance that cannot be used is null with a reason); `ArgumentOutOfRangeException` for an undefined appearance kind;
   `ObjectDisposedException` once the document is disposed.
 
 **PdfOptionalContent and its companions**: the optional content (layers) of a document.
@@ -372,7 +378,10 @@ Metadata and annotations work as follows:
    `PdfAnnotation` read `/Annots`: each entry must be a dictionary with a valid `/Rect` whose display image (through the
    page's `DisplayTransform`) is finite, or it is skipped with a `PdfAnnotationIssue`; the subtype selects the class;
    every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged. Popup,
-   parent, and reply references are then linked among the page's annotations by object identifier.
+   parent, and reply references are then linked among the page's annotations by object identifier. The appearance of an
+   annotation (`PdfAnnotation.GetAppearance`) is selected and mapped on demand, not when the page is read: the
+   `/AP` entry for the kind, the state, and the geometry of the standard's algorithm are described in the design of
+   `PdfAnnotation`; a widget without `/AS` finds its field through `PdfForm`.
 3. **Links.** `PdfLinkAnnotation` reads `/A` with `PdfAction` and `/Dest` with `PdfDestination`. A destination page is
    found with `PdfDocument.FindPageIndex` (a map from page dictionary identity to index, rebuilt with the page list); a
    named destination with `PdfDocument.FindNamedDestination`, which looks in the catalog's `/Dests` dictionary and the

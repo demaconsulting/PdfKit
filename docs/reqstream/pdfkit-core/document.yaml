@@ -804,3 +804,18 @@ sections:
               - PdfKitCore-PdfDocument-Form
             tests:
               - DocumentSubsystem_Form_FilledDocument_Read
+
+          - id: PdfKitCore-Document-AnnotationAppearance
+            title: >-
+              The Document subsystem shall select the appearance stream an annotation shows (normal, rollover, or down,
+              a single stream or a state chosen by the appearance state, the form field's value, or Off) and map it into
+              the annotation's rectangle through the form's bounding box and matrix, so that the form's content lands in
+              the rectangle as a viewer draws it, reporting an unusable appearance without failing.
+            justification: |
+              Widgets, free text, and stamps are drawn by their appearance streams; every consumer that renders or reads
+              them must select and place the stream the same way, so the rules live in the subsystem once.
+            children:
+              - PdfKitCore-PdfAnnotation-AppearanceSelection
+              - PdfKitCore-PdfAnnotation-AppearanceMapping
+            tests:
+              - DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped

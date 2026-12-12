@@ -81,6 +81,8 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   back with the original's (evidence from the *StructureWriting* subsystem tests).
 - A document with several kinds of damage opens and reads, and its issues name the skipped page tree kid, the cycle,
   the dangling page content, and the replaced object, tree issues first and repair issues last.
+- The appearance of widgets and free text annotations is selected by state and mapped into their rectangles, a turned
+  form included.
 
 ### Test Scenarios
 
@@ -344,3 +346,9 @@ inherited default appearance, the counts (four filled, one signed), the text, th
 the selected export and display values; the widgets know their pages (from `/P` and from the annotation scan), the
 display rectangle of the text field's widget is the hand-computed one, and the widget gives the page's annotation. This
 scenario is tested by `DocumentSubsystem_Form_FilledDocument_Read`.
+
+**DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
+field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
+pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and
+(300, 500), the corners of the note's rectangle. This scenario is tested by
+`DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped`.

@@ -72,4 +72,81 @@ public partial class PdfKitCoreTests
         Assert.True(form.FindField("signature")!.HasValue);
         Assert.Null(plain.Form);
     }
+
+    /// <summary>
+    ///     Proves that the appearance streams of an annotation file are selected and mapped end to end: a check box in
+    ///     each state takes the stream its state names, a button without a state takes the one its field's value names,
+    ///     a rollover that is missing is the normal appearance, and a rotated form is fitted to its rectangle.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_AnnotationAppearance_WidgetStates_SelectedAndMapped()
+    {
+        // Arrange: a checked and an unchecked box with states, a box with only a field value, and a rotated stamp
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 11 0 R 12 0 R 13 0 R",
+            builder =>
+            {
+                const string states = "/AP << /N << /Yes 20 0 R /Off 21 0 R >> >>";
+                builder.Object(10, $"<< /Type /Annot /Subtype /Widget /FT /Btn /T (a) /Rect [100 600 112 612] /AS /Yes {states} >>");
+                builder.Object(11, $"<< /Type /Annot /Subtype /Widget /FT /Btn /T (b) /Rect [100 580 112 592] /AS /Off {states} >>");
+                builder.Object(12, $"<< /Type /Annot /Subtype /Widget /FT /Btn /T (c) /V /Yes /Rect [100 560 112 572] {states} >>");
+                builder.Object(13, "<< /Type /Annot /Subtype /Stamp /Rect [50 50 90 250] /AP << /N 22 0 R >> >>");
+                AppearanceTestFile.Form(builder, 20, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 21, "[0 0 12 12]", string.Empty);
+                AppearanceTestFile.Form(builder, 22, "[0 0 100 20]", string.Empty, "/Matrix [0 1 -1 0 0 0]");
+            },
+            catalogEntries: "/AcroForm << /Fields [10 0 R 11 0 R 12 0 R] >>");
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Act: select the appearances
+        var selected = annotations.Take(3).Select(annotation => annotation.GetAppearance()).ToArray();
+        var rollover = annotations[0].GetAppearance(PdfAppearanceKind.Rollover);
+        var stamp = annotations[3].GetAppearance()!;
+
+        // Assert: the stream of each state, and the fallback of the missing rollover
+        Assert.Equal(["Yes", "Off", "Yes"], selected.Select(appearance => appearance?.State).ToArray());
+        Assert.Equal((PdfAppearanceKind.Normal, true, "Yes"), (rollover!.Kind, rollover.IsFallback, rollover.State));
+
+        // Assert: the stamp's turned form is fitted: the form's right end is at the top of the rectangle
+        Assert.Equal(new PdfMatrix(0, 2, -2, 0, 90, 50), stamp.FormToPageMatrix);
+    }
+
+    /// <summary>
+    ///     Proves that annotation text is extracted end to end only on request: by default the file's text is the
+    ///     page's, and with the option on the filled form's text has its letters tagged with the annotation and the
+    ///     field, in the widget's rectangle, listed in the annotation texts after the page text.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters()
+    {
+        // Arrange: a page of text and a filled text field named "applicant.name"
+        using var document = AppearanceTestFile.Open(
+            "10 0 R",
+            builder =>
+            {
+                builder.Object(10, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Parent 12 0 R /V (Ann) /Rect [100 600 200 612] /AP << /N 11 0 R >> >>");
+                AppearanceTestFile.Form(builder, 11, "[0 0 100 12]", AppearanceTestFile.Text("Ann"));
+                builder.Object(12, "<< /T (applicant) /Kids [10 0 R] >>");
+            },
+            "BT /F1 10 Tf 72 700 Td (Name:) Tj ET",
+            "/AcroForm << /Fields [12 0 R] >>");
+        var page = document.Pages[0];
+
+        // Act: extract by default and with annotations selected
+        var plain = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var tagged = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.All }, TestContext.Current.CancellationToken);
+
+        // Assert: by default only the page's text
+        Assert.Equal("Name:", plain.Text);
+        Assert.Empty(plain.AnnotationTexts);
+
+        // Assert: with the option, the field's text follows, tagged and placed in the widget
+        Assert.Equal("Name:\nAnn", tagged.Text);
+        var letters = tagged.Letters.Where(letter => letter.SourceAnnotation is not null).ToArray();
+        Assert.Equal("Ann", string.Concat(letters.Select(letter => letter.Text)));
+        Assert.All(letters, letter => Assert.Equal("applicant.name", letter.SourceFieldName));
+        Assert.Equal(new PdfRectangle(100, 600, 105, 610), letters[0].Bounds);
+        var entry = Assert.Single(tagged.AnnotationTexts);
+        Assert.Equal(("applicant.name", "Ann", PdfAnnotationTextSource.Appearance), (entry.FieldName, entry.Text, entry.Source));
+    }
 }

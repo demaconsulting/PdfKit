@@ -38,7 +38,11 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="System.Threading.CancellationToken"/>. Text a reader does not see (invisible text,
 ///                 text in layers that are off, clipped or off-page text) is flagged on each letter
 ///                 (<see cref="PdfLetter.HiddenReasons"/>), counted (<see cref="PdfPageText.HiddenGlyphCount"/>), and
-///                 kept, marked, or excluded as <see cref="PdfTextExtractionOptions.HiddenText"/> chooses.
+///                 kept, marked, or excluded as <see cref="PdfTextExtractionOptions.HiddenText"/> chooses. The text of
+///                 annotations (filled-in form fields, free text notes, stamps) is drawn by their appearance streams and
+///                 is extracted only on request (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), with
+///                 its letters tagged by <see cref="PdfLetter.SourceAnnotation"/> and listed in
+///                 <see cref="PdfPageText.AnnotationTexts"/>.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -61,7 +65,9 @@ namespace DemaConsulting.PdfKit;
 ///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
-///                 <see cref="PdfDestination"/>.
+///                 <see cref="PdfDestination"/>. <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/> selects
+///                 the appearance stream an annotation shows (<see cref="PdfAppearance"/>) and maps it into the
+///                 annotation's rectangle.
 ///             </description>
 ///         </item>
 ///         <item>

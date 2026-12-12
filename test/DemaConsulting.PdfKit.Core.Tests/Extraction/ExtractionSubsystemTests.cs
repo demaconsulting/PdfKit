@@ -401,4 +401,45 @@ public class ExtractionSubsystemTests
         Assert.Equal(2, inline.Select(image => image.Dictionary).Distinct(ReferenceEqualityComparer.Instance).Count());
         Assert.All(inline, image => Assert.Equal(1003, image.Dictionary.Count));
     }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem extracts annotation text only on request: a filled form is read as
+    ///     before by default, and with widgets selected the appearance text is tagged letter by letter, the value of a
+    ///     widget without an appearance is reported from the form, and a hidden annotation is skipped.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters()
+    {
+        // Arrange: page text, a text field with an appearance, a field without one, and a hidden field
+        using var document = AppearanceTestFile.Open(
+            "10 0 R 12 0 R 13 0 R",
+            builder =>
+            {
+                builder.Object(10, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ann Lee) /Rect [100 600 200 612] /AP << /N 11 0 R >> >>");
+                AppearanceTestFile.Form(builder, 11, "[0 0 100 12]", AppearanceTestFile.Text("AnnLee"));
+                builder.Object(12, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (city) /V (Oslo) /Rect [100 580 200 592] >>");
+                builder.Object(13, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (secret) /V (x) /F 2 /Rect [100 560 200 572] >>");
+            },
+            "BT /F1 10 Tf 72 700 Td (Form) Tj ET",
+            "/AcroForm << /Fields [10 0 R 12 0 R 13 0 R] >>");
+        var page = document.Pages[0];
+
+        // Act: extract by default and with widgets selected
+        var plain = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var filled = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets }, TestContext.Current.CancellationToken);
+
+        // Assert: the default is the page alone
+        Assert.Equal("Form", plain.Text);
+        Assert.Empty(plain.AnnotationTexts);
+
+        // Assert: the appearance letters are tagged, the value without an appearance has no letters, the hidden field is counted
+        Assert.Equal("Form\nAnnLee\nOslo", filled.Text);
+        Assert.Equal(["name", "city"], filled.AnnotationTexts.Select(entry => entry.FieldName).ToArray());
+        Assert.Equal(
+            [PdfAnnotationTextSource.Appearance, PdfAnnotationTextSource.FormValue],
+            filled.AnnotationTexts.Select(entry => entry.Source).ToArray());
+        Assert.Equal(6, filled.Letters.Count(letter => letter.SourceFieldName == "name"));
+        Assert.Equal(10, filled.Letters.Count);
+        Assert.Equal(1, Assert.Single(filled.Issues).Count);
+    }
 }

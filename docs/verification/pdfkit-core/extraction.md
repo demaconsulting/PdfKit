@@ -40,6 +40,9 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   text pass.
 - A cancelled token stops the text and the image extraction with `OperationCanceledException`, and one cancelled during
   the run of a long page ends it within the polling interval, leaving the extractor with only what was shown before.
+- Annotation text is extracted only on request: the default result of a page with filled form fields is its own text;
+  with widgets selected the appearance text is tagged by annotation and field, a field without an appearance reports its
+  value, and a hidden field is skipped and counted.
 
 ### Test Scenarios
 
@@ -101,3 +104,10 @@ issue. This scenario is tested by `ExtractionSubsystem_HiddenText_FlaggedCounted
 **ExtractionSubsystem_HiddenImages_FlaggedByReason**: five images drawn by a page (visible, in the off layer, clipped
 out, outside the crop box, and flattened to a line) have the reasons none, optional content, clipped out, outside the
 crop box, and zero size. This scenario is tested by `ExtractionSubsystem_HiddenImages_FlaggedByReason`.
+
+**ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters**: a page with the text "Form", a text field whose
+appearance shows "AnnLee", a text field with a value and no appearance, and a hidden text field extracts as "Form" with
+no annotation text by default; with widgets selected it extracts as "Form", "AnnLee", and "Oslo" on separate lines, ten
+letters of which six are tagged with the field "name", two entries with the sources Appearance and FormValue, and one
+information issue counting the hidden field. This scenario is tested by
+`ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters`.

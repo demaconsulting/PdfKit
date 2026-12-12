@@ -200,7 +200,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="value">The entry, or null.</param>
     /// <param name="resolver">The document.</param>
     /// <returns>The matrix.</returns>
-    private static PdfMatrix ReadMatrixEntry(PdfObject? value, IPdfObjectResolver resolver)
+    internal static PdfMatrix ReadMatrixEntry(PdfObject? value, IPdfObjectResolver resolver)
     {
         if (TryResolve(resolver, value) is not PdfArray { Count: 6 } array)
         {

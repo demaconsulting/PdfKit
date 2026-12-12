@@ -70,6 +70,18 @@ namespace DemaConsulting.PdfKit;
 ///         background, text covered by other content, and soft-masked text are not detected.
 ///     </para>
 ///     <para>
+///         <b>Annotation text.</b> The text of filled-in form fields, free text notes, and stamps is drawn by the
+///         annotations' appearance streams, not by the page's content, so it is not extracted by default. With
+///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the extractor runs the normal appearance of the
+///         selected annotations after the page's content (<see cref="AddAnnotationAppearances"/>), in <c>/Annots</c>
+///         order and placed in each annotation's rectangle, tags their letters with the annotation
+///         (<see cref="PdfLetter.SourceAnnotation"/>), and lists the text of each annotation in
+///         <see cref="PdfPageText.AnnotationTexts"/>. Hidden and no-view annotations and annotations in optional
+///         content that is off are skipped. The value of a form field that has no usable appearance is reported without
+///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>
+///         extracts the annotations alone, for a caller that handles the page's own text itself.
+///     </para>
+///     <para>
 ///         <b>Cancellation.</b> <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> honors a
 ///         <see cref="CancellationToken"/> by throwing <see cref="OperationCanceledException"/> (see
 ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/> for where it is polled); a
@@ -111,7 +123,7 @@ namespace DemaConsulting.PdfKit;
 ///     // use PdfLayoutAnalyzer in the DemaConsulting.PdfKit.Layout package
 ///     </code>
 /// </example>
-public sealed class PdfTextExtractor : PdfContentDevice
+public sealed partial class PdfTextExtractor : PdfContentDevice
 {
     /// <summary>
     ///     The page whose text is extracted.
@@ -246,7 +258,8 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
     ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative, or
-    ///     <see cref="PdfTextExtractionOptions.HiddenText"/> is not a defined value.
+    ///     <see cref="PdfTextExtractionOptions.HiddenText"/> is not a defined value, or
+    ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> has an undefined flag.
     /// </exception>
     public PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)
     {
@@ -270,6 +283,11 @@ public sealed class PdfTextExtractor : PdfContentDevice
         if (!Enum.IsDefined(options.HiddenText))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The hidden text handling is not a defined value.");
+        }
+
+        if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The annotation appearance kinds contain an undefined flag.");
         }
 
         _page = page;
@@ -336,10 +354,12 @@ public sealed class PdfTextExtractor : PdfContentDevice
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
     {
-        // The optional content context of the options is the interpreter's, so hidden layers are recognized
+        // The optional content context of the options is the interpreter's, so hidden layers are recognized; the
+        // annotation pass (when the options select annotations) reuses the interpreter, so fonts are shared
         var extractor = new PdfTextExtractor(page, options);
-        var interpreterOptions = options?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
-        new PdfContentInterpreter(extractor, interpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
+        var interpreter = new PdfContentInterpreter(extractor, CreateInterpreterOptions(options));
+        interpreter.Run(page, PdfMatrix.Identity, cancellationToken);
+        extractor.AddAnnotationAppearances(interpreter, cancellationToken);
         return extractor.GetResult();
     }
 
@@ -375,6 +395,20 @@ public sealed class PdfTextExtractor : PdfContentDevice
             {
                 issues.Add(ExtractionIssueMapper.CreateHiddenText(
                     _page.Index, _hiddenCount, _hiddenReasonCounts, _glyphsSeen, _options.HiddenText == PdfHiddenTextHandling.Exclude));
+                budgeted++;
+            }
+            else
+            {
+                dropped = true;
+            }
+        }
+
+        // The summary of annotations skipped by the annotation pass, one per page
+        if (_skippedHidden + _skippedOptionalContent + _skippedNoAppearance > 0)
+        {
+            if (budgeted < _options.MaxIssues)
+            {
+                issues.Add(ExtractionIssueMapper.CreateAnnotationSkips(_page.Index, _skippedHidden, _skippedOptionalContent, _skippedNoAppearance));
             }
             else
             {
@@ -394,7 +428,8 @@ public sealed class PdfTextExtractor : PdfContentDevice
             issues,
             _unmappedCount,
             _hiddenCount,
-            new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)));
+            new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
+            [.. _annotationTexts]);
     }
 
     /// <summary>
@@ -419,7 +454,7 @@ public sealed class PdfTextExtractor : PdfContentDevice
 
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
-            AddIssue(mapped, always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
+            AddIssue(TagWithAnnotation(mapped), always: mapped.Kind == PdfExtractionIssueKind.LimitReached);
         }
     }
 
@@ -627,6 +662,9 @@ public sealed class PdfTextExtractor : PdfContentDevice
             ActualTextSpan = span?.Index,
             Location = e.Location,
             IndexInOperation = e.IndexInOperation,
+            SourceAnnotation = _currentAnnotation,
+            SourceAnnotationIndex = _currentAnnotation?.Index,
+            SourceFieldName = _currentFieldName,
         };
         _letters.Add(letter);
 

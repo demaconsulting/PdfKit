@@ -93,7 +93,10 @@ the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The
 
 **RunForm(form, resolver, initialTransform[, cancellationToken])**: reads the form's `FormSetup` (`GetFormSetup`, which
 needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own `/Resources` (none when it
-has none) and a placeholder frame (no operations) holding the resolver, then `RunFormContent`.
+has none) and a placeholder frame (no operations) holding the resolver, then `RunFormContent`. It is the entry used to
+run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*): the form's `/Matrix` is applied after the
+caller's initial transformation, which is the fit matrix of the standard's appearance algorithm. The form `/Matrix`
+reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance` reads the matrix as the interpreter does.
 
 **Run(operations, resources, resolver, initialTransform[, cancellationToken])**: refuses a list holding null, creates
 an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
@@ -317,4 +320,5 @@ rather than thrown.
 - Applications — run pages, forms, and operation lists with their own devices.
 - **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — run pages through the interpreter in their
   `Extract` methods (passing their cancellation token) and map the issues it reports, with their font and limit
-  context, to extraction issues.
+  context, to extraction issues; the text extractor also runs annotation appearance forms with `RunForm`.
+- **PdfAnnotation** (Document subsystem) — reads the form `/Matrix` with the interpreter's reader.

@@ -130,6 +130,11 @@ public sealed partial class PdfForm
     private Dictionary<string, PdfFormField>? _fieldsByName;
 
     /// <summary>
+    ///     The widgets by their annotation dictionary (compared by reference), built on first use.
+    /// </summary>
+    private Dictionary<PdfDictionary, PdfFormWidget>? _widgetsByDictionary;
+
+    /// <summary>
     ///     The page index of each annotation dictionary the pages list, built on first use.
     /// </summary>
     private Dictionary<PdfDictionary, int>? _annotationPages;
@@ -300,6 +305,35 @@ public sealed partial class PdfForm
     /// <param name="widgetId">The identifier of the widget object.</param>
     /// <returns>The widget, or null when no widget of the form is that object.</returns>
     public PdfFormWidget? FindWidget(PdfObjectId widgetId) => _widgetsById.GetValueOrDefault(widgetId);
+
+    /// <summary>
+    ///     Finds the widget whose annotation dictionary is the given instance, so that a page annotation can be tied to
+    ///     its field whether or not the widget is an indirect object.
+    /// </summary>
+    /// <remarks>
+    ///     The comparison is by reference: the document hands out one dictionary instance per object, so the widget of
+    ///     the form and the annotation read from the page share it. The lookup table is built on the first call.
+    /// </remarks>
+    /// <param name="dictionary">The annotation dictionary.</param>
+    /// <returns>The widget, or null when no widget of the form has that dictionary.</returns>
+    internal PdfFormWidget? FindWidgetByDictionary(PdfDictionary dictionary)
+    {
+        lock (_lookupLock)
+        {
+            if (_widgetsByDictionary is null)
+            {
+                var byDictionary = new Dictionary<PdfDictionary, PdfFormWidget>(ReferenceEqualityComparer.Instance);
+                foreach (var widget in Fields.SelectMany(field => field.Widgets))
+                {
+                    byDictionary.TryAdd(widget.Dictionary, widget);
+                }
+
+                _widgetsByDictionary = byDictionary;
+            }
+
+            return _widgetsByDictionary.GetValueOrDefault(dictionary);
+        }
+    }
 
     /// <summary>
     ///     Reads the form of a catalog.
