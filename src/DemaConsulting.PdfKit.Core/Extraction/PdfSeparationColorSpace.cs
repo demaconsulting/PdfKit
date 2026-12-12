@@ -42,7 +42,7 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
 
     /// <summary>
     ///     Gets the names of the colorants: one for a separation space, the names of the <c>/DeviceN</c> array
-    ///     otherwise (such as <c>/Cyan</c>, <c>/PANTONE 185 C</c>, <c>/All</c>, or <c>/None</c>).
+    ///     otherwise (such as <c>/Cyan</c>, <c>/Black</c>, <c>/All</c>, or <c>/None</c>).
     /// </summary>
     public IReadOnlyList<PdfName> Colorants { get; }
 

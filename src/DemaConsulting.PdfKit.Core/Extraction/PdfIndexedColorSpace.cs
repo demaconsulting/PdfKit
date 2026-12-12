@@ -3,7 +3,7 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     An indexed color space (<c>[/Indexed base hival lookup]</c>, ISO 32000-2 §8.6.6.3): samples are indexes into a
+///     An indexed color space (<c>[/Indexed base highValue lookup]</c>, ISO 32000-2 §8.6.6.3): samples are indexes into a
 ///     palette of colors of a base color space.
 /// </summary>
 /// <remarks>
@@ -34,7 +34,7 @@ public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
     public PdfColorSpaceInfo Base { get; }
 
     /// <summary>
-    ///     Gets the highest index (<c>hival</c>), from 0 to 255; the palette has <c>HighValue + 1</c> entries.
+    ///     Gets the highest index, from 0 to 255; the palette has <c>HighValue + 1</c> entries.
     /// </summary>
     public int HighValue { get; }
 

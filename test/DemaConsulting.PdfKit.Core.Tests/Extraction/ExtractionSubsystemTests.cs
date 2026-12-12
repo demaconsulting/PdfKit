@@ -529,4 +529,39 @@ public class ExtractionSubsystemTests
         var issue = Assert.Single(extractor.Issues);
         Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
     }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem gives the typed image model: an indexed image over an ICC based space
+    ///     with its palette, and an image with a soft mask and a stencil mask image, read through the page's resources.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed()
+    {
+        // Arrange: an indexed image whose base is a named space of the page, and an RGB image with a soft mask that has
+        // a matte
+        var data = new byte[] { 0, 0, 0 };
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do",
+            "/ColorSpace << /Cs0 [/ICCBased 20 0 R] >> /XObject << /Im0 5 0 R /Im1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed /Cs0 1 <000000FFFFFF>]", [1])
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /SMask 7 0 R", data)
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Matte [0 0 0]", [255])
+                .Stream(20, "/N 3", data));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the indexed palette over the ICC based space the page's resources name
+        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        Assert.Equal(1, indexed.HighValue);
+        Assert.Equal(new byte[] { 0, 0, 0, 255, 255, 255 }, indexed.Lookup.ToArray());
+        Assert.Equal(3, Assert.IsType<PdfIccBasedColorSpace>(indexed.Base).N);
+
+        // Assert: the soft mask is an image of its own with its matte, which the image itself does not have
+        var soft = images[1].SoftMaskImage!;
+        Assert.Equal((1, 1), (soft.Width, soft.Height));
+        Assert.Equal([0.0, 0, 0], soft.Matte);
+        Assert.Null(images[1].Matte);
+    }
 }

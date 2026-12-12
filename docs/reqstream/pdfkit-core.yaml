@@ -1414,7 +1414,9 @@ sections:
           stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
           JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
           listed too. Each image gives its /Decode numbers as stored, its number of color components, and its rendering
-          intent, and an unusable /Decode array is reported as an issue and not returned.
+          intent, and an unusable /Decode array is reported as an issue and not returned. The color space of each image
+          is also given as a typed model (family, components, and the parameters of indexed, ICC based, separation,
+          DeviceN, and CIE based spaces), and its soft mask, stencil mask, matte, and color-key ranges as typed values.
         tags: [system]
         justification: |
           Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
@@ -1427,6 +1429,7 @@ sections:
           - PdfKitCore-Extraction-ImageResources
           - PdfKitCore-Extraction-ImageData
           - PdfKitCore-Extraction-ImageParameters
+          - PdfKitCore-Extraction-ImageModel
           - PdfKitCore-Extraction-UndrawnImages
         tests:
           - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData

@@ -404,13 +404,16 @@ using var large = PdfDocument.Open("catalog.pdf", password: null, options);
 using var upload = PdfDocument.Open("upload.pdf", password: null, new PdfOpenOptions { MaxParsedValues = 1_000_000 });
 ```
 
-| Option | Default | Valid range | What it limits |
-| --- | --- | --- | --- |
-| `MaxParsedValues` | 16,777,216 | 1 to 1,073,741,824 | Values the document's objects hold, in units of about 50 bytes; beyond it an object is refused |
-| `MaxObjectStreamCacheBytes` | 536,870,912 (512 MiB) | 0 to 17,179,869,184 (16 GiB) | Decoded object streams kept in memory (least recently used evicted); 0 keeps none |
-| `MaxDecodedObjectStreamBytes` | 4,294,967,296 (4 GiB) | 0 to 274,877,906,944 (256 GiB) | Total decoded size of all object stream decodes for the document; beyond it no further object stream is decoded |
-| `MaxObjectStreamBytes` | 536,870,912 (512 MiB) | 1 to 2,000,000,000 | Decoded size of one object stream |
-| `MaxCrossReferenceEntries` | 8,388,608 | 1 to 67,108,864 | Entries one cross-reference section may define; a larger section is unreadable, so the document is repaired by scanning |
+- `MaxParsedValues` (default 16,777,216; range 1 to 1,073,741,824): the values the document's objects hold, in units of
+  about 50 bytes; an object beyond the budget is refused.
+- `MaxObjectStreamCacheBytes` (default 536,870,912, 512 MiB; range 0 to 17,179,869,184, 16 GiB): the decoded object
+  streams kept in memory, least recently used evicted; 0 keeps none.
+- `MaxDecodedObjectStreamBytes` (default 4,294,967,296, 4 GiB; range 0 to 274,877,906,944, 256 GiB): the total decoded
+  size of all object stream decodes for the document; beyond it no further object stream is decoded.
+- `MaxObjectStreamBytes` (default 536,870,912, 512 MiB; range 1 to 2,000,000,000): the decoded size of one object
+  stream.
+- `MaxCrossReferenceEntries` (default 8,388,608; range 1 to 67,108,864): the entries one cross-reference section may
+  define; a larger section is unreadable, so the document is repaired by scanning.
 
 Each limit is checked when you set it: a value outside its range throws `ArgumentOutOfRangeException` from the
 initializer, and the maximums are the largest values the library supports. The defaults are the limits of earlier
@@ -1490,11 +1493,11 @@ with the family `Unknown` and its `Definition` as found; reading it never throws
 first use it and needs the document to be open.
 
 `SoftMaskImage` is the `/SMask` as a `PdfPageImage` of its own, with its `Width`, `Height`, `BitsPerComponent`,
-`DecodeArray`, `Filters`, and data (`Decode()`), and its `Matte` (the `/Matte` colors the image was preblended with),
-which is `null` unless the dictionary has one. `StencilMaskImage` is an explicit `/Mask` stream as a stencil mask image
-(`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and a
-maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The mask
-images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
+`DecodeArray`, `Filters`, and data (`Decode()`), and its `Matte` (the `/Matte` colors the image was already blended
+with), which is `null` unless the dictionary has one. `StencilMaskImage` is an explicit `/Mask` stream as a stencil mask
+image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and
+a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
+mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
 
 ## Content Operations
 

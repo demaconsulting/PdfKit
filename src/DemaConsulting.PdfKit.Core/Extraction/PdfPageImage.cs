@@ -198,9 +198,9 @@ public sealed class PdfPageImage
     public IReadOnlyList<int>? ColorKeyMask { get; internal init; }
 
     /// <summary>
-    ///     Gets the matte color (<c>/Matte</c>) of a soft mask image: the color the image's samples were preblended
-    ///     with, one number for each color component of the image the mask belongs to; null unless the dictionary has
-    ///     a usable array.
+    ///     Gets the matte color (<c>/Matte</c>) of a soft mask image: the color the image's samples were already
+    ///     blended with, one number for each color component of the image the mask belongs to; null unless the
+    ///     dictionary has a usable array.
     /// </summary>
     /// <remarks>
     ///     Read for every image, but only a soft mask image (<see cref="SoftMaskImage"/>) states one.

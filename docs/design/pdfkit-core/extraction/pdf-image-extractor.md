@@ -127,12 +127,12 @@ number of integers (exactly two for each component when the component count is k
 
 **ColorSpaceReader.Read(colorSpace)** (`PdfPageImage.ColorSpaceInfo` creates a reader with the document and the image's
 resources): the device names, `/Pattern`, and any other name looked up in the resources' `/ColorSpace` dictionary
-(undefined: unknown); arrays by their first name: `Indexed` (needs the base, a `hival` from 0 to 255, and a string or
-stream palette; a stream is decoded with a limit of 1 MiB and an undecodable one is an empty palette), `ICCBased` (needs
-the profile stream and an `/N` of 1, 3, or 4; the `/Alternate` and a `/Range` of exactly 2 × `/N` numbers are optional),
-`Separation` and `DeviceN` (need the colorant name or names, the alternate space, and a dictionary or stream as tint
-transform), and `CalGray`, `CalRGB`, and `Lab` (need a dictionary with a `/WhitePoint` of three numbers; the other
-entries take the specification's defaults when absent or unusable). A damaged definition is
+(undefined: unknown); arrays by their first name: `Indexed` (needs the base, a highest index from 0 to 255, and a string
+or stream palette; a stream is decoded with a limit of 1 MiB and an undecodable one is an empty palette), `ICCBased`
+(needs the profile stream and an `/N` of 1, 3, or 4; the `/Alternate` and a `/Range` of exactly 2 × `/N` numbers are
+optional), `Separation` and `DeviceN` (need the colorant name or names, the alternate space, and a dictionary or stream
+as tint transform), and `CalGray`, `CalRGB`, and `Lab` (need a dictionary with a `/WhitePoint` of three numbers; the
+other entries take the specification's defaults when absent or unusable). A damaged definition is
 `PdfColorSpaceFamily.Unknown` with its object as `Definition`. Nesting is limited to `MaxDepth` (8) levels counted for
 every base, alternate, and resource name, and an array being read is remembered by identity, so a space that contains
 itself, directly or through its alternates, ends in an unknown space; nothing is thrown for damage, only

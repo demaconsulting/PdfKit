@@ -66,8 +66,8 @@ public sealed class PdfCalibratedColorSpace : PdfColorSpaceInfo
     public IReadOnlyList<double>? Matrix { get; internal init; }
 
     /// <summary>
-    ///     Gets the range of the a and b components of a Lab space (<c>/Range</c>): amin, amax, bmin, and bmax,
-    ///     <c>[-100 100 -100 100]</c> when absent; null for CalGray and CalRGB.
+    ///     Gets the range of the a and b components of a Lab space (<c>/Range</c>): the minimum and maximum of a, then
+    ///     the minimum and maximum of b; <c>[-100 100 -100 100]</c> when absent; null for CalGray and CalRGB.
     /// </summary>
     public IReadOnlyList<double>? Range { get; internal init; }
 }

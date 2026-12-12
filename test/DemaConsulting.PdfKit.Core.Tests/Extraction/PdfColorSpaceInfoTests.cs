@@ -149,7 +149,7 @@ public class PdfColorSpaceInfoTests
             "/Im0 Do /Im1 Do",
             "/XObject << /Im0 5 0 R /Im1 6 0 R >>",
             objects: builder => builder
-                .Stream(5, $"{Image} /ColorSpace [/Separation /PANTONE#20185#20C /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>]", [0])
+                .Stream(5, $"{Image} /ColorSpace [/Separation /Spot#20Red#201 /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>]", [0])
                 .Stream(6, $"{Image} /ColorSpace [/DeviceN [/Cyan /Black] [/CalGray << /WhitePoint [1 1 1] >>] 20 0 R << /Subtype /DeviceN >>]", [0, 0])
                 .Stream(20, "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1]", "{ pop }"u8.ToArray()));
 
@@ -159,7 +159,7 @@ public class PdfColorSpaceInfoTests
         // Assert: the separation space
         var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
         Assert.Equal((PdfColorSpaceFamily.Separation, 1), (separation.Family, separation.ComponentCount));
-        Assert.Equal(["PANTONE 185 C"], separation.Colorants.Select(name => name.Value));
+        Assert.Equal(["Spot Red 1"], separation.Colorants.Select(name => name.Value));
         Assert.Equal(PdfColorSpaceFamily.DeviceCmyk, separation.Alternate.Family);
         Assert.Equal(2, Assert.IsType<PdfDictionary>(separation.TintTransform).Get<PdfInteger>("FunctionType")!.Value);
 

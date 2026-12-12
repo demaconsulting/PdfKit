@@ -164,7 +164,7 @@ internal sealed class ColorSpaceReader
     }
 
     /// <summary>
-    ///     Reads an indexed color space, <c>[/Indexed base hival lookup]</c>.
+    ///     Reads an indexed color space, <c>[/Indexed base highValue lookup]</c>.
     /// </summary>
     /// <param name="array">The array.</param>
     /// <param name="depth">The nesting depth of the color space.</param>

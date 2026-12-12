@@ -256,8 +256,8 @@ sections:
                   mask, and for a color-key array that is not usable giving null and one image defect warning.
                 justification: |
                   A decoder needs the mask's own parameters to apply transparency, and would otherwise have to read the
-                  size, depth, decode array, and filters of each mask stream again; a matte changes how the colors of the
-                  image are composed.
+                  size, depth, decode array, and filters of each mask stream again; a matte changes how the colors of
+                  the image are composed.
                 tests:
                   - PdfPageImage_SoftMaskImage_OwnParametersAndMatte
                   - PdfPageImage_StencilMaskImageAndColorKeyMask_TypedMasks

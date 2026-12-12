@@ -47,6 +47,8 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   stay selectable with their reasons.
 - An image gives its decode array as stored, its component count, and its intent, and an image whose decode array has
   the wrong length is listed without it and reported once as an image defect.
+- An image gives its color space and its soft mask, stencil mask, matte, and color-key ranges as typed values that a
+  decoder can use without reading the raw objects.
 
 ### Test Scenarios
 
@@ -130,3 +132,9 @@ CMYK image with the inverted decode array `[1 0 1 0 1 0 1 0]` and the intent `Sa
 array has two values; the first gives the array as stored, four components, and the intent, the second is listed with
 three components and no decode array, and the extractor reports one `ImageDefect` issue for page 0. This scenario is
 tested by `ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported`.
+
+**ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed**: a hand-written page draws an indexed image whose base is
+the page's named ICC based space, and an RGB image with a soft mask that has a matte; the first gives its highest index,
+its palette bytes, and an ICC based base of three components, the second a soft mask image of 1 by 1 samples with the
+matte `[0 0 0]` while the image itself has none. This scenario is tested by
+`ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed`.

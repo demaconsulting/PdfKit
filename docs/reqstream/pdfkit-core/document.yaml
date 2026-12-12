@@ -243,6 +243,7 @@ sections:
               - PdfKitCore-ObjectStore-ObjectStreamCache
               - PdfKitCore-ObjectStore-ObjectStreamDecodeLimit
               - PdfKitCore-ObjectStore-ParsedValueLimit
+              - PdfKitCore-ObjectStore-LimitsSet
               - PdfKitCore-ObjectStore-ErrorMapping
               - PdfKitCore-PdfPage-ContentLimit
               - PdfKitCore-PdfDocument-InvalidHeader
@@ -717,6 +718,7 @@ sections:
               - PdfKitCore-PdfDocument-Issues
               - PdfKitCore-PdfDocument-ValidatePages
               - PdfKitCore-PdfDocument-OpenOptions
+              - PdfKitCore-PdfDocument-OpenLimits
               - PdfKitCore-PageTree-Diagnostics
               - PdfKitCore-PdfPage-ContentIssues
               - PdfKitCore-PdfPage-UserUnit

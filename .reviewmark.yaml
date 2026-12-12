@@ -1742,7 +1742,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/ColorSpaceReader.cs"     # unit source (typed color spaces)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
-      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"  # unit tests (typed color spaces and masks)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"  # unit tests (color spaces, masks)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure
