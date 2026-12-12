@@ -2020,9 +2020,11 @@ reviews:
       - "docs/verification/pdfkit-layout/figure-detector.md"                # unit verification
       - "src/DemaConsulting.PdfKit.Layout/FigureDetector.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Layout/FigureExclusion.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/FigureCaptions.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutFigure.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfFigureOptions.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/FigureDetectorTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/FigureCaptionTests.cs"     # unit tests (captions)
 
   # PdfKitLayout-ReadingOrderDetector Review (one per unit)
   - id: PdfKitLayout-ReadingOrderDetector

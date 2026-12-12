@@ -2542,6 +2542,26 @@ are not content are left out: bullets, icons, and rules (smaller than twice the 
 and images outside the page. `PdfFigureOptions` changes these limits; `PdfLayoutOptions.IncludeImages = false` ignores
 images altogether.
 
+**Captions.** `PdfLayoutFigure.CaptionBlocks` (and `CaptionText`, `CaptionSource`) tie a figure to its caption, as
+`PdfLayoutTable.CaptionBlocks` does for a table, and the caption blocks stay among the page's `Items`, so no text is
+lost. On a tagged page the `/Caption` children of a `Figure`, `Formula`, or `Form` element are the caption
+(`CaptionSource` is `Structure`); their text is a block of its own (a `Caption` block, read after the figure unless the
+caption is the first content of the element) and is not part of the figure's `Text`. For every other figure, and on
+geometric pages, the caption is found by position (`CaptionSource` is `Geometry`): the upright body block directly
+below the figure (or directly above it) whose gap is at most 1.5 line sizes, whose width overlaps the figure's by at
+least half of the narrower one, and whose text starts with a figure label and a number ("Figure 3: ...", "Fig. 3",
+"Figure A-1", "Abbildung 3", "Abb. 3", and the labels *Figura*, *Figur*, *Figuur*, *Illustration*, and 图, 圖, 図) in at
+most four lines; below the figure only, a block of at most three lines that is bold or italic and at most 92 % of the
+body font size also counts. Each block is the caption of one figure, a label beating a style, then the smaller gap.
+This is a heuristic: a paragraph that begins "Figure 3 shows" right below a figure is taken for its caption.
+
+```csharp
+foreach (var figure in layout.Pages.SelectMany(page => page.Figures))
+{
+    Console.WriteLine(figure.CaptionText ?? figure.AlternateDescription ?? "(untitled image)");
+}
+```
+
 ### Headers, Footers, and Page Numbers
 
 Running headers, footers, page numbers, and margin texts are kept out of `Items` and reported in
@@ -5716,7 +5736,8 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 `bool IsEntirelyHidden`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
-`string? Text`, and `Letters` (the last three from a tagged figure).
+`string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,
+`string? CaptionText`, and `PdfLayoutSource? CaptionSource`.
 
 `public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), and `bool Dehyphenate`
 (`false`).

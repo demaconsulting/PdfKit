@@ -49,7 +49,10 @@ Element roles by standard type (`PdfLogicalElement.StandardType`, after role map
 
 - **Block** (one block of all text on the page under the element): `P`, `H`, `H1`–`Hn` (any heading level), `Title`,
   `Caption`, `Lbl`, `LBody`, `TH`, `TD`, `TOCI`, `BlockQuote`, `Note`, and `FENote`.
-- **Figure** (one figure of the element's images and text): `Figure`, `Formula`, and `Form`.
+- **Figure** (one figure of the element's images and text): `Figure`, `Formula`, and `Form`; the text of the element's
+  direct `Caption` children is not collected into the figure but laid out as blocks of its own beside it (before the
+  figure when the caption is the element's first content on the page, after it otherwise), and
+  `FigureCaptions.Assign` (see FigureDetector) ties them to the figure after the page's regions are built.
 - **Container** (walked through): all other types, and a Block-role element with a block-level child.
 Block-level children (which turn a paragraph-like element into a container): headings and `Document`,
 `DocumentFragment`, `Part`, `Sect`, `Div`, `Art`, `Aside`, `BlockQuote`, `L`, `LI`, `LBody`, `Table`, `TR`, `THead`,

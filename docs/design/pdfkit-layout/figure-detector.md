@@ -10,8 +10,8 @@ the text. This is an extension beyond the published methods: Aiello et al. (2002
 blocks only. The unit decides which images are content, clips them to the page, and gives each a content-order key
 comparable with the keys of text blocks, so the reading order can treat a figure exactly like a block.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/FigureDetector.cs`, `FigureExclusion.cs`, `PdfLayoutFigure.cs`, and
-`PdfFigureOptions.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/FigureDetector.cs`, `FigureExclusion.cs`, `FigureCaptions.cs`,
+`PdfLayoutFigure.cs`, and `PdfFigureOptions.cs`.
 
 ### Data Model
 
@@ -34,7 +34,8 @@ while a chart with a few labels stays a figure. Sizes are ratios of the body siz
 
 `PdfLayoutFigure` (public sealed class, `PdfLayoutItem` of kind `Figure`): `Image` (`PdfPageImage?`),
 `AlternateDescription`, `Text`, and `Letters` (`internal init`, set by the structure path for tagged figures;
-`Letters` is empty for a figure found from a drawn image). Its
+`Letters` is empty for a figure found from a drawn image), and `CaptionBlocks` (empty by default), `CaptionText`
+(computed), and `CaptionSource` (`internal set` by `FigureCaptions`). Its
 `DisplayBounds` are the image bounds clipped to the page.
 
 `ContainedRatio` (0.9) is the part of a block's area that must lie inside an image for the block to count as text on
@@ -76,6 +77,33 @@ text in the reading order) or a figure whose labels are separate blocks. A label
 reading rule (its intervals lie inside the figure's on both axes), so the overlap never creates an edge in either
 direction and cannot cause a cycle; the content order places the label after the figure it is drawn on.
 
+**Captions** (`FigureCaptions.Assign(items, regions)`, internal, called once per page after the items are numbered):
+`PdfLayoutFigure.CaptionBlocks`, `CaptionText`, and `CaptionSource` (`PdfLayoutSource?`) tie a figure to its caption
+blocks, which stay among the page's items (as the caption blocks of a table do). Two sources:
+
+1. *Tagged* (`CaptionSource = Structure`): on the structure path a `Figure`, `Formula`, or `Form` element's `/Caption`
+   children are not collected into the figure; each becomes a block of its own (a `Caption` block, read before the
+   figure when it is the first content of the element and after it otherwise), so the figure's `Text` and `Letters`
+   no longer hold the caption and every letter is still in exactly one item. The figure's caption blocks are the
+   blocks whose element is a `Caption` and whose parent element is the figure's element. A tagged caption is
+   authoritative: such a figure is never given a geometric caption.
+2. *Geometric* (`CaptionSource = Geometry`), for every other figure on both paths. A candidate block is upright
+   (within 1 degree), not entirely hidden, has text, is in no table or list region of the page, and is not the caption
+   of another figure. Let `gap` be the distance from the figure's bottom edge to the block's top (block below) or from
+   the block's bottom edge to the figure's top (block above) in display space, and `size` the block's line size. The
+   pair qualifies when `-0.5 × size ≤ gap ≤ 1.5 × size`, the horizontal overlap of the two is positive and at least
+   half of the narrower width, and either the block has at most four lines and its text matches
+   `^\s*(figure|fig|figura|figur|figuur|abbildung|abb|illustration)\.?\s*[A-Za-z]?[-.]?\d` (case ignored; also `图`,
+   `圖`, `図` followed by a number), or the block is below the figure and has at most three lines, a dominant font size
+   of at most 0.92 × the page's body size, and a bold or italic dominant style. Qualifying pairs are resolved
+   greedily by label first, then by smaller gap (then reading index), each block and each figure used once, so a line
+   between two figures belongs to the closer one. The candidate blocks are sorted once by top edge and by bottom edge
+   and each figure examines only the blocks in the window beside it (binary search), so the work is
+   O((f + b) log b + matches).
+
+The rule is deliberately conservative and documented as a heuristic: a body paragraph that starts "Figure 3 shows" right
+below a figure is taken for its caption, and a caption in an unusual style without a label is missed.
+
 ### Error Handling
 
 `ArgumentNullException` for null images, glyphs, blocks, options, or image entries; `ArgumentOutOfRangeException` naming
@@ -99,4 +127,6 @@ it classifies each image. `OperationCanceledException` propagates unchanged.
 ### Callers
 
 - The analyzer unit of PdfKitLayout passes each geometric page's extracted images, glyphs, and blocks and orders the
-  figures with the blocks.
+  figures with the blocks, then assigns the captions (`FigureCaptions.Assign`).
+- The StructureLayout unit lays out the `/Caption` children of tagged figures as blocks and assigns the captions of
+  its page's figures once the page's regions are known.

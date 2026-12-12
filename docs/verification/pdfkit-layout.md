@@ -177,6 +177,12 @@ This scenario is tested by `PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_Se
 A page background, a bullet, a rule, and a shaded box behind a paragraph are not figures, while a real figure is read
 between the paragraphs. This scenario is tested by `PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures`.
 
+### Figures: Caption
+
+A figure with the line "Fig. 7 Block diagram" 5 points below it, between two paragraphs, has that line as its caption
+(text and source `Geometry`), and the line stays among the blocks, the page text, and the reading sequence. This
+scenario is tested by `PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept`.
+
 ### Tagged Structure: Types and Logical Order
 
 A tagged article drawn in another order than its structure (heading, paragraph with a span, figure with a description

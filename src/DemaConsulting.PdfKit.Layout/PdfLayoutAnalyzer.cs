@@ -698,6 +698,7 @@ public static class PdfLayoutAnalyzer
 
         // One reading order for text and images together
         var (items, isApproximate) = ReadingOrderDetector.Order([.. body, .. figures], settings.ReadingOrder, cancellationToken);
+        FigureCaptions.Assign(items, []);
         return new PdfLayoutPage(items)
         {
             PageIndex = page.Index,

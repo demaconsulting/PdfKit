@@ -144,6 +144,20 @@ sections:
           - PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_SeparatesColumnBands
           - PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures
 
+      - id: PdfKitLayout-FigureCaptions
+        title: >-
+          The library shall report for each figure the caption blocks the document gives it: the caption children of a
+          tagged figure, and for other figures the labeled or caption-styled block directly below or above it, with
+          the caption blocks staying among the items of the page and the source of the caption stated.
+        tags: [system]
+        justification: |
+          A consumer labels an image with the most direct text the document offers, and a caption is usually the best
+          source after the alternate description; the caption text must stay in the reading order.
+        children:
+          - PdfKitLayout-FigureDetector-Captions
+        tests:
+          - PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept
+
       - id: PdfKitLayout-BlockText
         title: >-
           The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens
