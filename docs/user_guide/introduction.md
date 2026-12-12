@@ -907,7 +907,15 @@ The image parameters are read from the image dictionary, references resolved: `W
 `ColorSpace` and `ColorSpaceName`, `Filters` and `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, and `Interpolate`.
 `Source` tells an image XObject (with its `ResourceName`, `ObjectId`, and `Stream`) from an inline image, whose
 `Dictionary` has the abbreviated keys and names of inline images expanded (`/W` becomes `/Width`, `/RGB` becomes
-`/DeviceRGB`, and so on).
+`/DeviceRGB`, and so on). Every abbreviation of the PDF standard is expanded, also inside arrays: the keys `BPC`, `CS`,
+`D`, `DP`, `F`, `H`, `IM`, `I`, `W`, and `L`, the color spaces `G`, `RGB`, `CMYK`, and `I`, and the filters `AHx`,
+`A85`, `LZW`, `Fl`, `RL`, `CCF`, and `DCT`; the `PdfImageEvent.Dictionary` of a custom device (see *Interpreting Content
+with a Custom Device*) has the same expanded form.
+
+`Resources` is the resource dictionary of the content stream the image came from: the page's resources for an image the
+page draws, a form's own resources (else those of the content that draws it) for an image drawn by a form, and the
+dictionary an undrawn image was listed from. A consumer that decodes an inline image reads the color spaces its
+`/ColorSpace` name refers to from `Resources` (`ColorSpace` is already resolved through them).
 
 `EncodedData` is the data as stored. `Decode()` undoes the general-purpose filters (Flate, LZW, ASCII hex, ASCII 85,
 and run length, with predictors) and stops before an image compression filter, like `PdfStream.Decode` (see *Streams
@@ -1061,6 +1069,19 @@ with the transformation, colors, line style, text state, font, and transparency 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
 `page.DisplayTransform` gives every event in display space. `Run(operations, resources, document, transform)` runs a
 list of operations, for example an edited one, and `RunForm(form, document, transform)` runs a form XObject.
+
+A device that needs a font, color space, pattern, XObject, or other resource of the content it receives events for does
+not have to work out which resource dictionary is active. The `Scope` of every event (and of `BeginContent` and
+`EndContent`) holds the `Resources` the content runs with — the page's, the `resources` argument of an operation list,
+a form's own `/Resources` else those of the content that draws it, a Type 3 font's `/Resources` else those of the
+content that shows the glyph — and the `Resolver` of the document. `Scope.GetResource("Pattern", name)` reads one entry
+with its reference resolved and returns `null`, without throwing or reporting an issue, when it is missing or cannot be
+read.
+
+A pattern color is resolved for you: after `scn` or `SCN` with a pattern name, `State.FillColor.Pattern` (or
+`StrokeColor`) is the pattern object, a stream for a tiling pattern and a dictionary for a shading pattern, looked up in
+the `/Pattern` resources active at that operator; `PatternName` is still the name. `Pattern` is `null` when the color
+has no pattern or the pattern is not defined, which the interpreter reports as a `MissingResource` issue.
 
 The interpreter is tolerant: it never throws for problems in the content. Operands that do not match an operator, an
 operator outside its context, unbalanced `Q` or `EMC` operators, missing resources, unreadable fonts, and recursive
@@ -3943,7 +3964,10 @@ Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, an
 `public readonly record struct PdfContentLocation(PdfContentScope Scope, int OperationIndex)`: where an operation is;
 `int[] GetPath()` gives the operation indexes from the root content. `public sealed class PdfContentScope`: `Kind`
 (`PdfContentScopeKind`: `Page`, `Form`, `Type3Glyph`, or `Operations`), `Parent`, `InvokingOperationIndex`, `Depth`,
-`ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, and `GetPath()`. `public sealed class PdfMarkedContent`: an open
+`ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, `Resources` (the effective resource dictionary of the content,
+`PdfDictionary?`), `Resolver` (the `IPdfObjectResolver` of its document), `PdfObject? GetResource(string category,
+PdfName name)` (a named resource with its reference resolved, or `null` when it is missing or unreadable; never throws
+for damaged objects and reports no issue), and `GetPath()`. `public sealed class PdfMarkedContent`: an open
 marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `NearestMcid`, `Parent`, `Depth`, and
 `Location`.
 
@@ -3957,7 +3981,9 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `OverprintMode`, and `LastExtGState`.
 
 `public sealed record PdfColorState`: a color as the content states it; `ColorSpaceName`, `ColorSpace` (resolved),
-`Components`, `PatternName`, and `double[] GetValues()`.
+`Components`, `PatternName`, `PdfObject? Pattern` (the pattern object `scn`/`SCN` selected, from the `/Pattern`
+resources: a stream for a tiling pattern, a dictionary for a shading pattern; `null` otherwise), and
+`double[] GetValues()`.
 
 `public sealed class PdfPath`: a path in page space; `Segments`, `IsEmpty`, and `PdfRectangle? GetBounds()`.
 `public readonly record struct PdfPathSegment`: `Kind` (`PdfPathSegmentKind`: `MoveTo`, `LineTo`, `CurveTo`,
@@ -4032,7 +4058,8 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `public sealed record PdfImageExtractionOptions`: `static Default` and `bool IncludeUndrawnImages` (`false`).
 
 `public sealed class PdfPageImage`: one image; `Source` (`PdfPageImageSource`: `XObject` or `Inline`), `ResourceName`,
-`ObjectId`, `Stream`, `Dictionary`, `Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
+`ObjectId`, `Stream`, `Dictionary`, `Resources` (the resources of the content stream the image came from, or `null`),
+`Width`, `Height`, `BitsPerComponent`, `ColorSpace`, `ColorSpaceName`, `Filters`,
 `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `EncodedData`, `IsDrawn`, `Placement`, `Quad`,
 `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and `PdfStreamDecodeResult Decode()`.
 

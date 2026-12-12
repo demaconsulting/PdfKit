@@ -146,6 +146,36 @@ public class PdfGraphicsStateTests
     }
 
     /// <summary>
+    ///     Proves that a color state holds the resolved pattern object it is given, has none by default, and keeps it
+    ///     out of the numeric values.
+    /// </summary>
+    [Fact]
+    public void PdfColorState_Pattern_HeldAsGivenNullByDefault()
+    {
+        // Arrange: the resolved shading pattern, and the colors with and without it
+        var shading = new PdfDictionary { ["PatternType"] = new PdfInteger(2) };
+        var color = new PdfColorState
+        {
+            ColorSpaceName = new PdfName("Pattern"),
+            ColorSpace = new PdfName("Pattern"),
+            Components = [new PdfName("P1")],
+            Pattern = shading,
+        };
+        var plain = PdfColorState.Initial;
+
+        // Act: copy the color with other components
+        var copy = color with { Components = [new PdfInteger(1), new PdfName("P2")] };
+
+        // Assert: the pattern is held as given, absent by default, and carried by a copy until replaced
+        Assert.Same(shading, color.Pattern);
+        Assert.Equal("P1", color.PatternName?.Value);
+        Assert.Null(plain.Pattern);
+        Assert.Same(shading, copy.Pattern);
+        Assert.Equal([1.0], copy.GetValues());
+        Assert.Null((copy with { Pattern = null }).Pattern);
+    }
+
+    /// <summary>
     ///     Proves that the shared initial color cannot be changed through its component list.
     /// </summary>
     [Fact]

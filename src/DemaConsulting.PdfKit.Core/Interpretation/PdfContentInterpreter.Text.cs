@@ -585,12 +585,13 @@ public sealed partial class PdfContentInterpreter
         }
 
         var glyphName = font.GetGlyphName(code) is { } name ? new PdfName(name) : null;
-        var glyphScope = new PdfContentScope(PdfContentScopeKind.Type3Glyph, scope, Frame.OperationIndex, glyphName, null, procedure) { Font = font };
+        var glyphScope = new PdfContentScope(
+            PdfContentScopeKind.Type3Glyph, scope, Frame.OperationIndex, glyphName, null, procedure, font.Type3Resources ?? Frame.Resources, Frame.Resolver)
+        { Font = font };
         RunNested(new NestedContent
         {
             Scope = glyphScope,
             Stream = procedure,
-            Resources = font.Type3Resources ?? Frame.Resources,
             Matrix = glyphMatrix,
             Transform = transform,
             BoundingBox = font.Type3BoundingBox,

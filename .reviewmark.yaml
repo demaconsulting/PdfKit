@@ -1491,6 +1491,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentLocation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContent.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/ResourceLookup.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentDeviceTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation-PdfGraphicsState Review (one per unit)

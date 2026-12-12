@@ -303,7 +303,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="dictionary">The image dictionary (expanded for inline images).</param>
     /// <param name="stream">The image XObject, or null for an inline image.</param>
     /// <param name="data">The encoded data.</param>
-    /// <param name="resources">The resources of the drawing content, for inline color space names.</param>
+    /// <param name="resources">The resources of the content stream the image came from, or null.</param>
     /// <param name="name">The resource name, or null.</param>
     /// <param name="objectId">The object identifier, or null.</param>
     /// <param name="drawn">The paint event, or null for an undrawn image.</param>
@@ -335,6 +335,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             ObjectId = objectId,
             Stream = stream,
             Dictionary = dictionary,
+            Resources = resources,
             Width = description.Width,
             Height = description.Height,
             BitsPerComponent = description.BitsPerComponent,

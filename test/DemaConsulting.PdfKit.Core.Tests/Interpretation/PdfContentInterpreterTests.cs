@@ -286,6 +286,8 @@ public class PdfContentInterpreterTests
         world.AddResource("ColorSpace", "CS2", ContentTestWorld.Parse("[/DeviceN [/A /B] /DeviceCMYK << >>]"));
         world.AddResource("ColorSpace", "CS3", ContentTestWorld.Parse("[/Pattern /DeviceRGB]"));
         world.AddResource("ColorSpace", "CS4", ContentTestWorld.Parse("[/Indexed /DeviceRGB 1 <000000FFFFFF>]"));
+        world.AddResource("Pattern", "P1", ContentTestWorld.Dictionary("<< /PatternType 2 >>"));
+        world.AddResource("Pattern", "P2", ContentTestWorld.Dictionary("<< /PatternType 2 >>"));
 
         // Act: select each space and paint
         var device = world.Run(
@@ -308,6 +310,56 @@ public class PdfContentInterpreterTests
         Assert.Equal(
             [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
             device.IssueKinds);
+        Assert.IsType<PdfDictionary>(device.Paths[5].State.FillColor.Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that <c>scn</c> and <c>SCN</c> with a pattern name resolve the pattern — a stream for a tiling
+    ///     pattern, a dictionary for a shading pattern — in the resources of the content that sets the color, that any
+    ///     other color operator drops it, and that an undefined pattern is reported and leaves the pattern null.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_PatternColor_PatternResolved()
+    {
+        // Arrange: a tiling and a shading pattern on the page, a different pattern of the same name in a form's own
+        // resources, and a pattern color space with an underlying space
+        var world = new ContentTestWorld();
+        var tiling = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", "0 0 1 1 re f");
+        var shading = ContentTestWorld.Dictionary("<< /PatternType 2 /Shading << /ShadingType 2 >> >>");
+        var formPattern = ContentTestWorld.Dictionary("<< /PatternType 2 /Shading << /ShadingType 3 >> >>");
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "Pattern", "Tile", formPattern);
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/Pattern cs /Tile scn 0 0 m f");
+        form.Dictionary[PdfName.Resources] = formResources;
+        world.AddResource("Pattern", "Tile", tiling);
+        world.AddResource("Pattern", "Shade", shading);
+        world.AddResource("XObject", "Fm1", form);
+        world.AddResource("ColorSpace", "CS3", ContentTestWorld.Parse("[/Pattern /DeviceRGB]"));
+
+        // Act: set each pattern for filling and stroking, an undefined one, then colors that are not patterns
+        var device = world.Run(
+            "/Pattern cs /Tile scn 0 0 m f /Shade scn 0 0 m f /Pattern CS /Shade SCN 0 0 m S /Undefined scn 0 0 m f " +
+            "/Tile scn 1 0 0 rg 0 0 m f /CS3 cs 0.1 0.2 0.3 /Tile scn 0 0 m f 0.5 sc 0 0 m f /Fm1 Do");
+
+        // Assert: the tiling stream, the shading dictionary, and the stroking pattern, as the resources define them
+        Assert.Same(tiling, device.Paths[0].State.FillColor.Pattern);
+        Assert.Same(shading, device.Paths[1].State.FillColor.Pattern);
+        Assert.Same(shading, device.Paths[2].State.StrokeColor.Pattern);
+        Assert.Equal("Shade", device.Paths[2].State.StrokeColor.PatternName?.Value);
+
+        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers
+        Assert.Equal("Undefined", device.Paths[3].State.FillColor.PatternName?.Value);
+        Assert.Null(device.Paths[3].State.FillColor.Pattern);
+        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+
+        // Assert: a device color drops the pattern; a pattern color space with components resolves it; sc drops it again
+        Assert.Null(device.Paths[4].State.FillColor.Pattern);
+        Assert.Same(tiling, device.Paths[5].State.FillColor.Pattern);
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[5].State.FillColor.GetValues());
+        Assert.Null(device.Paths[6].State.FillColor.Pattern);
+
+        // Assert: a form's own resources decide which pattern a name selects inside it
+        Assert.Same(formPattern, device.Paths[7].State.FillColor.Pattern);
     }
 
     /// <summary>
@@ -1399,6 +1451,85 @@ public class PdfContentInterpreterTests
         // Assert: the PostScript XObject is ignored silently; the others are reported
         Assert.Equal(2, device.Images.Count);
         Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Proves that the dictionary of an inline image event has every abbreviated key, color space name, and filter
+    ///     name expanded — also inside arrays — while the operation keeps the parameters as written and unabbreviated
+    ///     keys are untouched.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames()
+    {
+        // Arrange: an inline image written with every abbreviated key of ISO 32000-2 Table 91, an Indexed color space
+        // with an abbreviated base, a filter array, and /Intent, which has no abbreviation
+        var world = new ContentTestWorld();
+        var content =
+            "BI /W 2 /H 1 /BPC 8 /CS [/I /RGB 1 <FF000000FF00>] /F [/AHx /Fl] /D [0 1] /DP [null << /Predictor 1 >>] " +
+            "/IM false /I true /L 5 /Intent /Perceptual ID 00FF> EI";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: one image event whose dictionary holds the full keys only
+        var image = Assert.Single(device.Images);
+        Assert.Equal(
+            ["BitsPerComponent", "ColorSpace", "Decode", "DecodeParms", "Filter", "Height", "ImageMask", "Intent", "Interpolate", "Length", "Width"],
+            image.Dictionary.Keys.Select(key => key.Value).Order(StringComparer.Ordinal));
+
+        // Assert: the values, with the names in the arrays expanded and everything else as written
+        Assert.Equal(2, Assert.IsType<PdfInteger>(image.Dictionary["Width"]).Value);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(image.Dictionary["Height"]).Value);
+        Assert.Equal(8, Assert.IsType<PdfInteger>(image.Dictionary["BitsPerComponent"]).Value);
+        var colorSpace = Assert.IsType<PdfArray>(image.Dictionary["ColorSpace"]);
+        Assert.Equal(["Indexed", "DeviceRGB"], colorSpace.Take(2).Select(item => Assert.IsType<PdfName>(item).Value));
+        Assert.Equal(["ASCIIHexDecode", "FlateDecode"], Assert.IsType<PdfArray>(image.Dictionary["Filter"]).Select(item => Assert.IsType<PdfName>(item).Value));
+        Assert.Equal(2, Assert.IsType<PdfArray>(image.Dictionary["Decode"]).Count);
+        Assert.IsType<PdfDictionary>(Assert.IsType<PdfArray>(image.Dictionary["DecodeParms"])[1]);
+        Assert.False(Assert.IsType<PdfBoolean>(image.Dictionary["ImageMask"]).Value);
+        Assert.True(Assert.IsType<PdfBoolean>(image.Dictionary["Interpolate"]).Value);
+        Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
+
+        // Assert: the operation still has the parameters as written
+        Assert.True(image.Operation!.InlineImageParameters!.ContainsKey("BPC"));
+        Assert.False(image.Operation.InlineImageParameters.ContainsKey("BitsPerComponent"));
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that every abbreviated inline image filter and color space name of ISO 32000-2 Table 92 is expanded in
+    ///     the event dictionary.
+    /// </summary>
+    /// <param name="key">The key whose value is abbreviated.</param>
+    /// <param name="abbreviation">The abbreviated name.</param>
+    /// <param name="full">The full name.</param>
+    [Theory]
+    [InlineData("CS", "G", "DeviceGray")]
+    [InlineData("CS", "RGB", "DeviceRGB")]
+    [InlineData("CS", "CMYK", "DeviceCMYK")]
+    [InlineData("CS", "I", "Indexed")]
+    [InlineData("F", "AHx", "ASCIIHexDecode")]
+    [InlineData("F", "A85", "ASCII85Decode")]
+    [InlineData("F", "LZW", "LZWDecode")]
+    [InlineData("F", "Fl", "FlateDecode")]
+    [InlineData("F", "RL", "RunLengthDecode")]
+    [InlineData("F", "CCF", "CCITTFaxDecode")]
+    [InlineData("F", "DCT", "DCTDecode")]
+    public void PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded(string key, string abbreviation, string full)
+    {
+        // Arrange: an inline image with the abbreviation alone and as the first element of an array, with a declared
+        // length so that the data ends regardless of the filter
+        var world = new ContentTestWorld();
+        var content = $"BI /W 1 /H 1 /BPC 8 /L 1 /{key} /{abbreviation} ID x\nEI BI /W 1 /H 1 /BPC 8 /L 1 /{key} [/{abbreviation}] ID x\nEI";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: both events hold the full name, the second inside its array
+        Assert.Equal(2, device.Images.Count);
+        var fullKey = key == "CS" ? "ColorSpace" : "Filter";
+        Assert.Equal(full, Assert.IsType<PdfName>(device.Images[0].Dictionary[fullKey]).Value);
+        Assert.Equal(full, Assert.IsType<PdfName>(Assert.Single(Assert.IsType<PdfArray>(device.Images[1].Dictionary[fullKey]))).Value);
     }
 
     /// <summary>

@@ -19,8 +19,11 @@ N/A - standard test environment; all inputs are created in memory.
 - Drawn image XObjects have their names, object, parameters, placement, bounds in both spaces, location, and data,
   Flate-compressed samples decoding to the samples.
 - JPEG data decodes to the JPEG bytes with `DCTDecode` remaining, also behind Flate.
-- Inline images have expanded parameters and decoded data; their color space names resolve through the drawing
-  content's resources.
+- Inline images have expanded parameters and decoded data; every abbreviated key, color space name, and filter name of
+  ISO 32000-2 Tables 91 and 92 reads as its full form; their color space names resolve through the drawing content's
+  resources.
+- Every image carries the resources of the content stream it came from (the page's, a form's own, or the dictionary an
+  undrawn image was listed from).
 - Soft masks, color-key and stencil masks, and stencil mask images are reported.
 - Images are listed per draw, in forms too, with marked content; undrawn images are listed only when asked.
 - The parameters of an image drawn many times, the filter list and an inline image's dictionary included, are read
@@ -51,6 +54,23 @@ and its six samples. This scenario is tested by `PdfImageExtractor_Extract_Inlin
 `Indexed` space on the page and to the form's `CalGray` space inside the form; an undefined `/CS9` has no color space
 and keeps its name. This scenario is tested by
 `PdfImageExtractor_Extract_InlineColorSpaceNames_ResolvedThroughDrawingResources`.
+
+**PdfImageExtractor_Extract_InlineImage_AllAbbreviationsExpanded**: an inline image written with every Table 91 key, an
+Indexed color space whose base is the abbreviated `/CMYK`, and the filter array `[/AHx /Fl]` is listed with exactly the
+eleven full keys, size 2 by 1 by 8 bits, family `Indexed` over `DeviceCMYK`, filters `ASCIIHexDecode` and
+`FlateDecode`, two decode parameters, no image mask, interpolation, and the untouched `/Intent`. This scenario is
+tested by `PdfImageExtractor_Extract_InlineImage_AllAbbreviationsExpanded`.
+
+**PdfImageExtractor_Extract_InlineImageNames_AbbreviationsExpanded**: each color space abbreviation (`G`, `RGB`, `CMYK`)
+and each filter abbreviation (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`) is listed as its full name, in the color
+space and in the filter list. This scenario is tested by
+`PdfImageExtractor_Extract_InlineImageNames_AbbreviationsExpanded`, one theory case per abbreviation.
+
+**PdfImageExtractor_Extract_Images_ResourcesOfSourceContent**: an inline image and an image XObject drawn by the page,
+an inline image drawn by a form with its own resources, an image drawn by a form without resources, and an undrawn image
+listed from a drawn form's resources carry, in turn, the page's resources (three images), the form's own resources
+(which define the color space name its inline image uses), and the resource dictionary of the form that lists the
+undrawn image. This scenario is tested by `PdfImageExtractor_Extract_Images_ResourcesOfSourceContent`.
 
 **PdfImageExtractor_Extract_Masks_Reported**: an image with a soft mask stream and a color-key array, an image with a
 stencil mask stream, and a stencil mask image without bits or color space (1 bit, no color space) are reported. This

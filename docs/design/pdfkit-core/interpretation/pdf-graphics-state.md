@@ -33,7 +33,10 @@ Tables 51 and 52):
 
 `PdfColorState` (public sealed record): `ColorSpaceName` (required `PdfName`), `ColorSpace` (`PdfObject?`, the
 resolved space; null when the resources do not define it), `Components` (required `IReadOnlyList<PdfObject>`), the
-derived `PatternName` (a trailing name), `GetValues()` (the numbers), and `Initial` (DeviceGray, component 0).
+derived `PatternName` (a trailing name), `Pattern` (`PdfObject?`: the pattern object the interpreter resolved from the
+`/Pattern` resources when `scn`/`SCN` named it — a stream for a tiling pattern, a dictionary for a shading pattern —
+null otherwise and for every other color operator), `GetValues()` (the numbers), and `Initial` (DeviceGray,
+component 0).
 
 `PdfDashPattern` (public sealed record): `Lengths` (a read-only copy), `Phase`, the derived `IsSolid`, and `Solid`;
 equality compares the lengths element by element and the phase by bits.

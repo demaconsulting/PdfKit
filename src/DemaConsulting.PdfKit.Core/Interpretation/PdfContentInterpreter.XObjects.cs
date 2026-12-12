@@ -74,24 +74,22 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        RunFormContent(new PdfContentScope(PdfContentScopeKind.Form, scope, Frame.OperationIndex, name, objectId, stream), stream);
+        // The form's own resources else the invoking content's are the effective resources of its scope
+        var setup = GetFormSetup(stream, Frame.Resolver);
+        var formScope = new PdfContentScope(
+            PdfContentScopeKind.Form, scope, Frame.OperationIndex, name, objectId, stream, setup.Resources ?? Frame.Resources, Frame.Resolver);
+        RunFormContent(formScope, stream, setup);
     }
 
     /// <summary>
     ///     Runs the content of a form XObject: CTM' = <c>/Matrix</c> × CTM, a clip to <c>/BBox</c>, and the form's
-    ///     <c>/Resources</c> (else those of the invoking content).
+    ///     effective resources (its own <c>/Resources</c>, else those of the invoking content, which the scope holds).
     /// </summary>
     /// <param name="scope">The form's scope.</param>
     /// <param name="stream">The form stream.</param>
-    private void RunFormContent(PdfContentScope scope, PdfStream stream)
+    /// <param name="setup">The form's drawing parameters.</param>
+    private void RunFormContent(PdfContentScope scope, PdfStream stream, FormSetup setup)
     {
-        // The form's matrix, bounding box, resources, and group are read once per form in a run
-        if (!_forms.TryGetValue(stream, out var setup))
-        {
-            setup = ReadFormSetup(stream.Dictionary);
-            _forms[stream] = setup;
-        }
-
         if (!TextPositioner.TryMultiply(setup.Matrix, _state.Transform, out var transform))
         {
             Report(PdfContentIssueKind.OperandMismatch, "The form matrix makes the transformation out of range; the form is not drawn.");
@@ -102,7 +100,6 @@ public sealed partial class PdfContentInterpreter
         {
             Scope = scope,
             Stream = stream,
-            Resources = setup.Resources ?? Frame.Resources,
             Matrix = setup.Matrix,
             Transform = transform,
             BoundingBox = setup.BoundingBox,
@@ -112,16 +109,34 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
+    ///     Gets the drawing parameters of a form XObject, reading them once per form in a run.
+    /// </summary>
+    /// <param name="stream">The form stream.</param>
+    /// <param name="resolver">The document the form belongs to.</param>
+    /// <returns>The matrix, bounding box, own resources, and group.</returns>
+    private FormSetup GetFormSetup(PdfStream stream, IPdfObjectResolver resolver)
+    {
+        if (!_forms.TryGetValue(stream, out var setup))
+        {
+            setup = ReadFormSetup(stream.Dictionary, resolver);
+            _forms[stream] = setup;
+        }
+
+        return setup;
+    }
+
+    /// <summary>
     ///     Reads the drawing parameters of a form XObject.
     /// </summary>
     /// <param name="dictionary">The form's stream dictionary.</param>
+    /// <param name="resolver">The document the form belongs to.</param>
     /// <returns>The matrix, bounding box, own resources, and group.</returns>
-    private FormSetup ReadFormSetup(PdfDictionary dictionary)
+    private static FormSetup ReadFormSetup(PdfDictionary dictionary, IPdfObjectResolver resolver)
     {
         PdfRectangle? boundingBox = null;
         try
         {
-            boundingBox = PdfRectangle.TryRead(dictionary.Get("BBox"), Frame.Resolver, out var box) ? box : null;
+            boundingBox = PdfRectangle.TryRead(dictionary.Get("BBox"), resolver, out var box) ? box : null;
         }
         catch (PdfException)
         {
@@ -129,20 +144,21 @@ public sealed partial class PdfContentInterpreter
         }
 
         return new FormSetup(
-            ReadMatrixEntry(dictionary.Get("Matrix")),
+            ReadMatrixEntry(dictionary.Get("Matrix"), resolver),
             boundingBox,
-            TryResolve(dictionary.Get(PdfName.Resources)) as PdfDictionary,
-            TryResolve(dictionary.Get("Group")) as PdfDictionary);
+            TryResolve(resolver, dictionary.Get(PdfName.Resources)) as PdfDictionary,
+            TryResolve(resolver, dictionary.Get("Group")) as PdfDictionary);
     }
 
     /// <summary>
     ///     Reads a matrix entry of six numbers; anything else is the identity (the default of <c>/Matrix</c>).
     /// </summary>
     /// <param name="value">The entry, or null.</param>
+    /// <param name="resolver">The document.</param>
     /// <returns>The matrix.</returns>
-    private PdfMatrix ReadMatrixEntry(PdfObject? value)
+    private static PdfMatrix ReadMatrixEntry(PdfObject? value, IPdfObjectResolver resolver)
     {
-        if (TryResolve(value) is not PdfArray { Count: 6 } array)
+        if (TryResolve(resolver, value) is not PdfArray { Count: 6 } array)
         {
             return PdfMatrix.Identity;
         }
@@ -150,7 +166,7 @@ public sealed partial class PdfContentInterpreter
         Span<double> elements = stackalloc double[6];
         for (var index = 0; index < 6; index++)
         {
-            if (TryResolve(array[index]) is not PdfNumber number)
+            if (TryResolve(resolver, array[index]) is not PdfNumber number)
             {
                 return PdfMatrix.Identity;
             }
@@ -201,7 +217,7 @@ public sealed partial class PdfContentInterpreter
             }
         }
 
-        var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent);
+        var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Scope.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent);
         RunFrame(frame, parsed);
 
         // Restore the invoking state; the nested content cannot change it
@@ -326,11 +342,6 @@ public sealed partial class PdfContentInterpreter
         ///     Gets the content stream.
         /// </summary>
         public required PdfStream Stream { get; init; }
-
-        /// <summary>
-        ///     Gets the resources the content names resources in, or null.
-        /// </summary>
-        public PdfDictionary? Resources { get; init; }
 
         /// <summary>
         ///     Gets the matrix the content adds (reported in the scope events).

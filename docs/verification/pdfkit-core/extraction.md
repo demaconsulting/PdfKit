@@ -62,7 +62,8 @@ glyph box through the page's transformation; the image placed at (300, 200) with
 **ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw**: a hand-written page that draws a form with text
 and an image twice, then invisible text and an inline image, with an undrawn image in its resources, extracts as "ffi"
 (two form letters 100 points apart in form scopes, then an invisible page letter) and lists the form's image twice,
-the inline image, and the undrawn image last. This scenario is tested by
+the inline image, and the undrawn image last; each image carries the resources of the content it came from (the form's
+own, the page's for the inline and undrawn images). This scenario is tested by
 `ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw`.
 
 **ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound** (boundary): a hand-written page draws three levels of

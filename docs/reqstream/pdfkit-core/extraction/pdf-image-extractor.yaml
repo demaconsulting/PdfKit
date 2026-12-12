@@ -83,6 +83,29 @@ sections:
                 tests:
                   - PdfImageExtractor_Extract_InlineImage_ExpandedParametersAndData
 
+              - id: PdfKitCore-PdfImageExtractor-InlineParameters
+                title: >-
+                  The PdfImageExtractor unit shall list an inline image written with any abbreviated key (BPC, CS, D,
+                  DP, F, H, IM, I, W, L), color space name (G, RGB, CMYK, I), or filter name (AHx, A85, LZW, Fl, RL,
+                  CCF, DCT) of ISO 32000-2 Tables 91 and 92 with the full keys and names, so that its size, bits per
+                  component, color space, filters, and parameters read as for an image XObject.
+                justification: |
+                  Abbreviations are a storage detail; an application reads inline and XObject images the same way.
+                tests:
+                  - PdfImageExtractor_Extract_InlineImage_AllAbbreviationsExpanded
+                  - PdfImageExtractor_Extract_InlineImageNames_AbbreviationsExpanded
+
+              - id: PdfKitCore-PdfImageExtractor-SourceResources
+                title: >-
+                  The PdfImageExtractor unit shall give each image the resources of the content stream it came from:
+                  the page's resources for images drawn by the page or by a form without resources, a form's own
+                  resources for images drawn inside it, and the resource dictionary an undrawn image was listed from.
+                justification: |
+                  A consumer decoding an inline image needs the /ColorSpace resources its names refer to, which are
+                  those of the content stream that holds the image.
+                tests:
+                  - PdfImageExtractor_Extract_Images_ResourcesOfSourceContent
+
               - id: PdfKitCore-PdfImageExtractor-InlineColorSpaces
                 title: >-
                   The PdfImageExtractor unit shall resolve an inline image's color space resource name through the

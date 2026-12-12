@@ -73,6 +73,17 @@ public sealed class PdfPageImage
     public PdfDictionary Dictionary { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the resources of the content stream the image came from: the resources the content that draws the
+    ///     image runs with (the page's resources, or a form's or Type 3 glyph procedure's effective resources); for an
+    ///     undrawn image, the resource dictionary it was listed from. Null when that content has no resources.
+    /// </summary>
+    /// <remarks>
+    ///     A consumer that decodes an inline image reads the color spaces its <c>/ColorSpace</c> names refer to from
+    ///     here (<c>/ColorSpace</c> subdictionary); <see cref="ColorSpace"/> is already resolved through them.
+    /// </remarks>
+    public PdfDictionary? Resources { get; internal init; }
+
+    /// <summary>
     ///     Gets the width in samples (<c>/Width</c>), or 0 when the dictionary does not give a positive integer.
     /// </summary>
     public int Width { get; internal init; }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using DemaConsulting.PdfKit.Interpretation;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -20,6 +21,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The interpreter creates one scope per content run (one allocation per form or glyph drawn). Scopes are
 ///         immutable and safe to keep after the run; the objects they refer to belong to the document.
+///         <see cref="Resources"/>, <see cref="Resolver"/>, and <see cref="GetResource"/> give a device the resources
+///         the content runs with.
 ///     </para>
 /// </remarks>
 public sealed class PdfContentScope
@@ -33,13 +36,17 @@ public sealed class PdfContentScope
     /// <param name="resourceName">The name that selected the content, or null.</param>
     /// <param name="objectId">The identifier of the content's object, or null.</param>
     /// <param name="stream">The content stream, or null.</param>
+    /// <param name="resources">The effective resources of the content, or null for none.</param>
+    /// <param name="resolver">The document that resolves the content's references, or null for none.</param>
     internal PdfContentScope(
         PdfContentScopeKind kind,
         PdfContentScope? parent,
         int invokingOperationIndex,
         PdfName? resourceName,
         PdfObjectId? objectId,
-        PdfStream? stream)
+        PdfStream? stream,
+        PdfDictionary? resources = null,
+        IPdfObjectResolver? resolver = null)
     {
         Kind = kind;
         Parent = parent;
@@ -48,6 +55,8 @@ public sealed class PdfContentScope
         ResourceName = resourceName;
         ObjectId = objectId;
         Stream = stream;
+        Resources = resources;
+        Resolver = resolver ?? parent?.Resolver ?? NoReferences.Instance;
     }
 
     /// <summary>
@@ -100,6 +109,50 @@ public sealed class PdfContentScope
     ///     null otherwise.
     /// </summary>
     public PdfDocumentFont? Font { get; internal init; }
+
+    /// <summary>
+    ///     Gets the resources the content names its resources in, with inheritance applied: the page's resources for a
+    ///     page, the <c>resources</c> argument for an operation list run by
+    ///     <see cref="PdfContentInterpreter.Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>,
+    ///     a form's own <c>/Resources</c> else those of the invoking content (none for a form run directly by
+    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/> that has none), and a
+    ///     Type 3 font's <c>/Resources</c> else those of the invoking content for a glyph procedure. Null when the
+    ///     content has no resources.
+    /// </summary>
+    /// <remarks>
+    ///     This is the dictionary the interpreter itself looks fonts, XObjects, color spaces, patterns, and graphics
+    ///     state parameters up in, so a device never has to replicate which dictionary is active. Use
+    ///     <see cref="GetResource"/> to read one entry.
+    /// </remarks>
+    public PdfDictionary? Resources { get; }
+
+    /// <summary>
+    ///     Gets the document that resolves the references of <see cref="Resources"/> and of what it holds.
+    /// </summary>
+    /// <remarks>
+    ///     A scope created without a document (only tests do that) resolves no references.
+    /// </remarks>
+    public IPdfObjectResolver Resolver { get; }
+
+    /// <summary>
+    ///     Gets a named resource of the content, with its references resolved.
+    /// </summary>
+    /// <remarks>
+    ///     Looks in the <paramref name="category"/> subdictionary of <see cref="Resources"/>. Never reports an issue
+    ///     (the interpreter reports a missing resource when the content names one) and never throws for a damaged
+    ///     document: a resource that is missing or cannot be read is null.
+    /// </remarks>
+    /// <param name="category">The resource category, such as <c>Font</c>, <c>XObject</c>, <c>Pattern</c>, or <c>ColorSpace</c>; must not be null.</param>
+    /// <param name="name">The resource name; must not be null.</param>
+    /// <returns>The resource (the top-level reference resolved), or null when it is missing or unreadable.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfObject? GetResource(string category, PdfName name)
+    {
+        ArgumentNullException.ThrowIfNull(category);
+        ArgumentNullException.ThrowIfNull(name);
+        return ResourceLookup.Read(Resources, Resolver, category, name).Value;
+    }
 
     /// <summary>
     ///     Gets the indexes of the invoking operations from the root scope down to this scope.
@@ -196,5 +249,33 @@ public sealed class PdfContentScope
         {
             builder.Append(CultureInfo.InvariantCulture, $" @{InvokingOperationIndex}");
         }
+    }
+
+    /// <summary>
+    ///     A resolver for direct objects only, used by a scope created without a document.
+    /// </summary>
+    /// <remarks>
+    ///     Stateless and thread-safe.
+    /// </remarks>
+    private sealed class NoReferences : IPdfObjectResolver
+    {
+        /// <summary>
+        ///     The shared instance.
+        /// </summary>
+        public static readonly NoReferences Instance = new();
+
+        /// <summary>
+        ///     Returns the null object for every identity, since there are no indirect objects.
+        /// </summary>
+        /// <param name="id">The requested identity.</param>
+        /// <returns><see cref="PdfNull.Instance"/>.</returns>
+        public PdfObject GetObject(PdfObjectId id) => PdfNull.Instance;
+
+        /// <summary>
+        ///     Returns a direct value unchanged, and the null object for a reference or null.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <returns>The value, or <see cref="PdfNull.Instance"/>.</returns>
+        public PdfObject Resolve(PdfObject? value) => value is null or PdfReference ? PdfNull.Instance : value;
     }
 }

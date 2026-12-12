@@ -33,16 +33,37 @@ sections:
           - id: PdfKitCore-Interpretation-Colors
             title: >-
               The Interpretation subsystem shall track the fill and stroke colors as the content states them — the
-              color space name, the resolved color space, and the components with any pattern name — without
-              converting them.
+              color space name, the resolved color space, and the components with any pattern name and the pattern
+              the name selects — without converting them.
             justification: |
               Color conversion depends on the consumer's color management; text extraction reports colors as written
-              and a renderer converts them itself.
+              and a renderer converts them itself. A renderer paints with the pattern object, so the interpreter
+              resolves it with the resources that were active when the color was set.
             children:
               - PdfKitCore-PdfContentInterpreter-Colors
+              - PdfKitCore-PdfContentInterpreter-PatternColors
               - PdfKitCore-PdfGraphicsState-Colors
+              - PdfKitCore-PdfGraphicsState-Pattern
             tests:
               - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace
+              - InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns
+
+          - id: PdfKitCore-Interpretation-Resources
+            title: >-
+              The Interpretation subsystem shall give every content run's scope the resources the content runs with —
+              the page's resources, the resources argument of an operation list, a form's own resources else those of
+              the invoking content, and a Type 3 font's resources else those of the invoking content — with the
+              document that resolves them, and let a device read a named resource from the scope without reporting
+              issues.
+            justification: |
+              A device that needs a pattern, color space, font, or XObject of the content it receives events for must
+              not replicate the interpreter's rules for which resource dictionary is active, and roots started from an
+              operation list would otherwise expose nothing.
+            children:
+              - PdfKitCore-PdfContentInterpreter-ScopeResources
+              - PdfKitCore-PdfContentDevice-ScopeResources
+            tests:
+              - InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns
 
           - id: PdfKitCore-Interpretation-Paths
             title: >-
@@ -134,6 +155,7 @@ sections:
               shadings are left to the consumer.
             children:
               - PdfKitCore-PdfContentInterpreter-Images
+              - PdfKitCore-PdfContentInterpreter-InlineImageParameters
               - PdfKitCore-PdfContentInterpreter-Shadings
             tests:
               - InterpretationSubsystem_FormsImagesAndState_ReportedInPageSpace

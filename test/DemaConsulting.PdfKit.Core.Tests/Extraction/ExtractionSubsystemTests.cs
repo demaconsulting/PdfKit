@@ -226,6 +226,13 @@ public class ExtractionSubsystemTests
             [(PdfPageImageSource.XObject, true), (PdfPageImageSource.XObject, true), (PdfPageImageSource.Inline, true), (PdfPageImageSource.XObject, false)],
             images.Select(image => (image.Source, image.IsDrawn)));
         Assert.Equal("Im1", images[3].ResourceName!.Value);
+
+        // Assert: each image carries the resources of the content it came from: the form's own for the form's image,
+        // the page's for the inline image and the undrawn image
+        Assert.NotSame(page.Resources, images[0].Resources);
+        Assert.Same(images[0].Resources, images[1].Resources);
+        Assert.Same(page.Resources, images[2].Resources);
+        Assert.Same(page.Resources, images[3].Resources);
     }
 
     /// <summary>

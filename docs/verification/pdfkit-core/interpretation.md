@@ -30,6 +30,8 @@ fonts of the `SyntheticFontBuilder` test helper.
 - Forms run at each placement with their clip and the page's color and alpha; images are placed in page space; marked
   content carries its MCID.
 - Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
+- A device finds the active resources of every event from its scope: the pattern a color names resolves to the same
+  object the color state carries, on the page and in a form with its own resources.
 - Invisible text is flagged, or skipped on request.
 - A device overriding only the glyph event receives the glyphs and nothing fails.
 - Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
@@ -77,6 +79,12 @@ This scenario is tested by `InterpretationSubsystem_FormsImagesAndState_Reported
 inline image with its expanded color space in a 10 by 10 box at (50, 50), and a Type 3 glyph whose procedure's square is
 scaled by the CTM and font size to (50, 50) to (100, 100), in that order, with no issues. This scenario is tested by
 `InterpretationSubsystem_ForeignContent_ShadingInlineImageAndType3`.
+
+**InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns**: a hand-written page and a form with
+its own `/Pattern` resources each fill with a pattern named `/P1`, defined differently in the page's and the form's
+resources; the two fills carry different pattern objects in their color state, and for each the scope of the event
+(page, then form) resolves `GetResource("Pattern", /P1)` to the very object the color state carries; no issues. This
+scenario is tested by `InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns`.
 
 **InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
 with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by

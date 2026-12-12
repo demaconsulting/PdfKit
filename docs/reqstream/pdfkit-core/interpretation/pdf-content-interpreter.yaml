@@ -64,6 +64,33 @@ sections:
                 tests:
                   - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
 
+              - id: PdfKitCore-PdfContentInterpreter-PatternColors
+                title: >-
+                  The PdfContentInterpreter unit shall resolve the pattern a trailing name of scn and SCN selects in
+                  the /Pattern resources of the running content, giving the color state the pattern object (a stream
+                  for a tiling pattern, a dictionary for a shading pattern), report a missing pattern as an issue
+                  and leave the pattern null, and drop the pattern when any other color is set.
+                justification: |
+                  A renderer paints with the pattern object, and a pattern name only means something in the resources
+                  active when the color is set (ISO 32000-2 §8.7).
+                tests:
+                  - PdfContentInterpreter_Run_PatternColor_PatternResolved
+                  - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
+
+              - id: PdfKitCore-PdfContentInterpreter-ScopeResources
+                title: >-
+                  The PdfContentInterpreter unit shall give the scope of each content run its effective resources and
+                  document: the page's resources for a page, the resources argument for an operation list, a form's
+                  own resources else the invoking content's for a form (none for a form run on its own that has
+                  none), and a Type 3 font's resources else the invoking content's for a glyph procedure, the same
+                  dictionary the interpreter looks its own resources up in.
+                justification: |
+                  Devices must not replicate which dictionary is active (ISO 32000-2 §7.8.3, §8.10.1, §9.6.4), and a
+                  root started from an operation list has no other way to expose its resources.
+                tests:
+                  - PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance
+                  - PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources
+
               - id: PdfKitCore-PdfContentInterpreter-Paths
                 title: >-
                   The PdfContentInterpreter unit shall build paths with m, l, c, v, y, h, and re in page space (a line
@@ -173,6 +200,19 @@ sections:
                   An image fills the unit square of user space (ISO 32000-2 §8.9.4); its data is left to the consumer.
                 tests:
                   - PdfContentInterpreter_Run_Images_XObjectAndInline
+
+              - id: PdfKitCore-PdfContentInterpreter-InlineImageParameters
+                title: >-
+                  The PdfContentInterpreter unit shall report an inline image's dictionary with every abbreviated key
+                  (BPC, CS, D, DP, F, H, IM, I, W, L), color space name (G, RGB, CMYK, I), and filter name (AHx, A85,
+                  LZW, Fl, RL, CCF, DCT) of ISO 32000-2 Tables 91 and 92 expanded, also inside arrays, leaving other
+                  entries and the operation's own parameters as written.
+                justification: |
+                  Abbreviations are a storage detail of inline images; consumers read the same keys and names as for an
+                  image XObject.
+                tests:
+                  - PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames
+                  - PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded
 
               - id: PdfKitCore-PdfContentInterpreter-Shadings
                 title: >-

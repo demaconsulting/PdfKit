@@ -1169,15 +1169,18 @@ sections:
         title: >-
           The library shall deliver the events of content interpretation to an application-provided device that
           handles only the events it needs, pass every operation (including operators the library does not know)
-          through to it before execution, and give every event the location of its operation, so that the operation
-          can be found in the page's editable operations.
+          through to it before execution, give every event the location of its operation, so that the operation
+          can be found in the page's editable operations, and give it the resources the content runs with.
         tags: [system]
         justification: |
           Each consumer (text extractor, image lister, renderer) needs different events; an extensible device lets
-          them share the interpreter, and locations let applications edit the content they found.
+          them share the interpreter, and locations let applications edit the content they found; the active
+          resources let a device read the patterns, color spaces, and fonts of the content without replicating the
+          interpreter's inheritance rules.
         children:
           - PdfKitCore-Interpretation-Devices
           - PdfKitCore-Interpretation-Locations
+          - PdfKitCore-Interpretation-Resources
         tests:
           - PdfKitCore_ContentDevices_CustomDevice_ReceivesOnlyOverriddenEvents
 
@@ -1302,6 +1305,7 @@ sections:
         children:
           - PdfKitCore-Extraction-DrawnImages
           - PdfKitCore-Extraction-InlineImages
+          - PdfKitCore-Extraction-ImageResources
           - PdfKitCore-Extraction-ImageData
           - PdfKitCore-Extraction-UndrawnImages
         tests:

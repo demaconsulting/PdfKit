@@ -28,7 +28,8 @@ and references to the event's data.
 
 `PdfPageImage` (public sealed class with an internal constructor taking the document's resolver and internal `init`
 accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`, `ObjectId`, `Stream` (XObjects),
-`Dictionary` (expanded for inline images), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1
+`Dictionary` (expanded for inline images), `Resources` (the resources of the content stream the image came from; null
+when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1
 for a stencil mask without it, else null when absent), `ColorSpace` (resolved; null when absent or an undefined inline
 resource name), `ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as
 written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `EncodedData`, `IsDrawn`,
@@ -61,15 +62,19 @@ scope; for a form, its own `/Resources` (remembered for the undrawn listing) or 
 Type 3 glyph, the font's `Type3Resources` or else the invoking content's; for an operation list, the invoking (or the
 page's) resources.
 
-**PaintImage(e)**: creates the page image from the event (`CreateImage`) with the resources on top of the stack, and
-remembers an XObject's stream and object identifier.
+**PaintImage(e)**: creates the page image from the event (`CreateImage`) with the resources on top of the stack, which
+become `PdfPageImage.Resources` (inline-image `/CS` names resolve through them, and a consumer that decodes the image
+reads the same dictionary), and remembers an XObject's stream and object identifier.
 
 **CreateImage(dictionary, stream, data, resources, name, objectId, drawn)**: gets the image's description from the
-cache, or reads it once with `Describe`, and adds, for a drawn image, the placement, outline, bounds, display bounds
+cache, or reads it once with `Describe`, passes `resources` through as `Resources` (for an undrawn image, the resource
+dictionary it was listed from), and adds, for a drawn image, the placement, outline, bounds, display bounds
 (through `PdfDisplayRectangle.TryCreate`, null when out of range), location, and marked content. **Describe(dictionary,
 resources)** reads the parameters, resolving references without throwing (an unreadable entry is absent); the color
 space through `ReadColorSpace`; and the filters as names (a name or the names of an array, as written, even beyond the
-decoding limit of 16 filters, which `Decode` refuses).
+decoding limit of 16 filters, which `Decode` refuses). The dictionary of an inline image is already expanded by the
+interpreter (`PdfContentOperation.GetExpandedInlineImageParameters`: every Table 91 key, and the Table 92 color space
+and filter names, also inside arrays), so `Describe` only reads full keys and names.
 
 **ReadColorSpace(dictionary, resources)**: for an inline image whose `/ColorSpace` is a name other than a device space
 or `/Pattern`, the entry of the resources' `/ColorSpace` dictionary (absent: null with the name kept); otherwise the

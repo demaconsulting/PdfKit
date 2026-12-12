@@ -11,9 +11,10 @@ package PdfKitCore_PdfContentDevice {
     private import PdfKitCore_PdfName::*;
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
+    private import PdfKitCore_PdfException::*;
 
     part def PdfContentDevice {
-        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips, images, shadings, marked content, and operations, and the scope chain, location, and marked-content node that tell where each event comes from and what encloses it. */
+        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips, images, shadings, marked content, and operations, and the scope chain (with the resources of each content run and a lookup of named resources that never throws or reports for a damaged document), location, and marked-content node that tell where each event comes from and what encloses it. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -30,7 +31,8 @@ package PdfKitCore_PdfContentDevice {
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScope.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentLocation.cs",
-                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContent.cs"
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContent.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/ResourceLookup.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentDeviceTests.cs");
             designFiles = ("docs/design/pdfkit-core/interpretation/pdf-content-device.md");
@@ -60,4 +62,7 @@ package PdfKitCore_PdfContentDevice {
     dependency PdfContentDevice to PdfName;
     dependency PdfContentDevice to PdfDictionary;
     dependency PdfContentDevice to PdfStream;
+
+    // The resource lookup of a scope catches the exceptions of resolving damaged objects
+    dependency PdfContentDevice to PdfException;
 }

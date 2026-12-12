@@ -41,6 +41,21 @@ sections:
                 tests:
                   - PdfContentScope_GetPath_InvokingIndexesFromRoot
 
+              - id: PdfKitCore-PdfContentDevice-ScopeResources
+                title: >-
+                  The PdfContentDevice unit shall give a scope the resources of its content and the document that
+                  resolves them, and read a named resource of a category from them with its references resolved,
+                  returning null — without an exception or an issue — for a missing, unreadable, or unavailable
+                  resource and refusing null arguments.
+                justification: |
+                  A device reads patterns, color spaces, fonts, and XObjects of the content it receives events for, and
+                  must not fail on a damaged document.
+                tests:
+                  - PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance
+                  - PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources
+                  - PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull
+                  - PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException
+
               - id: PdfKitCore-PdfContentDevice-MarkedContent
                 title: >-
                   The PdfContentDevice unit shall describe an open marked-content sequence with its tag, property list,

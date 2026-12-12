@@ -54,6 +54,16 @@ sections:
                   - PdfColorState_Components_PatternNameAndValues
                   - PdfColorState_Initial_Components_CannotBeMutated
 
+              - id: PdfKitCore-PdfGraphicsState-Pattern
+                title: >-
+                  The PdfGraphicsState unit shall let a color hold the resolved pattern object its pattern name
+                  selects, with none by default, carried unchanged by copies of the color until replaced.
+                justification: |
+                  A renderer paints with the pattern object; the state is where the interpreter records it so that a
+                  device needs no resource lookup of its own.
+                tests:
+                  - PdfColorState_Pattern_HeldAsGivenNullByDefault
+
               - id: PdfKitCore-PdfGraphicsState-Dash
                 title: >-
                   The PdfGraphicsState unit shall describe a dash pattern as a copy of its lengths and its phase,

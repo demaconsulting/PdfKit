@@ -390,7 +390,10 @@ public sealed partial class PdfContentInterpreter
 
             case "SC":
             case "SCN":
-                color = (stroke ? _state.StrokeColor : _state.FillColor) with { Components = Array.AsReadOnly(operands.ToArray()) };
+                // A trailing name selects a pattern from the resources; any other color drops the previous pattern
+                var components = operands.ToArray();
+                var pattern = components.Length > 0 && components[^1] is PdfName patternName ? LookupResource("Pattern", patternName, out _) : null;
+                color = (stroke ? _state.StrokeColor : _state.FillColor) with { Components = Array.AsReadOnly(components), Pattern = pattern };
                 break;
 
             case "G":

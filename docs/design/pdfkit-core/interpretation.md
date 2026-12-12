@@ -129,6 +129,14 @@ that run's budget. A missing font is replaced by `PdfDocumentFont.Fallback`.
 chain and a depth check against `MaxFormDepth` or `MaxType3Depth`. Its operations are parsed once per run. The
 invoking graphics state is restored afterwards, and marked content it left open is ended.
 
+**Resources.** Every scope holds the resources its content runs with (`PdfContentScope.Resources`, with inheritance
+applied: a form's own `/Resources` else the invoking content's, a Type 3 font's else the invoking content's; a root
+started from an operation list holds the `resources` argument) and the document that resolves them (`Resolver`), so a
+device reads a named resource with `GetResource` instead of replicating which dictionary is active. The interpreter
+decides the effective resources when it creates the scope, and builds the execution frame from the scope, so both hold
+the same dictionary. A pattern named by `scn` or `SCN` is looked up in the `/Pattern` resources at that moment and
+kept in `PdfColorState.Pattern`.
+
 **Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs beyond
 `MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments`
 are reported once each (the five run limits stop the run with one `OperationLimitReached` naming the limit, and every

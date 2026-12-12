@@ -42,7 +42,10 @@ N/A - standard test environment; all inputs are created in memory.
 - The decoded bytes and parsed values of every stream of a run count against the content limits; a stream beyond them,
   or that cannot be read, is skipped as unreadable on each execution without being decoded again.
 - A device's stop request ends the run without an issue, and the next run starts afresh.
-- Images, inline images, and shadings are reported as defined.
+- Images, inline images, and shadings are reported as defined; every abbreviated inline image key, color space name,
+  and filter name of ISO 32000-2 Tables 91 and 92 is expanded in the event dictionary.
+- A pattern named by `scn` or `SCN` is resolved from the resources active at that operator and kept in the color
+  state; an undefined one is reported and leaves the pattern null.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
 - Every limit issue names the option and its configured value, and a font defect issue carries the font and its
   resource name, so that a device can report each warning of the font; issues that are not about a limit or a font
@@ -90,9 +93,17 @@ is tested by `PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied`.
 
 **PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues**: ICC-based (N 3), Separation, DeviceN (two
 colorants), CMYK, indexed, pattern, and pattern-with-base spaces get their initial colors; components and pattern
-names replace them; device color operators set both; a missing space is reported with no color space; five `sc`
-operands use the last four; `sc` alone is skipped. This scenario is tested by
+names replace them (the two defined patterns are resolved to their dictionaries); device color operators set both; a
+missing space is reported with no color space; five `sc` operands use the last four; `sc` alone is skipped. This
+scenario is tested by
 `PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues`.
+
+**PdfContentInterpreter_Run_PatternColor_PatternResolved**: `scn` and `SCN` with a tiling pattern (a stream), a shading
+pattern (a dictionary), and a pattern-color-space color with components resolve the named pattern to the very object
+the resources define, for filling and stroking; an undefined name keeps `PatternName` with a null `Pattern` and reports
+one `MissingResource`; a device color or `sc` drops the pattern; inside a form with its own `/Pattern` resources the
+same name resolves to the form's pattern. This scenario is tested by
+`PdfContentInterpreter_Run_PatternColor_PatternResolved`.
 
 **PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace**: every construction operator under a translation
 gives the expected segments and points (`v` from the current point, `y` to its control point); a line without a
@@ -266,6 +277,17 @@ request is cleared and all 100 glyphs are shown. This scenario is tested by
 stream or operation, dictionary (expanded), name, identifier, data, placement, outline, and bounds; a PostScript XObject
 is ignored; a number and an unknown subtype are reported. This scenario is tested by
 `PdfContentInterpreter_Run_Images_XObjectAndInline`.
+
+**PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames**: an inline image written with every Table 91
+key (`W H BPC CS F D DP IM I L`), an Indexed color space with the abbreviated base (`[/I /RGB …]`), a filter array
+(`[/AHx /Fl]`), and the unabbreviated `/Intent` gives one image event whose dictionary has exactly the eleven full keys,
+the names inside both arrays expanded, every other value as written, and an operation that still holds the parameters
+as written. This scenario is tested by `PdfContentInterpreter_Run_InlineImage_EventDictionaryFullKeysAndNames`.
+
+**PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded**: each color space abbreviation (`G`, `RGB`, `CMYK`,
+`I`) and each filter abbreviation (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`) of Table 92, written as a name and as
+the only element of an array, is expanded to its full name in the event dictionary. This scenario is tested by
+`PdfContentInterpreter_Run_InlineImage_NameAbbreviationsExpanded`, one theory case per abbreviation.
 
 **PdfContentInterpreter_Run_Shading_ReportedWithResource**: `sh` reports the shading dictionary and name; a missing one
 is reported. This scenario is tested by `PdfContentInterpreter_Run_Shading_ReportedWithResource`.

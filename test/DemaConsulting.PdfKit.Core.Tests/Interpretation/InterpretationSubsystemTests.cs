@@ -41,6 +41,41 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a device finds the resources active at every event without tracking them: the scope of an event
+    ///     resolves the pattern a color names to the same object the color state carries, in the page and in a form
+    ///     with its own resources.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns()
+    {
+        // Arrange: a page and a form that each fill with a pattern named /P1, defined differently in their own resources
+        using var document = ExtractionTestFile.Open(
+            "/Pattern cs /P1 scn 0 0 10 10 re f /Fm1 Do",
+            "/Pattern << /P1 5 0 R >> /XObject << /Fm1 6 0 R >>",
+            objects: builder => builder
+                .Object(5, "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 1 0] >> >>")
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /Pattern << /P1 7 0 R >> >>", PdfTestFileBuilder.Latin1("/Pattern cs /P1 scn 0 0 10 10 re f"))
+                .Object(7, "<< /PatternType 2 /Shading << /ShadingType 3 /ColorSpace /DeviceRGB /Coords [0 0 0 1 1 5] >> >>"));
+
+        // Act: run the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: two fills, one on the page and one in the form, with different patterns
+        Assert.Equal(2, device.Paths.Count);
+        Assert.Equal([PdfContentScopeKind.Page, PdfContentScopeKind.Form], device.Paths.Select(path => path.Location.Scope.Kind));
+        Assert.NotNull(device.Paths[0].State.FillColor.Pattern);
+        Assert.NotSame(device.Paths[0].State.FillColor.Pattern, device.Paths[1].State.FillColor.Pattern);
+
+        // Assert: the scope of each event finds the very pattern the color carries
+        foreach (var path in device.Paths)
+        {
+            Assert.Same(path.State.FillColor.Pattern, path.Location.Scope.GetResource("Pattern", path.State.FillColor.PatternName!));
+        }
+
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
     ///     Proves that canceling a token from the device inside forms that draw forms ends the run within the polling
     ///     interval, leaves the open content runs unended, and leaves the interpreter ready to run the same page to the
     ///     end.

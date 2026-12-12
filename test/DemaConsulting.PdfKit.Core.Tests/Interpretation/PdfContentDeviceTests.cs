@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Interpretation;
@@ -124,6 +125,153 @@ public class PdfContentDeviceTests
         Assert.Equal(4, glyph.Location.OperationIndex);
         Assert.Same(state, glyph.State);
         Assert.Equal(path1, path2);
+    }
+
+    /// <summary>
+    ///     Creates a Type 3 font with one glyph, <c>a</c> (code 97), which draws nothing.
+    /// </summary>
+    /// <param name="world">The world that stores the glyph procedure.</param>
+    /// <param name="resources">The font's own <c>/Resources</c>, or null for none.</param>
+    /// <returns>The font dictionary.</returns>
+    private static PdfDictionary Type3Font(ContentTestWorld world, PdfDictionary? resources)
+    {
+        var procedure = world.Add(ContentTestWorld.Stream("<< >>", "500 0 d0"));
+        var font = ContentTestWorld.Dictionary(
+            "<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontBBox [0 0 500 500] " +
+            $"/CharProcs << /a {procedure.Id.Number} 0 R >> /Encoding << /Type /Encoding /Differences [97 /a] >> " +
+            "/FirstChar 97 /LastChar 97 /Widths [500] >>");
+        if (resources is not null)
+        {
+            font[PdfName.Resources] = resources;
+        }
+
+        return font;
+    }
+
+    /// <summary>
+    ///     Proves that the scope of every piece of content holds its effective resources: the resources argument for an
+    ///     operation list, a form's own resources else the invoking content's, and a Type 3 font's resources else the
+    ///     invoking content's.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance()
+    {
+        // Arrange: forms with and without their own resources, and Type 3 fonts with and without their own resources
+        var world = new ContentTestWorld();
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
+        var fontResources = new PdfDictionary();
+        world.AddResource(fontResources, "ColorSpace", "CS2", new PdfName("DeviceCMYK"));
+        var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        own.Dictionary[PdfName.Resources] = formResources;
+        world.AddResource("XObject", "Own", own);
+        world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
+        world.AddResource("Font", "T3Own", Type3Font(world, fontResources));
+        world.AddResource("Font", "T3Inherit", Type3Font(world, null));
+
+        // Act: draw both forms and show a glyph of both fonts
+        var device = world.Run("/Own Do /Inherit Do BT /T3Own 10 Tf (a) Tj /T3Inherit 10 Tf (a) Tj ET");
+
+        // Assert: five scopes: the operation list, the two forms, and the two glyph procedures
+        var scopes = device.ContentBegun.Select(begun => begun.Scope).ToList();
+        Assert.Equal(
+            [PdfContentScopeKind.Operations, PdfContentScopeKind.Form, PdfContentScopeKind.Form, PdfContentScopeKind.Type3Glyph, PdfContentScopeKind.Type3Glyph],
+            scopes.Select(scope => scope.Kind));
+
+        // Assert: the root has the resources argument; every scope resolves through the document
+        Assert.Same(world.Resources, scopes[0].Resources);
+        Assert.All(scopes, scope => Assert.Same(world.Resolver, scope.Resolver));
+
+        // Assert: a form's own resources win, else the invoking content's; likewise for Type 3 fonts
+        Assert.Same(formResources, scopes[1].Resources);
+        Assert.Same(world.Resources, scopes[2].Resources);
+        Assert.Same(fontResources, scopes[3].Resources);
+        Assert.Same(world.Resources, scopes[4].Resources);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a page scope holds the page's resources and its document as the resolver, and that a form run on
+    ///     its own holds its own resources, or none when it has none.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources()
+    {
+        // Arrange: a page, a form with resources, and a form without
+        using var document = PdfDocument.Create();
+        var page = document.AddPage(new PdfRectangle(0, 0, 100, 100));
+        var world = new ContentTestWorld();
+        var formResources = new PdfDictionary();
+        world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
+        var withResources = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        withResources.Dictionary[PdfName.Resources] = formResources;
+        var without = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        var pageDevice = new RecordingContentDevice();
+        var formDevice = new RecordingContentDevice();
+        var bareDevice = new RecordingContentDevice();
+
+        // Act: run the page, then each form on its own
+        new PdfContentInterpreter(pageDevice).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(formDevice).RunForm(withResources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(bareDevice).RunForm(without, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the page's resources and document; the form's own resources; none for the bare form
+        var pageScope = pageDevice.ContentBegun[0].Scope;
+        Assert.Same(page.Resources, pageScope.Resources);
+        Assert.Same(page.Resolver, pageScope.Resolver);
+        var formScope = formDevice.ContentBegun[0].Scope;
+        Assert.Same(formResources, formScope.Resources);
+        Assert.Same(world.Resolver, formScope.Resolver);
+        Assert.Equal(new PdfName("DeviceRGB"), formScope.GetResource("ColorSpace", new PdfName("CS1")));
+        Assert.Null(bareDevice.ContentBegun[0].Scope.Resources);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfContentScope.GetResource"/> returns the resolved resource, and null — without an
+    ///     issue or an exception — for a missing category, a missing name, an unreadable entry, and a scope without
+    ///     resources.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull()
+    {
+        // Arrange: a pattern resource, and a font entry that is a reference to itself (unreadable)
+        var world = new ContentTestWorld();
+        var pattern = ContentTestWorld.Dictionary("<< /PatternType 2 >>");
+        world.AddResource("Pattern", "P1", pattern);
+        var loop = new PdfObjectId(900, 0);
+        world.Resolver.Add(900, new PdfReference(loop));
+        world.Resources["Font"] = new PdfDictionary { ["Loop"] = new PdfReference(loop) };
+        var device = world.Run("0 0 m");
+        var scope = device.ContentBegun[0].Scope;
+        var noResources = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+
+        // Act / Assert: the resolved resource
+        Assert.Same(pattern, scope.GetResource("Pattern", new PdfName("P1")));
+
+        // Assert: missing name, missing category, and an unreadable entry are null, without an exception or an issue
+        Assert.Null(scope.GetResource("Pattern", new PdfName("P9")));
+        Assert.Null(scope.GetResource("Shading", new PdfName("P1")));
+        Assert.Null(scope.GetResource("Font", new PdfName("Loop")));
+        Assert.Empty(device.Issues);
+
+        // Assert: a scope without resources or a document finds nothing
+        Assert.Null(noResources.Resources);
+        Assert.NotNull(noResources.Resolver);
+        Assert.Null(noResources.GetResource("Pattern", new PdfName("P1")));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfContentScope.GetResource"/> rejects null arguments.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException()
+    {
+        // Arrange: a scope
+        var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+
+        // Act / Assert: each null argument is rejected
+        Assert.Throws<ArgumentNullException>(() => scope.GetResource(null!, new PdfName("P1")));
+        Assert.Throws<ArgumentNullException>(() => scope.GetResource("Pattern", null!));
     }
 
     /// <summary>

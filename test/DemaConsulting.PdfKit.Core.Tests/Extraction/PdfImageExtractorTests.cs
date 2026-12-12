@@ -152,6 +152,121 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that an inline image written with every abbreviation of ISO 32000-2 Tables 91 and 92 is listed with
+    ///     the full keys and names: its parameters, color space, and filters all read as for an image XObject.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_InlineImage_AllAbbreviationsExpanded()
+    {
+        // Arrange: an inline image with every abbreviated key, an abbreviated Indexed color space, and a filter array
+        using var document = ExtractionTestFile.Open(
+            "BI /W 2 /H 1 /BPC 8 /CS [/I /CMYK 1 <00000000 FFFFFFFF>] /F [/AHx /Fl] /D [0 1] /DP [null << /Predictor 1 >>] " +
+            "/IM false /I true /L 5 /Intent /Perceptual ID 00FF> EI");
+
+        // Act: list the images
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+
+        // Assert: no abbreviated key remains in the dictionary
+        Assert.Equal(
+            ["BitsPerComponent", "ColorSpace", "Decode", "DecodeParms", "Filter", "Height", "ImageMask", "Intent", "Interpolate", "Length", "Width"],
+            image.Dictionary.Keys.Select(key => key.Value).Order(StringComparer.Ordinal));
+
+        // Assert: the parameters read as the full keys: size, depth, Indexed space over DeviceCMYK, filters, parameters
+        Assert.Equal((2, 1, 8), (image.Width, image.Height, image.BitsPerComponent));
+        Assert.Equal("Indexed", image.ColorSpaceName!.Value);
+        Assert.Equal("DeviceCMYK", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(image.ColorSpace)[1]).Value);
+        Assert.Equal(["ASCIIHexDecode", "FlateDecode"], image.Filters.Select(filter => filter.Value));
+        Assert.Equal(2, Assert.IsType<PdfArray>(image.DecodeParms).Count);
+        Assert.False(image.IsImageMask);
+        Assert.True(image.Interpolate);
+        Assert.Equal("Perceptual", Assert.IsType<PdfName>(image.Dictionary["Intent"]).Value);
+    }
+
+    /// <summary>
+    ///     Proves that every abbreviated inline image filter and color space name is expanded in the listed image.
+    /// </summary>
+    /// <param name="key">The key whose value is abbreviated.</param>
+    /// <param name="abbreviation">The abbreviated name.</param>
+    /// <param name="full">The full name.</param>
+    [Theory]
+    [InlineData("CS", "G", "DeviceGray")]
+    [InlineData("CS", "RGB", "DeviceRGB")]
+    [InlineData("CS", "CMYK", "DeviceCMYK")]
+    [InlineData("F", "AHx", "ASCIIHexDecode")]
+    [InlineData("F", "A85", "ASCII85Decode")]
+    [InlineData("F", "LZW", "LZWDecode")]
+    [InlineData("F", "Fl", "FlateDecode")]
+    [InlineData("F", "RL", "RunLengthDecode")]
+    [InlineData("F", "CCF", "CCITTFaxDecode")]
+    [InlineData("F", "DCT", "DCTDecode")]
+    public void PdfImageExtractor_Extract_InlineImageNames_AbbreviationsExpanded(string key, string abbreviation, string full)
+    {
+        // Arrange: an inline image with the abbreviation, with a declared length so that the data ends regardless of
+        // the filter
+        using var document = ExtractionTestFile.Open($"BI /W 1 /H 1 /BPC 8 /L 1 /{key} /{abbreviation} ID x\nEI");
+
+        // Act: list the images
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+
+        // Assert: the family name or the filter list holds the full name
+        if (key == "CS")
+        {
+            Assert.Equal(full, image.ColorSpaceName!.Value);
+            Assert.Equal(full, Assert.IsType<PdfName>(image.ColorSpace).Value);
+        }
+        else
+        {
+            Assert.Equal([full], image.Filters.Select(filter => filter.Value));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that each listed image carries the resources of the content stream it came from: the page's for
+    ///     images drawn by the page or by a form without resources, a form's own for images drawn inside it, and the
+    ///     dictionary an undrawn image was listed from.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_Images_ResourcesOfSourceContent()
+    {
+        // Arrange: the page draws an inline image and an image XObject, form 6 (own resources) draws an inline image,
+        // form 7 (no resources) draws the page's image XObject, and form 8 (own resources) only lists an undrawn image
+        var image = "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8";
+        using var document = ExtractionTestFile.Open(
+            "BI /W 1 /H 1 /CS /G /BPC 8 ID x EI /Im0 Do /Fm1 Do /Fm2 Do /Fm3 Do",
+            "/XObject << /Im0 5 0 R /Fm1 6 0 R /Fm2 7 0 R /Fm3 8 0 R >>",
+            objects: builder => builder
+                .Stream(5, image, Samples)
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /ColorSpace << /CS0 /DeviceGray >> >>", PdfTestFileBuilder.Latin1("BI /W 1 /H 1 /CS /CS0 /BPC 8 ID x EI"))
+                .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", PdfTestFileBuilder.Latin1("/Im0 Do"))
+                .Stream(8, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /ImU 9 0 R >> >>", PdfTestFileBuilder.Latin1("0 0 m"))
+                .Stream(9, image, Samples));
+        var page = document.Pages[0];
+
+        // Act: list the images including the undrawn one
+        var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
+
+        // Assert: five images: the page's inline image and XObject, the form's inline image, the XObject drawn by the
+        // form without resources, and the undrawn one
+        Assert.Equal(5, images.Count);
+        Assert.Equal([true, true, true, true, false], images.Select(item => item.IsDrawn));
+
+        // Assert: the page's resources for what the page and the resource-less form draw
+        Assert.Same(page.Resources, images[0].Resources);
+        Assert.Same(page.Resources, images[1].Resources);
+        Assert.Same(page.Resources, images[3].Resources);
+
+        // Assert: the form's own resources, which define the color space name the inline image uses
+        Assert.NotSame(page.Resources, images[2].Resources);
+        Assert.True(images[2].Resources!.Get<PdfDictionary>("ColorSpace", document)!.ContainsKey("CS0"));
+        Assert.Equal("DeviceGray", images[2].ColorSpaceName!.Value);
+
+        // Assert: the undrawn image comes from the resources of the form that lists it
+        Assert.Equal("ImU", images[4].ResourceName!.Value);
+        Assert.NotSame(page.Resources, images[4].Resources);
+        Assert.True(images[4].Resources!.Get<PdfDictionary>("XObject", document)!.ContainsKey("ImU"));
+    }
+
+    /// <summary>
     ///     Proves that soft masks, color-key and stencil masks, and stencil mask images are reported.
     /// </summary>
     [Fact]

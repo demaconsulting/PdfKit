@@ -16,7 +16,8 @@ N/A - standard test environment; all inputs are created in memory.
 - The initial state has the standard initial values.
 - A change creates a new state and shares unchanged values.
 - The transparency and overprint parameters and the last parameter dictionary are held as given.
-- Colors give their pattern name and numeric values; dash patterns copy their lengths and compare by value.
+- Colors give their pattern name, resolved pattern object, and numeric values; dash patterns copy their lengths and
+  compare by value.
 
 #### Test Scenarios
 
@@ -38,6 +39,11 @@ gives no name, its values, and `/DeviceRGB 1 0 0`; the initial color is 0. This 
 **PdfColorState_Initial_Components_CannotBeMutated** (error path): a write through the initial color's component list,
 seen as a mutable list, throws `NotSupportedException` and the initial color keeps its value 0. This scenario is tested
 by `PdfColorState_Initial_Components_CannotBeMutated`.
+
+**PdfColorState_Pattern_HeldAsGivenNullByDefault**: a color given a shading pattern dictionary holds that very object
+next to its pattern name; the initial color has none; a copy with other components carries the pattern until it is
+replaced, and replacing it with null clears it. This scenario is tested by
+`PdfColorState_Pattern_HeldAsGivenNullByDefault`.
 
 **PdfDashPattern_Values_CopiedAndComparedByValue** (error path): the lengths are copied from a list changed afterwards,
 equal patterns are equal with equal hash codes, a different phase differs, the description is `[3 2] 1`, and null

@@ -13,7 +13,9 @@ Source files: `src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpret
 resources, and the execution frame), `.GraphicsState.cs` (graphics state, `gs`, and color operators), `.Paths.cs`
 (path construction, painting, and clipping), `.Text.cs` (text operators, glyph events, font cache, and Type 3 glyph
 procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and nested runs), `.MarkedContent.cs`
-(marked content and compatibility sections), `PdfInterpreterOptions.cs`, and `OperatorTable.cs`.
+(marked content and compatibility sections), `PdfInterpreterOptions.cs`, and `OperatorTable.cs`. The interpreter reads
+resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which shares it with
+`PdfContentScope.GetResource`).
 
 #### Data Model
 
@@ -46,7 +48,7 @@ struct) one code being shown. The per-run caches, all keyed by object identity a
 are `_parsedStreams` (stream → `ParsedContent`), `_inlineImageParameters` (inline image operation → expanded
 dictionary), `_dashPatterns` (dash array → `PdfDashPattern`), `_extGStates` (parameter dictionary → `ExtGStateEffect`,
 a private record of the tracked entries it holds, applied with one `with`), `_resources` (`ResourceKey` of resources,
-category, and name → `ResourceEntry` of the value or the reason it is missing), and `_forms` (form stream →
+category, and name → `ResourceLookup.Entry` of the value or the reason it is missing), and `_forms` (form stream →
 `FormSetup` of matrix, bounding box, own resources, and group). `_contentBytes` (`FilterPipeline.DecodeBudget`) and
 `_contentValues` hold the run's content budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal
 constants.
@@ -71,17 +73,19 @@ reported per run.
 #### Key Methods
 
 **Run(page, initialTransform, cancellationToken)** (the transformation and the token are optional): creates a `Page`
-scope (with `Page` set), decodes the page's content with
+scope (with `Page` set, and the page's resources and resolver as the scope's `Resources` and `Resolver`), decodes the
+page's content with
 `PdfPage.GetContentData(budget)` (charged to `_contentBytes`; content held in one stream is not copied) and parses it
 with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content), and runs the root with
 the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The overloads without a token run with
 `CancellationToken.None`; the transformation defaults to the identity.
 
-**RunForm(form, resolver, initialTransform[, cancellationToken])**: creates a root `Form` scope and a placeholder frame
-(no operations) holding the resolver, then `RunFormContent`.
+**RunForm(form, resolver, initialTransform[, cancellationToken])**: reads the form's `FormSetup` (`GetFormSetup`, which
+needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own `/Resources` (none when it
+has none) and a placeholder frame (no operations) holding the resolver, then `RunFormContent`.
 
 **Run(operations, resources, resolver, initialTransform[, cancellationToken])**: refuses a list holding null, creates
-an `Operations` scope, and runs the root.
+an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
 
 **Cancellation.** `BeginRun(cancellationToken)` polls the token (`ThrowIfCancellationRequested`) before it touches any
 state, so a token that is already cancelled throws before any event is delivered and leaves the interpreter idle; it
@@ -126,9 +130,15 @@ could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolv
 parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws a `PdfFormatException`
 naming the limit.
 
-**Resources**: `LookupResource` returns the cached `ResourceEntry` for the frame's resources, the category, and the
-name, or reads it once (`ReadResource`); a missing or unreadable resource is reported on each execution with the message
-formatted when it was read.
+**Resources**: every scope holds its effective resources (`PdfContentScope.Resources`) and resolver, decided when the
+scope is created, before its frame: the page's resources (page), the `resources` argument (operation list), the form's
+own `/Resources` else the invoking frame's resources (form drawn by `Do`; the form's own only for `RunForm`), and the
+Type 3 font's `/Resources` else the invoking frame's (glyph). `NestedContent` no longer carries resources: `RunNested`
+builds the frame from `content.Scope.Resources`, so the scope and the frame always hold the same dictionary.
+`LookupResource` returns the cached `ResourceLookup.Entry` for the frame's resources, the category, and the name, or
+reads it once with `ResourceLookup.Read`; a missing or unreadable resource is reported on each execution with the
+message formatted when it was read. `PdfContentScope.GetResource` uses the same `ResourceLookup.Read` without the cache
+and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. `cm` multiplies M × CTM
@@ -142,7 +152,10 @@ line entries (a `/D` array of more than `MaxDashLength` elements is reported and
 **Colors**: `CS`/`cs` resolve the space (device spaces and `Pattern` by name, others through `/ColorSpace`) and set
 its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spaces with `/N` from the profile;
 0 0 0 1 for CMYK; 1 per colorant of Separation and DeviceN; none for patterns and unknown spaces); `SC`/`sc`/`SCN`/`scn`
-replace the components of the current space; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components.
+replace the components of the current space and, when the last operand is a name, look it up in the `/Pattern`
+resources with `LookupResource` and set `PdfColorState.Pattern` to the resolved object (a missing pattern is reported
+as `MissingResource` and leaves `Pattern` null, `PatternName` still naming it); the other color operators build a new
+color state, so they drop the pattern; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components.
 
 **Paths**: `m`, `re`, and lines and curves go to the frame's `PathBuilder` under the CTM; a line or curve without a
 current point begins a subpath at its end point (`OperatorOutOfContext`); `h` closes the subpath, or, when there is no
@@ -173,17 +186,23 @@ reports a `FontError` naming `MaxFontBytes` (with `FontResourceName`, `LimitName
 **Type 3 glyphs** (`RunType3Glyph`): only for Type 3 fonts, with `InterpretType3Glyphs` set, and in modes other than
 3 and 7. A missing procedure is a `FontError`; a procedure on the active scope chain is a `RecursiveForm`; nesting at
 `MaxType3Depth` is a `RecursionDepthExceeded`. The procedure runs as a `Type3Glyph` scope (resource name = glyph name,
-`Font` set) with CTM = font matrix × text rendering matrix and the font's `/Resources` (else the showing content's).
+`Font` set) with CTM = font matrix × text rendering matrix and the font's `/Resources` (else the showing content's),
+which the scope holds as its `Resources`.
 
 **XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage` (dictionary,
 data, placement = CTM, outline of the unit square and its axis-aligned bounds, `/ImageMask`); forms go to `DrawForm`
-(cycle and depth checks, then `RunFormContent`, which reads the form's `FormSetup` once per run with `ReadFormSetup` —
-`/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources` — computes /Matrix × CTM, and runs the form);
+(cycle and depth checks, then the form's `FormSetup` is read once per run with `GetFormSetup`/`ReadFormSetup` —
+`/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources`, all read through the document that owns the
+form — the form's scope is created with its effective resources, and `RunFormContent` computes /Matrix × CTM and runs
+the form);
 PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's content
 once per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of
 forms, runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
 `EndContent`. An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation
-in a run (the entries charged to `TryCountWork`) and the same dictionary reported for every execution. `sh` reports the
+in a run (the entries charged to `TryCountWork`) with `PdfContentOperation.GetExpandedInlineImageParameters` — every
+Table 91 key (`BPC`, `CS`, `D`, `DP`, `F`, `H`, `IM`, `I`, `W`, `L`), Table 92 color space name (`G`, `RGB`, `CMYK`,
+`I`, also inside arrays) and filter name (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`, also inside arrays) is
+expanded, other entries are untouched — and the same dictionary reported for every execution. `sh` reports the
 shading resource, charged to `TryCountShading`.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through

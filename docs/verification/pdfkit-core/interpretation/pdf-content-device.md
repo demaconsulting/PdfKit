@@ -17,6 +17,10 @@ N/A - standard test environment; all inputs are created in memory.
 - Every device method does nothing by default.
 - Events carry their payload, location, state, and marked content, and compare by value.
 - Scope chains give their invoking indexes from the root and detect running streams; locations append their index.
+- Scopes hold the effective resources of their content (page, operation list, form with and without own resources,
+  Type 3 glyph with and without own resources, and a form run on its own) and the resolving document; `GetResource`
+  returns the resolved resource, and null without an exception or an issue for a missing, unreadable, or unavailable
+  one, and rejects null arguments.
 - Marked-content nodes read their MCID and find the nearest one.
 - A device's stop request is noted when the device asks and is cleared by the interpreter when a run begins; the effect
   on a run (it ends without an issue) is verified with the interpreter's unit test
@@ -40,6 +44,26 @@ scenario is tested by `PdfContentDevice_Events_CarryPayloadLocationStateAndMarke
 drawn by that form's operation 3 give the paths [], [12], and [12, 3]; a location adds its index, -1 adds none, the
 default location gives [0]; the description names the chain; the chain detects running streams by reference and by
 object identifier and counts forms. This scenario is tested by `PdfContentScope_GetPath_InvokingIndexesFromRoot`.
+
+**PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance**: an operation list drawing two forms (one
+with its own `/Resources`, one without) and showing a glyph of two Type 3 fonts (one with its own `/Resources`, one
+without) gives five scopes whose resources are the argument for the root, the form's own and then the root's for the
+forms, and the font's own and then the root's for the glyph procedures, all resolving through the document, with no
+issue. This scenario is tested by `PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance`.
+
+**PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources**: running a page gives a scope whose resources are
+the page's `Resources` and whose resolver is the page's; running a form on its own gives its own resources, and none
+for a form without `/Resources`. This scenario is tested by
+`PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources`.
+
+**PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull** (error path): a pattern resource is returned
+as the very object; a missing name, a missing category, an entry that is a reference to itself (unreadable), and a
+scope created without resources or a document give null, with no exception and no issue. This scenario is tested by
+`PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull`.
+
+**PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException** (error path): a null category and a null name
+are each refused with `ArgumentNullException`. This scenario is tested by
+`PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException`.
 
 **PdfMarkedContent_Nesting_NearestMcidAndDepth**: P with MCID 3, Span without one, and Artifact with a name as MCID give
 MCIDs 3, none, and none, nearest MCIDs 3, depth 3, the property list name, the location, and the description

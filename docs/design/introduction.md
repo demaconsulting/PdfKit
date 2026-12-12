@@ -363,7 +363,8 @@ src/
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
 │   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
 │   │                               .Text, .XObjects, and .MarkedContent parts, PdfInterpreterOptions.cs,
-│   │                               OperatorTable.cs, PdfContentDevice.cs, the event files PdfGlyphEvent.cs,
+│   │                               OperatorTable.cs, ResourceLookup.cs, PdfContentDevice.cs, the event files
+│   │                               PdfGlyphEvent.cs,
 │   │                               PdfPathEvent.cs, PdfClipEvent.cs, PdfClipKind.cs, PdfImageEvent.cs,
 │   │                               PdfShadingEvent.cs, PdfMarkedContentEvent.cs, PdfOperationEvent.cs,
 │   │                               PdfContentScopeEvent.cs, PdfContentScope.cs, PdfContentScopeKind.cs,

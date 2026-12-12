@@ -184,7 +184,7 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     The named resources looked up in the current run, keyed by resource dictionary, category, and name.
     /// </summary>
-    private readonly Dictionary<ResourceKey, ResourceEntry> _resources = [];
+    private readonly Dictionary<ResourceKey, ResourceLookup.Entry> _resources = [];
 
     /// <summary>
     ///     The drawing parameters of the form XObjects drawn in the current run, keyed by stream.
@@ -368,7 +368,7 @@ public sealed partial class PdfContentInterpreter
         {
             // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
             // parsed is reported and runs as empty content
-            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null) { Page = page };
+            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null, page.Resources, page.Resolver) { Page = page };
             ParsedContent content;
             try
             {
@@ -442,7 +442,7 @@ public sealed partial class PdfContentInterpreter
         BeginRun(cancellationToken);
         try
         {
-            var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+            var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null, resources, resolver);
             RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform, null, null);
         }
         finally
@@ -492,10 +492,11 @@ public sealed partial class PdfContentInterpreter
         {
             // A form run on its own is the root scope; a placeholder frame with no operations holds its resolver so
             // that defects found before its operations run are reported at the form's scope
-            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form);
+            var setup = GetFormSetup(form, resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver);
             _state = PdfGraphicsState.Initial with { Transform = initialTransform };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
-            RunFormContent(scope, form);
+            RunFormContent(scope, form, setup);
         }
         finally
         {
@@ -1004,11 +1005,19 @@ public sealed partial class PdfContentInterpreter
     /// </summary>
     /// <param name="value">The value, or null.</param>
     /// <returns>The resolved value, or <see cref="PdfNull.Instance"/> when it is absent or unreadable.</returns>
-    private PdfObject TryResolve(PdfObject? value)
+    private PdfObject TryResolve(PdfObject? value) => TryResolve(Frame.Resolver, value);
+
+    /// <summary>
+    ///     Resolves a value through a given document, without throwing for damaged objects.
+    /// </summary>
+    /// <param name="resolver">The document.</param>
+    /// <param name="value">The value, or null.</param>
+    /// <returns>The resolved value, or <see cref="PdfNull.Instance"/> when it is absent or unreadable.</returns>
+    private static PdfObject TryResolve(IPdfObjectResolver resolver, PdfObject? value)
     {
         try
         {
-            return Frame.Resolver.Resolve(value);
+            return resolver.Resolve(value);
         }
         catch (PdfException)
         {
@@ -1034,7 +1043,7 @@ public sealed partial class PdfContentInterpreter
         var key = new ResourceKey(frame.Resources, category, name);
         if (!_resources.TryGetValue(key, out var resource))
         {
-            resource = ReadResource(frame, category, name);
+            resource = ResourceLookup.Read(frame.Resources, frame.Resolver, category, name);
             _resources[key] = resource;
         }
 
@@ -1046,30 +1055,6 @@ public sealed partial class PdfContentInterpreter
 
         Report(PdfContentIssueKind.MissingResource, resource.Problem!);
         return null;
-    }
-
-    /// <summary>
-    ///     Reads a named resource of the running content.
-    /// </summary>
-    /// <param name="frame">The running content.</param>
-    /// <param name="category">The resource category.</param>
-    /// <param name="name">The resource name.</param>
-    /// <returns>The resource, or the reason it is missing.</returns>
-    private static ResourceEntry ReadResource(ExecutionFrame frame, string category, PdfName name)
-    {
-        try
-        {
-            var entry = frame.Resources?.Get<PdfDictionary>(category, frame.Resolver)?.Get(name);
-            var objectId = (entry as PdfReference)?.Id;
-            var value = frame.Resolver.Resolve(entry);
-            return value is not PdfNull
-                ? new ResourceEntry(value, objectId, null)
-                : new ResourceEntry(null, objectId, $"The resources define no {category} named {name}.");
-        }
-        catch (PdfException ex)
-        {
-            return new ResourceEntry(null, null, $"The {category} resource {name} cannot be read: {ex.Message}");
-        }
     }
 
     /// <summary>
@@ -1095,14 +1080,6 @@ public sealed partial class PdfContentInterpreter
         public override int GetHashCode() =>
             HashCode.Combine(Resources is null ? 0 : RuntimeHelpers.GetHashCode(Resources), StringComparer.Ordinal.GetHashCode(Category), Name);
     }
-
-    /// <summary>
-    ///     A resource looked up: its value, or the reason it is missing.
-    /// </summary>
-    /// <param name="Value">The resolved resource, or null when it is missing.</param>
-    /// <param name="ObjectId">The identifier of the resource object when the entry is a reference; otherwise null.</param>
-    /// <param name="Problem">The description of a missing resource, or null.</param>
-    private sealed record ResourceEntry(PdfObject? Value, PdfObjectId? ObjectId, string? Problem);
 
     /// <summary>
     ///     Gets the operations of a form XObject or glyph procedure, parsing the stream once per run.

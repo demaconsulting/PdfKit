@@ -12,7 +12,9 @@ encloses it.
 Source files (all in `src/DemaConsulting.PdfKit.Core/Interpretation/`): `PdfContentDevice.cs`, `PdfGlyphEvent.cs`,
 `PdfPathEvent.cs`, `PdfClipEvent.cs`, `PdfClipKind.cs`, `PdfImageEvent.cs`, `PdfShadingEvent.cs`,
 `PdfMarkedContentEvent.cs`, `PdfOperationEvent.cs`, `PdfContentScopeEvent.cs`, `PdfContentScope.cs`,
-`PdfContentScopeKind.cs`, `PdfContentLocation.cs`, and `PdfMarkedContent.cs`.
+`PdfContentScopeKind.cs`, `PdfContentLocation.cs`, `PdfMarkedContent.cs`, and `ResourceLookup.cs` (internal static: the
+one implementation of reading a named resource from a resource dictionary, returning the value or the reason it is
+missing; shared by `PdfContentScope.GetResource` and the interpreter).
 
 #### Data Model
 
@@ -40,7 +42,12 @@ The events are `readonly record struct`s with `init` properties (value equality;
 
 `PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
 `Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),
-`ResourceName`, `ObjectId`, `Stream`, and the init-only `Page` and `Font`. `PdfContentLocation` (public readonly record
+`ResourceName`, `ObjectId`, `Stream`, the init-only `Page` and `Font`, and the content's resources: `Resources` (the
+effective `PdfDictionary?` with inheritance applied, set by the constructor) and `Resolver` (the `IPdfObjectResolver` of
+the document; a scope created without one, as tests do, uses a private resolver of direct objects only, `NoReferences`).
+`GetResource(category, name)` reads one named resource through `ResourceLookup.Read` (internal static: finds `name` in
+the `category` subdictionary of a resource dictionary, resolves the top-level reference, and returns an entry of the
+value, the object identifier of a reference, or the reason it is missing). `PdfContentLocation` (public readonly record
 struct): `Scope` and `OperationIndex` (-1 for events of the scope as a whole). `PdfMarkedContent` (public sealed class,
 internal constructor): `Tag`, `Properties`, `PropertiesName`, `Mcid` (the integer `/MCID` of the property list),
 `NearestMcid` (its own or the parent's nearest), `Parent`, `Depth` (1 for the outermost), and `Location`.
@@ -56,7 +63,12 @@ and returns without an issue. A device that has all it needs (the text extractor
 the rest of a hostile fan-out is not executed for nothing.
 
 **PdfContentScope.GetPath()**: walks the chain to the root, writing each scope's invoking index at its depth − 1; the
-root gives an empty array. **IsRunning(stream, objectId)** (internal): whether a stream is on the chain, by reference
+root gives an empty array. **GetResource(category, name)**: throws `ArgumentNullException` for a null argument, then
+looks `name` up in the `category` subdictionary of `Resources` and returns the object with its top-level reference
+resolved; a missing category or name, an unreadable entry (a `PdfException` from the resolver), and a scope without
+resources all give null, and no issue is reported (the interpreter reports the missing resources the content names; a
+device probing for one must not add issues). **IsRunning(stream, objectId)** (internal): whether a stream is on the
+chain, by reference
 or by object identifier (a document may load the same object twice), used for cycle detection. **Count(kind)**
 (internal): the scopes of a kind on the chain, used for depth limits. **ToString()**: the chain, for example
 `Page > Form /Fm1 @12`.
@@ -73,6 +85,9 @@ them); `PdfContentScope` and `PdfMarkedContent` cannot be created outside the li
 integer in the range of `int` is treated as absent. Scopes and marked-content nodes never change after creation, but
 the stop request does: a device belongs to one run at a time.
 
+`PdfContentScope.GetResource` throws `ObjectDisposedException` when the document has been disposed (not a content
+defect).
+
 #### Dependencies
 
 - **PdfGraphicsState** and **PdfPath** — the state and paths the events carry.
@@ -81,11 +96,14 @@ the stop request does: a device belongs to one run at a time.
 - **PdfDocumentFont** (Fonts subsystem) — the font of glyph events and Type 3 scopes.
 - **PdfPage**, **PdfRectangle**, and **PdfQuadrilateral** (PdfPage unit, Document subsystem) — page scopes, bounds,
   and outlines.
-- **PdfName**, **PdfDictionary**, **PdfStream**, **PdfObject**, and `PdfObjectId` (Objects subsystem) — event payloads.
+- **PdfName**, **PdfDictionary**, **PdfStream**, **PdfObject**, and `PdfObjectId` (Objects subsystem) — event payloads,
+  resources, and the resolver interface.
+- **PdfException** — the resolving failures `ResourceLookup` catches.
 
 #### Callers
 
-- **PdfContentInterpreter** — creates the scopes, locations, marked-content nodes, and events, and calls the device.
+- **PdfContentInterpreter** — creates the scopes (with their resources), locations, marked-content nodes, and events,
+  calls the device, and reads resources with `ResourceLookup`.
 - **PdfContentIssue** (Content subsystem) — carries a `PdfContentLocation` when the interpreter reports it.
 - **PdfTextExtractor** and **PdfImageExtractor** (Extraction subsystem) — derive from the device and read the glyph,
   image, marked-content, and scope events.

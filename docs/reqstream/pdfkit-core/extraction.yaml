@@ -102,7 +102,19 @@ sections:
               leak to the application.
             children:
               - PdfKitCore-PdfImageExtractor-InlineImages
+              - PdfKitCore-PdfImageExtractor-InlineParameters
               - PdfKitCore-PdfImageExtractor-InlineColorSpaces
+            tests:
+              - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
+
+          - id: PdfKitCore-Extraction-ImageResources
+            title: >-
+              The Extraction subsystem shall give each listed image the resources of the content stream it came from.
+            justification: |
+              Consumers that decode an inline image need the color space resources of its content stream, which the
+              image alone does not carry.
+            children:
+              - PdfKitCore-PdfImageExtractor-SourceResources
             tests:
               - ExtractionSubsystem_ForeignFormsAndInlineImages_ExtractedPerDraw
 
