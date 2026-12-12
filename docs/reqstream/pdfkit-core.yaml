@@ -1192,6 +1192,7 @@ sections:
           - PdfKitCore-Filters-OutputLimit
         tests:
           - PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported
+          - PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit
 
       - id: PdfKitCore-ExtractText
         title: >-

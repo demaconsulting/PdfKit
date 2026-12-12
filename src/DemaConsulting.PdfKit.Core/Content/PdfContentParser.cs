@@ -133,7 +133,7 @@ public sealed partial class PdfContentParser
     {
         _content = content;
         _budget = new ObjectParser.ValueBudget(valueLimit);
-        _lexer = new Lexer(content);
+        _lexer = new Lexer(content) { MaxKeywordLength = PdfContentOperation.MaxOperatorLength };
         _objects = new ObjectParser(_lexer, null, _budget);
         Issues = _issues.AsReadOnly();
     }
@@ -375,12 +375,13 @@ public sealed partial class PdfContentParser
     {
         var text = token.Text!;
 
-        // A run of regular bytes this long is binary garbage, not an operator
+        // A run of regular bytes this long is binary garbage, not an operator; the lexer limited the text, so the
+        // true length is the distance it advanced
         if (text.Length > PdfContentOperation.MaxOperatorLength)
         {
             Report(
                 PdfContentIssueKind.OperatorTooLong,
-                $"An operator of {text.Length} bytes is longer than {PdfContentOperation.MaxOperatorLength} bytes; it is skipped with its operands.",
+                $"An operator of {_lexer.Position - token.Offset} bytes is longer than {PdfContentOperation.MaxOperatorLength} bytes; it is skipped with its operands.",
                 token.Offset,
                 -1);
             DropOperands(null, null);

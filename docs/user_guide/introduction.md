@@ -944,7 +944,7 @@ kilobytes, so every limit counts each time a form or a Type 3 glyph procedure ru
 | `MaxShadings` | 100,000 | Shadings painted by `sh` per run |
 | `MaxPathSegments` | 10,000,000 | Segments of the painted and clipping paths reported per run |
 | `MaxIssues` | 10,000 | Issues reported per run |
-| `MaxContentBytes` | 268,435,456 (256 MiB) | Bytes decoded per run from the content of the page, forms, and glyphs |
+| `MaxContentBytes` | 67,108,864 (64 MiB) | Bytes decoded per run from the content of the page, forms, and glyphs |
 | `MaxContentValues` | 8,388,608 | Parsed operations and operands kept per run, in units of about 50 bytes |
 | `MaxFontBytes` | 268,435,456 (256 MiB) | Bytes decoded per run from font programs, CMaps, and CIDToGIDMaps |
 
@@ -954,6 +954,12 @@ issues are not, but the run continues; the issue of a stopped run is always repo
 a form are reported once per run, however often the form is drawn. A form or glyph procedure is decoded and parsed once
 per run; a content stream that would exceed `MaxContentBytes` or `MaxContentValues`, or that cannot be read, is skipped
 and reported as `UnreadableContent` each time it is drawn, and one that exceeds a limit uses up what is left of it.
+
+The default `MaxContentBytes` is 64 MiB; it was 256 MiB in 0.1.0-beta.1. The lower default bounds the memory a
+hostile, highly compressed content stream can cost (a Flate filter stops decoding as soon as the limit is reached, and
+a run of junk bytes longer than an operator is skipped without being copied). A page whose content legitimately decodes
+to more than 64 MiB is skipped and reported as `UnreadableContent` naming `MaxContentBytes`; set the option explicitly,
+for example `new PdfInterpreterOptions { MaxContentBytes = 256L * 1024 * 1024 }`, to read such a page.
 
 Fonts are bounded the same way. A font is loaded once per interpreter, and a font program, ToUnicode or encoding
 character map, or CIDToGIDMap that several fonts share is decoded once. Each font stream may decode to at most 64 MiB (a
@@ -3693,7 +3699,7 @@ problem found in content, with `PdfContentLocation? Location` when the interpret
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
 (4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
-(100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (268,435,456),
+(100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (67,108,864),
 `long MaxContentValues` (8,388,608), and `long MaxFontBytes` (268,435,456).
 
 ### PdfContentDevice and Its Events

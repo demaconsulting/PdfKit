@@ -34,6 +34,13 @@ scenario is tested by `Lexer_NextToken_Delimiters_ReturnsDelimiterTokens`.
 **Lexer_NextToken_Keywords_ReturnsKeywordText**: keywords keep their text and end at a delimiter. This scenario is
 tested by `Lexer_NextToken_Keywords_ReturnsKeywordText`.
 
+**Lexer_NextToken_KeywordBeyondMaxLength_ConsumesRunWithBoundedText** (boundary): with a maximum keyword length of 8, a
+one-megabyte keyword is consumed whole, its text is nine characters, and the next keyword reads normally. This scenario
+is tested by `Lexer_NextToken_KeywordBeyondMaxLength_ConsumesRunWithBoundedText`.
+
+**Lexer_NextToken_DefaultMaxKeywordLength_ReturnsFullText**: without a limit a 100,000-character keyword keeps its full
+text. This scenario is tested by `Lexer_NextToken_DefaultMaxKeywordLength_ReturnsFullText`.
+
 **Lexer_NextToken_EndOfData_ReturnsEndOfInput** (boundary): reading past the end repeatedly yields end of input.
 This scenario is tested by `Lexer_NextToken_EndOfData_ReturnsEndOfInput`.
 

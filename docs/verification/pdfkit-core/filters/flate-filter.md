@@ -61,6 +61,11 @@ scenario is tested by `FlateFilter_Decode_OutputAtLimit_ReturnsData`.
 **FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException** (boundary): one megabyte of zeros with a limit one
 byte smaller is refused. This scenario is tested by `FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException`.
 
+**FlateFilter_Decode_HostileStream_StopsAtLimitWithoutFullOutput** (boundary, error path): 64 MiB of zeros with a limit
+of one megabyte is refused, and the allocation made while refusing stays below 16 MiB, so decoding stops at the limit
+rather than inflating everything first. This scenario is tested by
+`FlateFilter_Decode_HostileStream_StopsAtLimitWithoutFullOutput`.
+
 **FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException** (error path): a negative limit is rejected.
 This scenario is tested by `FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException`.
 

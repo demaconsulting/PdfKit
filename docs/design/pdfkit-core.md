@@ -361,7 +361,7 @@ levels deep and 1,048,576 tree entries, XML parsing without DTDs or external res
 operation, 64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the
 image data a PNG header implies 512 MiB per image, interpretation limits of 256 saved graphics states and marked-content
 sequences, 32 nested form XObjects, 4 nested Type 3 glyphs, 50,000,000 operations, 1,000,000 glyphs, 100,000 images and
-shadings, 10,000,000 path segments, 10,000 issues, 256 MiB of decoded content, 8 Mi parsed content units, and 256 MiB of
+shadings, 10,000,000 path segments, 10,000 issues, 64 MiB of decoded content, 8 Mi parsed content units, and 256 MiB of
 decoded font streams per run, with work proportional to an operand done once per run and a font stream several fonts
 share decoded once, font streams of 64 MiB per program, 16 MiB per CMap, and 1 MiB per CIDToGIDMap, and CMap blocks read
 entry by entry), visited sets for every chain, a loading guard against self-referencing objects, and the rule that only

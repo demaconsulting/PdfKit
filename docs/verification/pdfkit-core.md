@@ -794,6 +794,14 @@ Interprets a saved page with Helvetica text and a form, edited to end with a cus
 overrides only the glyph and operation events. Asserts the text and every operation in content order with its location
 path, the form's operations under the index of its `Do`, and the custom operator passed through last.
 
+### Interpretation Limits: Hostile Flate Content Skipped
+
+**Test**: `PdfKitCore_InterpretationLimits_HostileFlateContent_SkippedWithinDefaultLimit`
+
+Interprets a page whose Flate content stream (about 80 KiB) inflates to 80 MiB of spaces with the default options.
+Asserts that nothing throws, no operation runs, and the only issue is `UnreadableContent`, because the content exceeds
+the default 64 MiB content limit (lowered from 256 MiB).
+
 ### Interpretation Limits: Hostile File Bounded and Reported
 
 **Test**: `PdfKitCore_InterpretationLimits_HostileFile_BoundedAndReported`

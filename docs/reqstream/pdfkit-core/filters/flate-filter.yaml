@@ -62,6 +62,7 @@ sections:
                 tests:
                   - FlateFilter_Decode_OutputAtLimit_ReturnsData
                   - FlateFilter_Decode_OutputBeyondLimit_ThrowsPdfFormatException
+                  - FlateFilter_Decode_HostileStream_StopsAtLimitWithoutFullOutput
                   - FlateFilter_Decode_NegativeLimit_ThrowsArgumentOutOfRangeException
 
               - id: PdfKitCore-FlateFilter-Encode

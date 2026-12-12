@@ -267,7 +267,7 @@ sections:
               - id: PdfKitCore-PdfContentInterpreter-ContentLimits
                 title: >-
                   The PdfContentInterpreter unit shall decode and parse the page's content and each form XObject and
-                  glyph procedure once per run, charging every filter's output to the decoded content limit (256 MiB by
+                  glyph procedure once per run, charging every filter's output to the decoded content limit (64 MiB by
                   default) and the parsed operations and operands to the parsed content limit (8,388,608 value units by
                   default) of the run, and skip a stream that would exceed what is left, or cannot be read, as
                   unreadable content on each of its executions without decoding it again, a stream that exceeds a limit
@@ -276,9 +276,11 @@ sections:
                   Parsed content is kept for the whole run so that a form drawn many times is parsed once; without a
                   limit across streams, nested and sequential compressed forms of a few kilobytes each would expand to
                   gigabytes of decoded data and parsed objects, and many small decompression bombs would each cost the
-                  full per-stream limit.
+                  full per-stream limit. The 64 MiB default (256 MiB in 0.1.0-beta.1) is as much as the parsed content
+                  limit can hold of ordinary content, so a hostile stream costs no more than a legitimate one.
                 tests:
                   - PdfContentInterpreter_Run_ContentLimits_StreamsBeyondSkipped
+                  - PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit
                   - PdfContentInterpreter_Arguments_Invalid_Throw
 
               - id: PdfKitCore-PdfContentInterpreter-FontLimits

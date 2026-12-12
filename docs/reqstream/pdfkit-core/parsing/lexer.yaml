@@ -123,3 +123,14 @@ sections:
                 tests:
                   - Lexer_IndexOfKeyword_KeywordInsideLargerToken_SkipsMatch
                   - Lexer_LastIndexOfKeyword_MultipleMatches_ReturnsLastStandalone
+
+              - id: PdfKitCore-Lexer-KeywordLimit
+                title: >-
+                  The Lexer unit shall, when given a maximum keyword length, consume a whole run of regular bytes as
+                  one keyword but return no more than that length plus one characters of its text.
+                justification: |
+                  A caller that rejects keywords beyond a length of its own (content operators over 64 bytes) must not
+                  allocate a string as large as a hostile multi-megabyte run of junk bytes just to reject it.
+                tests:
+                  - Lexer_NextToken_KeywordBeyondMaxLength_ConsumesRunWithBoundedText
+                  - Lexer_NextToken_DefaultMaxKeywordLength_ReturnsFullText

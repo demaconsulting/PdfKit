@@ -96,6 +96,7 @@ sections:
                 tests:
                   - PdfContentParser_Parse_NestingBeyondLimit_OuterLevelSkipped
                   - PdfContentParser_Parse_LongOperator_SkippedWithOperands
+                  - PdfContentParser_Parse_VeryLongOperator_ReportsTrueLength
                   - PdfContentParser_Parse_TooManyOperands_OldestDropped
                   - PdfContentParser_ReadAll_BudgetExceeded_ThrowsPdfFormatException
 

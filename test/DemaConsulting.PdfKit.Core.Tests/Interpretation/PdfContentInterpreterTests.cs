@@ -1180,10 +1180,36 @@ public class PdfContentInterpreterTests
 
         // Assert: the long filter chain is unreadable
         Assert.Contains("17 filters", Assert.Single(chain.Issues).Message, StringComparison.Ordinal);
-        Assert.Equal((268_435_456L, 8_388_608L), (PdfInterpreterOptions.Default.MaxContentBytes, PdfInterpreterOptions.Default.MaxContentValues));
+        Assert.Equal((67_108_864L, 8_388_608L), (PdfInterpreterOptions.Default.MaxContentBytes, PdfInterpreterOptions.Default.MaxContentValues));
 
         static PdfStream Flate(string content) =>
             new(ContentTestWorld.Dictionary("<< /Subtype /Form /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(content)));
+    }
+
+    /// <summary>
+    ///     Proves that a small Flate content stream that inflates past the default limit is skipped as unreadable,
+    ///     naming <c>MaxContentBytes</c>, with no operation run.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_HostileFlateContent_SkippedWithinDefaultLimit()
+    {
+        // Arrange: a form of 80 MiB of spaces, which compresses to about 80 KiB and exceeds the 64 MiB default
+        var world = new ContentTestWorld();
+        world.AddResource(
+            "XObject",
+            "Bomb",
+            new PdfStream(
+                ContentTestWorld.Dictionary("<< /Subtype /Form /Filter /FlateDecode >>"),
+                TestEncoders.ZlibCompress(Encoding.Latin1.GetBytes(new string(' ', 80 * 1024 * 1024)))));
+
+        // Act: draw the form with the default options
+        var result = world.Run("/Bomb Do");
+
+        // Assert: one unreadable-content issue naming the limit, and no content begun for the form
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(PdfContentIssueKind.UnreadableContent, issue.Kind);
+        Assert.Contains("MaxContentBytes", issue.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.ContentBegun, begun => begun.Scope.ResourceName?.Value == "Bomb");
     }
 
     /// <summary>
