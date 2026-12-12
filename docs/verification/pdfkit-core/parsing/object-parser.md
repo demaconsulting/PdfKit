@@ -19,8 +19,8 @@ N/A - standard test environment.
 - A key without a value reads as null, and a duplicated key keeps its last value.
 - Indirect objects parse with identity and extent. A missing `endobj` and an empty body are tolerated; a wrong number
   or an invalid header is reported.
-- Stream data is delimited by direct and indirect lengths, and by `endstream` when the length is wrong or cannot be
-  resolved.
+- Stream data is delimited by direct and indirect lengths (a comment may precede `endstream`), and by the `endstream`
+  that ends the object when the length is wrong or cannot be resolved, even when the data itself contains `endstream`.
 - Nesting is accepted to 64 levels and reported beyond, without exhausting the stack, and refused when the stack is
   nearly exhausted.
 - Parsed values are charged to the value budget by their approximate memory, shared budgets limit parsers together,
@@ -105,6 +105,18 @@ non-numeric, and missing lengths fall back to `endstream` (five cases). This sce
 **ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream** (error path): an indirect length without a
 resolver, with a missing object, and with a cycle falls back to `endstream`. This scenario is tested by
 `ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream`.
+
+**ObjectParser_ParseIndirectObject_CommentBeforeEndstream_UsesDeclaredLength** (boundary): data containing `endstream`
+followed by a comment line before the real keyword is kept whole by its length, and is not flagged as repaired. This
+scenario is tested by `ObjectParser_ParseIndirectObject_CommentBeforeEndstream_UsesDeclaredLength`.
+
+**ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj** (error path): with a wrong
+length, an `endstream` inside the data is skipped in favor of the one followed by `endobj`. This scenario is tested by
+`ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj`.
+
+**ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream** (error path): with a wrong length
+and no `endobj`, the `endstream` followed by the next object's header ends the first stream. This scenario is tested by
+`ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream`.
 
 **ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException** (error path): a truncated stream
 is reported at the start of its data. This scenario is tested by

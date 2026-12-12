@@ -28,25 +28,49 @@ sections:
               - id: PdfKitCore-CrossReferenceRepair-DecoyMarkers
                 title: >-
                   The CrossReferenceRepair unit shall ignore object headers and trailer keywords that appear inside
-                  stream data, strings, or larger tokens.
+                  stream data, strings, comments, names, or larger tokens, accepting a header only at the start of a
+                  token, and shall read a header whose parts are separated by comments.
                 justification: |
-                  Stream data and strings may contain bytes that look like an object header; taking them for real
-                  objects would replace genuine objects with garbage.
+                  Stream data, strings, comments, and names may contain text that looks like an object header (for
+                  example the name /3 followed by 0 obj); taking it for a real object would replace a genuine object
+                  with garbage and silently lose page content. A comment between the generation number and obj is
+                  legal PDF syntax and must not hide the object.
                 tests:
                   - CrossReferenceRepair_Scan_MarkersInsideStreamsAndStrings_AreIgnored
+                  - CrossReferenceRepair_Scan_DecoyHeaderText_KeepsRealObject
+                  - CrossReferenceRepair_Scan_CommentBetweenGenerationAndObj_RegistersObject
+                  - CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored
+                  - CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects
+
+              - id: PdfKitCore-CrossReferenceRepair-ReplacedObjects
+                title: >-
+                  The CrossReferenceRepair unit shall record a repair note for every object number whose definition
+                  a later definition replaces, keeping at most 100 notes and summarizing the rest.
+                justification: |
+                  A later definition replaces an earlier one, as an incremental update would, but in a file without
+                  usable cross-reference data this may also be damage; the notes let a later step report it without
+                  the repair silently losing the earlier object.
+                tests:
+                  - CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote
+                  - CrossReferenceRepair_Scan_ManyReplacements_NotesCapped
+                  - ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote
 
               - id: PdfKitCore-CrossReferenceRepair-Trailer
                 title: >-
                   The CrossReferenceRepair unit shall build a trailer from the trailers and cross-reference stream
                   dictionaries found, preferring the newest whose Root names a catalog, and otherwise pointing Root
-                  at the last catalog found.
+                  at the last catalog found, and shall take Encrypt and ID only from the trailer that supplied Root.
                 justification: |
                   The trailer's Root, Info, ID, and Encrypt entries are needed to open the document; damaged files
-                  often lose the trailer or point it at a missing object.
+                  often lose the trailer or point it at a missing object. An Encrypt entry from an older trailer
+                  must never be applied to a newer plain revision, which would silently decrypt it into garbage.
                 tests:
                   - CrossReferenceRepair_Scan_IncrementalUpdate_LaterDefinitionWinsAndTrailersMerge
                   - CrossReferenceRepair_Scan_NoUsableTrailer_UsesLastCatalog
                   - CrossReferenceRepair_Scan_StreamTrailerAndObjectStream_AreRecorded
+                  - CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried
+                  - CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId
+                  - CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer
 
               - id: PdfKitCore-CrossReferenceRepair-ObjectStreams
                 title: >-

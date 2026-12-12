@@ -333,6 +333,68 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a plain file whose older trailer names <c>/Encrypt</c> is not decrypted into garbage (the
+    ///     verbatim repro of the issue).
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent()
+    {
+        // Arrange: no cross-reference data; the first trailer names /Encrypt, the last does not
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+            "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20> " +
+            "/U <b9317c04dee95da5dad9f8e94606bdb3bc98edca8855406d46702300303a3cee> /P -4 >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<000102030405060708090a0b0c0d0e0f> <000102030405060708090a0b0c0d0e0f>] >>\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /ID [<000102030405060708090a0b0c0d0e0f> <000102030405060708090a0b0c0d0e0f>] >>\n" +
+            "%%EOF\n");
+
+        // Act: open the file and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: repaired, plain, and the content is intact
+        Assert.True(document.IsRepaired);
+        Assert.False(document.IsEncrypted);
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
+    ///     Proves that decoy object text and a comment before <c>obj</c> do not lose the page content on repair.
+    /// </summary>
+    /// <param name="appended">The text added before the trailer.</param>
+    /// <param name="commentedHeader">Whether object 3's header is written with a comment before <c>obj</c>.</param>
+    [Theory]
+    [InlineData("5 0 obj\n<< /Note /3 0 obj << /Foo true >> >>\nendobj\n", false)]
+    [InlineData("% 3 0 obj << /Foo true >>\n", false)]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    public void PdfKitCore_Repair_DecoyObjectText_KeepsPageContent(string appended, bool commentedHeader)
+    {
+        // Arrange: the issue's objects 1 to 4 without cross-reference data, plus the decoy text
+        var pageHeader = commentedHeader ? "3 0 % c\nobj" : "3 0 obj";
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            $"{pageHeader}\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+            "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            appended +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF\n");
+
+        // Act: open the file and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: one page with its content
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
     ///     Proves that page content encoded with each standard filter is decoded.
     /// </summary>
     /// <param name="fileName">The fixture.</param>

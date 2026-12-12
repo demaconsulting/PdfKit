@@ -21,6 +21,17 @@ public class CrossReferenceRepairTests
     private const string Catalog = "<< /Type /Catalog /Pages 2 0 R >>";
 
     /// <summary>
+    ///     The objects 1 to 4 of the repair repro from the issue (a catalog, a page tree, a page, and its content
+    ///     stream), without cross-reference data and trailer.
+    /// </summary>
+    private const string ReproObjects =
+        "%PDF-1.7\n" +
+        "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+        "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+        "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+        "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n";
+
+    /// <summary>
     ///     Proves that a file without cross-reference data is rebuilt from its objects, with the catalog as root.
     /// </summary>
     [Fact]
@@ -380,6 +391,206 @@ public class CrossReferenceRepairTests
         // Assert: both objects are found
         Assert.Equal(builder.ObjectOffsets[1], table.Entries[1].Offset);
         Assert.Equal(builder.ObjectOffsets[2], table.Entries[2].Offset);
+    }
+
+    /// <summary>
+    ///     Proves that a repaired plain file takes no <c>/Encrypt</c> from an older trailer.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried()
+    {
+        // Arrange: the verbatim repro of the issue: the first trailer names /Encrypt, the last does not
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20> " +
+            "/U <b9317c04dee95da5dad9f8e94606bdb3bc98edca8855406d46702300303a3cee> /P -4 >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<000102030405060708090a0b0c0d0e0f> <000102030405060708090a0b0c0d0e0f>] >>\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /ID [<000102030405060708090a0b0c0d0e0f> <000102030405060708090a0b0c0d0e0f>] >>\n" +
+            "%%EOF\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: the root and ID of the newest trailer, but no encryption
+        Assert.False(table.Trailer.ContainsKey(PdfName.Encrypt));
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.True(table.Trailer.ContainsKey(PdfName.ID));
+    }
+
+    /// <summary>
+    ///     Proves that the <c>/Encrypt</c> and <c>/ID</c> of the trailer that names the root are carried together.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId()
+    {
+        // Arrange: an older trailer with another ID, and the newest trailer with /Encrypt and its own /ID
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "5 0 obj\n<< /Filter /Standard >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /ID [<aa> <aa>] >>\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<bb> <bb>] >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: both come from the newest trailer
+        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfName.Encrypt]);
+        var id = Assert.IsType<PdfArray>(table.Trailer[PdfName.ID]);
+        Assert.Equal(0xBB, Assert.IsType<PdfString>(id[0]).Bytes.Span[0]);
+    }
+
+    /// <summary>
+    ///     Proves that when an older trailer supplies the root, its <c>/Encrypt</c> is the one used.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer()
+    {
+        // Arrange: the newest trailer names a missing root, so the older trailer is chosen for /Root
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "5 0 obj\n<< /Filter /Standard >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<aa> <aa>] >>\n" +
+            "trailer\n<< /Size 6 /Root 99 0 R /ID [<bb> <bb>] >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: encryption and ID come from the trailer that supplied the root
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfName.Encrypt]);
+        var id = Assert.IsType<PdfArray>(table.Trailer[PdfName.ID]);
+        Assert.Equal(0xAA, Assert.IsType<PdfString>(id[0]).Bytes.Span[0]);
+    }
+
+    /// <summary>
+    ///     Proves that decoy header text (a name, a comment, a string, or nothing) does not replace the real object.
+    /// </summary>
+    /// <param name="appended">The text appended after the four objects.</param>
+    [Theory]
+    [InlineData("5 0 obj\n<< /Note /3 0 obj << /Foo true >> >>\nendobj\n")]
+    [InlineData("% 3 0 obj << /Foo true >>\n")]
+    [InlineData("(3 0 obj << /Foo true >>)\n")]
+    [InlineData("<33203020 6f626a3c3c>\n")]
+    [InlineData("")]
+    public void CrossReferenceRepair_Scan_DecoyHeaderText_KeepsRealObject(string appended)
+    {
+        // Arrange: the four real objects, the decoy text, and a trailer
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects + appended + "trailer\n<< /Size 6 /Root 1 0 R >>\n%%EOF\n");
+
+        // Act: scan the file and parse the page where the table says it is
+        var table = CrossReferenceRepair.Scan(data);
+        var page = new ObjectParser(new Lexer(data, (int)table.Entries[3].Offset)).ParseIndirectObject(3);
+
+        // Assert: the page is the real one
+        Assert.Equal(ReproObjects.IndexOf("3 0 obj", StringComparison.Ordinal), table.Entries[3].Offset);
+        var dictionary = Assert.IsType<PdfDictionary>(page.Value);
+        Assert.Equal(3, dictionary.Count);
+        Assert.Equal(PdfName.Page, dictionary.Get(PdfName.Type));
+        Assert.Empty(table.RepairNotes);
+    }
+
+    /// <summary>
+    ///     Proves that a comment between the generation number and <c>obj</c> does not hide the object.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_CommentBetweenGenerationAndObj_RegistersObject()
+    {
+        // Arrange: object 3 written as "3 0 % c" and "obj" on the next line
+        var objects = ReproObjects.Replace("3 0 obj\n", "3 0 % c\nobj\n", StringComparison.Ordinal);
+        var data = PdfTestFileBuilder.Latin1(objects + "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: the object is registered at the offset of its number
+        Assert.Equal(objects.IndexOf("3 0 % c", StringComparison.Ordinal), table.Entries[3].Offset);
+    }
+
+    /// <summary>
+    ///     Proves that a trailer keyword inside a comment, string, or name is not read as a trailer.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored()
+    {
+        // Arrange: decoy trailers in a comment, a string, and a name before the real trailer
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "% trailer << /Root 3 0 R >>\n(trailer << /Root 3 0 R >>)\n/trailer\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: the real trailer's root
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
+    ///     Proves that unbalanced parentheses and angle brackets between objects do not hide later objects.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects()
+    {
+        // Arrange: noise with opening delimiters that never close, longer than the string-skip window, and
+        // delimiters whose partners lie on other lines
+        var noise = "( < " + new string('x', 6000) + "\n";
+        var builder = new PdfTestFileBuilder()
+            .Raw(noise)
+            .Raw("(\n")
+            .Object(1, Catalog)
+            .Raw(")\n<\n")
+            .Object(2, "(end)")
+            .Raw(">\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(builder.Build());
+
+        // Assert: both objects are found
+        Assert.Equal(builder.ObjectOffsets[1], table.Entries[1].Offset);
+        Assert.Equal(builder.ObjectOffsets[2], table.Entries[2].Offset);
+    }
+
+    /// <summary>
+    ///     Proves that a later definition replacing an earlier one is recorded as a repair note.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote()
+    {
+        // Arrange: object 2 defined twice
+        var builder = new PdfTestFileBuilder()
+            .Object(1, Catalog)
+            .Object(2, "(old)")
+            .Object(2, "(new)");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(builder.Build());
+
+        // Assert: one note naming the object and both offsets
+        var note = Assert.Single(table.RepairNotes);
+        Assert.Contains("Object 2", note, StringComparison.Ordinal);
+        Assert.Contains(builder.ObjectOffsets[2].ToString(System.Globalization.CultureInfo.InvariantCulture), note, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the replaced-object notes are capped and summarized.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_ManyReplacements_NotesCapped()
+    {
+        // Arrange: object 2 defined 150 times, 149 replacements
+        var builder = new PdfTestFileBuilder().Object(1, Catalog);
+        for (var i = 0; i < 150; i++)
+        {
+            builder.Object(2, "(v)");
+        }
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(builder.Build());
+
+        // Assert: 100 notes and one summary of the other 49
+        Assert.Equal(101, table.RepairNotes.Count);
+        Assert.StartsWith("49 more", table.RepairNotes[^1], StringComparison.Ordinal);
     }
 
     /// <summary>

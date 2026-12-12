@@ -63,26 +63,34 @@ sections:
               - id: PdfKitCore-ObjectParser-StreamLength
                 title: >-
                   The ObjectParser unit shall delimit stream data by its direct or indirect length, after the
-                  end-of-line marker that follows the stream keyword.
+                  end-of-line marker that follows the stream keyword, accepting whitespace and comments between the
+                  data and the endstream keyword.
                 justification: |
                   Stream data may contain any bytes, including the endstream keyword itself, so its declared length
-                  (ISO 32000-2 §7.3.8) is the reliable delimiter.
+                  (ISO 32000-2 §7.3.8) is the reliable delimiter; writers that add a comment before endstream must
+                  not lose the length-delimited data.
                 tests:
                   - ObjectParser_ParseIndirectObject_StreamWithDirectLength_ReturnsData
                   - ObjectParser_ParseIndirectObject_StreamWithIndirectLength_ResolvesLength
                   - ObjectParser_ParseIndirectObject_StreamEndOfLineForms_SkipsMarker
+                  - ObjectParser_ParseIndirectObject_CommentBeforeEndstream_UsesDeclaredLength
 
               - id: PdfKitCore-ObjectParser-StreamRecovery
                 title: >-
-                  The ObjectParser unit shall delimit stream data by the first endstream keyword when the length is
-                  missing, wrong, or cannot be resolved, and shall report a stream without endstream as malformed.
+                  The ObjectParser unit shall delimit stream data by the first endstream keyword that is followed
+                  by endobj (or by another plausible end of the object) when the length is missing, wrong, or cannot
+                  be resolved, falling back to the first endstream keyword, and shall report a stream without
+                  endstream as malformed.
                 justification: |
                   Wrong stream lengths are among the most frequent defects in PDF files; mainstream readers recover
-                  by searching for the endstream keyword.
+                  by searching for the endstream keyword. The word may also occur inside the data, so an endstream
+                  that ends the object is preferred over an earlier one.
                 tests:
                   - ObjectParser_ParseIndirectObject_WrongLength_FindsEndstream
                   - ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream
                   - ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException
+                  - ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj
+                  - ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream
 
               - id: PdfKitCore-ObjectParser-NestingLimit
                 title: >-

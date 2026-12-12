@@ -182,10 +182,67 @@ public class ParsingSubsystemTests
         // Act: load the three streams, resolving the indirect length through the table
         var streams = new[] { 2, 3, 4 }.Select(number => Assert.IsType<PdfStream>(LoadObject(data, table, number))).ToList();
 
-        // Assert: the direct and indirect lengths keep the whole data; the wrong length stops at "endstream"
+        // Assert: the direct and indirect lengths keep the whole data; the wrong length also finds it, because the
+        // endstream followed by endobj is preferred over the one inside the data
         Assert.Equal(content, streams[0].EncodedData.ToArray());
         Assert.Equal(content, streams[1].EncodedData.ToArray());
-        Assert.Equal("BT /F1 12 Tf (", Encoding.ASCII.GetString(streams[2].EncodedData.Span));
+        Assert.Equal(content, streams[2].EncodedData.ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that a comment between the declared-length data and <c>endstream</c> still delimits the data.
+    /// </summary>
+    [Fact]
+    public void ParsingSubsystem_StreamLength_CommentBeforeEndstream_DelimitsData()
+    {
+        // Arrange: a stream whose data holds "endstream" and is followed by a comment before the keyword
+        var data = PdfTestFileBuilder.Latin1(
+            "1 0 obj\n<< /Length 17 >>\nstream\nabc endstream def\n% note\nendstream\nendobj\n");
+
+        // Act: parse the object
+        var parsed = new ObjectParser(new Lexer(data)).ParseIndirectObject();
+
+        // Assert: exactly the declared bytes, and the length was not repaired
+        Assert.Equal("abc endstream def", Encoding.ASCII.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.False(parsed.IsStreamLengthRepaired);
+    }
+
+    /// <summary>
+    ///     Proves that the older trailer's encryption is not applied to a repaired plain file.
+    /// </summary>
+    [Fact]
+    public void ParsingSubsystem_Repair_OlderTrailerEncrypt_DoesNotDecryptPlainFile()
+    {
+        // Arrange: a file without cross-reference data whose first trailer names /Encrypt and the last does not
+        var data = PdfTestFileBuilder.Latin1(
+            "1 0 obj\n<< /Type /Catalog >>\nendobj\n5 0 obj\n<< /Filter /Standard >>\nendobj\n" +
+            "trailer\n<< /Root 1 0 R /Encrypt 5 0 R /ID [<aa> <aa>] >>\ntrailer\n<< /Root 1 0 R /ID [<aa> <aa>] >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: the repaired trailer carries no /Encrypt
+        Assert.False(table.Trailer.ContainsKey(PdfName.Encrypt));
+    }
+
+    /// <summary>
+    ///     Proves that decoy and commented headers do not hide or replace real objects when a file is repaired.
+    /// </summary>
+    [Fact]
+    public void ParsingSubsystem_Repair_DecoyAndCommentedHeaders_KeepRealObjects()
+    {
+        // Arrange: a real object with a comment before obj, then a name decoy and a comment decoy for it
+        var data = PdfTestFileBuilder.Latin1(
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 % c\nobj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "/2 0 obj << /Fake true >>\n% 2 0 obj << /Fake true >>\ntrailer\n<< /Root 1 0 R >>\n");
+
+        // Act: scan the file and load the second object
+        var table = CrossReferenceRepair.Scan(data);
+        var pages = Assert.IsType<PdfDictionary>(LoadObject(data, table, 2));
+
+        // Assert: the real page tree, registered despite the comment
+        Assert.Equal(PdfName.Pages, pages[PdfName.Type]);
+        Assert.Empty(table.RepairNotes);
     }
 
     /// <summary>

@@ -43,8 +43,9 @@ store of the Document subsystem, which drives the units described here.
   `AddObjectStreams(CrossReferenceTable table, Func<PdfObjectId, ObjectStreamReader?> openObjectStream)`.
 - *Role*: Provider, consumed by the object store when reading fails, or when an object's entry does not point at its
   header.
-- *Contract*: `Scan` returns a repaired table (`IsRepaired`, no sections) of the direct objects, a merged trailer, and
-  the object streams found. `AddObjectStreams` returns a new table that also locates the compressed objects, opening
+- *Contract*: `Scan` returns a repaired table (`IsRepaired`, no sections) of the direct objects, a merged trailer
+  (`/Encrypt` and `/ID` only from the trailer that supplied `/Root`), the object streams found, and repair notes for
+  replaced definitions. `AddObjectStreams` returns a new table that also locates the compressed objects, opening
   each object stream through the callback.
 - *Constraints*: Stateless and thread-safe. `Scan` throws `PdfFormatException` only when the file has no object.
 

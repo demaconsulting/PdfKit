@@ -148,6 +148,10 @@ entry says it is inside itself is reported within the timeout. This scenario is 
 **ObjectStore_Open_MissingCrossReference_RebuildsTable** (error path): a file without `startxref` opens as repaired,
 without sections. This scenario is tested by `ObjectStore_Open_MissingCrossReference_RebuildsTable`.
 
+**ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote**: a file without cross-reference data that
+defines an object twice opens as repaired with the later definition, and the store's internal `RepairNotes` holds one
+note for the object. This scenario is tested by `ObjectStore_Open_RepairedFileWithReplacedObject_ReportsRepairNote`.
+
 **ObjectStore_Open_RootWithoutCatalog_RebuildsTable** (error path): a readable table whose root is missing is replaced
 by the scan, which finds the catalog. This scenario is tested by `ObjectStore_Open_RootWithoutCatalog_RebuildsTable`.
 

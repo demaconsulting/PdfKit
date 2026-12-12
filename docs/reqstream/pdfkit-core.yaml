@@ -198,17 +198,21 @@ sections:
       - id: PdfKitCore-Repair
         title: >-
           The library shall open files whose cross-reference data is missing, damaged, or wrong by scanning the file
-          for objects, and shall report that the document was repaired.
+          for objects, and shall report that the document was repaired; a repaired plain file shall never be
+          decrypted with the encryption settings of an older trailer, and decoy object text shall not replace
+          genuine objects.
         tags: [system]
         justification: |
           Damaged and truncated files are common and other readers recover them; the application may warn that a
-          repaired file may be incomplete.
+          repaired file may be incomplete. A repair that returns garbage silently is worse than one that fails.
         children:
           - PdfKitCore-Parsing-Repair
           - PdfKitCore-Parsing-StreamLength
           - PdfKitCore-Document-Repair
         tests:
           - PdfKitCore_Repair_DamagedFiles_OpensAsRepaired
+          - PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent
+          - PdfKitCore_Repair_DecoyObjectText_KeepsPageContent
 
       - id: PdfKitCore-StreamDecoding
         title: >-

@@ -25,24 +25,39 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
 
 **Scan(data)**: scans the file once from start to end.
 
-- *Algorithm*:
-  1. Find the next standalone `obj` and `trailer` keywords, searching again only when the scan has passed them.
-  2. For `trailer`, parse the following dictionary and record it.
-  3. For `obj`, walk backward over optional whitespace, one to five generation digits, whitespace, and one to ten
-     object-number digits that start at a token boundary. Then parse the indirect object there with
-     `ObjectParser`, without a resolver, so stream data is delimited by length or by `endstream`.
-  4. Record the object as in use at its header, replacing any earlier definition. Classify it: an object stream, a
-     cross-reference stream (recorded as a trailer), or a catalog.
-  5. Continue after the parsed object, so markers inside its strings and stream data are never visited. When the
-     candidate is not an object, continue after the keyword.
+- *Algorithm*: the scan reads the bytes between parsed objects ("gaps") one token at a time:
+  1. Skip whitespace; skip a `%` comment up to its line break; skip a name (`/` and the regular bytes after it);
+     skip a literal string `( … )` (balanced, backslash escapes honored) or a hexadecimal string `< … >` only when
+     it closes on its own line within 4,096 bytes (otherwise the opener is a plain byte, so stray noise cannot
+     swallow the objects after it); other delimiters are single-byte tokens.
+  2. A run of regular bytes equal to `trailer` parses the following dictionary and records it.
+  3. A run of one to ten digits is a candidate object number. The header is read **forward**: whitespace or
+     comments, one to five digits, whitespace or comments, and the keyword `obj`. A comment may therefore separate
+     the parts of the header. Because the number must start a token, `/3 0 obj` (a name followed by `0 obj`),
+     `% 3 0 obj`, and `(3 0 obj)` are never candidates.
+  4. For a header, parse the indirect object at the number with `ObjectParser`, without a resolver, so stream data
+     is delimited by length or by `endstream`.
+  5. Record the object as in use at its header, replacing any earlier definition (and noting the replacement, see
+     below). Classify it: an object stream, a cross-reference stream (recorded as a trailer), or a catalog.
+  6. Continue after the parsed object, so markers inside its strings and stream data are never visited. When the
+     candidate is not an object, continue after the `obj` keyword (or after the number when no header follows).
+- *Replaced objects*: when a definition replaces an earlier one, the scan records the note "Object *n* at offset
+  *p* was defined again at offset *q*; the later definition replaces it." At most 100 notes are kept, followed by one
+  summary note counting the rest. The notes are exposed as `CrossReferenceTable.RepairNotes` (and internally through
+  `ObjectStore.RepairNotes`); they are not yet part of the public API, a later step surfaces them as document
+  issues.
 - *Trailer*: the root is chosen in this order:
   1. the newest trailer whose `/Root` names a scanned catalog (number and generation);
   2. when object streams exist, the newest trailer whose `/Root` names an object not found directly;
   3. the last catalog found;
   4. the newest trailer with any `/Root`.
 
-  `/Info`, `/ID`, and `/Encrypt` come from the newest trailer that has them, and `/Size` is one more than the
-  largest object number.
+  The trailer that supplied the root is the *anchor trailer* (the newest trailer when the root came from step 3).
+  `/Encrypt` is taken from the anchor trailer only, never from an older trailer: a plain newest revision must not be
+  decrypted with the settings of an older one. `/ID` comes from the anchor trailer; when the anchor has neither `/ID`
+  nor `/Encrypt`, from the newest trailer that has an `/ID` (an `/ID` is never borrowed for an encrypted anchor,
+  because a foreign `/ID` would derive a wrong key). `/Info` comes from the anchor, else from the newest trailer
+  that has it. `/Size` is one more than the largest object number.
 
 **AddObjectStreams(table, openObjectStream)**: adds compressed objects.
 
@@ -66,13 +81,16 @@ which is only possible once the trailer (with `/Encrypt`) is known.
 trailer that cannot be parsed, garbage between objects, a stream without `endstream`) is skipped. `AddObjectStreams`
 does not throw for damaged streams or objects.
 
-The scan always moves forward, at least past each keyword, so it ends after a single pass plus the parsing of each
-object. A header-like sequence inside a comment, or inside a stream whose data could not be delimited, can still be
-taken for an object. This is a documented limitation shared with other readers.
+The scan always moves forward, so it ends after a single pass plus the parsing of each object; the work between
+objects is linear, and each comment is skipped a constant number of times. A header-like sequence inside a stream whose
+data could not be delimited can still be taken for an object, and a string or hexadecimal string that closes on its own
+line is skipped even if it hides an object header (real objects start on a line of their own). These are documented
+limitations shared with other readers. A later definition of an object number always replaces an earlier one;
+that is a repair note, not an error.
 
 #### Dependencies
 
-- **Lexer** — keyword search.
+- **Lexer** — byte classes (whitespace, delimiter, regular).
 - **ObjectParser** — objects and trailers.
 - **ObjectStreamReader** — compressed objects (through the callback).
 - **PdfDictionary**, **PdfReference**, **PdfName**, **PdfStream**, **PdfObject** — trailers and classification.

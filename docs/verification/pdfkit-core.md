@@ -190,6 +190,21 @@ Opens the object-stream fixture and asserts the compressed page dictionary and i
 Opens the fixtures without cross-reference data, with stream noise, and with a compressed page and no
 cross-reference data, and asserts that each is repaired with one page.
 
+### Repair: Older Trailer Encrypt
+
+**Test**: `PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent`
+
+Opens the verbatim repro of the issue (no cross-reference data, a first trailer naming `/Encrypt`, a last trailer
+without it) and asserts that the document is repaired, is not encrypted, has one page, and returns the content
+`10 10 40 40 re f` rather than garbage.
+
+### Repair: Decoy Object Text
+
+**Test**: `PdfKitCore_Repair_DecoyObjectText_KeepsPageContent`
+
+Opens the issue's repro table rows (a header named inside another object, a commented header, nothing appended, and a
+`3 0 % c` / `obj` header) and asserts that each keeps one page with the content `10 10 40 40 re f`.
+
 ### Stream Decoding: Filtered Content
 
 **Test**: `PdfKitCore_StreamDecoding_FilteredContent_DecodesContent`

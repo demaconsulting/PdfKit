@@ -56,9 +56,25 @@ internal sealed class ObjectParser
     public const long MaxParsedValues = 16L * 1024 * 1024;
 
     /// <summary>
+    ///     The number of bytes after an <c>endstream</c> candidate that are examined to see whether the object
+    ///     ends there: 4,096.
+    /// </summary>
+    private const int EndLookAheadBytes = 4096;
+
+    /// <summary>
     ///     The keyword that ends stream data.
     /// </summary>
     private static readonly byte[] EndStreamKeyword = "endstream"u8.ToArray();
+
+    /// <summary>
+    ///     The keyword that ends an indirect object.
+    /// </summary>
+    private static readonly byte[] EndObjKeyword = "endobj"u8.ToArray();
+
+    /// <summary>
+    ///     The keyword that ends an object header.
+    /// </summary>
+    private static readonly byte[] ObjKeyword = "obj"u8.ToArray();
 
     /// <summary>
     ///     The resolver used for an indirect <c>/Length</c>, or <see langword="null"/>.
@@ -118,8 +134,10 @@ internal sealed class ObjectParser
     /// <remarks>
     ///     When the value is a dictionary followed by the <c>stream</c> keyword, the stream data is located: by
     ///     <c>/Length</c> when it is a non-negative integer (directly, or through the resolver) that ends just
-    ///     before <c>endstream</c>, and otherwise by searching for the first <c>endstream</c> keyword and
-    ///     dropping the end-of-line marker before it. An empty body reads as null, and a missing <c>endobj</c>
+    ///     before <c>endstream</c> (whitespace and comments may lie between), and otherwise by searching for the
+    ///     first <c>endstream</c> keyword that is followed by <c>endobj</c> (or another plausible end of the
+    ///     object), falling back to the first <c>endstream</c>, and dropping the end-of-line marker before it. An
+    ///     empty body reads as null, and a missing <c>endobj</c>
     ///     is tolerated (the position is then left after the value).
     /// </remarks>
     /// <param name="expectedNumber">
@@ -442,12 +460,7 @@ internal sealed class ObjectParser
         if (GetDeclaredLength(dictionary) is { } length && length <= span.Length - dataStart)
         {
             var dataEnd = dataStart + (int)length;
-            var keyword = dataEnd;
-            while (keyword < span.Length && Lexer.IsWhitespace(span[keyword]))
-            {
-                keyword++;
-            }
-
+            var keyword = SkipWhitespaceAndComments(span, dataEnd, span.Length);
             if (IsKeywordAt(span, keyword, EndStreamKeyword))
             {
                 Lexer.Position = keyword + EndStreamKeyword.Length;
@@ -456,8 +469,8 @@ internal sealed class ObjectParser
             }
         }
 
-        // Otherwise the data ends at the end-of-line marker before the first endstream keyword
-        var found = Lexer.IndexOfKeyword(span, EndStreamKeyword, dataStart, requireLeadingBoundary: false);
+        // Otherwise the data ends at the end-of-line marker before the endstream keyword that ends the object
+        var found = FindEndStream(span, dataStart);
         if (found < 0)
         {
             throw new PdfFormatException("The stream has no 'endstream' keyword.", dataStart);
@@ -466,6 +479,153 @@ internal sealed class ObjectParser
         Lexer.Position = found + EndStreamKeyword.Length;
         repaired = true;
         return new PdfStream(dictionary, Lexer.Data[dataStart..TrimEndOfLine(span, dataStart, found)]);
+    }
+
+    /// <summary>
+    ///     Finds the <c>endstream</c> keyword that ends a stream whose declared length cannot be used.
+    /// </summary>
+    /// <remarks>
+    ///     The first <c>endstream</c> that is followed by a plausible end of the object (see
+    ///     <see cref="IsPlausibleObjectEnd"/>) is chosen, so that the text <c>endstream</c> inside the payload
+    ///     does not cut the data short. When no candidate is followed by one, the first <c>endstream</c> is used.
+    ///     Every candidate is judged by a bounded look-ahead, so the search stays linear.
+    /// </remarks>
+    /// <param name="span">The data.</param>
+    /// <param name="dataStart">The offset of the first data byte.</param>
+    /// <returns>The offset of the chosen <c>endstream</c> keyword, or -1 when there is none.</returns>
+    private static int FindEndStream(ReadOnlySpan<byte> span, int dataStart)
+    {
+        var first = -1;
+        var position = dataStart;
+        while (position <= span.Length)
+        {
+            var found = Lexer.IndexOfKeyword(span, EndStreamKeyword, position, requireLeadingBoundary: false);
+            if (found < 0)
+            {
+                break;
+            }
+
+            if (IsPlausibleObjectEnd(span, found + EndStreamKeyword.Length))
+            {
+                return found;
+            }
+
+            first = first < 0 ? found : first;
+            position = found + EndStreamKeyword.Length;
+        }
+
+        return first;
+    }
+
+    /// <summary>
+    ///     Determines whether the bytes after an <c>endstream</c> keyword look like the end of the object.
+    /// </summary>
+    /// <remarks>
+    ///     Whitespace and comments are skipped (within <see cref="EndLookAheadBytes"/> bytes), then the data must
+    ///     end, or <c>endobj</c>, <c>xref</c>, <c>trailer</c>, <c>startxref</c>, or an <c>n g obj</c> header
+    ///     must follow. The latter cases keep a stream whose own <c>endobj</c> is missing from swallowing the
+    ///     next object.
+    /// </remarks>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position just after the <c>endstream</c> keyword.</param>
+    /// <returns><see langword="true"/> when the object plausibly ends here.</returns>
+    private static bool IsPlausibleObjectEnd(ReadOnlySpan<byte> span, int position)
+    {
+        var limit = (int)Math.Min(span.Length, (long)position + EndLookAheadBytes);
+        var next = SkipWhitespaceAndComments(span, position, limit);
+        if (next >= span.Length)
+        {
+            return true;
+        }
+
+        if (next >= limit)
+        {
+            return false;
+        }
+
+        if (IsKeywordAt(span, next, EndObjKeyword) || IsKeywordAt(span, next, "xref"u8) ||
+            IsKeywordAt(span, next, "trailer"u8) || IsKeywordAt(span, next, "startxref"u8))
+        {
+            return true;
+        }
+
+        return IsObjectHeaderAt(span, next, limit);
+    }
+
+    /// <summary>
+    ///     Determines whether an <c>n g obj</c> header stands at a position, within a limit.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to test.</param>
+    /// <param name="limit">The offset the header must end before.</param>
+    /// <returns><see langword="true"/> when the position starts one to ten digits, one to five digits, and <c>obj</c>.</returns>
+    private static bool IsObjectHeaderAt(ReadOnlySpan<byte> span, int position, int limit)
+    {
+        var i = position;
+        var number = SkipDigits(span, i, limit);
+        if (number - i is < 1 or > 10 || number >= limit || !Lexer.IsWhitespace(span[number]))
+        {
+            return false;
+        }
+
+        i = SkipWhitespaceAndComments(span, number, limit);
+        var generation = SkipDigits(span, i, limit);
+        if (generation - i is < 1 or > 5 || generation >= limit || !Lexer.IsWhitespace(span[generation]))
+        {
+            return false;
+        }
+
+        i = SkipWhitespaceAndComments(span, generation, limit);
+        return i < limit && IsKeywordAt(span, i, ObjKeyword);
+    }
+
+    /// <summary>
+    ///     Moves forward over ASCII digits.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to start at.</param>
+    /// <param name="limit">The offset to stop at.</param>
+    /// <returns>The offset of the first non-digit, or <paramref name="limit"/>.</returns>
+    private static int SkipDigits(ReadOnlySpan<byte> span, int position, int limit)
+    {
+        while (position < limit && span[position] is >= (byte)'0' and <= (byte)'9')
+        {
+            position++;
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    ///     Moves forward over whitespace and <c>%</c> comments (a comment ends before its CR or LF).
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to start at.</param>
+    /// <param name="limit">The offset to stop at.</param>
+    /// <returns>The offset of the first byte that is neither whitespace nor part of a comment, or <paramref name="limit"/>.</returns>
+    private static int SkipWhitespaceAndComments(ReadOnlySpan<byte> span, int position, int limit)
+    {
+        while (position < limit)
+        {
+            var value = span[position];
+            if (Lexer.IsWhitespace(value))
+            {
+                position++;
+            }
+            else if (value == (byte)'%')
+            {
+                while (position < limit && span[position] is not ((byte)'\r' or (byte)'\n'))
+                {
+                    position++;
+                }
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return position;
     }
 
     /// <summary>

@@ -566,6 +566,15 @@ When the cross-reference data is missing or damaged, the document is repaired by
 and `IsRepaired` is `true`. A repaired document has no revisions. An object whose cross-reference entry is wrong is
 also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`.
 
+The scan reads the file token by token between objects, so decoy text such as the name `/3` followed by `0 obj`, a
+commented `% 3 0 obj`, or a string holding a header is never taken for an object, and a header whose parts are separated
+by a comment (`3 0 % note` then `obj`) is found. When the file holds several trailers, `/Encrypt` and `/ID` are taken
+only from the trailer that supplied `/Root`: a plain newest revision is no longer decrypted with the settings of an
+older trailer (a behavior change from 0.1.0-beta.1, which could return garbage for such files). A later definition of an
+object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at
+the first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and
+a comment between the data and `endstream` no longer defeats a correct `/Length`.
+
 ## Extracting Text
 
 `PdfTextExtractor.Extract` runs the content of a page, including the form XObjects it draws, and returns a

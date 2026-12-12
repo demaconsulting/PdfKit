@@ -11,9 +11,13 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///         missing or wrong, a table is damaged, or (for a single object) an entry does not point at the expected
 ///         header. <see cref="Scan"/> walks the file once from start to end, parsing every <c>n g obj</c> header
 ///         it finds and skipping over each parsed object, so markers inside strings and stream data are not
-///         mistaken for objects. A later definition of an object number replaces an earlier one, as an
-///         incremental update would. <c>trailer</c> dictionaries and cross-reference stream dictionaries are
-///         collected and merged into one trailer.
+///         mistaken for objects. Between objects the scan reads the file as tokens: comments, names, and
+///         balanced strings are skipped whole, and a header must begin at a token of its own and is read
+///         forward (a comment may separate its parts), so decoy text such as <c>/3 0 obj</c> or
+///         <c>% 3 0 obj</c> is never taken for an object. A later definition of an object number replaces an
+///         earlier one, as an incremental update would, and is recorded as a repair note.
+///         <c>trailer</c> dictionaries and cross-reference stream dictionaries are collected and merged into
+///         one trailer.
 ///     </para>
 ///     <para>
 ///         Objects inside object streams cannot be found by scanning bytes. <see cref="AddObjectStreams"/> adds
@@ -40,19 +44,50 @@ internal static class CrossReferenceRepair
     private static readonly byte[] TrailerKeyword = "trailer"u8.ToArray();
 
     /// <summary>
-    ///     The trailer entries carried into the repaired trailer besides <c>/Root</c>.
+    ///     The maximum number of bytes a string between objects may span to be skipped as one token: 4,096.
     /// </summary>
-    private static readonly PdfName[] CarriedTrailerKeys = [PdfName.Info, PdfName.ID, PdfName.Encrypt];
+    /// <remarks>
+    ///     A string whose closing delimiter is not found within this window, or before the end of its line, is
+    ///     treated as a plain byte, so stray binary noise cannot swallow the objects after it.
+    /// </remarks>
+    private const int MaxGapStringBytes = 4096;
+
+    /// <summary>
+    ///     The maximum number of replaced-object repair notes kept before the rest are summarized: 100.
+    /// </summary>
+    private const int MaxRepairNotes = 100;
+
+    /// <summary>
+    ///     The maximum number of digits of an object number: 10.
+    /// </summary>
+    private const int MaxNumberDigits = 10;
+
+    /// <summary>
+    ///     The maximum number of digits of a generation number: 5.
+    /// </summary>
+    private const int MaxGenerationDigits = 5;
 
     /// <summary>
     ///     Scans a file for objects and trailers and builds a cross-reference table from them.
     /// </summary>
     /// <remarks>
-    ///     The trailer is chosen in this order: the newest trailer whose <c>/Root</c> names a scanned catalog;
-    ///     otherwise, when object streams exist, the newest trailer whose <c>/Root</c> names an object not found
-    ///     directly (it may be compressed); otherwise a trailer pointing at the last catalog found; otherwise the
-    ///     newest trailer with any <c>/Root</c>. <c>/Info</c>, <c>/ID</c>, and <c>/Encrypt</c> come from the
-    ///     newest trailer that has them, and <c>/Size</c> is one more than the largest object number.
+    ///     <para>
+    ///         The trailer is chosen in this order: the newest trailer whose <c>/Root</c> names a scanned catalog;
+    ///         otherwise, when object streams exist, the newest trailer whose <c>/Root</c> names an object not
+    ///         found directly (it may be compressed); otherwise a trailer pointing at the last catalog found;
+    ///         otherwise the newest trailer with any <c>/Root</c>. The trailer that supplied <c>/Root</c> is the
+    ///         anchor trailer (the newest trailer when no trailer names the root). <c>/Encrypt</c> is taken from
+    ///         the anchor trailer only, never from an older one, because a plain file must not be decrypted with
+    ///         the settings of an earlier revision. <c>/ID</c> comes from the anchor trailer; when the anchor has
+    ///         neither <c>/ID</c> nor <c>/Encrypt</c> it comes from the newest trailer that has one (an
+    ///         <c>/ID</c> is never borrowed for an encrypted anchor, as a foreign <c>/ID</c> would derive a
+    ///         wrong key). <c>/Info</c> comes from the anchor, else from the newest trailer that has it.
+    ///         <c>/Size</c> is one more than the largest object number.
+    ///     </para>
+    ///     <para>
+    ///         Between objects the scan skips comments, names, and strings (see <see cref="MaxGapStringBytes"/>),
+    ///         and a header is accepted only at the start of a token, so decoy header text is ignored.
+    ///     </para>
     /// </remarks>
     /// <param name="data">The complete file data.</param>
     /// <returns>
@@ -62,32 +97,10 @@ internal static class CrossReferenceRepair
     public static CrossReferenceTable Scan(ReadOnlyMemory<byte> data)
     {
         var state = new ScanState();
-        var span = data.Span;
-        var nextObj = -1;
-        var nextTrailer = -1;
         var position = 0;
-        while (position < span.Length)
+        while (position < data.Length)
         {
-            // Find the next obj and trailer keywords, searching again only once the scan has passed them
-            if (nextObj != int.MaxValue && nextObj < position)
-            {
-                nextObj = FindOrEnd(span, ObjKeyword, position);
-            }
-
-            if (nextTrailer != int.MaxValue && nextTrailer < position)
-            {
-                nextTrailer = FindOrEnd(span, TrailerKeyword, position);
-            }
-
-            if (nextObj == int.MaxValue && nextTrailer == int.MaxValue)
-            {
-                break;
-            }
-
-            // Handle whichever comes first, continuing after it
-            position = nextTrailer < nextObj
-                ? ScanTrailer(data, nextTrailer, state)
-                : ScanObject(data, nextObj, state);
+            position = ScanGap(data, position, state);
         }
 
         if (state.Entries.Count == 0)
@@ -98,7 +111,13 @@ internal static class CrossReferenceRepair
         var trailer = BuildTrailer(state);
         var catalogIds = state.Catalogs.Select(number => new PdfObjectId(number, state.Entries[number].Generation)).ToList();
         return new CrossReferenceTable(
-            state.Entries, trailer, [], isRepaired: true, state.ObjectStreams, catalogIds: catalogIds);
+            state.Entries,
+            trailer,
+            [],
+            isRepaired: true,
+            state.ObjectStreams,
+            catalogIds: catalogIds,
+            repairNotes: state.GetNotes());
     }
 
     /// <summary>
@@ -152,7 +171,13 @@ internal static class CrossReferenceRepair
         var trailer = ResolveRoot(table, entries, opened, openObjectStream);
 
         return new CrossReferenceTable(
-            entries, trailer, [], isRepaired: true, table.ObjectStreamIds, catalogIds: table.CatalogIds);
+            entries,
+            trailer,
+            [],
+            isRepaired: true,
+            table.ObjectStreamIds,
+            catalogIds: table.CatalogIds,
+            repairNotes: table.RepairNotes);
     }
 
     /// <summary>
@@ -232,16 +257,244 @@ internal static class CrossReferenceRepair
         entry.Generation == root.Id.Generation;
 
     /// <summary>
-    ///     Finds a keyword as a standalone token, returning <see cref="int.MaxValue"/> when there is none.
+    ///     Reads one token (or a run of whitespace) of the file between objects and acts on it.
+    /// </summary>
+    /// <remarks>
+    ///     Whitespace, comments, names, and strings are skipped whole; a run of regular bytes that is the word
+    ///     <c>trailer</c> starts a trailer, and a run of one to ten digits is a candidate object number.
+    /// </remarks>
+    /// <param name="data">The file data.</param>
+    /// <param name="position">The position of the next unread byte; must be inside the data.</param>
+    /// <param name="state">The scan state to record objects and trailers in.</param>
+    /// <returns>The position to continue scanning from, always beyond <paramref name="position"/>.</returns>
+    private static int ScanGap(ReadOnlyMemory<byte> data, int position, ScanState state)
+    {
+        var span = data.Span;
+        var value = span[position];
+        if (Lexer.IsWhitespace(value))
+        {
+            while (position < span.Length && Lexer.IsWhitespace(span[position]))
+            {
+                position++;
+            }
+
+            return position;
+        }
+
+        switch (value)
+        {
+            case (byte)'%':
+                return SkipComment(span, position);
+            case (byte)'/':
+                return SkipRegular(span, position + 1);
+            case (byte)'(':
+                return SkipLiteralString(span, position);
+            case (byte)'<':
+                return position + 1 < span.Length && span[position + 1] == (byte)'<'
+                    ? position + 2
+                    : SkipHexString(span, position);
+            default:
+                break;
+        }
+
+        if (Lexer.IsDelimiter(value))
+        {
+            return position + 1;
+        }
+
+        // A run of regular bytes: the trailer keyword, a candidate object number, or anything else
+        var end = SkipRegular(span, position);
+        var run = span[position..end];
+        if (run.SequenceEqual(TrailerKeyword))
+        {
+            return ScanTrailer(data, position, state);
+        }
+
+        return run.Length <= MaxNumberDigits && SkipDigits(span, position, end) == end
+            ? ScanHeader(data, position, end, state)
+            : end;
+    }
+
+    /// <summary>
+    ///     Skips a comment, up to but not including its end-of-line marker.
     /// </summary>
     /// <param name="span">The data.</param>
-    /// <param name="keyword">The keyword.</param>
-    /// <param name="position">The position to search from.</param>
-    /// <returns>The offset of the keyword, or <see cref="int.MaxValue"/>.</returns>
-    private static int FindOrEnd(ReadOnlySpan<byte> span, ReadOnlySpan<byte> keyword, int position)
+    /// <param name="position">The position of the <c>%</c>.</param>
+    /// <returns>The position of the CR or LF, or the end of the data.</returns>
+    private static int SkipComment(ReadOnlySpan<byte> span, int position)
     {
-        var index = Lexer.IndexOfKeyword(span, keyword, position);
-        return index < 0 ? int.MaxValue : index;
+        var end = span[position..].IndexOfAny((byte)'\r', (byte)'\n');
+        return end < 0 ? span.Length : position + end;
+    }
+
+    /// <summary>
+    ///     Moves forward over regular bytes.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to start at.</param>
+    /// <returns>The offset of the first byte that is not regular, or the end of the data.</returns>
+    private static int SkipRegular(ReadOnlySpan<byte> span, int position)
+    {
+        while (position < span.Length && Lexer.IsRegular(span[position]))
+        {
+            position++;
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    ///     Moves forward over ASCII digits.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to start at.</param>
+    /// <param name="limit">The offset to stop at.</param>
+    /// <returns>The offset of the first non-digit, or <paramref name="limit"/>.</returns>
+    private static int SkipDigits(ReadOnlySpan<byte> span, int position, int limit)
+    {
+        while (position < limit && span[position] is >= (byte)'0' and <= (byte)'9')
+        {
+            position++;
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    ///     Moves forward over whitespace and comments.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="position">The position to start at.</param>
+    /// <returns>The offset of the first byte that is neither whitespace nor part of a comment.</returns>
+    private static int SkipSeparators(ReadOnlySpan<byte> span, int position)
+    {
+        while (position < span.Length)
+        {
+            if (Lexer.IsWhitespace(span[position]))
+            {
+                position++;
+            }
+            else if (span[position] == (byte)'%')
+            {
+                position = SkipComment(span, position);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return position;
+    }
+
+    /// <summary>
+    ///     Skips a balanced literal string that closes on its own line within <see cref="MaxGapStringBytes"/> bytes.
+    /// </summary>
+    /// <remarks>
+    ///     A string between objects never holds a real object, because real objects start on a line of their own
+    ///     in practice; ending the search at the first line break keeps stray noise (an opening parenthesis whose
+    ///     partner lies far away) from hiding the objects after it.
+    /// </remarks>
+    /// <param name="span">The data.</param>
+    /// <param name="start">The position of the opening parenthesis.</param>
+    /// <returns>The position after the closing parenthesis, or after the opening one when the string does not close.</returns>
+    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start)
+    {
+        var limit = (int)Math.Min(span.Length, (long)start + MaxGapStringBytes);
+        var depth = 0;
+        var i = start;
+        while (i < limit)
+        {
+            var value = span[i++];
+            if (value == (byte)'\\')
+            {
+                i++;
+            }
+            else if (value == (byte)'(')
+            {
+                depth++;
+            }
+            else if (value == (byte)')' && --depth == 0)
+            {
+                return i;
+            }
+            else if (value is (byte)'\r' or (byte)'\n')
+            {
+                break;
+            }
+        }
+
+        return start + 1;
+    }
+
+    /// <summary>
+    ///     Skips a hexadecimal string that closes on its own line within <see cref="MaxGapStringBytes"/> bytes.
+    /// </summary>
+    /// <param name="span">The data.</param>
+    /// <param name="start">The position of the <c>&lt;</c>.</param>
+    /// <returns>
+    ///     The position after the closing <c>&gt;</c>, or after the <c>&lt;</c> when it does not start a hexadecimal
+    ///     string.
+    /// </returns>
+    private static int SkipHexString(ReadOnlySpan<byte> span, int start)
+    {
+        var limit = (int)Math.Min(span.Length, (long)start + MaxGapStringBytes);
+        for (var i = start + 1; i < limit; i++)
+        {
+            var value = span[i];
+            if (value == (byte)'>')
+            {
+                return i + 1;
+            }
+
+            if (value is (byte)'\r' or (byte)'\n' || !(Lexer.IsWhitespace(value) || Uri.IsHexDigit((char)value)))
+            {
+                break;
+            }
+        }
+
+        return start + 1;
+    }
+
+    /// <summary>
+    ///     Reads an <c>n g obj</c> header forward from a candidate object number and, when it is one, parses the object.
+    /// </summary>
+    /// <remarks>
+    ///     A comment may separate the parts of the header, as the lexer allows. A candidate that is not a header is
+    ///     skipped over its number only, so the following tokens are still examined.
+    /// </remarks>
+    /// <param name="data">The file data.</param>
+    /// <param name="numberStart">The offset of the candidate object number.</param>
+    /// <param name="numberEnd">The offset just after the number's digits.</param>
+    /// <param name="state">The scan state to record the object in.</param>
+    /// <returns>The position to continue scanning from.</returns>
+    private static int ScanHeader(ReadOnlyMemory<byte> data, int numberStart, int numberEnd, ScanState state)
+    {
+        var span = data.Span;
+        var generationStart = SkipSeparators(span, numberEnd);
+        if (generationStart == numberEnd)
+        {
+            return numberEnd;
+        }
+
+        var generationEnd = SkipDigits(span, generationStart, span.Length);
+        if (generationEnd - generationStart is < 1 or > MaxGenerationDigits ||
+            (generationEnd < span.Length && Lexer.IsRegular(span[generationEnd])))
+        {
+            return numberEnd;
+        }
+
+        var keyword = SkipSeparators(span, generationEnd);
+        var keywordEnd = keyword + ObjKeyword.Length;
+        if (keyword == generationEnd ||
+            keywordEnd > span.Length ||
+            !span[keyword..keywordEnd].SequenceEqual(ObjKeyword) ||
+            (keywordEnd < span.Length && Lexer.IsRegular(span[keywordEnd])))
+        {
+            return numberEnd;
+        }
+
+        return ScanObject(data, numberStart, keywordEnd, state);
     }
 
     /// <summary>
@@ -271,21 +524,15 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Parses the object whose header ends with an <c>obj</c> keyword and records it.
+    ///     Parses the object whose header has just been recognized and records it.
     /// </summary>
     /// <param name="data">The file data.</param>
-    /// <param name="keyword">The offset of the <c>obj</c> keyword.</param>
+    /// <param name="headerStart">The offset of the object number.</param>
+    /// <param name="resume">The offset just after the <c>obj</c> keyword.</param>
     /// <param name="state">The scan state to record the object in.</param>
     /// <returns>The position to continue scanning from: after the object, or after the keyword when it is not one.</returns>
-    private static int ScanObject(ReadOnlyMemory<byte> data, int keyword, ScanState state)
+    private static int ScanObject(ReadOnlyMemory<byte> data, int headerStart, int resume, ScanState state)
     {
-        var resume = keyword + ObjKeyword.Length;
-        var headerStart = FindHeaderStart(data.Span, keyword);
-        if (headerStart < 0)
-        {
-            return resume;
-        }
-
         IndirectObject parsed;
         try
         {
@@ -298,6 +545,11 @@ internal static class CrossReferenceRepair
         }
 
         // Record the newest location of the object number and classify the object
+        if (state.Entries.TryGetValue(parsed.Id.Number, out var replaced))
+        {
+            state.NoteReplacement(parsed.Id.Number, replaced.Offset, headerStart);
+        }
+
         state.Entries[parsed.Id.Number] = CrossReferenceEntry.InUse(headerStart, parsed.Id.Generation);
         state.Catalogs.Remove(parsed.Id.Number);
         state.ObjectStreams.RemoveAll(id => id.Number == parsed.Id.Number);
@@ -325,106 +577,39 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Finds the start of the <c>n g</c> numbers in front of an <c>obj</c> keyword.
-    /// </summary>
-    /// <remarks>
-    ///     Walks backward over optional whitespace, one to five generation digits, at least one whitespace
-    ///     byte, and one to ten object-number digits, which must begin at a token boundary.
-    /// </remarks>
-    /// <param name="span">The data.</param>
-    /// <param name="keyword">The offset of the <c>obj</c> keyword.</param>
-    /// <returns>The offset of the object number, or -1 when the keyword is not preceded by a header.</returns>
-    private static int FindHeaderStart(ReadOnlySpan<byte> span, int keyword)
-    {
-        var i = SkipBackward(span, keyword - 1, Lexer.IsWhitespace);
-        var generationEnd = i;
-        i = SkipBackward(span, i, IsDigit);
-        if (generationEnd - i is < 1 or > 5)
-        {
-            return -1;
-        }
-
-        var separatorEnd = i;
-        i = SkipBackward(span, i, Lexer.IsWhitespace);
-        if (separatorEnd == i)
-        {
-            return -1;
-        }
-
-        var numberEnd = i;
-        i = SkipBackward(span, i, IsDigit);
-        if (numberEnd - i is < 1 or > 10 || (i >= 0 && Lexer.IsRegular(span[i])))
-        {
-            return -1;
-        }
-
-        return i + 1;
-    }
-
-    /// <summary>
-    ///     Moves backward over bytes of one class.
-    /// </summary>
-    /// <param name="span">The data.</param>
-    /// <param name="index">The offset to start at (moving toward the start of the data).</param>
-    /// <param name="predicate">The byte class to skip.</param>
-    /// <returns>The offset of the first byte, going backward, outside the class; -1 at the start of the data.</returns>
-    private static int SkipBackward(ReadOnlySpan<byte> span, int index, Func<byte, bool> predicate)
-    {
-        while (index >= 0 && predicate(span[index]))
-        {
-            index--;
-        }
-
-        return index;
-    }
-
-    /// <summary>
-    ///     Determines whether a byte is an ASCII decimal digit.
-    /// </summary>
-    /// <param name="value">The byte.</param>
-    /// <returns><see langword="true"/> for <c>0</c> to <c>9</c>.</returns>
-    private static bool IsDigit(byte value) => value is >= (byte)'0' and <= (byte)'9';
-
-    /// <summary>
     ///     Builds the repaired trailer from the scanned trailers and catalogs.
     /// </summary>
+    /// <remarks>
+    ///     The root is chosen, and the anchor trailer determined, as documented on <see cref="Scan"/>; the anchor
+    ///     decides where <c>/Encrypt</c>, <c>/ID</c>, and <c>/Info</c> come from.
+    /// </remarks>
     /// <param name="state">The scan state.</param>
     /// <returns>A new trailer dictionary.</returns>
     private static PdfDictionary BuildTrailer(ScanState state)
     {
-        // Choose the root as documented on Scan
+        // Choose the root as documented on Scan, remembering the trailer that supplied it
         var newestFirst = Enumerable.Reverse(state.Trailers).ToList();
-        PdfObject? root = newestFirst
-            .Select(trailer => trailer.Get(PdfName.Root))
-            .OfType<PdfReference>()
-            .FirstOrDefault(reference => state.Catalogs.Contains(reference.Id.Number) &&
-                                         state.Entries[reference.Id.Number].Generation == reference.Id.Generation);
-        if (root is null && state.ObjectStreams.Count > 0)
-        {
-            root = newestFirst
-                .Select(trailer => trailer.Get(PdfName.Root))
-                .OfType<PdfReference>()
-                .FirstOrDefault(reference => !state.Entries.ContainsKey(reference.Id.Number));
-        }
+        var (root, anchor) = ChooseRoot(state, newestFirst);
+        anchor ??= newestFirst.FirstOrDefault();
 
-        if (root is null && state.Catalogs.Count > 0)
-        {
-            var number = state.Catalogs[^1];
-            root = new PdfReference(number, state.Entries[number].Generation);
-        }
-
-        root ??= newestFirst.Select(trailer => trailer.Get(PdfName.Root)).FirstOrDefault(value => value is not null);
-
-        // Carry the other trailer entries from the newest trailer that has them
         var result = new PdfDictionary();
         if (root is not null)
         {
             result[PdfName.Root] = root;
         }
 
-        foreach (var key in CarriedTrailerKeys)
+        // Encrypt only from the anchor trailer: an older revision's encryption must never be applied to a plain
+        // file. The ID is the anchor's own; it is borrowed from another trailer only when the anchor is plain
+        var encrypt = anchor?.Get(PdfName.Encrypt);
+        var id = anchor?.Get(PdfName.ID);
+        if (id is null && encrypt is null)
         {
-            var value = newestFirst.Select(trailer => trailer.Get(key)).FirstOrDefault(item => item is not null);
+            id = NewestValue(newestFirst, PdfName.ID);
+        }
+
+        var info = anchor?.Get(PdfName.Info) ?? NewestValue(newestFirst, PdfName.Info);
+        foreach (var (key, value) in new[] { (PdfName.Info, info), (PdfName.ID, id), (PdfName.Encrypt, encrypt) })
+        {
             if (value is not null)
             {
                 result[key] = value;
@@ -434,6 +619,65 @@ internal static class CrossReferenceRepair
         result[PdfName.Size] = new PdfInteger(state.Entries.Keys.Max() + 1L);
         return result;
     }
+
+    /// <summary>
+    ///     Chooses the root of the repaired trailer and the trailer that supplied it.
+    /// </summary>
+    /// <param name="state">The scan state.</param>
+    /// <param name="newestFirst">The trailers, newest first.</param>
+    /// <returns>The root and its trailer; the trailer is <see langword="null"/> when no trailer named the root.</returns>
+    private static (PdfObject? Root, PdfDictionary? Anchor) ChooseRoot(ScanState state, List<PdfDictionary> newestFirst)
+    {
+        // The newest trailer naming a scanned catalog of the generation given
+        foreach (var trailer in newestFirst)
+        {
+            if (trailer.Get(PdfName.Root) is PdfReference reference &&
+                state.Catalogs.Contains(reference.Id.Number) &&
+                state.Entries[reference.Id.Number].Generation == reference.Id.Generation)
+            {
+                return (reference, trailer);
+            }
+        }
+
+        // With object streams, the newest trailer naming an object that is not a direct object (it may be compressed)
+        if (state.ObjectStreams.Count > 0)
+        {
+            foreach (var trailer in newestFirst)
+            {
+                if (trailer.Get(PdfName.Root) is PdfReference reference && !state.Entries.ContainsKey(reference.Id.Number))
+                {
+                    return (reference, trailer);
+                }
+            }
+        }
+
+        // The last catalog found, which no trailer names
+        if (state.Catalogs.Count > 0)
+        {
+            var number = state.Catalogs[^1];
+            return (new PdfReference(number, state.Entries[number].Generation), null);
+        }
+
+        // Otherwise the newest trailer with any root
+        foreach (var trailer in newestFirst)
+        {
+            if (trailer.Get(PdfName.Root) is { } any)
+            {
+                return (any, trailer);
+            }
+        }
+
+        return (null, null);
+    }
+
+    /// <summary>
+    ///     Gets the value of a key from the newest trailer that has it.
+    /// </summary>
+    /// <param name="newestFirst">The trailers, newest first.</param>
+    /// <param name="key">The key.</param>
+    /// <returns>The value, or <see langword="null"/>.</returns>
+    private static PdfObject? NewestValue(List<PdfDictionary> newestFirst, PdfName key) =>
+        newestFirst.Select(trailer => trailer.Get(key)).FirstOrDefault(value => value is not null);
 
     /// <summary>
     ///     Opens an object stream through the callback, treating any PDF error as "cannot be opened".
@@ -542,6 +786,16 @@ internal static class CrossReferenceRepair
     private sealed class ScanState
     {
         /// <summary>
+        ///     The notes recorded so far, at most <see cref="MaxRepairNotes"/>.
+        /// </summary>
+        private readonly List<string> _notes = [];
+
+        /// <summary>
+        ///     The number of replacements seen, including those beyond the note cap.
+        /// </summary>
+        private int _replacements;
+
+        /// <summary>
         ///     Gets the newest location of each object number.
         /// </summary>
         public Dictionary<int, CrossReferenceEntry> Entries { get; } = [];
@@ -560,5 +814,35 @@ internal static class CrossReferenceRepair
         ///     Gets the object streams found, in file order.
         /// </summary>
         public List<PdfObjectId> ObjectStreams { get; } = [];
+
+        /// <summary>
+        ///     Records that a later definition replaced an earlier one of the same object number.
+        /// </summary>
+        /// <param name="number">The object number.</param>
+        /// <param name="earlier">The offset of the replaced definition.</param>
+        /// <param name="later">The offset of the replacing definition.</param>
+        public void NoteReplacement(int number, long earlier, long later)
+        {
+            _replacements++;
+            if (_notes.Count < MaxRepairNotes)
+            {
+                _notes.Add($"Object {number} at offset {earlier} was defined again at offset {later}; the later definition replaces it.");
+            }
+        }
+
+        /// <summary>
+        ///     Gets the repair notes: the recorded replacements, then a summary of those beyond the cap.
+        /// </summary>
+        /// <returns>The notes in file order.</returns>
+        public IReadOnlyList<string> GetNotes()
+        {
+            var notes = new List<string>(_notes);
+            if (_replacements > _notes.Count)
+            {
+                notes.Add($"{_replacements - _notes.Count} more objects were defined again; the later definitions replace the earlier ones.");
+            }
+
+            return notes;
+        }
     }
 }
