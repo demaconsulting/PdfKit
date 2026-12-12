@@ -36,14 +36,16 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/CrossReferenceReader.cs`,
   - `ObjectStreamIds` — filled only by repair;
   - `OffsetBase` — the correction added to every offset recorded in the file (the header position when the file's
     offsets count from the header, otherwise 0; always 0 for a repaired table).
-- **Constants** — `MaxEntriesPerSection` (8,388,608) and `HeaderSearchLength` (1024).
+- **Constants** — `MaxEntriesPerSection` (8,388,608, the default of the entry limit) and `HeaderSearchLength` (1024).
 
 All offsets in the data model are physical offsets in the file data, already corrected for junk before the header;
 `OffsetBase` records the correction so that an incremental update can write its own offsets in the file's convention.
 
 #### Key Methods
 
-**Read(data)**: reads the cross-reference data.
+**Read(data, maxEntriesPerSection)**: reads the cross-reference data; the limit on the entries of one section is the
+optional second parameter, `MaxEntriesPerSection` by default, and the object store passes the document's limit (see
+*PdfOpenOptions*).
 
 - *Algorithm*:
   1. Find the last standalone `startxref` and its integer.
@@ -70,7 +72,8 @@ the `endstream` search.
 - `/W` must hold three widths from 0 to 8 with a positive sum.
 - The ranges come from `/Index` pairs, or from 0 to `/Size`. Every object number of a range must lie between 0 and
   `int.MaxValue`, checked by comparison without adding the start and count so that huge values cannot wrap around.
-  Their total must not exceed `MaxEntriesPerSection`, and the data must hold them all.
+  Their total must not exceed the entry limit (`MaxEntriesPerSection` unless the caller passed another), and the data
+  must hold them all. A classic table is held to the same limit as entries are added.
 - Rows are big-endian fields; a missing type field means type 1. Type 0 is free and type 1 is in use (offset 0 is
   free). Type 2 is compressed, and any other type is free, as the standard requires.
 

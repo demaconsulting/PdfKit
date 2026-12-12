@@ -100,6 +100,16 @@ sections:
                   - CrossReferenceReader_Read_MalformedStream_ThrowsPdfFormatException
                   - CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException
 
+              - id: PdfKitCore-CrossReferenceReader-EntryLimit
+                title: >-
+                  The CrossReferenceReader unit shall accept a limit on the entries of one section, 8,388,608 by
+                  default, reading a classic table or a cross-reference stream with as many entries as the limit and
+                  reporting one with more as malformed input.
+                justification: |
+                  The object store passes the limit the host chose, so a large valid document with more objects than
+                  the default can be read from its own cross-reference data instead of being repaired.
+                tests:
+                  - CrossReferenceReader_Read_EntryLimitParameter_RefusesOnlyBeyondLimit
               - id: PdfKitCore-CrossReferenceReader-OffsetBase
                 title: >-
                   The CrossReferenceReader unit shall report the correction it added to the file's offsets: the number

@@ -41,6 +41,8 @@ N/A - standard test environment.
   with more object streams than the cache holds loads every object with one decode of each stream.
 - Once the object stream decodes of a document reach the decode limit, a load that needs a further decode is refused
   with `PdfFormatException` naming the resource limit, permanently, while the cached stream still serves its objects.
+- A set of limits chosen by the caller applies to the document: the limit on one object stream, and the limit on the
+  entries of a cross-reference section (a table beyond it is rebuilt by repair); negative limits are refused.
 - The values parsed for a document stay within the value budget; an object beyond it is refused with a message naming
   the resource limit, and its units are returned.
 - Missing or misleading cross-reference data is rebuilt, including compressed objects; files without a catalog are
@@ -148,6 +150,13 @@ streams load identically with the default budget and with a zero budget; only th
 streams, decoding each once, while the zero budget decodes a stream again for each object, which counts against the
 decode limit; a negative budget is refused. This scenario is tested by
 `ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_LoadsWithoutCaching`.
+
+**ObjectStore_Open_LimitsSet_StreamSizeAndSectionEntriesApply** (boundary): the default set of limits is the documented
+one (512 MiB, 4 GiB, 16 Mi units, 512 MiB, 8,388,608 entries); with the limit on one object stream one byte below the
+stream's decoded size its objects are refused and with the limit equal to the size they load; with an entry limit
+below the entries of the cross-reference stream the table is rebuilt (the store reports repair) and still loads the
+compressed object; negative limits are refused. This scenario is tested by
+`ObjectStore_Open_LimitsSet_StreamSizeAndSectionEntriesApply`.
 
 **ObjectStore_GetObject_ObjectStreamsBeyondCacheBudget_KeepsMostRecentlyUsedStream** (boundary): with a cache that
 holds only one of two object streams and a decode limit of exactly one decode of each, an object of the first stream

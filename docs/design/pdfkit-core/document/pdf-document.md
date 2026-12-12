@@ -121,13 +121,28 @@ keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitRea
 `Issues`.
 
 **Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
-**Open(Stream, ...)** (options overloads, all additive): each rejects null options, calls the matching overload
-without options, and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages` before returning, so `Issues` is
+**Open(Stream, ...)** (options overloads, all additive): each rejects null options, opens the data like the matching
+overload without options but with the limits of the options (see below), and when `PdfOpenOptions.ValidatePages` is set
+calls `ValidatePages` before returning, so `Issues` is
 complete at once. The `Stream` overload also honors `PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the other
 overloads ignore it, since they already read their data without a further copy. There are no two-argument overloads with
 options: `Open(path, null)` would become ambiguous with the existing `Open(string, string?)`. The first release has
 only the overloads with an optional password, so no call shape of it binds to a three-argument overload, and a test
 compiles every first-release call shape.
+
+**Resource limits (`PdfOpenOptions`).** The record holds the document-level object-model limits, each an `init` property
+whose setter validates the documented range and throws `ArgumentOutOfRangeException`; the defaults are the values of the
+library, so the overloads without options and options that set none behave as before. `MaxParsedValues` (16,777,216
+units; 1 to 1,073,741,824), `MaxObjectStreamCacheBytes` (512 MiB; 0 to 16 GiB), `MaxDecodedObjectStreamBytes` (4 GiB; 0
+to 256 GiB), `MaxObjectStreamBytes` (512 MiB; 1 to 2,000,000,000), and `MaxCrossReferenceEntries` (8,388,608; 1 to
+67,108,864). The maximums are what the library can honor safely: the decoded data of one stream is held in one array,
+and the budgets stay bounded so that a mistaken value cannot ask for unbounded memory. Internally every options overload
+calls the private `OpenWithLimits(data, password, limits)`, the body the plain `Open(ReadOnlyMemory&lt;byte&gt;)` also
+uses with `ObjectStore.Limits.Default`, so the path, array, memory, and stream overloads apply the limits alike;
+`CopyToMemory` is the stream copy of `Open(Stream)`. The nesting depth of arrays and dictionaries (64), the depth of
+nested loads (32), and the limits of the individual readers (forms, optional content, structure, and so on) stay fixed:
+they bound the stack or are not document-level, and the content limits are chosen per call. A limit that is exceeded is
+the store's `PdfFormatException`, except an entry limit, which makes the store repair the table.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary

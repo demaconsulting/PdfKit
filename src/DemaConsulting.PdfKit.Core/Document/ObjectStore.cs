@@ -56,7 +56,9 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="MaxParsedValues"/> values per document: the values of every cached object and the header
 ///         entries of every cached object stream stay charged (an evicted stream's header entries are returned),
 ///         the values of a failed load are returned, and parsing beyond the budget fails with
-///         <see cref="PdfFormatException"/>. The store is not thread-safe.
+///         <see cref="PdfFormatException"/>. The limits are <see cref="Limits"/>, whose <see cref="Limits.Default"/> is
+///         what the host gets unless it chooses others with <see cref="PdfOpenOptions"/>. The store is not
+///         thread-safe.
 ///     </para>
 /// </remarks>
 internal sealed class ObjectStore : IPdfObjectResolver
@@ -100,6 +102,18 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     (16 Mi units of about 50 bytes, roughly 0.8 to 0.9 GiB of parsed objects).
     /// </summary>
     public const long MaxParsedValues = ObjectParser.MaxParsedValues;
+
+    /// <summary>
+    ///     The default limit on the decoded size of one object stream: 512 MiB, the same as the decoded size limit
+    ///     of one stream.
+    /// </summary>
+    public const long MaxObjectStreamBytes = PdfStream.MaxDecodedBytes;
+
+    /// <summary>
+    ///     The default limit on the entries of one cross-reference section:
+    ///     <see cref="CrossReferenceReader.MaxEntriesPerSection"/> (8,388,608).
+    /// </summary>
+    public const int MaxCrossReferenceEntries = CrossReferenceReader.MaxEntriesPerSection;
 
     /// <summary>
     ///     The complete file data.
@@ -148,6 +162,11 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     The largest total decoded size of the object streams kept in the cache.
     /// </summary>
     private readonly long _maxObjectStreamCacheBytes;
+
+    /// <summary>
+    ///     The largest decoded size of one object stream.
+    /// </summary>
+    private readonly long _maxObjectStreamBytes;
 
     /// <summary>
     ///     The largest number of values parsed for the document.
@@ -209,11 +228,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="data">The complete file data.</param>
     /// <param name="table">The cross-reference table read or rebuilt from the data.</param>
     /// <param name="password">The password; null for the empty password.</param>
-    /// <param name="maxObjectStreamCacheBytes">The largest total decoded size of the cached object streams.</param>
+    /// <param name="limits">The resource limits of the document.</param>
     /// <param name="decodes">
     ///     The decoded object stream bytes allowed and used for the document, shared by every store set up for it.
     /// </param>
-    /// <param name="maxParsedValues">The largest number of values parsed for the document.</param>
     /// <exception cref="PdfFormatException">Thrown when the encryption dictionary is malformed.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the encryption is not supported.</exception>
@@ -221,16 +239,16 @@ internal sealed class ObjectStore : IPdfObjectResolver
         ReadOnlyMemory<byte> data,
         CrossReferenceTable table,
         string? password,
-        long maxObjectStreamCacheBytes,
-        DecodeAllowance decodes,
-        long maxParsedValues)
+        Limits limits,
+        DecodeAllowance decodes)
     {
         _data = data;
         _table = table;
-        _maxObjectStreamCacheBytes = maxObjectStreamCacheBytes;
+        _maxObjectStreamCacheBytes = limits.CacheBytes;
+        _maxObjectStreamBytes = limits.StreamBytes;
         _decodes = decodes;
-        _maxParsedValues = maxParsedValues;
-        _values = new ObjectParser.ValueBudget(maxParsedValues);
+        _maxParsedValues = limits.ParsedValueLimit;
+        _values = new ObjectParser.ValueBudget(limits.ParsedValueLimit);
 
         // Create the security handler; the objects it loads meanwhile are read without decryption, so only
         // the encryption dictionary (stored in the clear) may stay cached afterwards
@@ -378,18 +396,15 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
     public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password) =>
-        Open(data, password, MaxObjectStreamCacheBytes, MaxDecodedObjectStreamBytes, MaxParsedValues);
+        Open(data, password, Limits.Default);
 
     /// <summary>
-    ///     Opens the objects of a file with chosen resource limits.
+    ///     Opens the objects of a file with chosen object stream cache, decode, and parsed-value limits and the
+    ///     default limits otherwise.
     /// </summary>
     /// <remarks>
-    ///     The cross-reference data is read first. When reading fails, or the data does not lead to a catalog
-    ///     dictionary, the table is rebuilt by scanning the file, and the store is set up again from the rebuilt
-    ///     table; both stores share one decode allowance, so the decode limit covers all the decoding done for
-    ///     the document. Password and unsupported-encryption errors are reported at once, because repair cannot
-    ///     help. The limits are those of the library in normal use; tests pass smaller ones to exercise them with
-    ///     small files.
+    ///     The limits are those of the library in normal use; tests pass smaller ones to exercise them with small
+    ///     files.
     /// </remarks>
     /// <param name="data">The complete file data.</param>
     /// <param name="password">The password; null for the empty password.</param>
@@ -417,15 +432,50 @@ internal sealed class ObjectStore : IPdfObjectResolver
         string? password,
         long maxObjectStreamCacheBytes,
         long maxDecodedObjectStreamBytes,
-        long maxParsedValues)
+        long maxParsedValues) =>
+        Open(
+            data,
+            password,
+            Limits.Default with
+            {
+                CacheBytes = maxObjectStreamCacheBytes,
+                TotalDecodeBytes = maxDecodedObjectStreamBytes,
+                ParsedValueLimit = maxParsedValues,
+            });
+
+    /// <summary>
+    ///     Opens the objects of a file with chosen resource limits.
+    /// </summary>
+    /// <remarks>
+    ///     The cross-reference data is read first. When reading fails, or the data does not lead to a catalog
+    ///     dictionary, the table is rebuilt by scanning the file, and the store is set up again from the rebuilt
+    ///     table; both stores share one decode allowance, so the decode limit covers all the decoding done for
+    ///     the document. Password and unsupported-encryption errors are reported at once, because repair cannot
+    ///     help. A cross-reference section that defines more than <see cref="Limits.SectionEntries"/>
+    ///     entries is unreadable and is repaired like any other damaged table.
+    /// </remarks>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="password">The password; null for the empty password.</param>
+    /// <param name="limits">The resource limits; none may be negative, and the entry limit must be positive.</param>
+    /// <returns>The store, with its catalog found.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit is negative.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when neither the cross-reference data nor a scan of the file leads to a catalog dictionary, or
+    ///     the encryption dictionary is malformed.
+    /// </exception>
+    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
+    public static ObjectStore Open(ReadOnlyMemory<byte> data, string? password, Limits limits)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxObjectStreamCacheBytes);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxDecodedObjectStreamBytes);
-        ArgumentOutOfRangeException.ThrowIfNegative(maxParsedValues);
-        var decodes = new DecodeAllowance(maxDecodedObjectStreamBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.CacheBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.TotalDecodeBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.ParsedValueLimit);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.StreamBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(limits.SectionEntries);
+        var decodes = new DecodeAllowance(limits.TotalDecodeBytes);
 
         // Use the file's own cross-reference data when it reads and leads to a catalog
-        var table = TryReadTable(data);
+        var table = TryReadTable(data, limits.SectionEntries);
         if (table is not null)
         {
             try
@@ -435,14 +485,14 @@ internal sealed class ObjectStore : IPdfObjectResolver
                 var (scan, overrules) = JudgeEncryptedTable(data, table);
                 if (overrules)
                 {
-                    var plain = TryOpenScanned(data, scan!, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+                    var plain = TryOpenScanned(data, scan!, password, limits, decodes);
                     if (plain is not null)
                     {
                         return plain;
                     }
                 }
 
-                var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+                var store = new ObjectStore(data, table, password, limits, decodes);
                 store.NoteScan(scan, overrules);
                 if (store.TryFindCatalog())
                 {
@@ -457,13 +507,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         }
 
         // Rebuild the table by scanning the file
-        var repaired = new ObjectStore(
-            data,
-            CrossReferenceRepair.Scan(data),
-            password,
-            maxObjectStreamCacheBytes,
-            decodes,
-            maxParsedValues);
+        var repaired = new ObjectStore(data, CrossReferenceRepair.Scan(data), password, limits, decodes);
         return repaired.TryFindCatalog()
             ? repaired
             : throw new PdfFormatException("The document has no catalog dictionary.");
@@ -587,12 +631,13 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     Reads the cross-reference data of the file.
     /// </summary>
     /// <param name="data">The complete file data.</param>
+    /// <param name="maxEntriesPerSection">The largest number of entries one section may define.</param>
     /// <returns>The table, or <see langword="null"/> when the data is missing or malformed.</returns>
-    private static CrossReferenceTable? TryReadTable(ReadOnlyMemory<byte> data)
+    private static CrossReferenceTable? TryReadTable(ReadOnlyMemory<byte> data, int maxEntriesPerSection)
     {
         try
         {
-            return CrossReferenceReader.Read(data);
+            return CrossReferenceReader.Read(data, maxEntriesPerSection);
         }
         catch (Exception exception) when (exception is PdfException || IsUnexpectedFailure(exception))
         {
@@ -701,9 +746,8 @@ internal sealed class ObjectStore : IPdfObjectResolver
     /// <param name="data">The complete file data.</param>
     /// <param name="scan">The scanned table.</param>
     /// <param name="password">The password; null for the empty password.</param>
-    /// <param name="maxObjectStreamCacheBytes">The largest total decoded size of the cached object streams.</param>
+    /// <param name="limits">The resource limits of the document.</param>
     /// <param name="decodes">The decode allowance of the document.</param>
-    /// <param name="maxParsedValues">The largest number of values parsed for the document.</param>
     /// <returns>The store, or <see langword="null"/> when the scan's table does not lead to a catalog.</returns>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
@@ -711,13 +755,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
         ReadOnlyMemory<byte> data,
         CrossReferenceTable scan,
         string? password,
-        long maxObjectStreamCacheBytes,
-        DecodeAllowance decodes,
-        long maxParsedValues)
+        Limits limits,
+        DecodeAllowance decodes)
     {
         try
         {
-            var store = new ObjectStore(data, scan, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
+            var store = new ObjectStore(data, scan, password, limits, decodes);
             if (!store.TryFindCatalog())
             {
                 return null;
@@ -1144,7 +1187,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         PdfFormatException unexpected;
         try
         {
-            var reader = new ObjectStreamReader(id, stream, this, budget: _values);
+            var reader = new ObjectStreamReader(id, stream, this, _maxObjectStreamBytes, _values);
             _decodes.Used += reader.DecodedLength;
             return reader;
         }
@@ -1185,10 +1228,54 @@ internal sealed class ObjectStore : IPdfObjectResolver
         }
 
         _decodes.EnsureAvailable(id);
-        var reader = new ObjectStreamReader(id, stream, this, budget: _values);
+        var reader = new ObjectStreamReader(id, stream, this, _maxObjectStreamBytes, _values);
         _decodes.Used += reader.DecodedLength;
         _values.Charge(2L * reader.Count, null);
         return reader;
+    }
+
+    /// <summary>
+    ///     The resource limits of one document, which the host may raise or lower (see
+    ///     <see cref="PdfOpenOptions"/>); <see cref="Default"/> holds the values of the library in normal use.
+    /// </summary>
+    public readonly record struct Limits
+    {
+        /// <summary>
+        ///     Gets the limits of the library in normal use.
+        /// </summary>
+        public static Limits Default { get; } = new()
+        {
+            CacheBytes = ObjectStore.MaxObjectStreamCacheBytes,
+            TotalDecodeBytes = ObjectStore.MaxDecodedObjectStreamBytes,
+            ParsedValueLimit = ObjectStore.MaxParsedValues,
+            StreamBytes = ObjectStore.MaxObjectStreamBytes,
+            SectionEntries = ObjectStore.MaxCrossReferenceEntries,
+        };
+
+        /// <summary>
+        ///     Gets the largest total decoded size of the object streams kept in the cache.
+        /// </summary>
+        public long CacheBytes { get; init; }
+
+        /// <summary>
+        ///     Gets the total decoded size of object stream decodes after which no further object stream is decoded.
+        /// </summary>
+        public long TotalDecodeBytes { get; init; }
+
+        /// <summary>
+        ///     Gets the largest number of values parsed for the document.
+        /// </summary>
+        public long ParsedValueLimit { get; init; }
+
+        /// <summary>
+        ///     Gets the largest decoded size of one object stream.
+        /// </summary>
+        public long StreamBytes { get; init; }
+
+        /// <summary>
+        ///     Gets the largest number of entries one cross-reference section may define.
+        /// </summary>
+        public int SectionEntries { get; init; }
     }
 
     /// <summary>

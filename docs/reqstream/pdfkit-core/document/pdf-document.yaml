@@ -517,6 +517,24 @@ sections:
                   - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
                   - PdfDocument_Open_BetaOneCallShapes_StillBind
 
+              - id: PdfKitCore-PdfDocument-OpenLimits
+                title: >-
+                  The PdfDocument unit shall let the open options choose the document-level resource limits (the
+                  parsed-value budget, the object stream cache budget, the total object stream decode limit, the
+                  decoded size limit of one object stream, and the limit on the entries of a cross-reference section),
+                  with the limits of the library as defaults, a documented range for each that is validated when the
+                  option is set, and the chosen limits applied by every overload that takes options.
+                justification: |
+                  A host that accepts large, trusted documents needs to open files that exceed the fixed limits, and a
+                  host that reads untrusted documents needs to tighten them, instead of pre-rejecting files; the
+                  defaults keep the behavior of documents opened without options exactly as before, and the maximums
+                  keep a mistaken value from asking for unbounded memory.
+                tests:
+                  - PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits
+                  - PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException
+                  - PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens
+                  - PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens
+                  - PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded
               - id: PdfKitCore-PdfDocument-OptionalContent
                 title: >-
                   The PdfDocument unit shall give the optional content of the document, read from the catalog's

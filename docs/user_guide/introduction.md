@@ -379,7 +379,47 @@ same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The options are 
 pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*), and
 `ShareMemoryStreamBuffer`, described above, which only the `Stream` overload uses. Both default to `false`. There is no
 overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
-their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`.
+their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`. The
+options also choose the document's resource limits, described next.
+
+### Choosing the Resource Limits of a Document
+
+Opening and reading a document spends memory and time on its object model, and the library bounds that spend so that a
+small hostile file cannot exhaust either. The bounds are the defaults of five limits in `PdfOpenOptions`; a host that
+accepts large documents it trusts can raise them, and a host that reads untrusted files can lower them, instead of
+rejecting files before it opens them:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+// A very large, trusted catalog: allow 64 Mi values and more than the default number of objects
+var options = new PdfOpenOptions
+{
+    MaxParsedValues = 64L * 1024 * 1024,
+    MaxCrossReferenceEntries = 16_000_000,
+};
+using var large = PdfDocument.Open("catalog.pdf", password: null, options);
+
+// An untrusted upload: a smaller budget than the default
+using var upload = PdfDocument.Open("upload.pdf", password: null, new PdfOpenOptions { MaxParsedValues = 1_000_000 });
+```
+
+| Option | Default | Valid range | What it limits |
+| --- | --- | --- | --- |
+| `MaxParsedValues` | 16,777,216 | 1 to 1,073,741,824 | Values the document's objects hold, in units of about 50 bytes; beyond it an object is refused |
+| `MaxObjectStreamCacheBytes` | 536,870,912 (512 MiB) | 0 to 17,179,869,184 (16 GiB) | Decoded object streams kept in memory (least recently used evicted); 0 keeps none |
+| `MaxDecodedObjectStreamBytes` | 4,294,967,296 (4 GiB) | 0 to 274,877,906,944 (256 GiB) | Total decoded size of all object stream decodes for the document; beyond it no further object stream is decoded |
+| `MaxObjectStreamBytes` | 536,870,912 (512 MiB) | 1 to 2,000,000,000 | Decoded size of one object stream |
+| `MaxCrossReferenceEntries` | 8,388,608 | 1 to 67,108,864 | Entries one cross-reference section may define; a larger section is unreadable, so the document is repaired by scanning |
+
+Each limit is checked when you set it: a value outside its range throws `ArgumentOutOfRangeException` from the
+initializer, and the maximums are the largest values the library supports. The defaults are the limits of earlier
+releases, so a document opened without options, or with options that set none, behaves exactly as before. A document
+that exceeds a limit fails with a `PdfFormatException` whose message names the library's resource limit, except an
+entry limit, which makes the library rebuild the cross-reference table (`IsRepaired` is then `true`). Raising a limit
+raises the memory a document can use: each parsed-value unit is about 50 bytes, so the default allows roughly 0.8 to
+0.9 GiB of parsed objects. The limits cover the object model only; the content of a page is limited by the arguments
+and options of the content methods (see *Content Operations*), and the depth of nesting is fixed.
 
 ## Pages
 
@@ -4678,18 +4718,18 @@ values, nesting deeper than 64 levels, a name holding a NUL byte, or a stream st
 every reachable object, so an object that cannot be read from the original file makes it throw `PdfFormatException`
 rather than silently leave the object out.
 
-Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects
-parsed for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand
-into gigabytes of objects. That is room for about 300,000 typical objects, such as page and annotation dictionaries:
-a 12,000-page document with ten links on every page uses about half of it. Decoded object streams are cached up to
-512 MiB, keeping the most recently used ones, and the object stream decoding for one document is limited to 4 GiB
-in total, so a file cannot make the reader decode the same large streams again and again. A document that needs more
-than these limits allow fails with a `PdfFormatException` whose message names the library's resource limit; this
-can happen to a very large valid document as well as to a hostile one. The limits are fixed in this release and cannot
-be changed. Deeply nested structures and long chains of objects are cut off at fixed limits, and are also refused when
-the stack of the calling thread runs low, so they never overflow the stack, whatever the thread's stack size. On a
-thread with a very small stack (128 KB or less on 64-bit platforms), even ordinary nesting is refused, so read
-documents on threads with at least 256 KB of stack.
+Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects parsed
+for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand into
+gigabytes of objects. That is room for about 300,000 typical objects, such as page and annotation dictionaries: a
+12,000-page document with ten links on every page uses about half of it. Decoded object streams are cached up to 512
+MiB, keeping the most recently used ones, and the object stream decoding for one document is limited to 4 GiB in total,
+so a file cannot make the reader decode the same large streams again and again. A document that needs more than these
+limits allow fails with a `PdfFormatException` whose message names the library's resource limit; this can happen to a
+very large valid document as well as to a hostile one. The host chooses these limits per document with `PdfOpenOptions`
+(see *Choosing the Resource Limits of a Document*), and the numbers above are the defaults. Deeply nested structures and
+long chains of objects are cut off at fixed limits, and are also refused when the stack of the calling thread runs low,
+so they never overflow the stack, whatever the thread's stack size. On a thread with a very small stack (128 KB or less
+on 64-bit platforms), even ordinary nesting is refused, so read documents on threads with at least 256 KB of stack.
 
 ## Disposal and Thread Safety
 
@@ -4766,7 +4806,10 @@ new.
 - `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
   Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
-  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`).
+  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
+  the resource limits `long MaxParsedValues`, `long MaxObjectStreamCacheBytes`, `long MaxDecodedObjectStreamBytes`,
+  `long MaxObjectStreamBytes`, and `int MaxCrossReferenceEntries` (defaults and ranges in *Choosing the Resource Limits
+  of a Document*; each throws `ArgumentOutOfRangeException` when set outside its range).
 - `PdfPage AddPage(PdfRectangle mediaBox)` and `PdfPage InsertPage(int index, PdfRectangle mediaBox)`: add a blank
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.

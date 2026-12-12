@@ -544,6 +544,33 @@ public class CrossReferenceReaderTests
     }
 
     /// <summary>
+    ///     Proves that the limit on the entries of one section is a parameter of the reader: a classic table and a
+    ///     cross-reference stream with exactly as many entries as the limit are read, one more is refused, and the
+    ///     default allows the documented 8,388,608.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceReader_Read_EntryLimitParameter_RefusesOnlyBeyondLimit()
+    {
+        // Arrange: a classic table of three entries (the free head and two objects) and a stream of three entries
+        var classic = BuildSimpleFile(new PdfTestXrefOptions());
+        var stream = BuildManualStreamFile("/Type /XRef /Size 3 /W [1 1 1]", new byte[9]);
+
+        // Act: read each with a limit equal to its entries, and one entry below
+        var classicAtLimit = CrossReferenceReader.Read(classic, 3);
+        var streamAtLimit = CrossReferenceReader.Read(stream, 3);
+        var classicBelow = Assert.Throws<PdfFormatException>(() => CrossReferenceReader.Read(classic, 2));
+        var streamBelow = Assert.Throws<PdfFormatException>(() => CrossReferenceReader.Read(stream, 2));
+
+        // Assert: the limit decides, and the default is the documented one
+        Assert.Equal(3, classicAtLimit.Entries.Count);
+        Assert.Equal(3, streamAtLimit.Entries.Count);
+        Assert.Contains("too many entries", classicBelow.Message, StringComparison.Ordinal);
+        Assert.Contains("too many entries", streamBelow.Message, StringComparison.Ordinal);
+        Assert.Equal(8_388_608, CrossReferenceReader.MaxEntriesPerSection);
+        Assert.Equal(3, CrossReferenceReader.Read(classic).Entries.Count);
+    }
+
+    /// <summary>
     ///     Builds a well-formed two-object file with a classic table.
     /// </summary>
     /// <param name="options">The options for the table.</param>

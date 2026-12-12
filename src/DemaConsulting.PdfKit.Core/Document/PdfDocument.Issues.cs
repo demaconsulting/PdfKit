@@ -182,7 +182,8 @@ public sealed partial class PdfDocument
     public static PdfDocument Open(string path, string? password, PdfOpenOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Validate(Open(path, password), options);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return Validate(OpenWithLimits(new ReadOnlyMemory<byte>(File.ReadAllBytes(path)), password, options.GetLimits()), options);
     }
 
     /// <summary>
@@ -203,7 +204,8 @@ public sealed partial class PdfDocument
     public static PdfDocument Open(byte[] data, string? password, PdfOpenOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Validate(Open(data, password), options);
+        ArgumentNullException.ThrowIfNull(data);
+        return Validate(OpenWithLimits(new ReadOnlyMemory<byte>(data), password, options.GetLimits()), options);
     }
 
     /// <summary>
@@ -224,7 +226,7 @@ public sealed partial class PdfDocument
     public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password, PdfOpenOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return Validate(Open(data, password), options);
+        return Validate(OpenWithLimits(data, password, options.GetLimits()), options);
     }
 
     /// <summary>
@@ -269,11 +271,11 @@ public sealed partial class PdfDocument
             // Read from the current position to the end of the stream, in place
             var start = (int)Math.Min(memory.Position, memory.Length);
             return Validate(
-                Open(new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start), password),
+                OpenWithLimits(new ReadOnlyMemory<byte>(segment.Array!, segment.Offset + start, (int)memory.Length - start), password, options.GetLimits()),
                 options);
         }
 
-        return Validate(Open(stream, password), options);
+        return Validate(OpenWithLimits(CopyToMemory(stream), password, options.GetLimits()), options);
     }
 
     /// <summary>

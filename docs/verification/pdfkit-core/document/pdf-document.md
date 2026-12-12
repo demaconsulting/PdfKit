@@ -33,6 +33,10 @@ it; otherwise N/A - standard test environment.
   graphics states are shared across pages and page list rebuilds, and refused after disposal.
 - Every `Open` overload reads the document; the stream is read from its position and left open; the file is
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
+- The open options choose the document-level resource limits: the defaults are the library's limits, each limit's
+  documented range is validated (boundaries accepted, values beyond refused), and every overload that takes options
+  applies them; a document that exceeds a limit is refused (an exceeded entry limit repairs the table) and opens under
+  a higher limit or the default.
 - Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
   the header is tolerated; data without a valid header is refused with `PdfFormatException`.
 - Revisions match the builder's offsets and kinds and list the objects their sections define and free; a repaired
@@ -420,6 +424,28 @@ unambiguously and open the document. This scenario is tested by `PdfDocument_Ope
 `ValidatePages`), a growable memory stream is read in place (a change in its buffer is seen), with default options it
 is copied, the default of the option is false, and the stream stays open at its position. This scenario is tested by
 `PdfDocument_Open_ShareMemoryStreamBufferOption_SharesOnlyWhenSet`.
+
+**PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits**: the default options hold the documented limits (16,777,216
+values, 512 MiB, 4 GiB, 512 MiB, 8,388,608 entries), setting one limit leaves the others, and options with different
+limits are unequal. This scenario is tested by `PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits`.
+
+**PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException** (boundary, error path): for each of the five
+limits the smallest and the largest documented value are accepted, and one below and above them, and the extremes of
+`long`, throw `ArgumentOutOfRangeException` (five cases). This scenario is tested by
+`PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException`.
+
+**PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens** (boundary): a document whose catalog holds 1000 numbers is
+refused with `PdfFormatException` under a limit of 500 values, and opens under a limit of 5000 and under the default,
+from a path, an array, memory, and a stream (four cases). This scenario is tested by
+`PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens`.
+
+**PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens** (boundary): a document whose catalog is in an object stream
+opens with the defaults and with no cache, and is refused with a one-stream limit of 10 bytes and with a total decode
+limit of 0. This scenario is tested by `PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens`.
+
+**PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded** (boundary): a file whose table has four entries is
+repaired under an entry limit of 3, read from its table under a limit of 4 and under the default, and all three read the
+page. This scenario is tested by `PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded`.
 
 **PdfDocument_Issues_AfterSetObject_WalkedAgain**: replacing the page tree root discards the page list and the content
 check; the new tree's skipped kid is reported. This scenario is tested by
