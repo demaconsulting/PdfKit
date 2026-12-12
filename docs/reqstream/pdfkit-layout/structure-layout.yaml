@@ -178,7 +178,7 @@ sections:
             tests:
               - StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting
               - StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit
-              - StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExclude
+              - StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExcludeIt
               - StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags
               - StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable
               - StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion
