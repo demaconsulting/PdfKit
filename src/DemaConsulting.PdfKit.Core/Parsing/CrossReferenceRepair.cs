@@ -113,12 +113,9 @@ internal static class CrossReferenceRepair
             state.Entries,
             trailer,
             [],
-            isRepaired: true,
             state.ObjectStreams,
             catalogIds: catalogIds,
-            repairNotes: state.GetNotes(),
-            repairReplacements: state.GetReplacements(),
-            unrecordedReplacements: state.UnrecordedReplacements);
+            repair: new CrossReferenceTable.RepairDetails(state.GetNotes(), state.GetReplacements(), state.UnrecordedReplacements));
     }
 
     /// <summary>
@@ -175,12 +172,9 @@ internal static class CrossReferenceRepair
             entries,
             trailer,
             [],
-            isRepaired: true,
             table.ObjectStreamIds,
             catalogIds: table.CatalogIds,
-            repairNotes: table.RepairNotes,
-            repairReplacements: table.RepairReplacements,
-            unrecordedReplacements: table.UnrecordedReplacements);
+            repair: new CrossReferenceTable.RepairDetails(table.RepairNotes, table.RepairReplacements, table.UnrecordedReplacements));
     }
 
     /// <summary>
@@ -842,7 +836,7 @@ internal static class CrossReferenceRepair
         ///     Gets the structured replacements recorded, in file order, without those beyond the cap.
         /// </summary>
         /// <returns>The recorded replacements.</returns>
-        public IReadOnlyList<RepairReplacement> GetReplacements() => _records.ToList();
+        public List<RepairReplacement> GetReplacements() => [.. _records];
 
         /// <summary>
         ///     Gets the number of replacements seen beyond those recorded.
@@ -853,7 +847,7 @@ internal static class CrossReferenceRepair
         ///     Gets the repair notes: the recorded replacements, then a summary of those beyond the cap.
         /// </summary>
         /// <returns>The notes in file order.</returns>
-        public IReadOnlyList<string> GetNotes()
+        public List<string> GetNotes()
         {
             var notes = new List<string>(_notes);
             if (_replacements > _notes.Count)

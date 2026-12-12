@@ -176,11 +176,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _revisions = store.Sections
             .Select((section, index) => new PdfRevision(
                 index,
-                section.Offset,
-                section.IsStream,
-                section.HybridStreamOffset,
-                section.EndOffset,
-                section.Trailer,
+                section,
                 DefinedObjects(section),
                 section.Entries
                     .Where(entry => entry.Key != 0 && entry.Value.Type == CrossReferenceEntryType.Free)

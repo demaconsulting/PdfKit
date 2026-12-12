@@ -39,37 +39,45 @@ public sealed class PdfAppearance
     /// <param name="kind">The kind the appearance belongs to.</param>
     /// <param name="isFallback">Whether the appearance is the normal one standing in for the requested kind.</param>
     /// <param name="state">The appearance state the stream was selected by, or null.</param>
-    /// <param name="box">The form's bounding box.</param>
-    /// <param name="matrix">The form's matrix.</param>
-    /// <param name="rectangle">The annotation rectangle.</param>
-    /// <param name="fitMatrix">The matrix that fits the transformed box to the rectangle.</param>
-    /// <param name="formToPageMatrix">The product of the form's matrix and <paramref name="fitMatrix"/>.</param>
-    /// <param name="transformedBox">The bounding box after the form's matrix.</param>
+    /// <param name="geometry">The form's box and matrix, the annotation rectangle, and the matrices that fit one to the other.</param>
     internal PdfAppearance(
         PdfStream stream,
         PdfObjectId? streamId,
         PdfAppearanceKind kind,
         bool isFallback,
         string? state,
-        PdfRectangle box,
-        PdfMatrix matrix,
-        PdfRectangle rectangle,
-        PdfMatrix fitMatrix,
-        PdfMatrix formToPageMatrix,
-        PdfQuadrilateral transformedBox)
+        FitGeometry geometry)
     {
         Stream = stream;
         StreamId = streamId;
         Kind = kind;
         IsFallback = isFallback;
         State = state;
-        BBox = box;
-        Matrix = matrix;
-        Rectangle = rectangle;
-        FitMatrix = fitMatrix;
-        FormToPageMatrix = formToPageMatrix;
-        TransformedBox = transformedBox;
+        BBox = geometry.Box;
+        Matrix = geometry.Matrix;
+        Rectangle = geometry.Rectangle;
+        FitMatrix = geometry.FitMatrix;
+        FormToPageMatrix = geometry.FormToPageMatrix;
+        TransformedBox = geometry.TransformedBox;
     }
+
+    /// <summary>
+    ///     The geometry of an appearance: where the form's box lies after its matrix and how it is fitted to the
+    ///     annotation rectangle.
+    /// </summary>
+    /// <param name="Box">The form's bounding box.</param>
+    /// <param name="Matrix">The form's matrix.</param>
+    /// <param name="Rectangle">The annotation rectangle.</param>
+    /// <param name="FitMatrix">The matrix that fits the transformed box to the rectangle.</param>
+    /// <param name="FormToPageMatrix">The product of the form's matrix and <paramref name="FitMatrix"/>.</param>
+    /// <param name="TransformedBox">The bounding box after the form's matrix.</param>
+    internal readonly record struct FitGeometry(
+        PdfRectangle Box,
+        PdfMatrix Matrix,
+        PdfRectangle Rectangle,
+        PdfMatrix FitMatrix,
+        PdfMatrix FormToPageMatrix,
+        PdfQuadrilateral TransformedBox);
 
     /// <summary>
     ///     Gets the appearance stream: a form XObject, as stored in the document.

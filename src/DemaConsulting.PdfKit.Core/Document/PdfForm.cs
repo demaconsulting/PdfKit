@@ -112,12 +112,20 @@ public sealed partial class PdfForm
     /// <summary>
     ///     Guards the issue list, which page lookups can append to.
     /// </summary>
+#if NET9_0_OR_GREATER
+    private readonly Lock _issueLock = new();
+#else
     private readonly object _issueLock = new();
+#endif
 
     /// <summary>
     ///     Guards the lazily built lookup tables.
     /// </summary>
+#if NET9_0_OR_GREATER
+    private readonly Lock _lookupLock = new();
+#else
     private readonly object _lookupLock = new();
+#endif
 
     /// <summary>
     ///     The widgets by the identifier of their object.

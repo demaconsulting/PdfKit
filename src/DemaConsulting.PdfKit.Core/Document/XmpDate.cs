@@ -42,52 +42,11 @@ internal static class XmpDate
         long fraction = 0;
         var offset = TimeSpan.Zero;
 
-        // The date part: -MM and -DD
-        if (position < span.Length && span[position] == '-')
+        // The date part: -MM and -DD; the time part needs a date to the day: Thh:mm, :ss, .fraction, then the zone
+        if (!ReadDatePart(span, ref position, ref month, ref day) ||
+            (Consume(span, ref position, 'T') && !ReadTimePart(span, ref position, out hour, out minute, out second, out fraction, out offset)))
         {
-            position++;
-            if (!ReadNumber(span, ref position, 2, out month))
-            {
-                return false;
-            }
-
-            if (position < span.Length && span[position] == '-')
-            {
-                position++;
-                if (!ReadNumber(span, ref position, 2, out day))
-                {
-                    return false;
-                }
-            }
-        }
-
-        // The time part needs a date to the day: Thh:mm, :ss, .fraction, then the zone
-        if (position < span.Length && span[position] == 'T')
-        {
-            position++;
-            if (!ReadNumber(span, ref position, 2, out hour) || !Consume(span, ref position, ':') || !ReadNumber(span, ref position, 2, out minute))
-            {
-                return false;
-            }
-
-            if (position < span.Length && span[position] == ':')
-            {
-                position++;
-                if (!ReadNumber(span, ref position, 2, out second))
-                {
-                    return false;
-                }
-
-                if (position < span.Length && span[position] == '.' && !ReadFraction(span, ref position, out fraction))
-                {
-                    return false;
-                }
-            }
-
-            if (!ReadZone(span, ref position, out offset))
-            {
-                return false;
-            }
+            return false;
         }
 
         if (position != span.Length)
@@ -106,6 +65,74 @@ internal static class XmpDate
             value = default;
             return false;
         }
+    }
+
+    /// <summary>
+    ///     Reads the optional month and day of the date part.
+    /// </summary>
+    /// <param name="span">The text.</param>
+    /// <param name="position">The position after the year; moved past the fields that are read.</param>
+    /// <param name="month">Receives the month when it is present.</param>
+    /// <param name="day">Receives the day when it is present.</param>
+    /// <returns><see langword="false"/> when a field that starts is malformed.</returns>
+    private static bool ReadDatePart(ReadOnlySpan<char> span, ref int position, ref int month, ref int day)
+    {
+        if (!Consume(span, ref position, '-'))
+        {
+            return true;
+        }
+
+        if (!ReadNumber(span, ref position, 2, out month))
+        {
+            return false;
+        }
+
+        return !Consume(span, ref position, '-') || ReadNumber(span, ref position, 2, out day);
+    }
+
+    /// <summary>
+    ///     Reads the time part: the hour and minute, the optional second and fraction, and the optional zone.
+    /// </summary>
+    /// <param name="span">The text.</param>
+    /// <param name="position">The position after the <c>T</c>; moved past the time part.</param>
+    /// <param name="hour">Receives the hour.</param>
+    /// <param name="minute">Receives the minute.</param>
+    /// <param name="second">Receives the second; zero when absent.</param>
+    /// <param name="fraction">Receives the fraction of the second in ticks; zero when absent.</param>
+    /// <param name="offset">Receives the offset from UTC; zero when there is no zone designator.</param>
+    /// <returns><see langword="false"/> when the time part is malformed.</returns>
+    private static bool ReadTimePart(
+        ReadOnlySpan<char> span,
+        ref int position,
+        out int hour,
+        out int minute,
+        out int second,
+        out long fraction,
+        out TimeSpan offset)
+    {
+        second = 0;
+        fraction = 0;
+        minute = 0;
+        offset = TimeSpan.Zero;
+        if (!ReadNumber(span, ref position, 2, out hour) || !Consume(span, ref position, ':') || !ReadNumber(span, ref position, 2, out minute))
+        {
+            return false;
+        }
+
+        if (Consume(span, ref position, ':'))
+        {
+            if (!ReadNumber(span, ref position, 2, out second))
+            {
+                return false;
+            }
+
+            if (position < span.Length && span[position] == '.' && !ReadFraction(span, ref position, out fraction))
+            {
+                return false;
+            }
+        }
+
+        return ReadZone(span, ref position, out offset);
     }
 
     /// <summary>

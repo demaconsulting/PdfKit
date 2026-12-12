@@ -100,7 +100,7 @@ internal sealed partial class PageFeatureEditor
     /// <param name="sourceRoots">The identities of the fields in the source form's <c>/Fields</c>.</param>
     /// <param name="roots">The top-level target fields made so far; the roots of this copy are added.</param>
     /// <returns>The field nodes made for this copy, so the caller can finish the generated parents.</returns>
-    private IEnumerable<FieldNode> AttachOccurrenceWidgets(
+    private List<FieldNode> AttachOccurrenceWidgets(
         ObjectImporter.ImportedPage occurrence,
         HashSet<PdfObjectId> sourceRoots,
         List<FieldNode> roots)
@@ -109,22 +109,47 @@ internal sealed partial class PageFeatureEditor
         var page = _source.Pages.FirstOrDefault(candidate => candidate.ObjectId == occurrence.Source);
         if (page is null || _source.Resolve(page.Dictionary.Get(PdfName.Annots)) is not PdfArray annotations)
         {
-            return nodes.Values;
+            return [];
         }
 
-        foreach (var entry in annotations)
+        var widgets = annotations
+            .OfType<PdfReference>()
+            .Select(annotation => ReadOccurrenceWidget(occurrence, annotation))
+            .OfType<OccurrenceWidget>();
+        foreach (var widget in widgets)
         {
-            if (entry is PdfReference annotation &&
-                occurrence.Annotations.TryGetValue(annotation.Id, out var copy) &&
-                _source.Resolve(annotation) is PdfDictionary dictionary &&
-                _source.Resolve(dictionary.Get(PdfName.Subtype)) is PdfName subtype && subtype == WidgetSubtype &&
-                _target.Resolve(copy) is PdfDictionary copyDictionary)
-            {
-                AttachWidget(annotation.Id, dictionary, new FieldNode(copy, copyDictionary), sourceRoots, nodes, roots);
-            }
+            AttachWidget(widget.SourceId, widget.Source, widget.Node, sourceRoots, nodes, roots);
         }
 
-        return nodes.Values;
+        return [.. nodes.Values];
+    }
+
+    /// <summary>
+    ///     A widget annotation of a source page and the target field node made for its imported copy.
+    /// </summary>
+    /// <param name="SourceId">The identity of the widget in the source.</param>
+    /// <param name="Source">The widget dictionary in the source.</param>
+    /// <param name="Node">The target field node of the imported copy.</param>
+    private sealed record OccurrenceWidget(PdfObjectId SourceId, PdfDictionary Source, FieldNode Node);
+
+    /// <summary>
+    ///     Reads an annotation of a source page as a widget with an imported copy.
+    /// </summary>
+    /// <param name="occurrence">The imported copy of the source page.</param>
+    /// <param name="annotation">The annotation reference in the page's <c>/Annots</c>.</param>
+    /// <returns>The widget; null when the annotation is not a widget with an imported copy.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when a document has been disposed.</exception>
+    private OccurrenceWidget? ReadOccurrenceWidget(ObjectImporter.ImportedPage occurrence, PdfReference annotation)
+    {
+        if (!occurrence.Annotations.TryGetValue(annotation.Id, out var copy) ||
+            _source.Resolve(annotation) is not PdfDictionary dictionary ||
+            _source.Resolve(dictionary.Get(PdfName.Subtype)) is not PdfName subtype || subtype != WidgetSubtype ||
+            _target.Resolve(copy) is not PdfDictionary copyDictionary)
+        {
+            return null;
+        }
+
+        return new OccurrenceWidget(annotation.Id, dictionary, new FieldNode(copy, copyDictionary));
     }
 
     /// <summary>

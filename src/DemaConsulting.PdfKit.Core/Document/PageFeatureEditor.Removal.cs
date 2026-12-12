@@ -234,12 +234,14 @@ internal sealed partial class PageFeatureEditor
         bookkeeper.RemoveOwner(page);
         if (document.Resolve(page.Get(PdfName.Annots)) is PdfArray annotations)
         {
-            foreach (var annotation in annotations)
+            var structParentKeys = annotations
+                .Select(annotation => document.Resolve(annotation))
+                .OfType<PdfDictionary>()
+                .Select(dictionary => dictionary.Get(PdfName.StructParent))
+                .OfType<PdfInteger>();
+            foreach (var key in structParentKeys)
             {
-                if (document.Resolve(annotation) is PdfDictionary dictionary && dictionary.Get(PdfName.StructParent) is PdfInteger key)
-                {
-                    bookkeeper.RemoveKey(key.Value);
-                }
+                bookkeeper.RemoveKey(key.Value);
             }
         }
     }

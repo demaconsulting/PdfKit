@@ -134,7 +134,7 @@ public readonly record struct PdfRectangle
     ///     compact; other coordinates are written as reals.
     /// </remarks>
     /// <returns>A new array of four numbers.</returns>
-    internal PdfArray ToPdfArray() => new([Number(Left), Number(Bottom), Number(Right), Number(Top)]);
+    internal PdfArray ToPdfArray() => [Number(Left), Number(Bottom), Number(Right), Number(Top)];
 
     /// <summary>
     ///     Creates the PDF number for a coordinate: an integer when the coordinate is whole, otherwise a real.

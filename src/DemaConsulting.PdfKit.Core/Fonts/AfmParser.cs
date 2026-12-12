@@ -251,9 +251,8 @@ internal static class AfmParser
             string? name = null;
 
             // Each semicolon-separated item is a key and its values; only the code, width, and name are kept
-            foreach (var item in line.Split(';'))
+            foreach (var tokens in line.Split(';').Select(Tokens))
             {
-                var tokens = Tokens(item);
                 if (tokens.Length < 2)
                 {
                     continue;

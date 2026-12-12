@@ -233,14 +233,10 @@ internal sealed partial class PageFeatureEditor
         }
 
         // Build the kept items bottom-up, so an item is created only when it stays
-        var built = new List<(PdfReference Reference, PdfDictionary Dictionary)>();
-        foreach (var item in ReadSiblings(sourceRoot.Get(PdfName.First), _source, ref _outlineBudget))
-        {
-            if (BuildOutlineItem(item.Dictionary, 1) is { } kept)
-            {
-                built.Add(kept);
-            }
-        }
+        var built = ReadSiblings(sourceRoot.Get(PdfName.First), _source, ref _outlineBudget)
+            .Select(item => BuildOutlineItem(item.Dictionary, 1))
+            .OfType<(PdfReference Reference, PdfDictionary Dictionary)>()
+            .ToList();
 
         if (built.Count == 0)
         {
@@ -295,14 +291,10 @@ internal sealed partial class PageFeatureEditor
             return null;
         }
 
-        var kids = new List<(PdfReference Reference, PdfDictionary Dictionary)>();
-        foreach (var child in ReadSiblings(source.Get(PdfName.First), _source, ref _outlineBudget))
-        {
-            if (BuildOutlineItem(child.Dictionary, depth + 1) is { } kept)
-            {
-                kids.Add(kept);
-            }
-        }
+        var kids = ReadSiblings(source.Get(PdfName.First), _source, ref _outlineBudget)
+            .Select(child => BuildOutlineItem(child.Dictionary, depth + 1))
+            .OfType<(PdfReference Reference, PdfDictionary Dictionary)>()
+            .ToList();
 
         var (disposition, destination) = Classify(source);
         if (disposition == Disposition.Dead && kids.Count == 0)
@@ -315,12 +307,12 @@ internal sealed partial class PageFeatureEditor
         {
             [PdfName.Title] = _source.Resolve(source.Get(PdfName.Title)) as PdfString ?? PdfString.FromText(string.Empty),
         };
-        foreach (var key in new[] { new PdfName("C"), new PdfName("F") })
+        var copiedEntries = new[] { new PdfName("C"), new PdfName("F") }
+            .Select(key => (Key: key, Value: source.Get(key)))
+            .Where(entry => entry.Value is { } value && _source.Resolve(value) is not PdfNull);
+        foreach (var (key, value) in copiedEntries)
         {
-            if (source.Get(key) is { } value && _source.Resolve(value) is not PdfNull)
-            {
-                item[key] = _importer.CopyValue(value);
-            }
+            item[key] = _importer.CopyValue(value!);
         }
 
         if (disposition == Disposition.Page)

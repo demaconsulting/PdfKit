@@ -91,7 +91,11 @@ public sealed partial class PdfPageLabels : IReadOnlyList<PdfPageLabelRange>
     /// <summary>
     ///     Guards <see cref="_reverse"/>.
     /// </summary>
+#if NET9_0_OR_GREATER
+    private readonly Lock _lock = new();
+#else
     private readonly object _lock = new();
+#endif
 
     /// <summary>
     ///     The document, which gives the number of pages.

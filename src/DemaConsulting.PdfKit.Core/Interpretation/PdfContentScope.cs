@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using DemaConsulting.PdfKit.Interpretation;
@@ -38,6 +39,8 @@ public sealed class PdfContentScope
     /// <param name="stream">The content stream, or null.</param>
     /// <param name="resources">The effective resources of the content, or null for none.</param>
     /// <param name="resolver">The document that resolves the content's references, or null for none.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "An internal constructor that takes the independent attributes of a content scope; grouping them would only add a type that the interpreter and tests build in the same way.")]
     internal PdfContentScope(
         PdfContentScopeKind kind,
         PdfContentScope? parent,
@@ -280,7 +283,7 @@ public sealed class PdfContentScope
             builder.Append(" > ");
         }
 
-        builder.Append(Kind.ToString());
+        builder.Append(Kind);
         if (ResourceName is not null)
         {
             builder.Append(' ').Append(ResourceName);

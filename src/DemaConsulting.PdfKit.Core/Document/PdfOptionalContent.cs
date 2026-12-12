@@ -151,7 +151,11 @@ public sealed partial class PdfOptionalContent
     /// <summary>
     ///     Guards the issue list, which evaluations append to.
     /// </summary>
+#if NET9_0_OR_GREATER
+    private readonly Lock _issueLock = new();
+#else
     private readonly object _issueLock = new();
+#endif
 
     /// <summary>
     ///     Whether the issue that says the issue budget is spent was added.
@@ -352,21 +356,17 @@ public sealed partial class PdfOptionalContent
             }
 
             // A group is on only when every category that states something says on; categories with no state keep it
-            bool? stated = null;
-            foreach (var category in entry.Categories)
-            {
-                var value = category switch
+            var known = entry.Categories
+                .Select(category => category switch
                 {
                     "View" => group.Usage.ViewState,
                     "Print" => group.Usage.PrintState,
                     "Export" => group.Usage.ExportState,
                     _ => null,
-                };
-                if (value is { } known)
-                {
-                    stated = (stated ?? true) && known;
-                }
-            }
+                })
+                .OfType<bool>()
+                .ToList();
+            bool? stated = known.Count == 0 ? null : known.All(value => value);
 
             state = stated ?? state;
         }
@@ -451,12 +451,12 @@ public sealed partial class PdfOptionalContent
                 }
 
                 // Elements that are not groups are skipped
-                foreach (var element in array)
+                var members = array
+                    .Select(element => (Element: element, Member: NameTreeReader.TryResolve(element, _resolver) as PdfDictionary))
+                    .Where(pair => pair.Member is not null);
+                foreach (var (element, member) in members)
                 {
-                    if (NameTreeReader.TryResolve(element, _resolver) is PdfDictionary member)
-                    {
-                        states.Add(GetOperandState(element, member, context));
-                    }
+                    states.Add(GetOperandState(element, member!, context));
                 }
 
                 break;

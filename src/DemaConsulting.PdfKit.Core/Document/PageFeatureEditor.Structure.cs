@@ -135,14 +135,12 @@ internal sealed partial class PageFeatureEditor
         }
 
         // Reduce the source tree to what leads to imported content; nothing is created when nothing stays
-        var tops = new List<StructureNode>();
-        foreach (var kid in KidsOf(_source, sourceRoot))
-        {
-            if (_source.Resolve(kid) is PdfDictionary element && BuildNode(element, null, 1) is { } node)
-            {
-                tops.Add(node);
-            }
-        }
+        var tops = KidsOf(_source, sourceRoot)
+            .Select(kid => _source.Resolve(kid))
+            .OfType<PdfDictionary>()
+            .Select(element => BuildNode(element, null, 1))
+            .OfType<StructureNode>()
+            .ToList();
 
         if (tops.Count == 0)
         {
@@ -325,7 +323,7 @@ internal sealed partial class PageFeatureEditor
 
         // Integer kids belong to the element's own page: the first page its content is on
         var pageId = node.Kids
-            .Select(kid => kid switch { ContentKid content => content.Page, ObjectKid objectReference => objectReference.Page, _ => (PdfObjectId?)null })
+            .Select<object, PdfObjectId?>(kid => kid switch { ContentKid content => content.Page, ObjectKid objectReference => objectReference.Page, _ => null })
             .FirstOrDefault(id => id is not null);
         PdfObjectId? ownPage = pageId is { } sourcePage ? _importer.ImportedPages[sourcePage].Id : null;
         if (ownPage is { } own)

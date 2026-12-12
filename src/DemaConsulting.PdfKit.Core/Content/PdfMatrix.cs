@@ -157,7 +157,8 @@ public readonly record struct PdfMatrix
     {
         inverse = Identity;
         var determinant = (A * D) - (B * C);
-        if (!double.IsFinite(determinant) || determinant == 0.0)
+        // An exactly singular matrix (zero determinant) has no inverse
+        if (!double.IsFinite(determinant) || determinant is 0.0)
         {
             return false;
         }

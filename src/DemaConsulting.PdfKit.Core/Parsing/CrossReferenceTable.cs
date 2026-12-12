@@ -19,7 +19,6 @@ internal sealed class CrossReferenceTable
     /// <param name="entries">The merged entries keyed by object number.</param>
     /// <param name="trailer">The trailer dictionary.</param>
     /// <param name="sections">The sections, oldest first; empty for a repaired table.</param>
-    /// <param name="isRepaired">Whether the table was rebuilt by scanning the file.</param>
     /// <param name="objectStreamIds">The object streams found by a repair scan; empty otherwise.</param>
     /// <param name="offsetBase">
     ///     The correction the reader added to every offset recorded in the file; 0 for a normal file and for a
@@ -28,35 +27,25 @@ internal sealed class CrossReferenceTable
     /// <param name="catalogIds">
     ///     The identities of the objects a repair scan found to be direct catalog dictionaries; empty otherwise.
     /// </param>
-    /// <param name="repairNotes">
-    ///     Notes on tolerated damage found by a repair scan, such as an object defined more than once; empty
-    ///     otherwise.
-    /// </param>
-    /// <param name="repairReplacements">
-    ///     The structured form of the replacement notes (at most the notes' cap); empty otherwise.
-    /// </param>
-    /// <param name="unrecordedReplacements">
-    ///     The number of replacements beyond those in <paramref name="repairReplacements"/>; 0 otherwise. Must not be
-    ///     negative.
+    /// <param name="repair">
+    ///     What a repair scan found, which also marks the table as rebuilt by scanning the file; null for a table
+    ///     read from cross-reference sections.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when any reference argument is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <paramref name="offsetBase"/> or <paramref name="unrecordedReplacements"/> is negative.
+    ///     Thrown when <paramref name="offsetBase"/> or the unrecorded replacements of <paramref name="repair"/> is negative.
     /// </exception>
     public CrossReferenceTable(
         IReadOnlyDictionary<int, CrossReferenceEntry> entries,
         PdfDictionary trailer,
         IReadOnlyList<CrossReferenceSection> sections,
-        bool isRepaired,
         IReadOnlyList<PdfObjectId> objectStreamIds,
         long offsetBase = 0,
         IReadOnlyCollection<PdfObjectId>? catalogIds = null,
-        IReadOnlyList<string>? repairNotes = null,
-        IReadOnlyList<RepairReplacement>? repairReplacements = null,
-        int unrecordedReplacements = 0)
+        RepairDetails? repair = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offsetBase);
-        ArgumentOutOfRangeException.ThrowIfNegative(unrecordedReplacements);
+        ArgumentOutOfRangeException.ThrowIfNegative(repair?.UnrecordedReplacements ?? 0);
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(trailer);
         ArgumentNullException.ThrowIfNull(sections);
@@ -64,14 +53,25 @@ internal sealed class CrossReferenceTable
         Entries = entries;
         Trailer = trailer;
         Sections = sections;
-        IsRepaired = isRepaired;
+        IsRepaired = repair is not null;
         ObjectStreamIds = objectStreamIds;
         OffsetBase = offsetBase;
         CatalogIds = catalogIds ?? [];
-        RepairNotes = repairNotes ?? [];
-        RepairReplacements = repairReplacements ?? [];
-        UnrecordedReplacements = unrecordedReplacements;
+        RepairNotes = repair?.Notes ?? [];
+        RepairReplacements = repair?.Replacements ?? [];
+        UnrecordedReplacements = repair?.UnrecordedReplacements ?? 0;
     }
+
+    /// <summary>
+    ///     What a repair scan found about tolerated damage.
+    /// </summary>
+    /// <param name="Notes">The notes, such as an object defined more than once.</param>
+    /// <param name="Replacements">The structured form of the replacement notes (at most the notes' cap).</param>
+    /// <param name="UnrecordedReplacements">The number of replacements beyond those in <paramref name="Replacements"/>.</param>
+    public readonly record struct RepairDetails(
+        IReadOnlyList<string> Notes,
+        IReadOnlyList<RepairReplacement> Replacements,
+        int UnrecordedReplacements);
 
     /// <summary>
     ///     Gets the notes a repair scan made about tolerated damage, such as an object defined more than once

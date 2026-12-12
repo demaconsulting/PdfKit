@@ -53,7 +53,7 @@ public sealed class PdfLogicalContent
     /// <summary>
     ///     Gets the letters of a <see cref="PdfLogicalContentKind.Text"/> item in content order; otherwise empty.
     /// </summary>
-    public IReadOnlyList<PdfLetter> Letters => _group?.Letters ?? (IReadOnlyList<PdfLetter>)[];
+    public IReadOnlyList<PdfLetter> Letters => _group?.Letters ?? [];
 
     /// <summary>
     ///     Gets the text of a <see cref="PdfLogicalContentKind.Text"/> item: its letters' text with marked-content

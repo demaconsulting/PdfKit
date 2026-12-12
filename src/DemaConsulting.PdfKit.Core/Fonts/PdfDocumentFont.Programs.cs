@@ -416,13 +416,10 @@ public sealed partial class PdfDocumentFont
     {
         if (_symbolCmap is { HasMappings: true } symbol)
         {
-            foreach (var range in SymbolCodeRanges)
+            var glyphId = SymbolCodeRanges.Select(range => symbol.GetGlyphId(range | code)).FirstOrDefault(candidate => candidate > 0);
+            if (glyphId > 0)
             {
-                var glyphId = symbol.GetGlyphId(range | code);
-                if (glyphId > 0)
-                {
-                    return glyphId;
-                }
+                return glyphId;
             }
         }
 

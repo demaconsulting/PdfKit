@@ -83,12 +83,13 @@ internal static class GlyphNames
         var period = glyphName.IndexOf('.', StringComparison.Ordinal);
         var stem = period >= 0 ? glyphName[..period] : glyphName;
         var text = new StringBuilder();
-        foreach (var component in stem.Split('_'))
+        var mappedComponents = stem.Split('_')
+            .Where(component => component.Length > 0)
+            .Select(component => MapComponent(component, zapfDingbats, producerConventions))
+            .OfType<string>();
+        foreach (var mapped in mappedComponents)
         {
-            if (component.Length > 0 && MapComponent(component, zapfDingbats, producerConventions) is { } mapped)
-            {
-                text.Append(mapped);
-            }
+            text.Append(mapped);
         }
 
         return text.Length > 0 ? text.ToString() : null;

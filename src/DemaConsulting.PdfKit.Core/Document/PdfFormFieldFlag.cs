@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
@@ -17,6 +19,8 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 /// </remarks>
 [Flags]
+[SuppressMessage("Major Code Smell", "S2342:Enumeration types should comply with a naming convention",
+    Justification = "A published public type name; renaming it to the plural would be a breaking API change.")]
 public enum PdfFormFieldFlag : uint
 {
     /// <summary>
@@ -113,6 +117,8 @@ public enum PdfFormFieldFlag : uint
     ///     Bit 26 (radio buttons): buttons with the same on-state value turn on and off together. The same bit as
     ///     <see cref="RichText"/>.
     /// </summary>
+    [SuppressMessage("Design", "CA1069:Enums values should not be duplicated",
+        Justification = "ISO 32000-2 defines bit 26 for rich text in text fields and for radios in unison in radio buttons; the flags of all field types share one bit space.")]
     RadiosInUnison = 1u << 25,
 
     /// <summary>

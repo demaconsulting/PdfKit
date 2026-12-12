@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Objects;
 
@@ -131,6 +132,8 @@ public sealed partial class PdfPage
     ///     none.
     /// </param>
     /// <exception cref="ArgumentNullException">Thrown when a required reference argument is null.</exception>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "An internal constructor that takes the independent attributes of a page the page tree reads; grouping them would only add a type that tests and the walk build in the same way.")]
     internal PdfPage(
         IPdfObjectResolver resolver,
         int index,
@@ -1037,12 +1040,14 @@ public sealed partial class PdfPage
             // A direct stream cannot be saved as a part of an array, so it becomes an object of its own
             case PdfStream direct when existing is not PdfReference:
                 var own = tracker.Add(direct);
-                Dictionary[PdfName.Contents] = atStart ? new PdfArray([added, own]) : new PdfArray([own, added]);
+                PdfArray ownParts = atStart ? [added, own] : [own, added];
+                Dictionary[PdfName.Contents] = ownParts;
                 break;
 
             // A referenced stream is kept by reference
             case PdfStream:
-                Dictionary[PdfName.Contents] = atStart ? new PdfArray([added, existing]) : new PdfArray([existing, added]);
+                PdfArray referencedParts = atStart ? [added, existing] : [existing, added];
+                Dictionary[PdfName.Contents] = referencedParts;
                 break;
 
             // No content (or content that is not a stream) is replaced by the new part

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Objects;
 
@@ -434,7 +435,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     ///     The numbers, as stored; null when the entry is absent or not usable (one <see cref="PdfExtractionIssueKind.ImageDefect"/>
     ///     is recorded then).
     /// </returns>
-    private IReadOnlyList<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, PdfName? name, PdfObjectId? objectId)
+    private ReadOnlyCollection<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, PdfName? name, PdfObjectId? objectId)
     {
         var entry = Resolve(dictionary.Get("Decode"));
         if (entry is null)
@@ -443,42 +444,64 @@ public sealed class PdfImageExtractor : PdfContentDevice
         }
 
         var image = name is null ? "the inline image" : $"image {name}";
-        string? problem = null;
-        var values = new List<double>();
-        if (entry is not PdfArray array)
-        {
-            problem = $"The /Decode entry of {image} is not an array; it is ignored.";
-        }
-        else if (components is { } needed && array.Count != 2 * needed)
-        {
-            problem = $"The /Decode array of {image} has {array.Count} values; {2 * needed} are needed for {needed} component(s); it is ignored.";
-        }
-        else if (components is null && (array.Count < 2 || array.Count % 2 != 0 || array.Count > MaxUnknownDecodeValues))
-        {
-            problem = $"The /Decode array of {image} has {array.Count} values, which is not an even number from 2 to {MaxUnknownDecodeValues}; it is ignored.";
-        }
-        else
-        {
-            foreach (var item in array)
-            {
-                if (Resolve(item) is PdfNumber number && double.IsFinite(number.ToDouble()))
-                {
-                    values.Add(number.ToDouble());
-                    continue;
-                }
-
-                problem = $"The /Decode array of {image} has a value that is not a finite number; it is ignored.";
-                break;
-            }
-        }
-
+        var problem = entry is PdfArray array
+            ? CheckDecodeShape(array, components, image)
+            : $"The /Decode entry of {image} is not an array; it is ignored.";
         if (problem is null)
         {
-            return values.AsReadOnly();
+            var values = ReadFiniteNumbers((PdfArray)entry);
+            if (values is not null)
+            {
+                return values.AsReadOnly();
+            }
+
+            problem = $"The /Decode array of {image} has a value that is not a finite number; it is ignored.";
         }
 
         _issues.Add(ExtractionIssueMapper.CreateImageDefect(problem) with { PageIndex = _page.Index, ObjectId = objectId });
         return null;
+    }
+
+    /// <summary>
+    ///     Checks that a <c>/Decode</c> array is of the size the image needs.
+    /// </summary>
+    /// <param name="array">The array.</param>
+    /// <param name="components">The number of color components of the image, or null when unknown.</param>
+    /// <param name="image">The description of the image, for the message.</param>
+    /// <returns>The problem to report, or null when the array has a usable size.</returns>
+    private static string? CheckDecodeShape(PdfArray array, int? components, string image)
+    {
+        if (components is { } needed)
+        {
+            return array.Count != 2 * needed
+                ? $"The /Decode array of {image} has {array.Count} values; {2 * needed} are needed for {needed} component(s); it is ignored."
+                : null;
+        }
+
+        return array.Count < 2 || array.Count % 2 != 0 || array.Count > MaxUnknownDecodeValues
+            ? $"The /Decode array of {image} has {array.Count} values, which is not an even number from 2 to {MaxUnknownDecodeValues}; it is ignored."
+            : null;
+    }
+
+    /// <summary>
+    ///     Reads the numbers of an array, which must all be finite.
+    /// </summary>
+    /// <param name="array">The array.</param>
+    /// <returns>The numbers; null when an element is not a finite number.</returns>
+    private List<double>? ReadFiniteNumbers(PdfArray array)
+    {
+        var values = new List<double>(array.Count);
+        foreach (var item in array)
+        {
+            if (Resolve(item) is not PdfNumber number || !double.IsFinite(number.ToDouble()))
+            {
+                return null;
+            }
+
+            values.Add(number.ToDouble());
+        }
+
+        return values;
     }
 
     /// <summary>

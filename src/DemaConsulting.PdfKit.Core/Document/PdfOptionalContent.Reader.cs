@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -14,7 +15,7 @@ public sealed partial class PdfOptionalContent
     /// <param name="value">The entry.</param>
     /// <returns>The groups in order; entries that are not dictionaries or are listed twice are skipped and reported.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfOptionalContentGroup> ReadGroups(PdfObject? value)
+    private ReadOnlyCollection<PdfOptionalContentGroup> ReadGroups(PdfObject? value)
     {
         var groups = new List<PdfOptionalContentGroup>();
         if (NameTreeReader.TryResolve(value, _resolver) is not PdfArray array)
@@ -86,7 +87,7 @@ public sealed partial class PdfOptionalContent
     /// <param name="value">The entry, or null.</param>
     /// <returns>The configurations in order; entries that are not dictionaries are skipped and reported.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfOptionalContentConfiguration> ReadAlternateConfigurations(PdfObject? value)
+    private ReadOnlyCollection<PdfOptionalContentConfiguration> ReadAlternateConfigurations(PdfObject? value)
     {
         var configurations = new List<PdfOptionalContentConfiguration>();
         if (NameTreeReader.TryResolve(value, _resolver) is not PdfArray array)
@@ -157,11 +158,11 @@ public sealed partial class PdfOptionalContent
     /// <param name="what">The name of the entry, for issues.</param>
     /// <returns>The listed groups; entries that are not groups of <c>/OCGs</c> are skipped and reported.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfOptionalContentGroup> ReadGroupList(PdfObject? value, string what)
+    private ReadOnlyCollection<PdfOptionalContentGroup> ReadGroupList(PdfObject? value, string what)
     {
         if (NameTreeReader.TryResolve(value, _resolver) is not PdfArray array)
         {
-            return [];
+            return ReadOnlyCollection<PdfOptionalContentGroup>.Empty;
         }
 
         var groups = new List<PdfOptionalContentGroup>();
@@ -192,11 +193,11 @@ public sealed partial class PdfOptionalContent
     /// <param name="value">The entry.</param>
     /// <returns>The sets of groups; empty when the entry is absent.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<IReadOnlyList<PdfOptionalContentGroup>> ReadRadioButtonGroups(PdfObject? value)
+    private ReadOnlyCollection<IReadOnlyList<PdfOptionalContentGroup>> ReadRadioButtonGroups(PdfObject? value)
     {
         if (NameTreeReader.TryResolve(value, _resolver) is not PdfArray array)
         {
-            return [];
+            return ReadOnlyCollection<IReadOnlyList<PdfOptionalContentGroup>>.Empty;
         }
 
         var sets = new List<IReadOnlyList<PdfOptionalContentGroup>>();
@@ -214,7 +215,7 @@ public sealed partial class PdfOptionalContent
     /// <param name="value">The entry.</param>
     /// <returns>The entries; empty when the entry is absent. Deeper or later entries than the bounds are not read.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfOptionalContentOrderItem> ReadOrder(PdfObject? value) =>
+    private List<PdfOptionalContentOrderItem> ReadOrder(PdfObject? value) =>
         NameTreeReader.TryResolve(value, _resolver) is PdfArray array
             ? ReadOrderItems(array, 1, new OrderWalk())
             : [];
@@ -313,11 +314,11 @@ public sealed partial class PdfOptionalContent
     /// <param name="value">The entry.</param>
     /// <returns>The entries in order; empty when the entry is absent. Entries that are not dictionaries are skipped.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private IReadOnlyList<PdfOptionalContentAutoState> ReadAutoStates(PdfObject? value)
+    private ReadOnlyCollection<PdfOptionalContentAutoState> ReadAutoStates(PdfObject? value)
     {
         if (NameTreeReader.TryResolve(value, _resolver) is not PdfArray array)
         {
-            return [];
+            return ReadOnlyCollection<PdfOptionalContentAutoState>.Empty;
         }
 
         var entries = new List<PdfOptionalContentAutoState>();

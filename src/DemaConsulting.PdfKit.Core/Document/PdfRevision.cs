@@ -1,4 +1,5 @@
 using DemaConsulting.PdfKit.Objects;
+using DemaConsulting.PdfKit.Parsing;
 
 namespace DemaConsulting.PdfKit;
 
@@ -29,36 +30,31 @@ public sealed class PdfRevision
     ///     Initializes a new instance of the <see cref="PdfRevision"/> class.
     /// </summary>
     /// <param name="index">The zero-based position of the revision, oldest first.</param>
-    /// <param name="crossReferenceOffset">The byte offset of the revision's cross-reference section.</param>
-    /// <param name="isCrossReferenceStream">Whether the section is a cross-reference stream.</param>
-    /// <param name="hybridStreamOffset">The byte offset of the hybrid file's <c>/XRefStm</c> stream, or <see langword="null"/>.</param>
-    /// <param name="endOffset">The byte offset just past the revision's <c>%%EOF</c> line, or -1.</param>
-    /// <param name="trailer">The revision's trailer dictionary; must not be null.</param>
+    /// <param name="section">
+    ///     The revision's cross-reference section, which gives its offset, kind, hybrid stream offset, end offset, and
+    ///     trailer dictionary; must not be null.
+    /// </param>
     /// <param name="definedObjects">The identities the section marks in use, in any order; must not be null.</param>
     /// <param name="freedObjectNumbers">The object numbers the section marks free, in any order; must not be null.</param>
     /// <exception cref="ArgumentNullException">
-    ///     Thrown when <paramref name="trailer"/>, <paramref name="definedObjects"/>, or
+    ///     Thrown when <paramref name="section"/>, <paramref name="definedObjects"/>, or
     ///     <paramref name="freedObjectNumbers"/> is null.
     /// </exception>
     internal PdfRevision(
         int index,
-        long crossReferenceOffset,
-        bool isCrossReferenceStream,
-        long? hybridStreamOffset,
-        long endOffset,
-        PdfDictionary trailer,
+        CrossReferenceSection section,
         IEnumerable<PdfObjectId> definedObjects,
         IEnumerable<int> freedObjectNumbers)
     {
-        ArgumentNullException.ThrowIfNull(trailer);
+        ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(definedObjects);
         ArgumentNullException.ThrowIfNull(freedObjectNumbers);
         Index = index;
-        CrossReferenceOffset = crossReferenceOffset;
-        IsCrossReferenceStream = isCrossReferenceStream;
-        HybridStreamOffset = hybridStreamOffset;
-        EndOffset = endOffset;
-        Trailer = trailer;
+        CrossReferenceOffset = section.Offset;
+        IsCrossReferenceStream = section.IsStream;
+        HybridStreamOffset = section.HybridStreamOffset;
+        EndOffset = section.EndOffset;
+        Trailer = section.Trailer;
 
         // Sorted copies give a stable, comparable order whatever order the section listed its entries in
         DefinedObjects = definedObjects.OrderBy(id => id.Number).ToList().AsReadOnly();

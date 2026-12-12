@@ -91,75 +91,15 @@ public sealed partial class PdfForm
                 break;
             }
 
-            var entry = frame.Kids[index];
-            if (NameTreeReader.TryResolve(entry, _document) is not PdfDictionary dictionary)
+            if (!TryReadFieldEntry(frame, index, visited, out var dictionary, out var id))
             {
-                AddIssue($"Entry {index} of {Describe(frame)} is not a field dictionary; it is skipped.");
                 continue;
             }
 
-            if (!visited.Add(dictionary))
+            if (!TryAddField(frame, dictionary, id, all, roots, stack))
             {
-                AddIssue($"Entry {index} of {Describe(frame)} lists a field or widget that is already listed (a cycle or a shared kid); it is skipped.");
-                continue;
-            }
-
-            var id = (entry as PdfReference)?.Id;
-
-            // A kid without a name and without kids is a widget of its parent
-            if (frame.Field is { } owner && !dictionary.ContainsKey("T") && !dictionary.ContainsKey("Kids"))
-            {
-                AddWidget(owner, dictionary, id);
-                continue;
-            }
-
-            // Otherwise it is a field, within the depth and count bounds
-            if (frame.Depth + 1 > MaxDepth)
-            {
-                AddLimitIssue($"The form's fields are nested deeper than {MaxDepth} levels; deeper fields are not read.", "FormFieldDepth", MaxDepth);
-                continue;
-            }
-
-            if (all.Count >= MaxFields)
-            {
-                AddLimitIssue($"The form has more than {MaxFields} fields; the rest are not read.", "FormFields", MaxFields);
                 break;
             }
-
-            var field = CreateField(frame.Field, dictionary, id, frame.Attributes, out var attributes);
-            all.Add(field);
-            if (field.IsFullNameTruncated)
-            {
-                AddLimitIssue($"A full field name is longer than {MaxFullNameLength} characters; it is cut, and fields that share the cut name are found as the first of them.", "FormFullNameLength", MaxFullNameLength);
-            }
-            if (frame.Field is null)
-            {
-                roots.Add(field);
-            }
-            else
-            {
-                frame.Field.AddChild(field);
-            }
-
-            // Descend into the kids, or finish a field that has none
-            var kids = ReadEntry(dictionary, "Kids", _document);
-            if (kids is PdfArray kidArray)
-            {
-                stack.Push(new Frame(field, kidArray, frame.Depth + 1, attributes));
-                continue;
-            }
-
-            if (kids is not null)
-            {
-                AddIssue($"The /Kids entry of field '{field.FullName}' is not an array; it has no kids.");
-            }
-
-            if (IsWidgetDictionary(dictionary))
-            {
-                AddWidget(field, dictionary, id);
-            }
-
-            field.Complete();
         }
 
         // Fields still open when the walk stopped early are completed with what they have
@@ -169,6 +109,118 @@ public sealed partial class PdfForm
         }
 
         return (all.AsReadOnly(), roots.AsReadOnly());
+    }
+
+    /// <summary>
+    ///     Reads one entry of a frame's array and decides whether it is a field.
+    /// </summary>
+    /// <remarks>
+    ///     An entry that is not a dictionary, or that was already entered, is reported and skipped. A kid without a
+    ///     name and without kids is a widget of its parent and is added to it here.
+    /// </remarks>
+    /// <param name="frame">The frame that lists the entry.</param>
+    /// <param name="index">The position of the entry in the frame's array.</param>
+    /// <param name="visited">The node dictionaries entered so far; the entry's dictionary is added.</param>
+    /// <param name="dictionary">Receives the entry's dictionary when it is a field.</param>
+    /// <param name="id">Receives the identifier of the entry's object, or null.</param>
+    /// <returns><see langword="true"/> when the entry is a field to create; <see langword="false"/> when it is skipped or was added as a widget.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private bool TryReadFieldEntry(Frame frame, int index, HashSet<PdfDictionary> visited, out PdfDictionary dictionary, out PdfObjectId? id)
+    {
+        id = null;
+        var entry = frame.Kids[index];
+        if (NameTreeReader.TryResolve(entry, _document) is not PdfDictionary resolved)
+        {
+            AddIssue($"Entry {index} of {Describe(frame)} is not a field dictionary; it is skipped.");
+            dictionary = null!;
+            return false;
+        }
+
+        dictionary = resolved;
+        if (!visited.Add(dictionary))
+        {
+            AddIssue($"Entry {index} of {Describe(frame)} lists a field or widget that is already listed (a cycle or a shared kid); it is skipped.");
+            return false;
+        }
+
+        id = (entry as PdfReference)?.Id;
+
+        // A kid without a name and without kids is a widget of its parent
+        if (frame.Field is { } owner && !dictionary.ContainsKey("T") && !dictionary.ContainsKey("Kids"))
+        {
+            AddWidget(owner, dictionary, id);
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Creates a field from an entry, within the depth and count bounds, and links it into the tree.
+    /// </summary>
+    /// <remarks>
+    ///     A field with a <c>/Kids</c> array is walked next (a frame is pushed); a field without one is a widget
+    ///     itself when its dictionary says so, and is completed.
+    /// </remarks>
+    /// <param name="frame">The frame that lists the entry.</param>
+    /// <param name="dictionary">The field dictionary.</param>
+    /// <param name="id">The identifier of the field object, or null.</param>
+    /// <param name="all">Every field made so far; the new field is added.</param>
+    /// <param name="roots">The root fields made so far; the new field is added when it has no parent.</param>
+    /// <param name="stack">The frames of the walk; a frame is pushed for a field with kids.</param>
+    /// <returns><see langword="false"/> when the field count bound is reached and the walk must stop.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private bool TryAddField(Frame frame, PdfDictionary dictionary, PdfObjectId? id, List<PdfFormField> all, List<PdfFormField> roots, Stack<Frame> stack)
+    {
+        // A field is within the depth and count bounds
+        if (frame.Depth + 1 > MaxDepth)
+        {
+            AddLimitIssue($"The form's fields are nested deeper than {MaxDepth} levels; deeper fields are not read.", "FormFieldDepth", MaxDepth);
+            return true;
+        }
+
+        if (all.Count >= MaxFields)
+        {
+            AddLimitIssue($"The form has more than {MaxFields} fields; the rest are not read.", "FormFields", MaxFields);
+            return false;
+        }
+
+        var field = CreateField(frame.Field, dictionary, id, frame.Attributes, out var attributes);
+        all.Add(field);
+        if (field.IsFullNameTruncated)
+        {
+            AddLimitIssue($"A full field name is longer than {MaxFullNameLength} characters; it is cut, and fields that share the cut name are found as the first of them.", "FormFullNameLength", MaxFullNameLength);
+        }
+
+        if (frame.Field is null)
+        {
+            roots.Add(field);
+        }
+        else
+        {
+            frame.Field.AddChild(field);
+        }
+
+        // Descend into the kids, or finish a field that has none
+        var kids = ReadEntry(dictionary, "Kids", _document);
+        if (kids is PdfArray kidArray)
+        {
+            stack.Push(new Frame(field, kidArray, frame.Depth + 1, attributes));
+            return true;
+        }
+
+        if (kids is not null)
+        {
+            AddIssue($"The /Kids entry of field '{field.FullName}' is not an array; it has no kids.");
+        }
+
+        if (IsWidgetDictionary(dictionary))
+        {
+            AddWidget(field, dictionary, id);
+        }
+
+        field.Complete();
+        return true;
     }
 
     /// <summary>
@@ -245,33 +297,7 @@ public sealed partial class PdfForm
         var options = type is PdfFormFieldType.ComboBox or PdfFormFieldType.ListBox or PdfFormFieldType.CheckBox or PdfFormFieldType.RadioButton
             ? ReadOptions(Resolve(attributes.Options))
             : OptionSet.Empty;
-
-        string? text = null;
-        string? buttonState = null;
-        IReadOnlyList<string> selected = [];
-        IReadOnlyList<string> selectedDisplay = [];
-        switch (type)
-        {
-            case PdfFormFieldType.Text or PdfFormFieldType.Unknown:
-                text = ReadText(value);
-                break;
-
-            case PdfFormFieldType.ComboBox or PdfFormFieldType.ListBox:
-                selected = ReadList(value);
-                selectedDisplay = selected.Count == 0 || options.Options.Count == 0
-                    ? selected
-                    : selected.Select(export => options.DisplayByExport.GetValueOrDefault(export) ?? export).ToArray();
-                break;
-
-            case PdfFormFieldType.CheckBox or PdfFormFieldType.RadioButton:
-                buttonState = value switch
-                {
-                    PdfName name => Truncate(name.Value),
-                    PdfString state => Truncate(state.ToText()),
-                    _ => null,
-                };
-                break;
-        }
+        var (text, buttonState, selected, selectedDisplay) = ReadFieldValue(type, value, options);
 
         var defaultValue = Resolve(attributes.DefaultValue);
         var data = new PdfFormField.FieldData
@@ -287,7 +313,7 @@ public sealed partial class PdfForm
             Options = options.Options,
             ButtonState = buttonState,
             RawDefaultValue = defaultValue,
-            DefaultValue = defaultValue is PdfArray ? ReadList(defaultValue).FirstOrDefault() : ReadText(defaultValue),
+            DefaultValue = ReadDefaultValue(defaultValue),
             AlternateName = (ReadEntry(dictionary, "TU", _document) as PdfString)?.ToText(),
             MappingName = (ReadEntry(dictionary, "TM", _document) as PdfString)?.ToText(),
             MaxLength = Resolve(attributes.MaxLength) is PdfInteger { Value: >= 0 and <= int.MaxValue } maxLength ? (int)maxLength.Value : null,
@@ -295,6 +321,65 @@ public sealed partial class PdfForm
             Quadding = ReadQuadding(Resolve(attributes.Quadding)) ?? Quadding,
         };
         return new PdfFormField(parent, dictionary, id, data);
+    }
+
+    /// <summary>
+    ///     Reads the value of a field the way its type reads it.
+    /// </summary>
+    /// <param name="type">The type of the field.</param>
+    /// <param name="value">The resolved value, or null.</param>
+    /// <param name="options">The options of the field.</param>
+    /// <returns>
+    ///     The text (text fields), the button state (check boxes and radio buttons), and the selected export and
+    ///     display values (combo and list boxes); those the type does not use are null or empty.
+    /// </returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private (string? Text, string? ButtonState, IReadOnlyList<string> Selected, IReadOnlyList<string> SelectedDisplay) ReadFieldValue(
+        PdfFormFieldType type,
+        PdfObject? value,
+        OptionSet options)
+    {
+        switch (type)
+        {
+            case PdfFormFieldType.Text or PdfFormFieldType.Unknown:
+                return (ReadText(value), null, [], []);
+
+            case PdfFormFieldType.ComboBox or PdfFormFieldType.ListBox:
+                var selected = ReadList(value);
+                var selectedDisplay = selected.Count == 0 || options.Options.Count == 0
+                    ? selected
+                    : selected.Select(export => options.DisplayByExport.GetValueOrDefault(export) ?? export).ToArray();
+                return (null, null, selected, selectedDisplay);
+
+            case PdfFormFieldType.CheckBox or PdfFormFieldType.RadioButton:
+                var buttonState = value switch
+                {
+                    PdfName name => Truncate(name.Value),
+                    PdfString state => Truncate(state.ToText()),
+                    _ => null,
+                };
+                return (null, buttonState, [], []);
+
+            default:
+                return (null, null, [], []);
+        }
+    }
+
+    /// <summary>
+    ///     Reads the default value of a field: the first text of an array, otherwise the value as text.
+    /// </summary>
+    /// <param name="defaultValue">The resolved default value, or null.</param>
+    /// <returns>The text, or null when there is none.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private string? ReadDefaultValue(PdfObject? defaultValue)
+    {
+        if (defaultValue is not PdfArray)
+        {
+            return ReadText(defaultValue);
+        }
+
+        var texts = ReadList(defaultValue);
+        return texts.Count > 0 ? texts[0] : null;
     }
 
     /// <summary>

@@ -214,19 +214,19 @@ internal static class PageTree
         /// <param name="severity">The severity.</param>
         /// <param name="message">The message.</param>
         /// <param name="objectId">The object the issue is about, or <see langword="null"/>.</param>
-        /// <param name="count">A count the issue summarizes, or <see langword="null"/>.</param>
-        /// <param name="context">Open-ended context, or <see langword="null"/> for none.</param>
-        /// <param name="limitName">The name of the limit the issue is about, or <see langword="null"/>.</param>
-        /// <param name="limitValue">The configured value of the limit, or <see langword="null"/>.</param>
         public void Report(
             PdfExtractionIssueKind kind,
             PdfExtractionIssueSeverity severity,
             string message,
-            PdfObjectId? objectId,
-            int? count = null,
-            IReadOnlyDictionary<string, string>? context = null,
-            string? limitName = null,
-            long? limitValue = null)
+            PdfObjectId? objectId) =>
+            Report(new PdfExtractionIssue(kind, severity, message) { ObjectId = objectId });
+
+        /// <summary>
+        ///     Records an issue of a tolerant walk; past <see cref="MaxIssues"/>, records the limit once and drops
+        ///     the rest.
+        /// </summary>
+        /// <param name="issue">The issue, with its object, count, context, and limit when it has them.</param>
+        public void Report(PdfExtractionIssue issue)
         {
             if (issues is null || _issueCount > MaxIssues)
             {
@@ -248,14 +248,7 @@ internal static class PageTree
             }
 
             _issueCount++;
-            var issue = new PdfExtractionIssue(kind, severity, message)
-            {
-                ObjectId = objectId,
-                Count = count,
-                LimitName = limitName,
-                LimitValue = limitValue,
-            };
-            issues.Add(context is null ? issue : issue with { Context = context });
+            issues.Add(issue);
         }
 
         /// <summary>
@@ -276,12 +269,14 @@ internal static class PageTree
             // than the stack allows, is reported
             if (!_visited.Add(node))
             {
-                Report(
+                Report(new PdfExtractionIssue(
                     PdfExtractionIssueKind.PageTreeCycle,
                     PdfExtractionIssueSeverity.Warning,
-                    $"A page tree node ({Describe(id)}) is reached a second time (a cycle, or a node listed more than once) and is skipped.",
-                    id,
-                    context: ExtractionIssueMapper.CreateContext("parent", Describe(_path.Count > 0 ? _path[^1].Id : null)));
+                    $"A page tree node ({Describe(id)}) is reached a second time (a cycle, or a node listed more than once) and is skipped.")
+                {
+                    ObjectId = id,
+                    Context = ExtractionIssueMapper.CreateContext("parent", Describe(_path.Count > 0 ? _path[^1].Id : null)),
+                });
                 return;
             }
 
@@ -371,16 +366,18 @@ internal static class PageTree
 
             if (notDictionaries + loadFailures > 0)
             {
-                Report(
+                Report(new PdfExtractionIssue(
                     PdfExtractionIssueKind.SkippedPageTreeNode,
                     PdfExtractionIssueSeverity.Warning,
-                    $"{notDictionaries + loadFailures} kids of the page tree node ({Describe(id)}) are skipped: {notDictionaries} are not dictionaries and {loadFailures} cannot be loaded.",
-                    id,
-                    notDictionaries + loadFailures,
-                    ExtractionIssueMapper.CreateContext(
+                    $"{notDictionaries + loadFailures} kids of the page tree node ({Describe(id)}) are skipped: {notDictionaries} are not dictionaries and {loadFailures} cannot be loaded.")
+                {
+                    ObjectId = id,
+                    Count = notDictionaries + loadFailures,
+                    Context = ExtractionIssueMapper.CreateContext(
                         ("notDictionary", notDictionaries.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                         ("loadFailed", loadFailures.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                        ("firstKidIndex", firstIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+                        ("firstKidIndex", firstIndex.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+                });
             }
         }
 
@@ -390,13 +387,12 @@ internal static class PageTree
         /// <param name="id">The identifier of the node where the branch was cut, or <see langword="null"/>.</param>
         /// <param name="message">The message.</param>
         private void ReportDepth(PdfObjectId? id, string message) =>
-            Report(
-                PdfExtractionIssueKind.LimitReached,
-                PdfExtractionIssueSeverity.Error,
-                message,
-                id,
-                limitName: "PageTreeDepth",
-                limitValue: MaxDepth);
+            Report(new PdfExtractionIssue(PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, message)
+            {
+                ObjectId = id,
+                LimitName = "PageTreeDepth",
+                LimitValue = MaxDepth,
+            });
 
         /// <summary>
         ///     Describes a node for a message.
