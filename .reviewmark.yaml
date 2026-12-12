@@ -1908,6 +1908,7 @@ reviews:
       - "docs/design/pdfkit-layout/pdf-layout-analyzer.md"                  # unit design
       - "docs/verification/pdfkit-layout/pdf-layout-analyzer.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutMode.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutSource.cs"               # unit source

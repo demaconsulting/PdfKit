@@ -47,9 +47,11 @@ internal static class FigureDetector
     /// <param name="pageHeight">The display height of the page; must be finite and greater than 0.</param>
     /// <param name="honorArtifacts">Whether images drawn as artifacts are left out.</param>
     /// <param name="options">The figure options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the detection; polled before each image.</param>
     /// <returns>The figures, in content order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or an image is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a page dimension or an option is out of its documented range.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
     public static IReadOnlyList<PdfLayoutFigure> Detect(
         IReadOnlyList<PdfPageImage> images,
         IReadOnlyList<LayoutGlyph> glyphs,
@@ -57,7 +59,8 @@ internal static class FigureDetector
         double pageWidth,
         double pageHeight,
         bool honorArtifacts,
-        PdfFigureOptions options)
+        PdfFigureOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(glyphs);
@@ -66,6 +69,7 @@ internal static class FigureDetector
         LayoutGeometry.RequirePositive(pageWidth, nameof(pageWidth));
         LayoutGeometry.RequirePositive(pageHeight, nameof(pageHeight));
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (images.Any(image => image is null))
         {
             throw new ArgumentNullException(nameof(images), "An image is null.");
@@ -77,6 +81,7 @@ internal static class FigureDetector
         var kept = new List<(PdfPageImage Image, PdfDisplayRectangle Bounds)>();
         foreach (var image in images)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var isArtifact = honorArtifacts && LayoutGlyph.FindArtifact(image.MarkedContent) is not null;
             var (exclusion, bounds) = Classify(image.IsDrawn ? image.DisplayBounds : null, isArtifact, pageWidth, pageHeight, bodySize, grid, options);
             if (exclusion == FigureExclusion.None)

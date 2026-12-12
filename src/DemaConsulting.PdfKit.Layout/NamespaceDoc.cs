@@ -19,7 +19,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         two by their <see cref="PdfLayoutItem.DisplayBounds"/>, which share one space (points, origin at the
 ///         top-left corner of the page as shown, y down). Artifacts are decorations unless
 ///         <see cref="PdfLayoutOptions.HonorArtifacts"/> is turned off; unmarked headers and footers are found by
-///         comparing neighboring pages, which <see cref="PdfLayoutAnalyzer.Analyze"/> does by default over three or
+///         comparing neighboring pages, which <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> does by default over three or
 ///         more pages (see <see cref="PdfLayoutOptions.HeadersFooters"/>).
 ///     </para>
 ///     <para>
@@ -34,11 +34,16 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         compared across pages.
 ///     </para>
 ///     <para>
-///         Start with <see cref="PdfLayoutAnalyzer.Analyze"/> for a whole document, which also finds headers and footers
-///         by comparing neighboring pages, or <see cref="PdfLayoutAnalyzer.AnalyzePage"/> for one page. Behavior is
+///         Start with <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> for a whole document, which also finds headers and footers
+///         by comparing neighboring pages, or <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> for one page. Behavior is
 ///         tuned with <see cref="PdfLayoutOptions"/> and the options of each stage (<see cref="PdfWordOptions"/>,
 ///         <see cref="PdfLineOptions"/>, <see cref="PdfBlockOptions"/>, <see cref="PdfFigureOptions"/>,
 ///         <see cref="PdfHeaderFooterOptions"/>, and <see cref="PdfReadingOrderOptions"/>). The results are immutable.
+///     </para>
+///     <para>
+///         Each page and the document report what was wrong or left out in <c>Issues</c> and
+///         <c>UnmappedGlyphCount</c> (<see cref="PdfLayoutPage.Issues"/>, <see cref="PdfLayoutDocument.Issues"/>), and
+///         the analysis methods have overloads that take a <see cref="CancellationToken"/>.
 ///     </para>
 ///     <para>
 ///         The letters, images, and tagged structure come from the Core package: see the

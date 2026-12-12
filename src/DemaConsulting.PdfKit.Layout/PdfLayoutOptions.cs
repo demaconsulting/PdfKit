@@ -116,7 +116,7 @@ public sealed record PdfLayoutOptions
     /// <remarks>
     ///     <para>
     ///         Detection of headers, footers, page numbers, and margin texts by repetition is on by default and has no
-    ///         switch of its own: <see cref="PdfLayoutAnalyzer.Analyze"/> always compares the pages it lays out by
+    ///         switch of its own: <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> always compares the pages it lays out by
     ///         geometry with their neighbors, and the blocks it finds are removed from
     ///         <see cref="PdfLayoutPage.Items"/> and reported in <see cref="PdfLayoutPage.Decorations"/>. This record
     ///         only tunes how eagerly it finds them (see <see cref="PdfHeaderFooterOptions"/>). Content marked as an
@@ -125,8 +125,8 @@ public sealed record PdfLayoutOptions
     ///     <para>
     ///         Nothing repeats on fewer than two pages, and a repeating block is only taken for a decoration with at
     ///         least three analyzed pages (two for a page number). To keep every unmarked block in the body, analyze
-    ///         one page at a time (<see cref="PdfLayoutAnalyzer.AnalyzePage"/>, or a single index in
-    ///         <see cref="PageIndexes"/>) or use <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/>; to get the page's
+    ///         one page at a time (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/>, or a single index in
+    ///         <see cref="PageIndexes"/>) or use <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>; to get the page's
     ///         content without the decorations, use <see cref="PdfLayoutPage.Items"/> and ignore
     ///         <see cref="PdfLayoutPage.Decorations"/>.
     ///     </para>

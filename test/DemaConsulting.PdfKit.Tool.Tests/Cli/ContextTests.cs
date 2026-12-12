@@ -746,6 +746,81 @@ public class ContextTests
             Context.Create(["--log", Path.Join(blockingFile, "output.log")]));
         Assert.StartsWith("Failed to open log file", exception.Message);
     }
+
+    /// <summary>
+    ///     Test that WriteWarning writes to stderr and not to stdout, does not mark the context as failed, and is
+    ///     recorded in the log file.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_StderrWithoutErrorExitCode()
+    {
+        // Arrange: the console captured, a context that logs
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var logFile = workspace.PathOf("warning.log");
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errWriter);
+            using (var context = Context.Create(["--log", logFile]))
+            {
+                // Act: write a warning, and then an error for contrast
+                context.WriteWarning("Test warning message");
+                var exitAfterWarning = context.ExitCode;
+                context.WriteError("Test error message");
+
+                // Assert: the warning went to stderr only and did not fail the run; the error does
+                Assert.Equal(0, exitAfterWarning);
+                Assert.Equal(1, context.ExitCode);
+            }
+
+            Assert.Contains("Test warning message", errWriter.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Test warning message", outWriter.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Test warning message", File.ReadAllText(logFile), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     Test that WriteWarning does not write to the console when silent, but is still recorded in the log file and
+    ///     leaves the exit code unchanged.
+    /// </summary>
+    [Fact]
+    public void Context_WriteWarning_Silent_LogOnly()
+    {
+        // Arrange: the console captured, a silent context that logs
+        var originalError = Console.Error;
+        using var workspace = ScratchDirectory.Create("pdfkit_test_");
+        var logFile = workspace.PathOf("silent-warning.log");
+        try
+        {
+            using var errWriter = new StringWriter();
+            Console.SetError(errWriter);
+            using (var context = Context.Create(["--silent", "--log", logFile]))
+            {
+                // Act: write a warning
+                context.WriteWarning("Silent warning message");
+
+                // Assert: no failure
+                Assert.Equal(0, context.ExitCode);
+            }
+
+            // Assert: nothing on the console, but the log has it
+            Assert.DoesNotContain("Silent warning message", errWriter.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Silent warning message", File.ReadAllText(logFile), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Console.SetError(originalError);
+        }
+    }
 }
 
 

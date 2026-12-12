@@ -21,7 +21,7 @@ public partial class PdfKitLayoutTests
         using var document = BuildTaggedArticle();
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document);
+        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the structure path with the logical order and the structure types
         var page = Assert.Single(layout.Pages);
@@ -105,7 +105,7 @@ public partial class PdfKitLayoutTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document);
+        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: both pages from structure; the table reads as one table of three rows without a second "Item"
         Assert.True(layout.UsedStructure);
@@ -162,11 +162,11 @@ public partial class PdfKitLayoutTests
             suspects: true);
 
         // Act: analyze each document, and the partly tagged one by geometry only and page by page
-        var plain = PdfLayoutAnalyzer.Analyze(untagged);
-        var mixed = PdfLayoutAnalyzer.Analyze(partly);
-        var forced = PdfLayoutAnalyzer.Analyze(partly, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry });
-        var second = PdfLayoutAnalyzer.AnalyzePage(partly, 1);
-        var doubted = PdfLayoutAnalyzer.Analyze(suspect);
+        var plain = PdfLayoutAnalyzer.Analyze(untagged, cancellationToken: TestContext.Current.CancellationToken);
+        var mixed = PdfLayoutAnalyzer.Analyze(partly, cancellationToken: TestContext.Current.CancellationToken);
+        var forced = PdfLayoutAnalyzer.Analyze(partly, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, TestContext.Current.CancellationToken);
+        var second = PdfLayoutAnalyzer.AnalyzePage(partly, 1, cancellationToken: TestContext.Current.CancellationToken);
+        var doubted = PdfLayoutAnalyzer.Analyze(suspect, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: geometry for the untagged document, with column order and no coverage
         Assert.Equal((false, false), (plain.IsTagged, plain.UsedStructure));
@@ -206,9 +206,9 @@ public partial class PdfKitLayoutTests
         var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: analyze the extracted letters with and without the images, and the document by geometry
-        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, images);
-        var textOnly = PdfLayoutAnalyzer.AnalyzeLetters(page, letters);
-        var analyzed = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }).Pages[0];
+        var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, images, cancellationToken: TestContext.Current.CancellationToken);
+        var textOnly = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, cancellationToken: TestContext.Current.CancellationToken);
+        var analyzed = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the same items, decorations, and letters as the analyzer's own extraction
         Assert.Equal(PdfLayoutSource.Geometry, fromLetters.Source);

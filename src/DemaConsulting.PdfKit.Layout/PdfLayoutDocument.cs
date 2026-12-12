@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     The layout of a document: the layout of each analyzed page and what the document says about its tagging.
 /// </summary>
 /// <remarks>
-///     Created by <see cref="PdfLayoutAnalyzer.Analyze"/>. The pages are those of
+///     Created by <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/>. The pages are those of
 ///     <see cref="PdfLayoutOptions.PageIndexes"/>, in that order, or all pages in page order. Instances are immutable
 ///     and safe to share between threads; the letters and images they hold belong to the document, which must stay
 ///     open to decode image data.
@@ -15,11 +15,14 @@ public sealed class PdfLayoutDocument
     ///     Initializes a new instance of the <see cref="PdfLayoutDocument"/> class.
     /// </summary>
     /// <param name="pages">The analyzed pages.</param>
-    internal PdfLayoutDocument(IReadOnlyList<PdfLayoutPage> pages)
+    /// <param name="documentIssues">The issues that belong to the document and to no analyzed page; not null.</param>
+    internal PdfLayoutDocument(IReadOnlyList<PdfLayoutPage> pages, IReadOnlyList<PdfExtractionIssue>? documentIssues = null)
     {
         Pages = pages;
         IsTruncated = pages.Any(page => page.IsTruncated);
         UsedStructure = pages.Any(page => page.Source == PdfLayoutSource.Structure);
+        UnmappedGlyphCount = pages.Sum(page => page.UnmappedGlyphCount);
+        Issues = [.. documentIssues ?? [], .. pages.SelectMany(page => page.Issues)];
 
         // The body size of the document is the size most block letters of all pages have
         var size = LayoutGeometry.WeightedMode(pages.SelectMany(page => page.Blocks).Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
@@ -52,6 +55,26 @@ public sealed class PdfLayoutDocument
     ///     Gets a value indicating whether a limit cut the letters of at least one page short.
     /// </summary>
     public bool IsTruncated { get; }
+
+    /// <summary>
+    ///     Gets all the problems found while analyzing the document: first the document-level issues
+    ///     (<see cref="PdfExtractionIssue.PageIndex"/> is null), then the issues of each page
+    ///     (<see cref="PdfLayoutPage.Issues"/>) in page order. Never null.
+    /// </summary>
+    /// <remarks>
+    ///     The document-level issues are the defects of the document's structure tree that no analyzed page lays
+    ///     out from (for example an unresolved object, a limit of the tree reader, or any tree defect when the
+    ///     structure is not used). They are reported once, never repeated on pages. The kinds are not exhaustive:
+    ///     handle unknown values. Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
+    ///     <see cref="PdfExtractionIssueKind.LimitReached"/> explains it.
+    /// </remarks>
+    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
+
+    /// <summary>
+    ///     Gets the number of letters of all pages that have no Unicode text and that no applied replacement text
+    ///     supplies: the sum of <see cref="PdfLayoutPage.UnmappedGlyphCount"/>.
+    /// </summary>
+    public int UnmappedGlyphCount { get; }
 
     /// <summary>
     ///     Returns the text of the document: the texts of its pages (see <see cref="PdfLayoutPage.GetText"/>),

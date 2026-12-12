@@ -72,14 +72,20 @@ internal static class ReadingOrderDetector
     /// </remarks>
     /// <param name="items">The items of the page: blocks and figures; must not be null or hold null.</param>
     /// <param name="options">The reading order options; must not be null and must be valid.</param>
+    /// <param name="cancellationToken">The token that cancels the ordering; polled while the graph is built and sorted.</param>
     /// <returns>The items in reading order, and whether the order is approximate because of the item limit.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or an item is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static (IReadOnlyList<PdfLayoutItem> Items, bool IsApproximate) Order(IReadOnlyList<PdfLayoutItem> items, PdfReadingOrderOptions options)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static (IReadOnlyList<PdfLayoutItem> Items, bool IsApproximate) Order(
+        IReadOnlyList<PdfLayoutItem> items,
+        PdfReadingOrderOptions options,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         if (items.Any(item => item is null))
         {
             throw new ArgumentNullException(nameof(items), "An item is null.");
@@ -107,8 +113,8 @@ internal static class ReadingOrderDetector
         }
 
         // Build the relation graph and sort it topologically
-        var successors = Graph(boxes, tolerance);
-        var ordered = Sort(items, boxes, successors).Select(index => items[index]).ToList();
+        var successors = Graph(boxes, tolerance, cancellationToken);
+        var ordered = Sort(items, boxes, successors, cancellationToken).Select(index => items[index]).ToList();
         PdfLayoutItem.Number(ordered);
         return (ordered, false);
     }
@@ -129,8 +135,9 @@ internal static class ReadingOrderDetector
     /// </summary>
     /// <param name="boxes">The frame boxes of the items.</param>
     /// <param name="tolerance">The relation tolerance.</param>
+    /// <param name="cancellationToken">The token that cancels the build; polled once per item and pass.</param>
     /// <returns>The successors of each item, in ascending order.</returns>
-    private static List<int>[] Graph(Box[] boxes, double tolerance)
+    private static List<int>[] Graph(Box[] boxes, double tolerance, CancellationToken cancellationToken)
     {
         // Classify the x and y relations of every ordered pair once
         var count = boxes.Length;
@@ -138,6 +145,7 @@ internal static class ReadingOrderDetector
         var y = new IntervalRelation[count, count];
         for (var first = 0; first < count; first++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (var second = first + 1; second < count; second++)
             {
                 x[first, second] = IntervalRelations.Of(boxes[first].U0, boxes[first].U1, boxes[second].U0, boxes[second].U1, tolerance);
@@ -156,6 +164,7 @@ internal static class ReadingOrderDetector
 
         for (var first = 0; first < count; first++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (var second = first + 1; second < count; second++)
             {
                 if (IsBefore(first, second, x, y))
@@ -244,8 +253,9 @@ internal static class ReadingOrderDetector
     /// <param name="items">The items.</param>
     /// <param name="boxes">The frame boxes of the items.</param>
     /// <param name="successors">The successors of each item.</param>
+    /// <param name="cancellationToken">The token that cancels the sort; polled every 256 items read.</param>
     /// <returns>The item indexes in reading order.</returns>
-    private static List<int> Sort(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, List<int>[] successors)
+    private static List<int> Sort(IReadOnlyList<PdfLayoutItem> items, Box[] boxes, List<int>[] successors, CancellationToken cancellationToken)
     {
         // Rank the items by the tie-breaker: content order, then top, then left
         var count = items.Count;
@@ -286,6 +296,11 @@ internal static class ReadingOrderDetector
         var order = new List<int>(count);
         while (order.Count < count)
         {
+            if ((order.Count & 0xFF) == 0xFF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (ready.Count == 0)
             {
                 var forced = CycleBreaker(items, boxes, incoming, queued);

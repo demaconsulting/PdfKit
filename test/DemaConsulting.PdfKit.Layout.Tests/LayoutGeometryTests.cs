@@ -87,7 +87,7 @@ public class LayoutGeometryTests
         var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: project the letters
-        var glyphs = LayoutGlyph.Project(document.Pages[0], letters, 1.0);
+        var glyphs = LayoutGlyph.Project(document.Pages[0], letters, 1.0, TestContext.Current.CancellationToken);
 
         // Assert: upright frame, display coordinates, point size, font, content order, and the letters' own bounds
         Assert.Equal(2, glyphs.Count);
@@ -536,5 +536,36 @@ public class LayoutGeometryTests
         Assert.False(statistics.IsItalic);
         Assert.Equal(("Courier", 20.0, 1), (spaces.FontName, spaces.FontSize, spaces.LetterCount));
         Assert.Same(PdfFontStatistics.Empty, empty);
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the projection of letters: a token that is already cancelled throws
+    ///     before any work, a token cancelled while the letters are read throws at the next check (every 1,024
+    ///     letters) long before the last letter is read, and a token that is not cancelled projects every letter.
+    /// </summary>
+    [Fact]
+    public void LayoutGlyph_Project_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: 3,000 letters (60 lines of 50), a cancelled token, and a list that cancels at its 1,500th letter
+        var line = string.Concat(Enumerable.Repeat("abcdefghij", 5));
+        using var document = LayoutTestDocuments.Build(content => content
+            .TextLines(PdfStandardFont.Helvetica, 8, 40, 780, 11, [.. Enumerable.Repeat(line, 60)]));
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<PdfLetter>(letters, source, 1_500);
+
+        // Act / Assert: the cancelled token throws, and the token cancelled mid-loop throws at the next check
+        Assert.Equal(3_000, letters.Count);
+        Assert.ThrowsAny<OperationCanceledException>(() => LayoutGlyph.Project(page, letters, 1.0, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => LayoutGlyph.Project(page, cancelOnRead, 1.0, source.Token));
+
+        // Assert: the loop stopped at the first check after the cancellation (letter 2,048), not at the end
+        Assert.InRange(cancelOnRead.Reads, 1_500, 2_048);
+
+        // Assert: a token that is not cancelled projects every letter
+        Assert.Equal(3_000, LayoutGlyph.Project(page, letters, 1.0, TestContext.Current.CancellationToken).Count);
     }
 }

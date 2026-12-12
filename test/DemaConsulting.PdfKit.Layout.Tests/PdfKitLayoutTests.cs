@@ -42,7 +42,7 @@ public partial class PdfKitLayoutTests
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 660, Leading, "A second paragraph", "ends here"));
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document);
+        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one geometric page with two blocks, their lines, words, bounds, and font
         var page = Assert.Single(layout.Pages);
@@ -79,7 +79,7 @@ public partial class PdfKitLayoutTests
             .EndText());
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: words split at the gaps only
         var words = page.Blocks.SelectMany(block => block.Lines).Select(line => line.Words.Select(word => word.Text).ToArray()).ToList();
@@ -101,7 +101,7 @@ public partial class PdfKitLayoutTests
             .EndText());
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: one block per direction, each read in its writing direction
         Assert.Equal(2, page.Blocks.Count);
@@ -125,8 +125,8 @@ public partial class PdfKitLayoutTests
             .Artifact("Footer", footer => footer.TextLines(PdfStandardFont.Helvetica, 9, 72, 30, 11, "Company Confidential")));
 
         // Act: analyze the document, honoring artifacts and not
-        var honored = PdfLayoutAnalyzer.Analyze(document).Pages[0];
-        var ignored = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HonorArtifacts = false }).Pages[0];
+        var honored = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var ignored = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HonorArtifacts = false }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: a footer decoration when honored, body text otherwise
         var decoration = Assert.Single(honored.Decorations);
@@ -166,7 +166,7 @@ public partial class PdfKitLayoutTests
         foreach (var document in new[] { busy, tagged })
         {
             // Act: analyze the page, and extract its letters directly
-            var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+            var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
             var extracted = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
             // Assert: the letters of the result are the extracted letters, each exactly once
@@ -179,7 +179,7 @@ public partial class PdfKitLayoutTests
             Assert.Equal(Keys(extracted), Keys(found));
         }
 
-        Assert.Equal(PdfLayoutSource.Structure, PdfLayoutAnalyzer.Analyze(tagged).Pages[0].Source);
+        Assert.Equal(PdfLayoutSource.Structure, PdfLayoutAnalyzer.Analyze(tagged, cancellationToken: TestContext.Current.CancellationToken).Pages[0].Source);
     }
 
     /// <summary>
@@ -215,9 +215,9 @@ public partial class PdfKitLayoutTests
 
         // Act: analyze the piled page with the defaults and with a low letter limit, and the crowded page with a low
         // item limit
-        var piledPage = PdfLayoutAnalyzer.Analyze(piled).Pages[0];
-        var cut = PdfLayoutAnalyzer.Analyze(piled, new PdfLayoutOptions { MaxLettersPerPage = 100 });
-        var crowdedPage = PdfLayoutAnalyzer.Analyze(crowded, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 10 } }).Pages[0];
+        var piledPage = PdfLayoutAnalyzer.Analyze(piled, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var cut = PdfLayoutAnalyzer.Analyze(piled, new PdfLayoutOptions { MaxLettersPerPage = 100 }, TestContext.Current.CancellationToken);
+        var crowdedPage = PdfLayoutAnalyzer.Analyze(crowded, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 10 } }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: everything completes, every letter is kept within the limits, and cut-short analysis is flagged
         Assert.Equal(PdfTextExtractor.Extract(piled.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters.Count, piledPage.Blocks.Sum(block => block.Letters.Count));
@@ -249,8 +249,8 @@ public partial class PdfKitLayoutTests
         });
 
         // Act: analyze the document twice
-        var first = PdfLayoutAnalyzer.Analyze(document).Pages[0];
-        var second = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var first = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var second = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: every cell's text is found once, in the same order both times
         var words = first.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text).ToList();
@@ -276,8 +276,8 @@ public partial class PdfKitLayoutTests
         using var second = Open();
 
         // Act: analyze both
-        var one = Describe(PdfLayoutAnalyzer.Analyze(first));
-        var two = Describe(PdfLayoutAnalyzer.Analyze(second));
+        var one = Describe(PdfLayoutAnalyzer.Analyze(first, TestContext.Current.CancellationToken));
+        var two = Describe(PdfLayoutAnalyzer.Analyze(second, TestContext.Current.CancellationToken));
 
         // Assert: identical descriptions
         Assert.Equal(one, two);
@@ -298,7 +298,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 72, 640, 400, Leading, LayoutTestDocuments.Filler(31, 40)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the heading first, with its size and weight, then the paragraphs
         Assert.Equal(3, page.Blocks.Count);
@@ -325,7 +325,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 320, 580, 220, Leading, "RIGHT2 " + LayoutTestDocuments.Filler(43, 50)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: two columns, read left column first
         Assert.Equal(2, page.Columns.Count);
@@ -347,7 +347,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 72, 700, 140, Leading, "FIRST " + LayoutTestDocuments.Filler(52, 50)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: three columns read left to right
         Assert.Equal(3, page.Columns.Count);
@@ -372,7 +372,7 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 320, 520, 220, Leading, "B2 " + LayoutTestDocuments.Filler(64, 40)));
 
         // Act: analyze the document
-        var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
+        var page = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: band by band, the full-width middle in no column
         Assert.Equal(["TITLE", "A1", "B1", "MIDDLE", "A2", "B2"], Starts(page));
@@ -404,8 +404,8 @@ public partial class PdfKitLayoutTests
         using var backward = Draw(paragraphs.AsEnumerable().Reverse());
 
         // Act: analyze both
-        var first = PdfLayoutAnalyzer.Analyze(forward).Pages[0];
-        var second = PdfLayoutAnalyzer.Analyze(backward).Pages[0];
+        var first = PdfLayoutAnalyzer.Analyze(forward, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var second = PdfLayoutAnalyzer.Analyze(backward, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the same reading order, by geometry, while the content order differs
         Assert.Equal(["HEAD", "TAIL", "NEXT", "LAST"], Starts(first));
@@ -426,7 +426,7 @@ public partial class PdfKitLayoutTests
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "The analysis of under-", "standing text is a well-", "Known problem."));
 
         // Act: analyze the document and join the block's lines three ways
-        var layout = PdfLayoutAnalyzer.Analyze(document);
+        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
         var block = Assert.Single(layout.Pages[0].Blocks);
         var lines = block.GetText(null);
         var joined = block.GetText(new PdfBlockTextOptions { LineBreaks = false });
@@ -453,7 +453,7 @@ public partial class PdfKitLayoutTests
             .TextLines(PdfStandardFont.Helvetica, 9, 500, 30, 11, $"Page {index + 1}"));
 
         // Act: analyze the document
-        var layout = PdfLayoutAnalyzer.Analyze(document);
+        var layout = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: on every page a header, a footer, and a page number, none of them in the body
         Assert.All(layout.Pages, page =>
@@ -481,9 +481,9 @@ public partial class PdfKitLayoutTests
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, texts[index]));
 
         // Act: analyze all pages, pages 2 and 0, and page 1 alone
-        var all = PdfLayoutAnalyzer.Analyze(document);
-        var chosen = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [2, 0] });
-        var single = PdfLayoutAnalyzer.AnalyzePage(document, 1);
+        var all = PdfLayoutAnalyzer.Analyze(document, cancellationToken: TestContext.Current.CancellationToken);
+        var chosen = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [2, 0] }, TestContext.Current.CancellationToken);
+        var single = PdfLayoutAnalyzer.AnalyzePage(document, 1, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the pages in the order asked for, each with its own text
         Assert.Equal([0, 1, 2], all.Pages.Select(page => page.PageIndex));
@@ -505,11 +505,11 @@ public partial class PdfKitLayoutTests
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Some text"));
 
         // Act: analyze with the defaults and with unusable values
-        var layout = PdfLayoutAnalyzer.Analyze(document, PdfLayoutOptions.Default);
-        var ratio = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Words = new PdfWordOptions { WordGapRatio = -1 } }));
-        var limit = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { MaxLettersPerPage = 0 }));
-        var page = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [5] }));
-        var missing = Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!));
+        var layout = PdfLayoutAnalyzer.Analyze(document, PdfLayoutOptions.Default, TestContext.Current.CancellationToken);
+        var ratio = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Words = new PdfWordOptions { WordGapRatio = -1 } }, TestContext.Current.CancellationToken));
+        var limit = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { MaxLettersPerPage = 0 }, TestContext.Current.CancellationToken));
+        var page = Assert.Throws<ArgumentOutOfRangeException>(() => PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = [5] }, TestContext.Current.CancellationToken));
+        var missing = Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!, cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: a layout with the defaults, and each rejection names its option or argument
         Assert.Equal("Some text", layout.GetText());

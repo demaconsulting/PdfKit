@@ -216,13 +216,20 @@ internal sealed class LayoutGlyph
     /// <param name="page">The page the letters were extracted from; its display transformation is used. Must not be null.</param>
     /// <param name="letters">The letters in content order; must not be null or hold null.</param>
     /// <param name="directionTolerance">The width of a direction bucket in degrees; must be finite and greater than 0.</param>
+    /// <param name="cancellationToken">The token that cancels the projection; polled every 1,024 letters.</param>
     /// <returns>One glyph per letter, in the same order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a letter is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="directionTolerance"/> is not finite and positive.</exception>
-    public static IReadOnlyList<LayoutGlyph> Project(PdfPage page, IReadOnlyList<PdfLetter> letters, double directionTolerance)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<LayoutGlyph> Project(
+        PdfPage page,
+        IReadOnlyList<PdfLetter> letters,
+        double directionTolerance,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(letters);
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Number artifact sequences by the identity of their outermost /Artifact marked content
         var sequences = new Dictionary<PdfMarkedContent, int>(ReferenceEqualityComparer.Instance);
@@ -230,6 +237,11 @@ internal sealed class LayoutGlyph
         var glyphs = new LayoutGlyph[letters.Count];
         for (var index = 0; index < letters.Count; index++)
         {
+            if ((index & 0x3FF) == 0x3FF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var letter = letters[index] ?? throw new ArgumentNullException(nameof(letters), "A letter is null.");
             int? sequence = null;
             if (FindArtifact(letter.MarkedContent) is { } artifact)

@@ -31,9 +31,10 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <b>When decorations are found.</b> Content the page marks as an <c>/Artifact</c> is reported as a
 ///         decoration whenever <see cref="PdfLayoutOptions.HonorArtifacts"/> is set (the default), by every analysis.
 ///         Headers and footers that are not marked are found by repetition, which compares the page with its
-///         neighbors and so only happens in <see cref="PdfLayoutAnalyzer.Analyze"/> over several pages (at least
+///         neighbors and so only happens in <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> over several pages (at least
 ///         three, or two for page numbers; see <see cref="PdfLayoutOptions.HeadersFooters"/>);
-///         <see cref="PdfLayoutAnalyzer.AnalyzePage"/> and <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/> see one page
+///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> and
+///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/> see one page
 ///         only and leave such blocks in the body.
 ///     </para>
 ///     <para>
@@ -118,8 +119,10 @@ public sealed class PdfLayoutPage
     ///         are in no item, and <see cref="PdfLayoutDecoration.Block"/> carries them with their lines, text, and
     ///         <see cref="PdfLayoutItem.DisplayBounds"/> in the same display space as the items. The list is empty when
     ///         the page marks no artifacts (or <see cref="PdfLayoutOptions.HonorArtifacts"/> is off) and no repeated
-    ///         block was found, which is always so for <see cref="PdfLayoutAnalyzer.AnalyzePage"/> and
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters"/> on a page without artifacts.
+    ///         block was found, which is always so for
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> and
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         on a page without artifacts.
     ///     </para>
     ///     <para>
     ///         The decorations are not in reading order. Artifacts come first, in the order the page marks them;
@@ -152,6 +155,44 @@ public sealed class PdfLayoutPage
     ///     or a limit of PdfKitCore's text extraction.
     /// </summary>
     public bool IsTruncated { get; internal init; }
+
+    /// <summary>
+    ///     Gets the problems found while analyzing the page: defects of its content and fonts, glyphs without Unicode
+    ///     text, the limits that were reached, and the defects of the document's structure tree that concern the
+    ///     page. Never null.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The issues are those PdfKitCore reports for the page's extraction (see
+    ///         <see cref="PdfPageText.Issues"/> and <see cref="PdfLogicalPage.Issues"/>), followed, on a page laid
+    ///         out from the structure, by the structure tree's issues whose element has content on the page, and by the
+    ///         limits of the layout itself: kind <see cref="PdfExtractionIssueKind.LimitReached"/> with
+    ///         <see cref="PdfExtractionIssue.LimitName"/> <c>MaxLetters</c> when the page had more letters than
+    ///         <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, and <c>MaxGraphItems</c> (severity
+    ///         <see cref="PdfExtractionIssueSeverity.Information"/>) when the reading order is approximate. Issues of
+    ///         the structure tree that no analyzed page can claim are not here but in
+    ///         <see cref="PdfLayoutDocument.Issues"/>.
+    ///     </para>
+    ///     <para>
+    ///         Whenever <see cref="IsTruncated"/> is true, at least one issue of kind
+    ///         <see cref="PdfExtractionIssueKind.LimitReached"/> explains it. For a page from
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         nothing was extracted, so only the unmapped-glyph issues (one per font of the letters) and the layout
+    ///         limits are reported. The kinds are not exhaustive: handle unknown values.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<PdfExtractionIssue> Issues { get; internal init; } = [];
+
+    /// <summary>
+    ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
+    ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/> and <see cref="PdfLetter.HasUnicode"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///     it is counted from the letters given.
+    /// </remarks>
+    public int UnmappedGlyphCount { get; internal init; }
 
     /// <summary>
     ///     Gets a value indicating whether the reading order is approximate because the page has more items than the

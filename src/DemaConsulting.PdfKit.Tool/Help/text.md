@@ -27,8 +27,15 @@ examples:
     description: Print the text with the running headers, footers, and page numbers kept in place.
     content: '{{tool}} text sample.pdf --include-decorations'
     expect: '--- Page 1 ---'
+  - name: issues
+    kind: command
+    language: shell
+    description: Print the text and report on stderr what could not be read cleanly.
+    content: '{{tool}} text sample.pdf --show-issues'
+    expect: '--- Page 1 ---'
 ---
-`{{tool}} text <file> [--pages <list>] [--raw] [--include-decorations] [--password <text>]` prints the text of a file.
+`{{tool}} text <file> [--pages <list>] [--raw] [--include-decorations] [--show-issues] [--password <text>]` prints the
+text of a file.
 
 By default the text is in **reading order**. A file with a usable tag tree is read in the order of its tags;
 otherwise the page geometry decides, with columns, headers, and footers recognized and **left out**. With
@@ -46,3 +53,11 @@ pages are printed.
 
 The output is UTF-8 text without a byte order mark: the tool sets the console encoding itself, so non-ASCII text also
 shows correctly on a Windows console, and a redirected file is UTF-8.
+
+**Issues.** A file can be damaged or odd in ways the extraction tolerates: malformed content, a font with defects,
+glyphs that have no Unicode text (for example a CID font without a ToUnicode map, whose text then shows as
+replacement characters), or a limit that cut the text short. With `--show-issues` each such problem is written to
+**stderr** as a warning line `page N: [Severity] Kind: Message` (problems of the whole document start with
+`document:`), and `page N: K glyphs had no Unicode mapping` summarizes the glyphs without text. The text on stdout and
+the exit code do not change, `--silent` suppresses the warnings, and `--log` records them. The format is for people,
+not for scripts.

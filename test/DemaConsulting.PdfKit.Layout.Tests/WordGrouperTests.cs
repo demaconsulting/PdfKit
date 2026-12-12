@@ -112,7 +112,7 @@ public class WordGrouperTests
         }
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one word per pair
         Assert.Equal(["ab", "cd", "ef", "gh", "ij"], words.Select(word => word.Text));
@@ -142,7 +142,7 @@ public class WordGrouperTests
         ];
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the 0.33 em gap splits like the spaced gaps
         Assert.Equal(["ab", "cd", "ef", "gh", "i"], words.Select(word => word.Text));
@@ -183,7 +183,7 @@ public class WordGrouperTests
         ];
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one word per direction
         Assert.Equal([("a", 0.0), ("b", 270.0)], words.Select(word => (word.Text, word.Rotation)));
@@ -204,7 +204,7 @@ public class WordGrouperTests
         ];
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: one word with every character
         Assert.Equal("find", Assert.Single(words).Text);
@@ -227,7 +227,7 @@ public class WordGrouperTests
         ];
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the accent follows its base; the lone mark is a word of its own
         Assert.Equal(["e\u0301t", "\u0300"], words.Select(word => word.Text));
@@ -257,7 +257,7 @@ public class WordGrouperTests
         ];
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the accent follows "d"; each lone mark is a word of its own; every glyph is kept once
         Assert.Equal(["abcd\u0301e", "\u0300", "\u0302"], words.Select(word => word.Text));
@@ -304,8 +304,8 @@ public class WordGrouperTests
         ];
 
         // Act: group with and without replacement text
-        var replaced = WordGrouper.Group(glyphs, PdfWordOptions.Default);
-        var own = WordGrouper.Group(glyphs, PdfWordOptions.Default with { ApplyActualText = false });
+        var replaced = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
+        var own = WordGrouper.Group(glyphs, PdfWordOptions.Default with { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: the replacement once in place of the span; the own text otherwise
         Assert.Equal("Zc", Assert.Single(replaced).Text);
@@ -329,8 +329,8 @@ public class WordGrouperTests
         ];
 
         // Act: group with the default and a custom unmapped text
-        var standard = WordGrouper.Group(glyphs, PdfWordOptions.Default);
-        var custom = WordGrouper.Group(glyphs, PdfWordOptions.Default with { UnmappedCharacter = "?" });
+        var standard = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
+        var custom = WordGrouper.Group(glyphs, PdfWordOptions.Default with { UnmappedCharacter = "?" }, TestContext.Current.CancellationToken);
 
         // Assert: the unmapped text in place of the unmapped glyph
         Assert.Equal("a\uFFFDb", Assert.Single(standard).Text);
@@ -376,7 +376,7 @@ public class WordGrouperTests
         glyphs.AddRange(TestGlyphs.Run("  ", 0, 200, 3));
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the leading space leads the word; the blank row is an empty word
         Assert.Equal(["ab", string.Empty], words.Select(word => word.Text));
@@ -399,8 +399,8 @@ public class WordGrouperTests
         var shuffled = glyphs.OrderBy(_ => random.Next()).ToList();
 
         // Act: group both lists
-        var first = WordGrouper.Group(glyphs, PdfWordOptions.Default);
-        var second = WordGrouper.Group(shuffled, PdfWordOptions.Default);
+        var first = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
+        var second = WordGrouper.Group(shuffled, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: identical words with identical glyphs
         Assert.Equal(["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta"], first.Select(word => word.Text));
@@ -423,7 +423,7 @@ public class WordGrouperTests
         glyphs.Add(LayoutGlyph.Create("n", TextFrame.Horizontal, double.NaN, double.NaN, double.PositiveInfinity, double.NegativeInfinity, double.NaN, double.NaN, 5_002));
 
         // Act: group the glyphs
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: every glyph exactly once
         var indexes = words.SelectMany(word => word.Glyphs).Select(glyph => glyph.ContentIndex).Order().ToList();
@@ -453,15 +453,41 @@ public class WordGrouperTests
         // Act / Assert: each is rejected with the option's name
         foreach (var (options, name) in invalid)
         {
-            var error = Assert.Throws<ArgumentOutOfRangeException>(() => WordGrouper.Group([], options));
+            var error = Assert.Throws<ArgumentOutOfRangeException>(() => WordGrouper.Group([], options, TestContext.Current.CancellationToken));
             Assert.Equal(name, error.ParamName);
         }
 
         // Act / Assert: null arguments and a null unmapped text
-        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([], defaults with { UnmappedCharacter = null! }));
-        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group(null!, defaults));
-        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([], null!));
-        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([null!], defaults));
-        Assert.Empty(WordGrouper.Group([], defaults));
+        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([], defaults with { UnmappedCharacter = null! }, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group(null!, defaults, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([], null!, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => WordGrouper.Group([null!], defaults, TestContext.Current.CancellationToken));
+        Assert.Empty(WordGrouper.Group([], defaults, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that a cancelled token stops the grouping: a token that is already cancelled throws before any
+    ///     work, a token cancelled while the glyphs are read throws instead of completing, and a token that is not
+    ///     cancelled gives the same words as no token.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_CancelledToken_ThrowsOperationCanceled()
+    {
+        // Arrange: the glyphs of a line, a cancelled token, and a list that cancels a source when its fifth glyph is read
+        var glyphs = LayoutTestDocuments.Glyphs(content => content.TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "Some words to group"));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var cancelOnRead = new CancelOnReadList<LayoutGlyph>(glyphs, source, 5);
+
+        // Act / Assert: the cancelled token throws, and so does the token cancelled while the glyphs were read
+        Assert.ThrowsAny<OperationCanceledException>(() => WordGrouper.Group(glyphs, PdfWordOptions.Default, cancelled.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => WordGrouper.Group(cancelOnRead, PdfWordOptions.Default, source.Token));
+        Assert.True(cancelOnRead.Reads >= 5);
+
+        // Assert: a token that is not cancelled completes with the words
+        Assert.Equal(
+            ["Some", "words", "to", "group"],
+            WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken).Select(word => word.Text));
     }
 }
