@@ -46,13 +46,24 @@ identity, the page's default user space (y up, crop box and rotation not applied
   `CancellationToken.None`). Issues the interpreter creates carry context for consumers: a limit issue names its limit
   (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its resource name
   (`Font`, `FontResourceName`).
-- *Constraints*: Not thread-safe; one run at a time (a run started from a device throws
-  `InvalidOperationException`). Throws only for null or invalid arguments, a disposed document
+- *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
+  `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
+  `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document
   (`ObjectDisposedException`), exceptions of the device, and `OperationCanceledException` when the token of the run is
   cancelled (never an issue, and no end events are delivered for the runs still open); malformed and hostile content,
   fonts included, is reported as issues. A token is thread-safe, the interpreter is not. Decoded fonts and the font
-  streams they read are cached per interpreter, so one interpreter
-  should run the pages of one document.
+  streams they read are cached per interpreter, or per `PdfInterpreterCache` when interpreters share one, so one
+  interpreter (or one cache) should run the pages of one document.
+
+**PdfInterpreterCache**: the public cache of decoded fonts that interpreters share.
+
+- *Type*: Public sealed class with a parameterless constructor; its storage is internal.
+- *Role*: Provider of shared decoded fonts, passed to the constructor `PdfContentInterpreter(device, options, cache)`
+  (added after 0.1.0-beta.1; its `cache` parameter has no default, so `new PdfContentInterpreter(device)` and
+  `new PdfContentInterpreter(device, null)` keep selecting the constructor with a private cache).
+- *Constraints*: Not thread-safe: one cache per thread; interpreters that share it run nested (inside a device
+  callback) or one after another, never at the same time on different threads. It belongs to the documents whose fonts
+  it holds.
 
 **PdfInterpreterOptions**: an immutable record of `SkipInvisibleText` (default false), `InterpretType3Glyphs` (true),
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
@@ -65,15 +76,16 @@ forms start with the transparency of the invoking content reset (added after 0.1
 
 - *Type*: Public abstract class with virtual methods that do nothing by default.
 - *Role*: Consumer interface implemented by applications: `BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`,
-  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, and `Operation`, each
-  taking its event by `in` reference, and `ReportIssue` taking a `PdfContentIssue` whose `Location` is set.
+  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `Operation`,
+  `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
+  `PdfContentIssue` whose `Location` is set.
 - *Constraints*: Called on the running thread in content order; an exception from a device method ends the run.
 
-**Event values and their types**: `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`,
-`PdfShadingEvent`, `PdfMarkedContentEvent`, `PdfOperationEvent`, and `PdfContentScopeEvent` are readonly record
-structs; `PdfContentScope`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, and `PdfPath`
-are immutable classes and records; `PdfContentLocation` and `PdfPathSegment` are readonly record structs. All are safe
-to keep after the run.
+**Event values and their types**: `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`,
+`PdfMarkedContentEvent`, `PdfOperationEvent`, `PdfStateEvent`, and `PdfContentScopeEvent` are readonly record structs
+(`PdfStateEventCause` is an enumeration); `PdfContentScope`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`,
+`PdfDashPattern`, and `PdfPath` are immutable classes and records; `PdfContentLocation` and `PdfPathSegment` are
+readonly record structs. All are safe to keep after the run.
 
 **Consumed interfaces**:
 
@@ -114,16 +126,47 @@ restore below it (reported as `UnbalancedRestore`) and the frame's leftovers are
 `MaxStateDepth` are counted per frame, so their `Q` stays balanced. `gs` applies the tracked entries of the parameter
 dictionary, read once per dictionary in a run, and keeps the dictionary.
 
+**State events.** Every `q` and `Q`, and the unwinding of a frame, is reported to the device as `SaveState` or
+`RestoreState` with a `PdfStateEvent` (also when `ReportOperations` is off), after the interpreter acted, so the event
+tells what it did. `Depth` is the size of the stored stack after the event (shared by all frames, so a form's depth
+includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
+a state, the restored one; for a frame-end restore, the saved state popped, whatever the interpreter then does with the
+current state; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when a
+restore is `Applied`, ignore the rest.
+
+| Case | Event | `Stored` | `Applied` | `Depth` |
+| --- | --- | --- | --- | --- |
+| `q` within `MaxStateDepth` | `SaveState` | true | false | grows by 1 |
+| `q` beyond `MaxStateDepth` (counted in `Frame.ExcessSaves`) | `SaveState` | false | false | unchanged |
+| `Q` matching a stored `q` | `RestoreState` | false | true | shrinks by 1 |
+| `Q` canceling a save that was not stored | `RestoreState` | false | false | unchanged |
+| `Q` without a `q` in the same content (`UnbalancedRestore`) | `RestoreState` | false | false | unchanged |
+| End of a frame with states left saved | `RestoreState` per state, `FrameEnd` | false | true | shrinks by 1 each |
+
+The frame-end restores come innermost first, at operation index -1 of the frame's content, after the marked content the
+frame left open is closed and before `EndContent` of the run.
+Forms and Type 3 glyph procedures are not state events: the interpreter restores the invoking state after the nested
+content, which a device sees as `EndContent`.
+
 **Text.** `TextPositioner` keeps Tm and Tlm per frame. Each string of `Tj`, `TJ`, `'`, and `"` is split into codes by
 the current font; for each code the interpreter computes the text rendering matrix, the glyph box (horizontally 0 to
 w0, vertically the font's descent to ascent, moved by the position vector for vertical writing), and the advance
 (word spacing only for the single-byte code 32), reports the glyph, interprets a Type 3 glyph procedure, and moves Tm.
-Fonts are decoded with `PdfDocumentFont.Load` once per interpreter, keyed by document and object identifier (or by
-dictionary instance for direct fonts), through the interpreter's `StreamCache`, so a font stream several fonts share is
-decoded and read once per interpreter; the cache's budget is set to `MaxFontBytes` when each run begins, so the font
-streams first decoded in a run are charged to it. A font loaded without a stream the budget refused is reported once
-(`FontError`, naming `MaxFontBytes`) and removed from the font cache when the next run begins, so it loads again with
-that run's budget. A missing font is replaced by `PdfDocumentFont.Fallback`.
+Fonts are decoded with `PdfDocumentFont.Load` once per cache, keyed by document and object identifier (or by
+dictionary instance for direct fonts), through the cache's `StreamCache`, so a font stream several fonts share is
+decoded and read once per cache. The cache is the interpreter's own unless the interpreter was created with a shared
+`PdfInterpreterCache`. The budget of the run (`MaxFontBytes`, kept by the interpreter, not by the cache) is set on the
+cache's stream cache only while this interpreter loads a font, and the previous budget is restored afterwards, so a
+second interpreter that runs from a device callback with the same cache has its own budget and cannot reset the budget
+of the run it was started from; the font streams first decoded in a run are charged to it. A font loaded without a
+stream the budget refused is reported once (`FontError`, naming `MaxFontBytes`) and removed from the font cache when the
+next run of any interpreter that uses the cache begins, so it loads again with that run's budget. A missing font is
+replaced by `PdfDocumentFont.Fallback`.
+
+**Text clip.** Glyphs shown in rendering modes 4 to 7 are collected per text object as their glyph events; at `ET` they
+are reported as one `Clip` event of kind `Text` whose `Path` holds one rectangle per glyph (the glyph quad, an estimate
+from the font's metrics) and whose `Glyphs` list holds the events themselves, in order, for a renderer that has the
+glyph outlines. Clips of other kinds have no `Glyphs`.
 
 **Nested content.** A form XObject drawn by `Do` or a Type 3 glyph procedure runs in a new frame with its own scope
 (linked to the invoking scope and operation index), CTM, and resources, after a cycle check against the active scope
@@ -197,7 +240,7 @@ counts, not bytes; the memory of a run follows from the counts and the payload o
   ToUnicode and encoding CMaps with the CMaps they use, CIDToGIDMaps), every filter's output counted. Each stream is
   also limited on its own (64 MiB for a program, 16 MiB for a CMap, 1 MiB for a CIDToGIDMap), a stream that fails
   spends the smaller of its limit and what is left, and a program, CIDToGIDMap, or ToUnicode or encoding CMap that
-  several fonts share is decoded and read once per interpreter. A stream that does not fit is not read; the font loads
+  several fonts share is decoded and read once per cache. A stream that does not fit is not read; the font loads
   without it (its codes fall back to its encoding, widths, and defaults) and is reported naming the limit. The CMap
   parser keeps one entry's operands at a time, so a parsed CMap is bounded by its mapping limit, not by its data.
 
@@ -219,15 +262,15 @@ Every place where an execution does work or allocates was audited; the table lis
 | `cs` initial color | At most 32 components | `MaxOperations` |
 | `d` dash array | Once; elements counted; over 1,024 elements skipped | `MaxOperations` |
 | `gs` parameters (`/D /Font /SMask`) | Once per dictionary; `/D` over 1,024 elements ignored | Once |
-| `Tf` and `gs /Font` font | Loaded once per font object; reloaded next run if the limit cut it | Once per interpreter |
-| Font streams of a font load | Each within its size limit; a shared one read once per interpreter | `MaxFontBytes` |
+| `Tf` and `gs /Font` font | Loaded once per font object; reloaded next run if the limit cut it | Once per cache |
+| Font streams of a font load | Each within its size limit; a shared one read once per cache | `MaxFontBytes` |
 | CMap blocks at font load | Read entry by entry; the rest of a block dropped at the mapping limit | Per stream |
 | `TJ` array | Every element counted | `MaxOperations` |
 | Shown strings | Every glyph counted before it is shown | `MaxGlyphs` |
 | Glyph text and name | Unicode cut to 256 units, glyph names over 255 ignored | At font load |
 | Path construction | One segment per operation | `MaxOperations` |
 | Path painting and clipping | Segments counted before the event | `MaxPathSegments` |
-| Text clip at `ET` | One quadrilateral per clipping glyph | `MaxGlyphs` |
+| Text clip at `ET` | One quadrilateral and one glyph event per clipping glyph | `MaxGlyphs` |
 | Inline image (`BI`) | Counted first; parameters expanded once, entries counted | `MaxImages` |
 | Image XObject (`Do`) | Counted; the event refers to the stream | `MaxImages` |
 | Shading (`sh`) | Counted; the event refers to the shading | `MaxShadings` |
@@ -241,8 +284,8 @@ The payload of every event is of fixed size or refers to data the run already ho
 document's objects, image data, which is not copied), except the segments of a path, which are counted. The per-run
 caches (inline image parameters, dash patterns, graphics state parameters, resource lookups, form parameters, parsed
 streams) hold one entry per object read, so they are bounded by the parsed content and the document. The path under
-construction holds at most one segment per operation of its own content stream. Fonts are loaded once per interpreter
-and hold what their streams gave, within the font limit of the run that loaded them; the interpreter's font and
+construction holds at most one segment per operation of its own content stream. Fonts are loaded once per cache
+and hold what their streams gave, within the font limit of the run that loaded them; the font and
 font-stream caches hold one entry per font object and stream, so they are bounded by the document and the font limit.
 The glyph limit stays far above real
 pages (a dense page shows tens of thousands of glyphs, a large drawing or map a few hundred thousand), as do the image

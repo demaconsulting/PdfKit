@@ -99,16 +99,47 @@ sections:
             tests:
               - InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking
 
+          - id: PdfKitCore-Interpretation-StateEvents
+            title: >-
+              The Interpretation subsystem shall report the saves and restores of the graphics state as the
+              interpreter performed them — whether a save was stored, whether a restore applied a stored state, the
+              depth, and the cause, including the restores at the end of content — so that a device mirrors the state
+              stack without re-deriving the interpreter's rules.
+            justification: |
+              The depth limit, ignored restores, and unwinding at the end of content make a stack derived from the q
+              and Q operations diverge from the interpreter's, which a renderer must not have to replicate.
+            children:
+              - PdfKitCore-PdfContentInterpreter-StateEvents
+              - PdfKitCore-PdfContentDevice-StateEvents
+            tests:
+              - InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts
+
+          - id: PdfKitCore-Interpretation-SharedCache
+            title: >-
+              The Interpretation subsystem shall let interpreters share their decoded fonts through a cache, so that
+              content run from inside a device callback with a second interpreter reuses the fonts of the run it was
+              started from, each run keeping its own limits.
+            justification: |
+              Renderers need fresh runs for pattern cells, soft-mask groups, annotation appearances, and nested forms
+              while a run is in progress; decoding every font again for each is too costly.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SharedCache
+            tests:
+              - InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts
+
           - id: PdfKitCore-Interpretation-Paths
             title: >-
               The Interpretation subsystem shall report each painted path with its segments in page space and whether
-              it is filled (with its fill rule), stroked, and closed, and each clipping path when it takes effect.
+              it is filled (with its fill rule), stroked, and closed, and each clipping path when it takes effect, with
+              the glyphs of a text clip.
             justification: |
               Vector graphics, rules, table borders, and clipped regions are needed by renderers and layout analysis
-              in one coordinate space, whatever transformations the content applied.
+              in one coordinate space, whatever transformations the content applied; a renderer with glyph outlines
+              clips text with them.
             children:
               - PdfKitCore-PdfContentInterpreter-Paths
               - PdfKitCore-PdfContentInterpreter-Clipping
+              - PdfKitCore-PdfContentDevice-ClipGlyphs
               - PdfKitCore-PdfPath-Segments
               - PdfKitCore-PdfPath-Rectangle
               - PdfKitCore-PdfPath-InvalidSegments

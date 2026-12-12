@@ -2419,4 +2419,571 @@ public class PdfContentInterpreterTests
         var exception = Record.Exception(() => throwingInterpreter.Run([], world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Null(exception);
     }
+
+    /// <summary>
+    ///     A device that records the state events and the end of every content run in one ordered log, and mirrors the
+    ///     saved states the way a renderer would: once from the state events only, and once from the <c>q</c> and
+    ///     <c>Q</c> operations, with the translation of the <c>cm</c> operations as its own state.
+    /// </summary>
+    private sealed class StateMirrorDevice : PdfContentDevice
+    {
+        /// <summary>
+        ///     The mirror kept by the rule of <see cref="PdfStateEvent"/>: push when stored, pop when applied.
+        /// </summary>
+        private readonly Stack<double> _eventStack = new();
+
+        /// <summary>
+        ///     The mirror derived from the operations: push on every <c>q</c>, pop on every <c>Q</c>.
+        /// </summary>
+        private readonly Stack<double> _operationStack = new();
+
+        /// <summary>
+        ///     The translation the event mirror has.
+        /// </summary>
+        private double _eventTranslation;
+
+        /// <summary>
+        ///     The translation the operation mirror has.
+        /// </summary>
+        private double _operationTranslation;
+
+        /// <summary>
+        ///     Gets every save and restore event, and the begin and end of content runs, as short descriptions.
+        /// </summary>
+        public List<string> Log { get; } = [];
+
+        /// <summary>
+        ///     Gets the state events in order.
+        /// </summary>
+        public List<PdfStateEvent> Events { get; } = [];
+
+        /// <summary>
+        ///     Gets the number of paints where the event mirror differs from the interpreter's transformation.
+        /// </summary>
+        public int EventMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of paints where the operation mirror differs from the interpreter's transformation.
+        /// </summary>
+        public int OperationMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of events whose depth differs from the size of the event mirror.
+        /// </summary>
+        public int DepthMismatches { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of paints.
+        /// </summary>
+        public int Paints { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of saved states the event mirror holds.
+        /// </summary>
+        public int EventMirrorDepth => _eventStack.Count;
+
+        /// <inheritdoc />
+        public override void BeginContent(in PdfContentScopeEvent e) => Log.Add($"begin {e.Scope.Kind}");
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e) => Log.Add($"end {e.Scope.Kind}");
+
+        /// <inheritdoc />
+        public override void Operation(in PdfOperationEvent e)
+        {
+            switch (e.Operation.Operator)
+            {
+                case "cm":
+                    var shift = ((PdfNumber)e.Operation.Operands[4]).ToDouble();
+                    _eventTranslation += shift;
+                    _operationTranslation += shift;
+                    break;
+
+                case "q":
+                    _operationStack.Push(_operationTranslation);
+                    break;
+
+                case "Q":
+                    if (_operationStack.Count > 0)
+                    {
+                        _operationTranslation = _operationStack.Pop();
+                    }
+
+                    break;
+            }
+        }
+
+        /// <inheritdoc />
+        public override void SaveState(in PdfStateEvent e)
+        {
+            Events.Add(e);
+            if (e.Stored)
+            {
+                _eventStack.Push(_eventTranslation);
+            }
+
+            CheckDepth(e);
+            Log.Add($"save {e.Depth}{(e.Stored ? " stored" : string.Empty)}");
+        }
+
+        /// <inheritdoc />
+        public override void RestoreState(in PdfStateEvent e)
+        {
+            Events.Add(e);
+            if (e.Applied)
+            {
+                _eventTranslation = _eventStack.Pop();
+            }
+
+            CheckDepth(e);
+            Log.Add($"restore {e.Depth}{(e.Applied ? " applied" : string.Empty)}{(e.Cause == PdfStateEventCause.FrameEnd ? " frame-end" : string.Empty)}");
+        }
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            Paints++;
+            EventMismatches += Matches(e.State.Transform.E, _eventTranslation) ? 0 : 1;
+            OperationMismatches += Matches(e.State.Transform.E, _operationTranslation) ? 0 : 1;
+        }
+
+        /// <summary>
+        ///     Tells whether two translations are the same, to the tolerance of the sums the test makes.
+        /// </summary>
+        /// <param name="actual">The interpreter's translation.</param>
+        /// <param name="mirrored">The device's translation.</param>
+        /// <returns><see langword="true"/> when they agree.</returns>
+        private static bool Matches(double actual, double mirrored) => Math.Abs(actual - mirrored) < 1e-9;
+
+        /// <summary>
+        ///     Counts an event whose depth is not the size of the event mirror.
+        /// </summary>
+        /// <param name="e">The event.</param>
+        private void CheckDepth(in PdfStateEvent e) => DepthMismatches += e.Depth == _eventStack.Count ? 0 : 1;
+    }
+
+    /// <summary>
+    ///     Proves that <c>q</c> and <c>Q</c> are reported as save and restore events with the stored depth, the saved
+    ///     and restored state, the operator as the cause, and the location of the operation.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators()
+    {
+        // Arrange: a save, a translation, a nested save, and two restores
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("q 1 0 0 1 5 0 cm q Q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: four events, in order, with the depth after each
+        Assert.Equal(["begin Operations", "save 1 stored", "save 2 stored", "restore 1 applied", "restore 0 applied", "end Operations"], device.Log);
+
+        // Assert: a save reports the state it saved (the translation of the second save is 5), a restore the state it
+        // restored
+        Assert.Equal([0.0, 5.0, 5.0, 0.0], device.Events.Select(e => e.State.Transform.E));
+        Assert.All(device.Events, e => Assert.Equal(PdfStateEventCause.Operator, e.Cause));
+        Assert.Equal([0, 2, 3, 4], device.Events.Select(e => e.Location.OperationIndex));
+        Assert.Equal([true, true, false, false], device.Events.Select(e => e.Stored));
+        Assert.Equal([false, false, true, true], device.Events.Select(e => e.Applied));
+        Assert.Equal(0, device.DepthMismatches);
+    }
+
+    /// <summary>
+    ///     Proves that a <c>Q</c> without a <c>q</c> in the same content is an event that applies nothing, also when
+    ///     the invoking content has states saved that the form's <c>Q</c> must not restore.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse()
+    {
+        // Arrange: content that restores first, and a page that saves and draws a form that restores
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "Q"));
+        var device = new StateMirrorDevice();
+
+        // Act: run both
+        var interpreter = new PdfContentInterpreter(device);
+        interpreter.Run(PdfContentParser.Parse("Q q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var first = device.Log.ToArray();
+        device.Log.Clear();
+        interpreter.Run(PdfContentParser.Parse("q /Fm Do Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the unbalanced Q is an event that applies nothing and leaves the depth at 0
+        Assert.Equal(["begin Operations", "restore 0", "save 1 stored", "restore 0 applied", "end Operations"], first);
+
+        // Assert: the form's Q cannot restore the page's state: it applies nothing and the depth stays 1
+        Assert.Equal(["begin Operations", "save 1 stored", "begin Form", "restore 1", "end Form", "restore 0 applied", "end Operations"], device.Log);
+        Assert.Equal(0, device.DepthMismatches);
+    }
+
+    /// <summary>
+    ///     Proves the issue's scenario beyond the depth limit: 300 nested saves with a paint at every level. A device
+    ///     that mirrors only the state events agrees with the interpreter's transformation at every paint; a mirror
+    ///     derived from the <c>q</c> and <c>Q</c> operations diverges at the 44 restores that only cancel a save that
+    ///     was not stored.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied()
+    {
+        // Arrange: a paint, then 300 times (q, a translation by 1, a paint), then 300 times (Q, a paint); the default
+        // limit stores 256 states
+        var world = new ContentTestWorld();
+        var content = new StringBuilder("0 0 1 1 re f ");
+        for (var index = 0; index < 300; index++)
+        {
+            content.Append("q 1 0 0 1 1 0 cm 0 0 1 1 re f ");
+        }
+
+        for (var index = 0; index < 300; index++)
+        {
+            content.Append("Q 0 0 1 1 re f ");
+        }
+
+        var device = new StateMirrorDevice();
+        var issues = new RecordingContentDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(content.ToString())), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(issues).Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(content.ToString())), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: 601 paints; the event mirror matches the interpreter at every one and every depth, and holds nothing
+        // at the end
+        Assert.Equal(601, device.Paints);
+        Assert.Equal(0, device.EventMismatches);
+        Assert.Equal(0, device.DepthMismatches);
+        Assert.Equal(0, device.EventMirrorDepth);
+
+        // Assert: the operation mirror is wrong at the 44 restores of saves that were not stored
+        Assert.Equal(44, device.OperationMismatches);
+
+        // Assert: 256 saves stored and 44 not; 256 restores applied and 44 not; the depth never exceeds the limit
+        Assert.Equal(256, device.Events.Count(e => e.Stored));
+        Assert.Equal(256, device.Events.Count(e => e.Applied));
+        Assert.Equal(256, device.Events.Max(e => e.Depth));
+        Assert.Equal(44, device.Log.Count(line => line == "save 256"));
+        Assert.Equal(44, device.Log.Count(line => line == "restore 256"));
+        // Assert: the excess saves are reported once
+        Assert.Single(issues.Issues, issue => issue.Kind == PdfContentIssueKind.StateDepthExceeded);
+    }
+
+    /// <summary>
+    ///     Proves that the states a content stream leaves saved are restored with one event each, of cause frame end,
+    ///     innermost first, before the content run ends: in a form and at the end of a page's operations.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce()
+    {
+        // Arrange: a form that saves twice and scales between the saves without restoring, drawn from a page that
+        // saves, and ends its own content with two saves left
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "q 1 0 0 1 2 0 cm q 1 0 0 1 3 0 cm"));
+        var device = new StateMirrorDevice();
+
+        // Act: run the page content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("q /Fm Do Q q 1 0 0 1 7 0 cm q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the form's two states are restored (innermost first) before the form ends, and the page's two before
+        // the page ends
+        Assert.Equal(
+            [
+                "begin Operations",
+                "save 1 stored",
+                "begin Form",
+                "save 2 stored",
+                "save 3 stored",
+                "restore 2 applied frame-end",
+                "restore 1 applied frame-end",
+                "end Form",
+                "restore 0 applied",
+                "save 1 stored",
+                "save 2 stored",
+                "restore 1 applied frame-end",
+                "restore 0 applied frame-end",
+                "end Operations",
+            ],
+            device.Log);
+
+        // Assert: a frame-end restore reports the saved state it popped (the innermost save held the translation 2),
+        // at the end of the content (operation index -1) of the form
+        var innermost = device.Events[3];
+        Assert.Equal(PdfStateEventCause.FrameEnd, innermost.Cause);
+        Assert.Equal(2.0, innermost.State.Transform.E);
+        Assert.Equal((PdfContentScopeKind.Form, -1), (innermost.Location.Scope.Kind, innermost.Location.OperationIndex));
+        Assert.Equal(0, device.DepthMismatches);
+        Assert.Equal(0, device.EventMirrorDepth);
+    }
+
+    /// <summary>
+    ///     Proves that the state events are raised when the options do not report operations, which is when a device
+    ///     most needs them.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff()
+    {
+        // Arrange: content with a save and a restore, and options that report no operations
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+        var options = new PdfInterpreterOptions { ReportOperations = false };
+
+        // Act: run the content
+        new PdfContentInterpreter(device, options).Run(PdfContentParser.Parse("q Q"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: both events arrive
+        Assert.Equal(["begin Operations", "save 1 stored", "restore 0 applied", "end Operations"], device.Log);
+    }
+
+    /// <summary>
+    ///     A device that runs content with a second interpreter that shares a cache, from inside its first paint.
+    /// </summary>
+    /// <param name="cache">The cache the second interpreter shares, or null to give it a cache of its own.</param>
+    /// <param name="world">The world with the resources of the nested content.</param>
+    /// <param name="nestedContent">The nested content.</param>
+    /// <param name="nestedOptions">The options of the second interpreter, or null for the defaults.</param>
+    private sealed class NestingDevice(PdfInterpreterCache? cache, ContentTestWorld world, string nestedContent, PdfInterpreterOptions? nestedOptions = null) : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the glyphs of the outer run.
+        /// </summary>
+        public List<PdfGlyphEvent> Glyphs { get; } = [];
+
+        /// <summary>
+        ///     Gets the issues of the outer run.
+        /// </summary>
+        public List<PdfContentIssue> Issues { get; } = [];
+
+        /// <summary>
+        ///     Gets the device of the nested run.
+        /// </summary>
+        public RecordingContentDevice Nested { get; } = new();
+
+        /// <summary>
+        ///     Gets the text of the outer run.
+        /// </summary>
+        public string Text => string.Concat(Glyphs.Select(glyph => glyph.Unicode ?? "?"));
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
+
+        /// <inheritdoc />
+        public override void ReportIssue(PdfContentIssue issue) => Issues.Add(issue);
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            if (Nested.ContentBegun.Count > 0)
+            {
+                return;
+            }
+
+            var interpreter = cache is null ? new PdfContentInterpreter(Nested, nestedOptions) : new PdfContentInterpreter(Nested, nestedOptions, cache);
+            interpreter.Run(PdfContentParser.Parse(Encoding.Latin1.GetBytes(nestedContent)), world.Resources, world.Resolver, PdfMatrix.Identity);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a second interpreter created inside a device callback with the same cache reuses the fonts of
+    ///     the run it was started from, and the run it was started from reuses the fonts the nested run loaded.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NestedRun_SharesFontInstance()
+    {
+        // Arrange: two fonts; the outer run shows F1, paints (which starts the nested run, showing F1 and F2), then
+        // shows F2
+        var world = WorldWithFont();
+        world.AddResource("Font", "F2", ContentTestWorld.TestFont(250));
+        var cache = new PdfInterpreterCache();
+        var device = new NestingDevice(cache, world, "BT /F1 10 Tf (A) Tj /F2 10 Tf (B) Tj ET");
+
+        // Act: run the outer content
+        new PdfContentInterpreter(device, null, cache).Run(
+            PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET 0 0 1 1 re f BT /F2 10 Tf (B) Tj ET"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the nested run found F1 loaded by the outer run, and the outer run found F2 loaded by the nested run
+        Assert.Equal("AB", device.Text);
+        Assert.Equal("AB", device.Nested.Text);
+        Assert.Same(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+        Assert.Same(device.Glyphs[1].Font, device.Nested.Glyphs[1].Font);
+        Assert.NotSame(device.Glyphs[0].Font, device.Glyphs[1].Font);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that interpreters that do not share a cache each decode the fonts they use, also when one runs from
+    ///     inside a callback of the other.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately()
+    {
+        // Arrange: one font and a nested run without a shared cache
+        var world = WorldWithFont();
+        var device = new NestingDevice(null, world, "BT /F1 10 Tf (A) Tj ET");
+
+        // Act: run the outer content
+        new PdfContentInterpreter(device).Run(
+            PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET 0 0 1 1 re f"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: each interpreter decoded the font itself
+        Assert.Equal(("A", "A"), (device.Text, device.Nested.Text));
+        Assert.NotSame(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+    }
+
+    /// <summary>
+    ///     Proves that a nested run with a larger font limit does not replace the font limit of the run it was
+    ///     started from: the outer run still has only what its own limit leaves.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget()
+    {
+        // Arrange: fonts D1 to D3 with a Flate ToUnicode CMap each that maps A to X and decodes to 100,000 bytes; the
+        // outer limit of 150,000 bytes fits one of them, the nested run has the default limit
+        var world = new ContentTestWorld();
+        var cmap = Encoding.Latin1.GetBytes(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+            "endcodespacerange 1 beginbfchar <41> <0058> endbfchar endcmap end end".PadRight(100_000));
+        for (var index = 1; index <= 3; index++)
+        {
+            var font = ContentTestWorld.TestFont();
+            font["ToUnicode"] = world.Add(new PdfStream(ContentTestWorld.Dictionary("<< /Filter /FlateDecode >>"), TestEncoders.ZlibCompress(cmap)));
+            world.AddResource("Font", $"D{index}", font);
+        }
+
+        var cache = new PdfInterpreterCache();
+        var device = new NestingDevice(cache, world, "BT /D3 1 Tf (A) Tj ET");
+
+        // Act: the outer run loads D1, starts the nested run (which loads D3), then shows D2
+        new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = 150_000 }, cache).Run(
+            PdfContentParser.Parse("BT /D1 1 Tf (A) Tj ET 0 0 1 1 re f BT /D2 1 Tf (A) Tj ET"u8.ToArray()),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the nested run had its own, ample budget; the outer run still had 50,000 bytes left, so D2 is loaded
+        // without its CMap and reported naming the limit
+        Assert.Equal("X", device.Nested.Text);
+        Assert.Equal("XA", device.Text);
+        Assert.Single(device.Issues, issue => issue.Message.Contains("MaxFontBytes", StringComparison.Ordinal));
+        Assert.Empty(device.Nested.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a cache is required by the constructor that takes one.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_NullArgument_Throws()
+    {
+        // Arrange: a device
+        var device = new RecordingContentDevice();
+
+        // Act / Assert: a null cache and a null device are refused
+        var cache = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(device, null, null!));
+        Assert.Equal("cache", cache.ParamName);
+        var missing = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!, null, new PdfInterpreterCache()));
+        Assert.Equal("device", missing.ParamName);
+    }
+
+    /// <summary>
+    ///     Proves that the constructor shapes of 0.1.0-beta.1 still compile and select the constructor with a cache of
+    ///     its own: a device alone, and a device with null options.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind()
+    {
+        // Arrange: a device and content that shows a glyph
+        var world = WorldWithFont();
+        var operations = PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray());
+
+        // Act: create interpreters the way 0.1.0-beta.1 callers do
+        var alone = new PdfContentInterpreter(new RecordingContentDevice());
+        var nullOptions = new PdfContentInterpreter(new RecordingContentDevice(), null);
+        var withOptions = new PdfContentInterpreter(new RecordingContentDevice(), new PdfInterpreterOptions { SkipInvisibleText = true });
+        foreach (var interpreter in new[] { alone, nullOptions, withOptions })
+        {
+            interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        }
+
+        // Assert: they use the default options, or the ones given
+        Assert.Same(PdfInterpreterOptions.Default, alone.Options);
+        Assert.Same(PdfInterpreterOptions.Default, nullOptions.Options);
+        Assert.True(withOptions.Options.SkipInvisibleText);
+    }
+
+    /// <summary>
+    ///     Proves that a device cannot start a run of the interpreter that is running it, and that the error points
+    ///     to the shared cache as the way to run nested content.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache()
+    {
+        // Arrange: a device that runs its own interpreter again from the glyph event
+        var world = WorldWithFont();
+        var reentering = new MisbehavingDevice();
+        var interpreter = new PdfContentInterpreter(reentering);
+        reentering.Interpreter = interpreter;
+
+        // Act: run content that shows a glyph
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            interpreter.Run(PdfContentParser.Parse("BT /F1 10 Tf (A) Tj ET"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+
+        // Assert: the message names the cache
+        Assert.Contains(nameof(PdfInterpreterCache), exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that text in each clipping rendering mode (4 to 7) is reported with its glyphs: the very events given
+    ///     to the device, in order, per text object, while the path still holds the estimated boxes.
+    /// </summary>
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs(int mode)
+    {
+        // Arrange: the test font and two text objects in a clipping mode
+        var world = WorldWithFont();
+
+        // Act: show A in the first object and B and C in the second
+        var device = world.Run($"BT /F1 10 Tf {mode} Tr (A) Tj ET BT {mode} Tr 20 0 Td (BC) Tj ET");
+
+        // Assert: two text clips, each with the glyphs of its text object, equal to the glyph events shown
+        Assert.Equal([PdfClipKind.Text, PdfClipKind.Text], device.Clips.Select(clip => clip.Kind));
+        Assert.Equal(3, device.Glyphs.Count);
+        Assert.Equal([device.Glyphs[0]], device.Clips[0].Glyphs);
+        Assert.Equal([device.Glyphs[1], device.Glyphs[2]], device.Clips[1].Glyphs);
+        Assert.All(device.Clips.SelectMany(clip => clip.Glyphs!), glyph => Assert.Equal((PdfTextRenderingMode)mode, glyph.RenderingMode));
+
+        // Assert: the path keeps one estimated box per glyph, its quad
+        var second = device.Clips[1];
+        Assert.Equal(8, Points(second.Path).Count);
+        Assert.Equal(
+            [second.Glyphs![0].Quad.BottomLeft, second.Glyphs[0].Quad.BottomRight, second.Glyphs[0].Quad.TopRight, second.Glyphs[0].Quad.TopLeft],
+            Points(second.Path).Take(4));
+    }
+
+    /// <summary>
+    ///     Proves that clips that do not come from text carry no glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NonTextClip_GlyphsNull()
+    {
+        // Arrange: a path clip and a form whose bounding box clips
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "0 0 1 1 re f"));
+
+        // Act: clip to a path, then draw the form
+        var device = world.Run("0 0 5 5 re W n /Fm Do");
+
+        // Assert: both clips have no glyphs
+        Assert.Equal([PdfClipKind.Path, PdfClipKind.FormBoundingBox], device.Clips.Select(clip => clip.Kind));
+        Assert.All(device.Clips, clip => Assert.Null(clip.Glyphs));
+    }
 }

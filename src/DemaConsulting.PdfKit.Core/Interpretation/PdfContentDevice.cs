@@ -68,6 +68,14 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <c>SaveState(PdfStateEvent)</c> and <c>RestoreState(PdfStateEvent)</c>: the graphics state saved or
+///                 restored by <c>q</c> and <c>Q</c> and by the end of content that left states saved, as the
+///                 interpreter did it (saves beyond the depth limit are not stored, unbalanced <c>Q</c> operators are
+///                 ignored), so a device can mirror the stack without re-deriving those rules.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <see cref="ReportIssue(PdfContentIssue)"/>: a defect of the content that was tolerated.
 ///             </description>
 ///         </item>
@@ -185,10 +193,43 @@ public abstract class PdfContentDevice
 
     /// <summary>
     ///     Called when a clipping path is applied: <c>W</c>/<c>W*</c> at the next painting operator, a form's bounding
-    ///     box when it is drawn, or clipping text at <c>ET</c>.
+    ///     box when it is drawn, or clipping text at <c>ET</c> (which also carries the glyphs).
     /// </summary>
     /// <param name="e">The event.</param>
     public virtual void Clip(in PdfClipEvent e)
+    {
+        // Ignored by default
+    }
+
+    /// <summary>
+    ///     Called when the interpreter saves the graphics state: <c>q</c>, including a save beyond
+    ///     <see cref="PdfInterpreterOptions.MaxStateDepth"/> that is counted but not stored
+    ///     (<see cref="PdfStateEvent.Stored"/> is false).
+    /// </summary>
+    /// <remarks>
+    ///     A device that keeps state of its own that follows the graphics state stack pushes it when
+    ///     <see cref="PdfStateEvent.Stored"/> is set. Called after the state is saved. Nothing in the base class
+    ///     depends on this method, and no override is needed by a device that does not mirror the stack.
+    /// </remarks>
+    /// <param name="e">The event.</param>
+    public virtual void SaveState(in PdfStateEvent e)
+    {
+        // Ignored by default
+    }
+
+    /// <summary>
+    ///     Called when the interpreter restores the graphics state: <c>Q</c> (including one that is ignored as
+    ///     unbalanced, or only cancels a save that was not stored, with <see cref="PdfStateEvent.Applied"/> false) and
+    ///     the restore of every state a content stream left saved when it ends
+    ///     (<see cref="PdfStateEventCause.FrameEnd"/>).
+    /// </summary>
+    /// <remarks>
+    ///     A device that keeps state of its own that follows the graphics state stack pops it when
+    ///     <see cref="PdfStateEvent.Applied"/> is set. Called after the state is restored; the events of the states a
+    ///     content stream left saved come before the <see cref="EndContent"/> of that stream.
+    /// </remarks>
+    /// <param name="e">The event.</param>
+    public virtual void RestoreState(in PdfStateEvent e)
     {
         // Ignored by default
     }

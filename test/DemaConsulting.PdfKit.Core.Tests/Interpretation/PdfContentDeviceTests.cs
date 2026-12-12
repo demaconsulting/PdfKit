@@ -92,6 +92,67 @@ public class PdfContentDeviceTests
     }
 
     /// <summary>
+    ///     Proves that the state events do nothing by default and carry what they are given: no store or apply, the
+    ///     operator as the cause, and the location, state, and marked content.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_DefaultStateEvents_DoNothing()
+    {
+        // Arrange: a device without overrides and state events
+        PdfContentDevice device = new DefaultDevice();
+        var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null);
+        var location = new PdfContentLocation(scope, 3);
+        var state = PdfGraphicsState.Initial with { LineWidth = 2 };
+        var marked = new PdfMarkedContent(new PdfName("Span"), null, null, null, location);
+        var plain = new PdfStateEvent { State = state };
+        var full = new PdfStateEvent
+        {
+            State = state,
+            Depth = 5,
+            Stored = true,
+            Applied = true,
+            Cause = PdfStateEventCause.FrameEnd,
+            Location = location,
+            MarkedContent = marked,
+        };
+
+        // Act: call both methods
+        var exception = Record.Exception(() =>
+        {
+            device.SaveState(in plain);
+            device.RestoreState(in full);
+        });
+
+        // Assert: nothing happened; the event is not stored or applied by default and holds what it was given
+        Assert.Null(exception);
+        Assert.False(plain.Stored || plain.Applied);
+        Assert.Equal((0, PdfStateEventCause.Operator), (plain.Depth, plain.Cause));
+        Assert.Equal((5, true, true, PdfStateEventCause.FrameEnd, 3), (full.Depth, full.Stored, full.Applied, full.Cause, full.Location.OperationIndex));
+        Assert.Same(state, full.State);
+        Assert.Same(marked, full.MarkedContent);
+        Assert.Equal(0, (int)PdfStateEventCause.Operator);
+        Assert.Equal(1, (int)PdfStateEventCause.FrameEnd);
+    }
+
+    /// <summary>
+    ///     Proves that a clip event has no glyphs unless it is given them, and then holds that very list.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven()
+    {
+        // Arrange: a glyph list
+        var glyphs = new[] { new PdfGlyphEvent { Font = PdfDocumentFont.Fallback, State = PdfGraphicsState.Initial, Code = 65 } };
+
+        // Act: create a clip event without and with glyphs
+        var without = new PdfClipEvent { Path = PdfPath.Empty, State = PdfGraphicsState.Initial };
+        var with = new PdfClipEvent { Path = PdfPath.Empty, State = PdfGraphicsState.Initial, Kind = PdfClipKind.Text, Glyphs = glyphs };
+
+        // Assert: none by default; the given list otherwise
+        Assert.Null(without.Glyphs);
+        Assert.Same(glyphs, with.Glyphs);
+    }
+
+    /// <summary>
     ///     Proves that events are values with value equality that carry their payload, location, state, and marked
     ///     content, and that the glyph event derives its code length and visibility.
     /// </summary>

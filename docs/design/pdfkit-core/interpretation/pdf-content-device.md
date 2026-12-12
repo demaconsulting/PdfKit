@@ -11,7 +11,8 @@ encloses it.
 
 Source files (all in `src/DemaConsulting.PdfKit.Core/Interpretation/`): `PdfContentDevice.cs`, `PdfGlyphEvent.cs`,
 `PdfPathEvent.cs`, `PdfClipEvent.cs`, `PdfClipKind.cs`, `PdfImageEvent.cs`, `PdfShadingEvent.cs`,
-`PdfMarkedContentEvent.cs`, `PdfOperationEvent.cs`, `PdfContentScopeEvent.cs`, `PdfContentScope.cs`,
+`PdfMarkedContentEvent.cs`, `PdfOperationEvent.cs`, `PdfStateEvent.cs`, `PdfStateEventCause.cs`,
+`PdfContentScopeEvent.cs`, `PdfContentScope.cs`,
 `PdfContentScopeKind.cs`, `PdfContentLocation.cs`, `PdfMarkedContent.cs`, and `ResourceLookup.cs` (internal static: the
 one implementation of reading a named resource from a resource dictionary, returning the value or the reason it is
 missing; shared by `PdfContentScope.GetResource` and the interpreter).
@@ -21,7 +22,10 @@ missing; shared by `PdfContentScope.GetResource` and the interpreter).
 `PdfContentDevice` (public abstract class) holds only a stop request: the internal `IsStopRequested`, set by the
 protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
 `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
-`MarkPoint`, and `Operation` take their events by `in` reference; `ReportIssue` takes a `PdfContentIssue`.
+`MarkPoint`, `Operation`, `SaveState`, and `RestoreState` take their events by `in` reference; `ReportIssue` takes a
+`PdfContentIssue`. The two state methods, like every method, do nothing by default; they were added after 0.1.0-beta.1
+as virtual methods, so existing devices keep compiling and linking (a derived class that already declared members of
+these exact names would hide them, which no device in this repository does).
 
 The events are `readonly record struct`s with `init` properties (value equality; required reference members marked
 `required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
@@ -35,12 +39,17 @@ The events are `readonly record struct`s with `init` properties (value equality;
   (`PdfQuadrilateral`), `Bounds`, `RenderingMode`, `IsInvisible` (derived: mode 3), `IsVertical`, `IsType3`,
   `IndexInOperation`.
 - `PdfPathEvent`: `Path`, `Fill`, `FillRule`, `Stroke`, `Close`.
-- `PdfClipEvent`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, `Text`).
+- `PdfClipEvent`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, `Text`), and `Glyphs`
+  (`IReadOnlyList<PdfGlyphEvent>?`: the glyph events of a text clip in the order shown, null for the other kinds).
 - `PdfImageEvent`: `Stream`, `Operation`, `Dictionary`, `ResourceName`, `ObjectId`, `EncodedData`, `Placement`,
   `Quad`, `IsImageMask`.
 - `PdfShadingEvent`: `Shading`, `ResourceName`.
 - `PdfMarkedContentEvent`: `Tag`, `Properties`, `PropertiesName`, `Mcid`.
 - `PdfOperationEvent`: `Operation`, `IsKnown`.
+- `PdfStateEvent`: `State` (the state in effect after the event), `Depth` (the number of stored states after the event),
+  `Stored` (a save pushed its state), `Applied` (a restore popped a stored state), and `Cause` (`PdfStateEventCause`:
+  `Operator` = 0, `FrameEnd` = 1). `Stored` is false for restores and `Applied` is false for saves, so a device mirrors
+  the stack with one rule: push when a save is stored, pop when a restore is applied.
 
 `PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
 `Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),

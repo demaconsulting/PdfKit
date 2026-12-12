@@ -131,7 +131,8 @@ public sealed partial class PdfContentInterpreter
     /// <param name="path">The path in page space.</param>
     /// <param name="rule">The fill rule.</param>
     /// <param name="kind">The source of the clip.</param>
-    private void ReportClip(PdfPath path, PdfFillRule rule, PdfClipKind kind)
+    /// <param name="glyphs">The glyphs of a text clip, or null for the other kinds.</param>
+    private void ReportClip(PdfPath path, PdfFillRule rule, PdfClipKind kind, IReadOnlyList<PdfGlyphEvent>? glyphs = null)
     {
         if (!TryCountPathSegments(path))
         {
@@ -146,6 +147,7 @@ public sealed partial class PdfContentInterpreter
             Location = CurrentLocation,
             State = _state,
             MarkedContent = Frame.MarkedContent,
+            Glyphs = glyphs,
         };
         _device.Clip(in clipEvent);
     }

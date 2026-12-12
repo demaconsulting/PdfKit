@@ -40,8 +40,10 @@ namespace DemaConsulting.PdfKit;
 ///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
 ///     </para>
 ///     <para>
-///         <b>Reuse.</b> Decoded fonts are cached by the interpreter, keyed by the font object, so one interpreter
-///         should run all pages of a document. An interpreter is not thread-safe and runs one content at a time.
+///         <b>Reuse.</b> Decoded fonts are cached by the interpreter (or by the <see cref="PdfInterpreterCache"/> it
+///         shares with other interpreters), keyed by the font object, so one interpreter should run all pages of a
+///         document. An interpreter is not thread-safe and runs one content at a time; a device that needs a nested
+///         run from one of its callbacks creates a second interpreter with the same cache.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -124,32 +126,16 @@ public sealed partial class PdfContentInterpreter
     private readonly PdfInterpreterOptions _options;
 
     /// <summary>
-    ///     The decoded fonts of indirect font dictionaries, keyed by their document and object identifier.
+    ///     The cache of decoded fonts and font streams: the interpreter's own, or one shared with other interpreters.
     /// </summary>
-    private readonly Dictionary<(IPdfObjectResolver Resolver, PdfObjectId Id), PdfDocumentFont> _fontsById = [];
+    private readonly PdfInterpreterCache _cache;
 
     /// <summary>
-    ///     The decoded fonts of direct font dictionaries, keyed by the dictionary instance.
+    ///     The budget of bytes the current run decodes from font streams
+    ///     (<see cref="PdfInterpreterOptions.MaxFontBytes"/>); charged through the cache while this interpreter loads
+    ///     a font, so another interpreter sharing the cache cannot replace it.
     /// </summary>
-    private readonly Dictionary<PdfDictionary, PdfDocumentFont> _fontsByDictionary = new(ReferenceEqualityComparer.Instance);
-
-    /// <summary>
-    ///     The font streams read by the fonts of this interpreter, so a stream several fonts share is decoded once,
-    ///     with the budget of the current run (<see cref="PdfInterpreterOptions.MaxFontBytes"/>).
-    /// </summary>
-    private readonly PdfDocumentFont.StreamCache _fontStreams = new(null);
-
-    /// <summary>
-    ///     The indirect fonts loaded without a stream the run's font limit refused, removed from the cache when the
-    ///     next run begins so that they load again with its limit.
-    /// </summary>
-    private readonly List<(IPdfObjectResolver Resolver, PdfObjectId Id)> _limitedFontsById = [];
-
-    /// <summary>
-    ///     The direct fonts loaded without a stream the run's font limit refused, removed from the cache when the
-    ///     next run begins.
-    /// </summary>
-    private readonly List<PdfDictionary> _limitedFontsByDictionary = [];
+    private Filters.FilterPipeline.DecodeBudget _fontBytes = new(0);
 
     /// <summary>
     ///     The graphics states saved by <c>q</c> and by the content runs of forms and glyphs.
@@ -284,8 +270,39 @@ public sealed partial class PdfContentInterpreter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
     public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)
+        : this(device, options, new PdfInterpreterCache())
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class that shares its decoded fonts
+    ///     with other interpreters through a <see cref="PdfInterpreterCache"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         For content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
+    ///         a soft-mask group, an annotation appearance, or a nested form from inside one of its callbacks creates
+    ///         a second interpreter with the same cache, so the fonts the outer run loaded are not decoded again (a
+    ///         nested run of a new interpreter without the cache loads every font afresh). The interpreters keep
+    ///         their own options, budgets, and per-run state; only the decoded fonts and the font streams they read
+    ///         are shared, and a font a nested run loads is found by the outer run afterwards.
+    ///     </para>
+    ///     <para>
+    ///         The cache is not thread-safe: interpreters that share it must not run at the same time on different
+    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread. The
+    ///         third argument has no default, so <c>new PdfContentInterpreter(device)</c> and
+    ///         <c>new PdfContentInterpreter(device, null)</c> keep selecting the constructor with a private cache.
+    ///     </para>
+    /// </remarks>
+    /// <param name="device">The device that receives the events; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
+    /// <param name="cache">The cache of decoded fonts to share; must not be null.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> or <paramref name="cache"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
+    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)
     {
         ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cache);
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
             options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
@@ -296,6 +313,7 @@ public sealed partial class PdfContentInterpreter
 
         _device = device;
         _options = options;
+        _cache = cache;
     }
 
     /// <summary>
@@ -534,7 +552,9 @@ public sealed partial class PdfContentInterpreter
     {
         if (_running)
         {
-            throw new InvalidOperationException("The interpreter is already running content; a device cannot start another run of the same interpreter.");
+            throw new InvalidOperationException(
+                "The interpreter is already running content; a device cannot start another run of the same interpreter. " +
+                "Create a second PdfContentInterpreter that shares a PdfInterpreterCache to run content from a device callback.");
         }
 
         // A token that is already cancelled stops the run before anything is delivered or any state is touched
@@ -552,19 +572,10 @@ public sealed partial class PdfContentInterpreter
         _forms.Clear();
         _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
         _contentValues = 0;
-        _fontStreams.Budget = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
-        foreach (var key in _limitedFontsById)
-        {
-            _fontsById.Remove(key);
-        }
+        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
 
-        foreach (var dictionary in _limitedFontsByDictionary)
-        {
-            _fontsByDictionary.Remove(dictionary);
-        }
-
-        _limitedFontsById.Clear();
-        _limitedFontsByDictionary.Clear();
+        // Fonts loaded without a stream the limit of an earlier run refused load again with this run's limit
+        _cache.RemoveLimitedFonts();
         _state = PdfGraphicsState.Initial;
         _frame = null;
         _operationCount = 0;
@@ -662,12 +673,14 @@ public sealed partial class PdfContentInterpreter
             Step(frame, index);
         }
 
-        // Close marked content the stream left open and restore states it saved without restoring
+        // Close marked content the stream left open and restore states it saved without restoring; each restored
+        // state is reported, so a device that mirrors the saves sees the stack unwind
         frame.OperationIndex = -1;
         CloseOpenMarkedContent(frame);
         while (_savedStates.Count > frame.StateBaseDepth)
         {
-            _savedStates.Pop();
+            var restored = _savedStates.Pop();
+            RaiseStateEvent(restored, restore: true, stored: false, applied: true, PdfStateEventCause.FrameEnd);
         }
 
         _frame = outer;
@@ -1332,9 +1345,9 @@ public sealed partial class PdfContentInterpreter
         public PdfFillRule? PendingClip { get; set; }
 
         /// <summary>
-        ///     Gets the glyph boxes of text shown in a clipping rendering mode in the current text object.
+        ///     Gets the glyph events of text shown in a clipping rendering mode in the current text object.
         /// </summary>
-        public List<PdfQuadrilateral> TextClip { get; } = [];
+        public List<PdfGlyphEvent> TextClip { get; } = [];
 
         /// <summary>
         ///     Gets or sets the number of <c>q</c> beyond the depth limit not yet restored.

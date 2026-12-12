@@ -40,4 +40,18 @@ public readonly record struct PdfClipEvent
     ///     Gets the innermost open marked-content sequence, or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }
+
+    /// <summary>
+    ///     Gets the glyphs of a text clip, or null for the other kinds.
+    /// </summary>
+    /// <remarks>
+    ///     For <see cref="PdfClipKind.Text"/> (text shown in rendering mode 4 to 7, reported when the text object
+    ///     ends), the glyph events of the text object in the order they were shown, the very events given to
+    ///     <see cref="PdfContentDevice.ShowGlyph"/>: a renderer that has the glyph outlines clips with those, placed
+    ///     by each glyph's <see cref="PdfGlyphEvent.TextRenderingMatrix"/>. <see cref="Path"/> still holds one
+    ///     estimated rectangle per glyph (its <see cref="PdfGlyphEvent.Quad"/>), for a consumer that has no outlines.
+    ///     Memory is bounded by <see cref="PdfInterpreterOptions.MaxGlyphs"/>. Equality of events compares this list by
+    ///     reference.
+    /// </remarks>
+    public IReadOnlyList<PdfGlyphEvent>? Glyphs { get; init; }
 }

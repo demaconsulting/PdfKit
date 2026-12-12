@@ -13,7 +13,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpret
 resources, and the execution frame), `.GraphicsState.cs` (graphics state, `gs`, and color operators), `.Paths.cs`
 (path construction, painting, and clipping), `.Text.cs` (text operators, glyph events, font cache, and Type 3 glyph
 procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and nested runs), `.MarkedContent.cs`
-(marked content and compatibility sections), `PdfInterpreterOptions.cs`, and `OperatorTable.cs`. The interpreter reads
+(marked content and compatibility sections), `PdfInterpreterOptions.cs`, `PdfInterpreterCache.cs` (the shared font
+cache), and `OperatorTable.cs`. The interpreter reads
 resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which shares it with
 `PdfContentScope.GetResource`).
 
@@ -22,13 +23,17 @@ resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which s
 `PdfContentInterpreter` (public sealed partial class) holds:
 
 - `_device` and `_options`: the device and the options, fixed at construction.
-- `_fontsById` (`Dictionary<(IPdfObjectResolver, PdfObjectId), PdfDocumentFont>`) and `_fontsByDictionary`
-  (`Dictionary<PdfDictionary, PdfDocumentFont>` by reference): the font cache, kept across runs, except the fonts
-  listed in `_limitedFontsById` and `_limitedFontsByDictionary` (loaded without a stream the font limit refused),
-  removed when the next run begins.
-- `_fontStreams` (`PdfDocumentFont.StreamCache`): the font streams the fonts read, kept across runs, so a stream
-  several fonts share is decoded once per interpreter; its `Budget` is a new `DecodeBudget` of `MaxFontBytes` for each
-  run.
+- `_cache` (`PdfInterpreterCache`): the decoded fonts and font streams, the interpreter's own (created by the
+  constructor without a cache) or shared with other interpreters (the constructor with a third `cache` parameter). The
+  cache holds `FontsById` (`Dictionary<(IPdfObjectResolver, PdfObjectId), PdfDocumentFont>`) and `FontsByDictionary`
+  (`Dictionary<PdfDictionary, PdfDocumentFont>` by reference), kept across runs, except the fonts listed in
+  `LimitedFontsById` and `LimitedFontsByDictionary` (loaded without a stream a font limit refused), removed by
+  `RemoveLimitedFonts` when the next run of an interpreter that uses the cache begins; and `FontStreams`
+  (`PdfDocumentFont.StreamCache`), the font streams the fonts read, so a stream several fonts share is decoded once
+  per cache.
+- `_fontBytes` (`FilterPipeline.DecodeBudget`): the font budget of the interpreter's current run (`MaxFontBytes`, new
+  for each run). It is assigned to `FontStreams.Budget` only for the duration of one font load (and the previous value
+  restored in `finally`), so interpreters that share a cache never see each other's budget.
 - Per run: `_savedStates` (`Stack<PdfGraphicsState>`), `_state` (the current state), `_frame` (the running
   `ExecutionFrame`), `_parsedStreams` (parsed operations and issues of forms and glyph procedures by stream
   reference), the run counters `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`,
@@ -39,7 +44,8 @@ resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which s
 
 `ExecutionFrame` (private sealed class), one per running content stream: `Scope`, `Operations`, `Resources`, `Resolver`,
 `StateBaseDepth`, `MarkedContentBase`, `MarkedContent`, `Path` (`PathBuilder`), `Text` (`TextPositioner`),
-`OperationIndex`, `InText`, `PendingClip` (`PdfFillRule?`), `TextClip` (glyph quadrilaterals), `ExcessSaves`,
+`OperationIndex`, `InText`, `PendingClip` (`PdfFillRule?`), `TextClip` (the glyph events of text in a clipping mode),
+`ExcessSaves`,
 `ColorsLocked` (the color operators are ignored), `ExcessMarkedContent`, and `CompatibilityDepth`. `Operands` (private
 readonly struct) is the operand list after the operand rules with typed accessors; `ParsedContent` and `NestedContent`
 (private records) carry parsed operations (with an `IssuesReported` flag, so the parser's issues of a stream are
@@ -110,7 +116,8 @@ Tokens are thread-safe, but the interpreter is not (see *Error Handling*).
 **RunRoot / RunFrame / Step / Execute**: `RunRoot` sets the initial state (`Transform` = the initial transformation),
 reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` reports the parser's issues with their
 location on the content's first execution in the run, executes the operations until the end or the stop, ends marked
-content left open (reporting it unless the run stopped), and pops the frame's leftover saves. `Step` counts the
+content left open (reporting it unless the run stopped), and restores the frame's leftover saves one by one, innermost
+first, reporting each as a `RestoreState` event of cause `FrameEnd` (`RaiseStateEvent`). `Step` counts the
 operation with `TryCountOperation`, reports it to `Operation`, reports unknown operators outside compatibility sections,
 applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose used name operand is longer than
 `MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation` and `TryCountWork` (the elements
@@ -143,7 +150,10 @@ message formatted when it was read. `PdfContentScope.GetResource` uses the same 
 and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
-`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. `cm` multiplies M × CTM
+`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls
+`RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `Stored`, `Applied`,
+`Cause`, the current location, and the frame's marked content) and calls `SaveState` or `RestoreState` on the device,
+also when `ReportOperations` is off (see the state event table of the subsystem design). `cm` multiplies M × CTM
 with `TextPositioner.TryMultiply`. `J` and `j` accept 0, 1, and 2; `d` needs an array of at most `MaxDashLength`
 numbers, read once per array in a run (`TryReadDash` counts the elements with `TryCountWork` and caches the pattern).
 `gs` looks up `/ExtGState` and applies its `ExtGStateEffect`, read once per dictionary in a run (`ReadExtGState`): the
@@ -183,23 +193,26 @@ fills or strokes, reports a pending `W`/`W*` as a `Path` clip, and clears the pa
 and every clip (`ReportClip`: path clips, form bounding boxes, and text clips) are charged to `TryCountPathSegments`
 before the event.
 
-**Text**: `BT` resets the text matrices (a nested `BT` is reported); `ET` reports a `Text` clip of the glyph boxes
-shown in clipping modes (`ET` without `BT` is reported). `Tf` selects a font through `GetFont` (the fallback for a
+**Text**: `BT` resets the text matrices (a nested `BT` is reported); `ET` reports a `Text` clip of the glyphs
+shown in clipping modes, with a path of their estimated boxes and the glyph events themselves in `Glyphs` (`ET` without
+`BT` is reported). `Tf` selects a font through `GetFont` (the fallback for a
 missing or non-dictionary resource); `Tr` accepts 0 to 7. Positioning and showing operators outside a text object are
 reported and executed. `ShowArray` charges every element of a `TJ` array to `TryCountOperation` before showing a
 string or applying an adjustment. `ShowString` charges every code to `TryCountGlyph`, then splits it from the string
 with `PdfDocumentFont.ReadCode` and calls `ShowGlyph`, which
-computes the displacement, reports the glyph unless it is invisible and skipped, records its box for text clips, runs a
+computes the displacement, reports the glyph unless it is invisible and skipped, keeps its event for text clips, runs a
 Type 3 glyph procedure, and advances Tm. `TryCreateGlyphEvent` computes the box with `GetVerticalExtent` (Type 3:
 `/FontBBox` × font matrix; else descriptor descent and ascent, else descriptor font bounding box, else standard font
 metrics, else −0.2 to 0.8), moves it by (−vx, −vy) for vertical writing, maps it by the text rendering matrix, and
-computes the page-space advance through the linear part of Tm × CTM. `GetFont` loads a font with
-`PdfDocumentFont.Load(dictionary, resolver, _fontStreams)`, caches it, and reports its first warning (with the count of
+computes the page-space advance through the linear part of Tm × CTM. `GetFont` looks the font up in the cache and
+otherwise loads it with `PdfDocumentFont.Load(dictionary, resolver, cache.FontStreams)` with `_fontBytes` as the stream
+cache's budget for the load only (restored in a `finally`), caches it, and reports its first warning (with the count of
 the others) as a `FontError` when it is loaded, the issue carrying the `Font` (whose `Warnings` list every defect) and
 its `FontResourceName`, so a consumer can report each warning itself; when `BudgetRefusals` of the stream cache grew
 during the load, it also
 reports a `FontError` naming `MaxFontBytes` (with `FontResourceName`, `LimitName` `MaxFontBytes`, and the limit as
-`LimitValue`) and lists the font to be loaded again in the next run. It polls the cancellation token before a load.
+`LimitValue`) and lists the font in the cache to be loaded again when the next run begins. It polls the cancellation
+token before a load.
 
 **Type 3 glyphs** (`RunType3Glyph`): only for Type 3 fonts, with `InterpretType3Glyphs` set, and in modes other than
 3 and 7. A missing procedure is a `FontError`; a procedure on the active scope chain is a `RecursiveForm`; nesting at
@@ -244,13 +257,16 @@ is reported). `d0` and `d1` are reported outside Type 3 glyph procedures.
 
 #### Error Handling
 
-The constructor throws `ArgumentNullException` for a null device and `ArgumentOutOfRangeException` for negative
+The constructors throw `ArgumentNullException` for a null device (and, for the constructor that takes one, a null
+cache) and `ArgumentOutOfRangeException` for negative
 limits; the run methods throw `ArgumentNullException` for null arguments, `ArgumentException` for an operation list
-holding null, `InvalidOperationException` when a run is in progress, and `ObjectDisposedException` when the document
+holding null, `InvalidOperationException` when a run is in progress (the message points to a second interpreter that
+shares a `PdfInterpreterCache` for nested runs), and `ObjectDisposedException` when the document
 is disposed. Exceptions of the device propagate unchanged; the `finally` of each run resets the running flag and the
 cancellation token, so the interpreter stays usable. Cancellation is not a content defect: a cancelled token makes the
 run throw `OperationCanceledException` (see *Cancellation* under *Key Methods*), which is never reported as an issue.
-The interpreter is not thread-safe (one run at a time, one interpreter per thread); only the token may be cancelled from
+The interpreter is not thread-safe (one run at a time, one interpreter per thread; interpreters that share a cache
+must not run concurrently either); only the token may be cancelled from
 another thread. Every content defect is handled locally and reported to `ReportIssue` as a
 `PdfContentIssue` with `Location`: operand mismatches, unknown operators, operators out of context, unbalanced
 restores and marked content, missing resources (`PdfException` from the resolver included), font defects,
@@ -262,8 +278,8 @@ rather than thrown.
 
 #### Dependencies
 
-- **PdfContentDevice**, **PdfGraphicsState**, **PdfPath**, **TextPositioner** — the units of the subsystem: events,
-  state, paths, and text arithmetic.
+- **PdfContentDevice**, **PdfGraphicsState**, **PdfPath**, **TextPositioner** — the units of the subsystem: events
+  (including the state events), state, paths, and text arithmetic.
 - **PdfContentParser** and **PdfContentOperation** (Content subsystem) — operations of form XObjects and glyph
   procedures, issues, and inline image parameters; **PdfMatrix** and the graphics enumerations of
   **PdfContentBuilder** (Content subsystem) — matrices and state values.

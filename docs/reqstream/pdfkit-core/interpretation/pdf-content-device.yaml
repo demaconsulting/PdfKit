@@ -67,6 +67,30 @@ sections:
                 tests:
                   - PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld
 
+              - id: PdfKitCore-PdfContentDevice-StateEvents
+                title: >-
+                  The PdfContentDevice unit shall provide save and restore events that do nothing unless a derived
+                  device overrides them, each carrying the graphics state in effect after the event, the number of
+                  states held saved, whether a save stored its state and whether a restore applied a stored state
+                  (neither by default), the cause (the operator by default, or the end of content), the location, and
+                  the innermost open marked content.
+                justification: |
+                  A renderer keeps state of its own that follows the graphics state stack; the events let it do so by
+                  one rule (push when stored, pop when applied) without re-deriving the interpreter's depth limit,
+                  ignored restores, and unwinding at the end of content, and new events do not break existing devices.
+                tests:
+                  - PdfContentDevice_DefaultStateEvents_DoNothing
+
+              - id: PdfKitCore-PdfContentDevice-ClipGlyphs
+                title: >-
+                  The PdfContentDevice unit shall let a clip event carry the glyphs of a text clip (none by default),
+                  beside its path.
+                justification: |
+                  A renderer that has the glyph outlines clips with them instead of the estimated glyph boxes of the
+                  path.
+                tests:
+                  - PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven
+
               - id: PdfKitCore-PdfContentDevice-MarkedContent
                 title: >-
                   The PdfContentDevice unit shall describe an open marked-content sequence with its tag, property list,

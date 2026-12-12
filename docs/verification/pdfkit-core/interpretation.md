@@ -35,6 +35,8 @@ fonts of the `SyntheticFontBuilder` test helper.
 - A device reads transparency groups and soft masks without tracking anything: the page scope is an isolated group, the
   soft mask keeps the matrix of its `gs` operator while the CTM moves on, a group form starts reset, and its scope event
   holds the page's alpha and soft mask.
+- A device mirrors the saved states of a page from the state events alone, including the states a form leaves saved,
+  and a second interpreter that shares a cache, started from the device's paint callback, reuses the fonts of the first.
 - Invisible text is flagged, or skipped on request.
 - A device overriding only the glyph event receives the glyphs and nothing fails.
 - Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
@@ -100,6 +102,14 @@ scenario is tested by `InterpretationSubsystem_Transparency_DeviceSeesGroupsAndM
 **InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
 with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by
 `InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped`.
+
+**InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts**: a hand-written page
+saves, draws a form whose content saves twice and paints without restoring, restores, shows "A" in a Type 1 font, and
+paints; a device that counts the saved states from the events alone holds 3 at the form's paint and 0 at the page's, and
+0 at the end (the form's two states unwound); at the page's paint the device runs the page again with a second
+interpreter that shares the cache of the first: it paints twice, and its glyph has the very font instance of the first
+run's; no issues. This scenario is tested by
+`InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts`.
 
 **InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived**: a device overriding only the glyph event
 receives the three glyphs of a page that also has marked content, a clip, and an image, without an exception. This

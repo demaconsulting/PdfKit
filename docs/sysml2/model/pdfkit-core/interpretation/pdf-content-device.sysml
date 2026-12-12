@@ -14,7 +14,7 @@ package PdfKitCore_PdfContentDevice {
     private import PdfKitCore_PdfException::*;
 
     part def PdfContentDevice {
-        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips, images, shadings, marked content, and operations, and the scope chain (with the resources of each content run and a lookup of named resources that never throws or reports for a damaged document), location, and marked-content node that tell where each event comes from and what encloses it. */
+        doc /* The public device base class whose event methods do nothing unless overridden and which can ask the interpreter to stop the current run, the immutable event values for content runs, glyphs, paths, clips (with the glyphs of a text clip), images, shadings, marked content, operations, and graphics state saves and restores, and the scope chain (with the resources of each content run and a lookup of named resources that never throws or reports for a damaged document), location, and marked-content node that tell where each event comes from and what encloses it. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -27,6 +27,8 @@ package PdfKitCore_PdfContentDevice {
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfShadingEvent.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContentEvent.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfOperationEvent.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEvent.cs",
+                "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEventCause.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeEvent.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScope.cs",
                 "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs",

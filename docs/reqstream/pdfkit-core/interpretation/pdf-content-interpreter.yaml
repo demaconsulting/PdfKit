@@ -174,14 +174,57 @@ sections:
               - id: PdfKitCore-PdfContentInterpreter-Clipping
                 title: >-
                   The PdfContentInterpreter unit shall report the clip marked by W or W* with its fill rule after the
-                  next painting operator, and the glyph boxes of text shown in a clipping rendering mode as a text clip
-                  at ET.
+                  next painting operator, and text shown in a clipping rendering mode (4 to 7) as a text clip at ET
+                  whose path holds the estimated glyph boxes and which also carries the glyph events of the text
+                  object in the order shown (none for the other kinds of clips).
                 justification: |
                   The clip takes effect after the path is painted (ISO 32000-2 §8.5.4) and clipping text at the end of
-                  its text object (§9.3.6).
+                  its text object (§9.3.6); a renderer with glyph outlines clips with the glyphs, not their boxes.
                 tests:
                   - PdfContentInterpreter_Run_Clipping_AppliedAtNextPaintingOperator
                   - PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText
+                  - PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs
+                  - PdfContentInterpreter_Run_NonTextClip_GlyphsNull
+
+              - id: PdfKitCore-PdfContentInterpreter-StateEvents
+                title: >-
+                  The PdfContentInterpreter unit shall report every q and Q to the device as a save or restore event
+                  (also when operations are not reported) that tells what the interpreter did: a save beyond the state
+                  depth limit is not stored, a Q without a q in the same content, and a Q that only cancels a save that
+                  was not stored, are not applied, the depth counts the stored states, and each state a content stream
+                  leaves saved is reported as a restore of cause end of content, innermost first, before the content
+                  run ends.
+                justification: |
+                  A device that derives its own stack from the q and Q operations diverges from the interpreter beyond
+                  the depth limit, at ignored restores, and at the end of content; reporting the interpreter's own
+                  decisions lets it mirror the stack with one rule.
+                tests:
+                  - PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators
+                  - PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse
+                  - PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied
+                  - PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce
+                  - PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff
+
+              - id: PdfKitCore-PdfContentInterpreter-SharedCache
+                title: >-
+                  The PdfContentInterpreter unit shall accept a shared cache of decoded fonts in a constructor that
+                  requires it (refusing null, and leaving the constructors without a cache bound to a cache of their
+                  own), so that a second interpreter created inside a device callback reuses the fonts the run it was
+                  started from loaded, and the run it was started from reuses the fonts the second one loaded; each
+                  interpreter shall charge the fonts it loads to the font limit of its own run, so that a nested run
+                  cannot change the limit of the run it was started from; and a device shall not be able to start a
+                  second run of the interpreter that is running it, with an error that names the cache.
+                justification: |
+                  Pattern cells, soft-mask groups, annotation appearances, and nested forms need fresh runs while
+                  another is in progress; decoding every font again for each costs about a megabyte of work and memory
+                  for a large embedded font, and an interpreter keeps the state of one run in its fields.
+                tests:
+                  - PdfContentInterpreter_Cache_NestedRun_SharesFontInstance
+                  - PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately
+                  - PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget
+                  - PdfContentInterpreter_Cache_NullArgument_Throws
+                  - PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind
+                  - PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache
 
               - id: PdfKitCore-PdfContentInterpreter-Text
                 title: >-

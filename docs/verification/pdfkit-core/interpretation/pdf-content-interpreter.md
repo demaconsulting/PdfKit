@@ -7,7 +7,8 @@ is written as content-stream text and run through the `ContentTestWorld` test he
 images, graphics states, color spaces, shadings, and property lists) are hand-built in PDF syntax and stored in the
 in-memory `TestObjectResolver`; the events are recorded by `RecordingContentDevice`. The content parser, decoded fonts,
 the other Interpretation units, and the page and document types are documented dependencies used as they are; nothing
-is mocked. Two small devices in the test file throw from, or start a run in, the glyph event. Every expected position
+is mocked. Small devices in the test file throw from, start a run in, or mirror the saved states from, the glyph and
+state events, and one starts a second interpreter that shares a cache from its paint event. Every expected position
 is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out in the test. Cancellation tests use a token that is
 cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a `CancellationTokenSource`
 after it has been shown a given number of operations or glyphs and counts the operations, glyphs, and content runs
@@ -28,10 +29,22 @@ N/A - standard test environment; all inputs are created in memory.
 - Paths are reported in page space with the right fill, stroke, close, and rule; clips after the painting operator.
 - Glyph origins, advances, boxes, and text rendering matrices follow ISO 32000-2 §9.4 for every text operator,
   spacing, scaling, rise, `TJ` adjustment, and vertical writing.
-- Fonts are decoded once per interpreter; missing fonts use the fallback; a font stream several fonts share is decoded
-  once, the font streams of a run count against the font limit, and a font loaded without a stream beyond it is
-  reported naming the limit and loaded again in the next run.
-- Invisible text is flagged or skipped; clipping text is reported at `ET`.
+- Fonts are decoded once per cache (the interpreter's own, or one shared); missing fonts use the fallback; a font
+  stream several fonts share is decoded once, the font streams of a run count against the font limit of the
+  interpreter that loads them, and a font loaded without a stream beyond it is reported naming the limit and loaded
+  again in the next run.
+- Invisible text is flagged or skipped; clipping text (modes 4 to 7) is reported at `ET` with its estimated boxes and
+  its glyphs; other clips have no glyphs.
+- Every `q` and `Q` is reported as a save or restore event that tells what the interpreter did: stored or not, applied
+  or not, the depth, and the cause, also when operations are not reported; saves beyond the depth limit are not stored
+  and their restores are not applied, a restore without a save in the same content (also in a form drawn inside a save)
+  is not applied, and the states a content stream leaves saved are restored one event each, innermost first, before the
+  content run ends; a device that mirrors the events agrees with the interpreter's transformation at every paint of 300
+  nested saves, where a mirror derived from the operations does not.
+- A second interpreter created in a device callback with the same cache reuses the fonts of the run it was started
+  from and the run it was started from reuses its fonts; without a shared cache each loads its own; a nested run cannot
+  change the font limit of the run it was started from; a null cache is refused; the constructors of 0.1.0-beta.1 keep
+  binding; a run started on the running interpreter is refused with an error that names the cache.
 - Marked content nests, resolves property lists, and stays balanced.
 - Forms and Type 3 glyph procedures run with their matrices, clips, resources, and scopes; cycles and depth limits are
   refused; the operation limit (counting `TJ` array elements) and the glyph, image, shading, and path segment limits
@@ -210,6 +223,71 @@ glyph still at 5. This scenario is tested by `PdfContentInterpreter_Run_Invisibl
 
 **PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText**: a glyph in mode 7 is followed at `ET` by a text clip of its
 box; mode 9 is reported. This scenario is tested by `PdfContentInterpreter_Run_TextClip_ReportedAtEndOfText`.
+
+**PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs**: for each of the modes 4, 5, 6, and 7, "A" in one
+text object and "BC" in the next give two text clips whose `Glyphs` equal the glyph events shown in their text object
+(one, then two), all in that mode, while the path of the second clip holds eight points, the four corners of each
+glyph's quad. This scenario is tested by `PdfContentInterpreter_Run_TextClipModes_ClipEventCarriesGlyphs`.
+
+**PdfContentInterpreter_Run_NonTextClip_GlyphsNull**: a `W n` path clip and the bounding box clip of a drawn form
+have no glyphs. This scenario is tested by `PdfContentInterpreter_Run_NonTextClip_GlyphsNull`.
+
+**PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators**: `q 1 0 0 1 5 0 cm q Q Q` gives two stored saves at
+depths 1 and 2 and two applied restores at depths 1 and 0, all caused by the operator, at operation indexes 0, 2, 3,
+and 4, with the states saved (translation 0, then 5) and restored (5, then 0), and every depth equal to the size of a
+mirror kept by the push-when-stored, pop-when-applied rule. This scenario is tested by
+`PdfContentInterpreter_Run_SaveRestore_EventsMirrorOperators`.
+
+**PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse** (error path): `Q q Q` gives a restore that
+applies nothing at depth 0, then a stored save and an applied restore; a page that saves and draws a form whose content
+is `Q` gives a restore in the form that applies nothing and leaves the depth at 1, then the page's applied restore. This
+scenario is tested by `PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse`.
+
+**PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied** (boundary): a
+paint, then 300 times (`q`, a translation by 1, a paint), then 300 times (`Q`, a paint) give 601 paints; a device that
+mirrors only the state events has the interpreter's translation at every paint and a depth equal to the event's at
+every event; 256 saves are stored and the other 44 (at depth 256) are not; 256 restores are applied and the 44 first
+restores (at depth 256) are not; the maximum depth is 256; a mirror derived from the `q` and `Q` operations differs at
+exactly those 44 paints; and the depth limit is reported once as `StateDepthExceeded`. This scenario is tested by
+`PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied`.
+
+**PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce**: a form that saves twice with a
+translation between, drawn from a page that ends with two saves left, gives the restores of the form's two states
+(depths 2 and 1, cause frame end, innermost first, the first holding the state saved by the second `q`, at operation
+index -1 of the form) between the form's last operation and its end, and the restores of the page's two states
+(depths 1 and 0) before the end of the page; the mirror ends empty. This scenario is tested by
+`PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce`.
+
+**PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff**: with `ReportOperations` false, `q Q`
+still gives the save and the restore. This scenario is tested by
+`PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff`.
+
+**PdfContentInterpreter_Cache_NestedRun_SharesFontInstance**: an outer run shows F1, paints (which starts a second
+interpreter with the same cache that shows F1 and F2), then shows F2; the second run's F1 glyph has the very font
+instance of the outer run's, and the outer run's F2 glyph has the instance the second run loaded; no issues. This
+scenario is tested by `PdfContentInterpreter_Cache_NestedRun_SharesFontInstance`.
+
+**PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately**: the same nested run with an interpreter
+that has no shared cache decodes its own instance of the font. This scenario is tested by
+`PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately`.
+
+**PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget** (boundary): fonts D1 to D3 each have a
+100,000-byte ToUnicode CMap; the outer run has a font limit of 150,000 bytes, loads D1, starts a second interpreter
+with the shared cache and the default limit that loads D3 (mapping A to X), then shows D2: the outer run has 50,000
+bytes left, so D2 is loaded without its CMap (text "XA") and reported once naming `MaxFontBytes`, and the second run has
+no issue. This scenario is tested by `PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget`.
+
+**PdfContentInterpreter_Cache_NullArgument_Throws** (error path): a null cache and a null device are refused with
+`ArgumentNullException` naming the parameter. This scenario is tested by
+`PdfContentInterpreter_Cache_NullArgument_Throws`.
+
+**PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind**: the device alone, the device with null options, and
+the device with options compile and run, with the default options or the ones given. This scenario is tested by
+`PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind`.
+
+**PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache** (error path): a run started on
+the interpreter from its device's glyph event throws `InvalidOperationException` whose message names the cache. This
+scenario is tested by `PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache`.
 
 **PdfContentInterpreter_Run_MarkedContent_NestedWithProperties**: nested sequences begin and end in order, inline and
 named property lists are resolved, a missing name is reported, glyphs carry Span inside P with MCID 3, and points are

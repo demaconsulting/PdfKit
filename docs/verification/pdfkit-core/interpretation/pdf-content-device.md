@@ -14,8 +14,11 @@ N/A - standard test environment; all inputs are created in memory.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- Every device method does nothing by default.
+- Every device method does nothing by default, the state events included.
 - Events carry their payload, location, state, and marked content, and compare by value.
+- A state event is not stored and not applied by default, with the operator as its cause (value 0; the frame end is 1),
+  and holds the depth, flags, cause, location, state, and marked content it is given.
+- A clip event has no glyphs by default and holds the list it is given.
 - Scope chains give their invoking indexes from the root and detect running streams; locations append their index.
 - Scopes hold the effective resources of their content (page, operation list, form with and without own resources,
   Type 3 glyph with and without own resources, and a form run on its own) and the resolving document; `GetResource`
@@ -37,6 +40,16 @@ request is noted, and clearing it, as the interpreter does when a run begins, re
 
 **PdfContentDevice_DefaultMethods_DoNothing**: a device without overrides receives one event of each kind and an issue
 without an exception. This scenario is tested by `PdfContentDevice_DefaultMethods_DoNothing`.
+
+**PdfContentDevice_DefaultStateEvents_DoNothing**: a device without overrides receives a save and a restore event
+without an exception; an event given only a state has depth 0, is not stored or applied, and has the operator as its
+cause; an event given a depth of 5, both flags, the frame end, a location, and marked content holds them and the very
+state; the operator is value 0 and the frame end value 1. This scenario is tested by
+`PdfContentDevice_DefaultStateEvents_DoNothing`.
+
+**PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven**: a clip event created without glyphs has none, and one
+created with a glyph list holds that very list. This scenario is tested by
+`PdfContentDevice_ClipEventGlyphs_NullByDefaultHeldAsGiven`.
 
 **PdfContentDevice_Events_CarryPayloadLocationStateAndMarkedContent**: a glyph event with a two-byte code reports code
 length 2, invisibility from mode 3, its marked content, location, and state; two equal path events are equal. This

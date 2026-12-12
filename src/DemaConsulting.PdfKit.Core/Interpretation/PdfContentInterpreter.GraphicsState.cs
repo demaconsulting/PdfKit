@@ -91,10 +91,12 @@ public sealed partial class PdfContentInterpreter
                 Report(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.");
             }
 
+            RaiseStateEvent(_state, restore: false, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         _savedStates.Push(_state);
+        RaiseStateEvent(_state, restore: false, stored: true, applied: false, PdfStateEventCause.Operator);
     }
 
     /// <summary>
@@ -106,16 +108,50 @@ public sealed partial class PdfContentInterpreter
         if (frame.ExcessSaves > 0)
         {
             frame.ExcessSaves--;
+            RaiseStateEvent(_state, restore: true, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         if (_savedStates.Count <= frame.StateBaseDepth)
         {
             Report(PdfContentIssueKind.UnbalancedRestore, "Q has no matching q in this content; it is ignored.");
+            RaiseStateEvent(_state, restore: true, stored: false, applied: false, PdfStateEventCause.Operator);
             return;
         }
 
         _state = _savedStates.Pop();
+        RaiseStateEvent(_state, restore: true, stored: false, applied: true, PdfStateEventCause.Operator);
+    }
+
+    /// <summary>
+    ///     Reports a save or restore of the graphics state to the device.
+    /// </summary>
+    /// <param name="state">The state in effect after the event.</param>
+    /// <param name="restore">Whether the event is a restore (otherwise a save).</param>
+    /// <param name="stored">Whether a save pushed the state onto the stack.</param>
+    /// <param name="applied">Whether a restore popped a stored state.</param>
+    /// <param name="cause">What caused the event.</param>
+    private void RaiseStateEvent(PdfGraphicsState state, bool restore, bool stored, bool applied, PdfStateEventCause cause)
+    {
+        var frame = Frame;
+        var stateEvent = new PdfStateEvent
+        {
+            State = state,
+            Depth = _savedStates.Count,
+            Stored = stored,
+            Applied = applied,
+            Cause = cause,
+            Location = CurrentLocation,
+            MarkedContent = frame.MarkedContent,
+        };
+        if (restore)
+        {
+            _device.RestoreState(in stateEvent);
+        }
+        else
+        {
+            _device.SaveState(in stateEvent);
+        }
     }
 
     /// <summary>

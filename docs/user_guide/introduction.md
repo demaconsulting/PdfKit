@@ -1057,7 +1057,9 @@ with the transformation, colors, line style, text state, font, and transparency 
 - `ShowGlyph` (`PdfGlyphEvent`): one glyph, with its font, code, Unicode text, CID, glyph ID, glyph name, size, width,
   text rendering matrix, origin, advance, box, and rendering mode.
 - `PaintPath` (`PdfPathEvent`): a path is filled or stroked, with its segments in page space (`PdfPath`) and the fill
-  rule. `Clip` (`PdfClipEvent`): a clipping path, a form's bounding box, or the text clip at the end of a text object.
+  rule. `Clip` (`PdfClipEvent`): a clipping path, a form's bounding box, or the text clip at the end of a text object
+  (see *Saving and restoring the state* and *Text clips* below).
+- `SaveState` and `RestoreState` (`PdfStateEvent`): the graphics state is saved or restored, as the interpreter did it.
 - `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page
   space; the data is not decoded. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
@@ -1111,6 +1113,80 @@ Type 3 glyph procedure after `d1`, and in a form run directly with `RunForm` tha
 pattern (`/PatternType 1`, `/PaintType 2`), which takes the color of its use. The ignoring covers the content stream
 itself; a form it draws starts with its operators in effect.
 
+**Saving and restoring the state.** A renderer keeps state of its own that follows the graphics state stack (the clip, a
+canvas state). Deriving that stack from the `q` and `Q` operations goes wrong: the interpreter stores at most
+`MaxStateDepth` saved states (a deeper `q` is counted but not stored, and its `Q` only cancels it), ignores a `Q` that
+has no `q` in the same content (a form's `Q` never restores the state of the content that draws it), and restores the
+states a content stream left saved when the stream ends. `SaveState` and `RestoreState` report what the interpreter
+actually did, with a `PdfStateEvent`: `State` (the state in effect after the event; for a restore the state that was
+restored), `Depth` (the number of saved states after the event), `Stored` (a save pushed its state: `false` beyond
+`MaxStateDepth`), `Applied` (a restore popped a stored state: `false` for an ignored or only canceling `Q`), and
+`Cause` (`PdfStateEventCause.Operator` for `q` and `Q`, `FrameEnd` for the restores of the states a content stream left
+saved, innermost first, before its `EndContent`). The events are raised also when `ReportOperations` is off. To mirror
+the stack, push your state when a save is `Stored` and pop it when a restore is `Applied`:
+
+```csharp
+sealed class ClipMirror : PdfContentDevice
+{
+    private readonly Stack<MyClip> _saved = new();
+    private MyClip _clip = MyClip.Everything;
+
+    public override void SaveState(in PdfStateEvent e)
+    {
+        if (e.Stored)
+        {
+            _saved.Push(_clip);
+        }
+    }
+
+    public override void RestoreState(in PdfStateEvent e)
+    {
+        if (e.Applied)
+        {
+            _clip = _saved.Pop();
+        }
+    }
+}
+```
+
+Forms and Type 3 glyph procedures are not state events: their content starts from the state that draws them and ends
+with `EndContent`, after which the state of the invoking content is back.
+
+**Text clips.** Text shown in rendering mode 4 to 7 clips at the end of its text object. The `Clip` event of kind `Text`
+has a `Path` of one estimated rectangle per glyph, as before, and now also `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`):
+the glyph events of the text object in the order they were shown, so a renderer that has the glyph outlines clips with
+those, placed by each glyph's `TextRenderingMatrix`. `Glyphs` is `null` for the other kinds of clips.
+
+**Running nested content from a device.** A device that needs a fresh run while one is in progress (the cell of a
+tiling pattern, the group of a soft mask, an annotation appearance) cannot call the interpreter that is running it
+(`InvalidOperationException`), and a new interpreter would decode every font again (a megabyte-sized TrueType font costs
+about a megabyte each time). Create a `PdfInterpreterCache` once and give it to every interpreter, including the ones a
+device creates in its callbacks: they share the decoded fonts, while each keeps its own options and limits (a nested run
+cannot change the font limit of the run it was started from):
+
+```csharp
+var cache = new PdfInterpreterCache();
+var renderer = new Renderer(document, cache);
+new PdfContentInterpreter(renderer, null, cache).Run(document.Pages[0]);
+
+sealed class Renderer(PdfDocument document, PdfInterpreterCache cache) : PdfContentDevice
+{
+    public override void PaintPath(in PdfPathEvent e)
+    {
+        if (e.State.SoftMaskInfo is { Group: { } group } mask)
+        {
+            var maskDevice = new MaskDevice();
+            new PdfContentInterpreter(maskDevice, null, cache).RunForm(group, document, mask.Transform);
+        }
+    }
+}
+```
+
+The cache is not thread-safe: use one cache per thread, with interpreters that run one inside the other or one after the
+other, never at the same time on different threads; it keeps the fonts of the documents it served, so create it for the
+work on a document and drop it afterwards. `new PdfContentInterpreter(device)` and
+`new PdfContentInterpreter(device, options)` keep working and use a cache of their own.
+
 The interpreter is tolerant: it never throws for problems in the content. Operands that do not match an operator, an
 operator outside its context, unbalanced `Q` or `EMC` operators, missing resources, unreadable fonts, and recursive
 forms are reported to `ReportIssue`, and the run continues; an operator PdfKit does not know is passed to `Operation`
@@ -1148,7 +1224,8 @@ a run of junk bytes longer than an operator is skipped without being copied). A 
 to more than 64 MiB is skipped and reported as `UnreadableContent` naming `MaxContentBytes`; set the option explicitly,
 for example `new PdfInterpreterOptions { MaxContentBytes = 256L * 1024 * 1024 }`, to read such a page.
 
-Fonts are bounded the same way. A font is loaded once per interpreter, and a font program, ToUnicode or encoding
+Fonts are bounded the same way. A font is loaded once per interpreter (or once per `PdfInterpreterCache` that
+interpreters share), and a font program, ToUnicode or encoding
 character map, or CIDToGIDMap that several fonts share is decoded once. Each font stream may decode to at most 64 MiB (a
 program), 16 MiB (a character map), or 1 MiB (a CIDToGIDMap), and all the font streams a run decodes count against
 `MaxFontBytes`. A font whose stream does not fit is loaded without it, so its text falls back to its encoding, and is
@@ -1166,7 +1243,8 @@ as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile
 limits above.
 
 The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
-interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it. To
+interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it (see
+*Running nested content from a device*). To
 extract text or images with other options, run an extractor with your own interpreter from the identity
 transformation:
 
@@ -3950,14 +4028,18 @@ issues that name a limit. `PdfContentIssueKind`:
 
 `public sealed class PdfContentInterpreter`: runs content into a device.
 
-- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)` and
-  `PdfInterpreterOptions Options`.
+- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)`,
+  `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)` (shares
+  the decoded fonts with other interpreters; the cache is required), and `PdfInterpreterOptions Options`.
 - `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page; `Run(PdfPage page,
   PdfMatrix initialTransform, CancellationToken cancellationToken)` honors a token.
 - `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
   PdfMatrix initialTransform)`: run a list of operations (with a trailing `CancellationToken` overload).
 - `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject (with a
   trailing `CancellationToken` overload).
+
+`public sealed class PdfInterpreterCache`: the decoded fonts that interpreters share; a parameterless constructor and
+nothing else. Not thread-safe: one cache per thread.
 
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
@@ -3979,7 +4061,8 @@ glyph; every open content run still ends, no issue is reported, and the next run
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin`, `Advance`, `Quad`, `Bounds`, `RenderingMode`, `IsInvisible`,
   `IsVertical`, `IsType3`, and `IndexInOperation`.
 - `PaintPath(in PdfPathEvent e)`: `Path`, `Fill`, `FillRule`, `Stroke`, and `Close`.
-- `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, and `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`).
+- `Clip(in PdfClipEvent e)`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, or `Text`), and
+  `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`: the glyphs of a text clip, `null` for other kinds).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
   `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
   `IsImageMask`.
@@ -3987,6 +4070,8 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
 - `Operation(in PdfOperationEvent e)`: `Operation` and `IsKnown`.
+- `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `Stored`, `Applied`, and `Cause`
+  (`PdfStateEventCause`: `Operator` or `FrameEnd`).
 - `ReportIssue(PdfContentIssue issue)`: a problem in the content.
 
 Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, and `PdfMarkedContent? MarkedContent`.

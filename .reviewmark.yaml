@@ -1462,6 +1462,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.XObjects.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.MarkedContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
 
@@ -1486,6 +1487,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfShadingEvent.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfMarkedContentEvent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfOperationEvent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEvent.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfStateEventCause.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeEvent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScope.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentScopeKind.cs"  # unit source

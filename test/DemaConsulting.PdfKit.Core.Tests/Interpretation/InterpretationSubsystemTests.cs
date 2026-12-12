@@ -122,6 +122,92 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     A device that counts the saved states from the state events only, and starts a second run of the page with a
+    ///     shared cache from the paint at page level.
+    /// </summary>
+    /// <param name="page">The page the nested run interprets.</param>
+    /// <param name="cache">The cache the nested interpreter shares.</param>
+    private sealed class StackMirroringDevice(PdfPage page, PdfInterpreterCache cache) : PdfContentDevice
+    {
+        /// <summary>
+        ///     The number of saved states the device holds.
+        /// </summary>
+        private int _depth;
+
+        /// <summary>
+        ///     Gets the saved states held at each paint.
+        /// </summary>
+        public List<int> PaintDepths { get; } = [];
+
+        /// <summary>
+        ///     Gets the glyphs shown.
+        /// </summary>
+        public List<PdfGlyphEvent> Glyphs { get; } = [];
+
+        /// <summary>
+        ///     Gets the number of saved states the device holds.
+        /// </summary>
+        public int Depth => _depth;
+
+        /// <summary>
+        ///     Gets the device of the nested run, or null before it ran.
+        /// </summary>
+        public RecordingContentDevice? Nested { get; private set; }
+
+        /// <inheritdoc />
+        public override void SaveState(in PdfStateEvent e) => _depth += e.Stored ? 1 : 0;
+
+        /// <inheritdoc />
+        public override void RestoreState(in PdfStateEvent e) => _depth -= e.Applied ? 1 : 0;
+
+        /// <inheritdoc />
+        public override void ShowGlyph(in PdfGlyphEvent e) => Glyphs.Add(e);
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            PaintDepths.Add(_depth);
+            if (e.Location.Scope.Kind == PdfContentScopeKind.Page && Nested is null)
+            {
+                Nested = new RecordingContentDevice();
+                new PdfContentInterpreter(Nested, null, cache).Run(page);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a device mirrors the saved states of a whole page from the state events alone, including the
+    ///     states a form leaves saved, and starts a second run of the page from inside a callback that reuses the
+    ///     fonts of the first through a shared cache.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_StateEventsAndSharedCache_DeviceMirrorsStackAndNestedRunSharesFonts()
+    {
+        // Arrange: a page that saves around a form whose content leaves two states saved, shows text, and paints
+        using var document = ExtractionTestFile.Open(
+            "q /Fm Do Q BT /F1 12 Tf (A) Tj ET 0 0 1 1 re f",
+            "/Font << /F1 5 0 R >> /XObject << /Fm 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", PdfTestFileBuilder.Latin1("q q 0 0 1 1 re f")));
+        var cache = new PdfInterpreterCache();
+        var device = new StackMirroringDevice(document.Pages[0], cache);
+
+        // Act: run the page; its page-level paint runs the page again with the shared cache
+        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0]);
+
+        // Assert: the form's paint sees the page's save and its own two (3), the page's paint none, and the unwinding
+        // of the form's two states leaves the mirror empty at the end
+        Assert.Equal([3, 0], device.PaintDepths);
+        Assert.Equal(0, device.Depth);
+
+        // Assert: the nested run drew everything again and found the font the first run loaded
+        Assert.Equal(2, device.Nested!.Paths.Count);
+        Assert.Same(device.Glyphs[0].Font, device.Nested.Glyphs[0].Font);
+        Assert.Empty(device.Nested.Issues);
+    }
+
+    /// <summary>
     ///     Proves that canceling a token from the device inside forms that draw forms ends the run within the polling
     ///     interval, leaves the open content runs unended, and leaves the interpreter ready to run the same page to the
     ///     end.

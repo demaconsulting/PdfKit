@@ -50,15 +50,18 @@ public sealed partial class PdfContentInterpreter
         frame.InText = false;
         if (frame.TextClip.Count > 0)
         {
-            var segments = frame.TextClip.Select(quad => new PdfPathSegment
+            // The path holds the estimated glyph boxes; the clip event also carries the glyphs themselves, so a
+            // renderer that has the glyph outlines can clip with those
+            var glyphs = frame.TextClip.ToArray();
+            var segments = glyphs.Select(glyph => new PdfPathSegment
             {
                 Kind = PdfPathSegmentKind.Rectangle,
-                Point1 = quad.BottomLeft,
-                Point2 = quad.BottomRight,
-                Point3 = quad.TopRight,
-                Point4 = quad.TopLeft,
+                Point1 = glyph.Quad.BottomLeft,
+                Point2 = glyph.Quad.BottomRight,
+                Point3 = glyph.Quad.TopRight,
+                Point4 = glyph.Quad.TopLeft,
             });
-            ReportClip(new PdfPath(segments), PdfFillRule.NonZeroWinding, PdfClipKind.Text);
+            ReportClip(new PdfPath(segments), PdfFillRule.NonZeroWinding, PdfClipKind.Text, glyphs);
             frame.TextClip.Clear();
         }
     }
@@ -158,30 +161,45 @@ public sealed partial class PdfContentInterpreter
     private PdfDocumentFont GetFont(PdfDictionary dictionary, PdfObjectId? objectId, PdfName? name)
     {
         var resolver = Frame.Resolver;
-        if (objectId is { } id ? _fontsById.TryGetValue((resolver, id), out var cached) : _fontsByDictionary.TryGetValue(dictionary, out cached))
+        var cache = _cache;
+        if (objectId is { } id ? cache.FontsById.TryGetValue((resolver, id), out var cached) : cache.FontsByDictionary.TryGetValue(dictionary, out cached))
         {
             return cached;
         }
 
-        // Loading a font parses its streams, which cannot be interrupted, so poll before starting
+        // Loading a font parses its streams, which cannot be interrupted, so poll before starting. The streams are
+        // decoded within this run's font budget: the cache is shared, so the budget is set for this load only and the
+        // previous one (of a run this one is nested in) is restored
         _cancellationToken.ThrowIfCancellationRequested();
-        var refusals = _fontStreams.BudgetRefusals;
-        var font = PdfDocumentFont.Load(dictionary, resolver, _fontStreams);
-        var limited = _fontStreams.BudgetRefusals != refusals;
+        var streams = cache.FontStreams;
+        var refusals = streams.BudgetRefusals;
+        var previousBudget = streams.Budget;
+        streams.Budget = _fontBytes;
+        PdfDocumentFont font;
+        try
+        {
+            font = PdfDocumentFont.Load(dictionary, resolver, streams);
+        }
+        finally
+        {
+            streams.Budget = previousBudget;
+        }
+
+        var limited = streams.BudgetRefusals != refusals;
         if (objectId is { } key)
         {
-            _fontsById[(resolver, key)] = font;
+            cache.FontsById[(resolver, key)] = font;
             if (limited)
             {
-                _limitedFontsById.Add((resolver, key));
+                cache.LimitedFontsById.Add((resolver, key));
             }
         }
         else
         {
-            _fontsByDictionary[dictionary] = font;
+            cache.FontsByDictionary[dictionary] = font;
             if (limited)
             {
-                _limitedFontsByDictionary.Add(dictionary);
+                cache.LimitedFontsByDictionary.Add(dictionary);
             }
         }
 
@@ -411,7 +429,7 @@ public sealed partial class PdfContentInterpreter
                 _device.ShowGlyph(in glyphEvent);
                 if (mode >= PdfTextRenderingMode.FillClip)
                 {
-                    frame.TextClip.Add(glyphEvent.Quad);
+                    frame.TextClip.Add(glyphEvent);
                 }
 
                 RunType3Glyph(font, code, renderingMatrix);
