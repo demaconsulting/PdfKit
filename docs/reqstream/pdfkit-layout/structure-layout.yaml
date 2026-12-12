@@ -178,7 +178,7 @@ sections:
             tests:
               - StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting
               - StructureLayout_Layout_Regions_DeepTableNesting_CutAtLimit
-              - PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders
-              - PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity
-              - PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion
-              - PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions
+              - StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExclude
+              - StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags
+              - StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable
+              - StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion

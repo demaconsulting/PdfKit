@@ -1320,6 +1320,50 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that the structured regions of a tagged page are reported by default, are removed (without changing
+    ///     the items) by switching the option off, are absent on a page laid out by geometry, and that the outermost
+    ///     region of an item is found.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry()
+    {
+        // Arrange: a tagged page with a one-row table of two cells, and a paragraph outside of it
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Left"))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 700, Leading, "Right"))
+                .Tagged("P", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "Outside"))
+                .Finish();
+            var root = structure.Element(null, "Document");
+            var row = structure.Element(structure.Element(root, "Table", pages[0]), "TR");
+            structure.Mcid(structure.Element(row, "TD"), 0);
+            structure.Mcid(structure.Element(row, "TD"), 1);
+            structure.Mcid(structure.Element(root, "P", pages[0]), 2);
+        });
+
+        // Act: analyze with the default, with the option off, and by geometry
+        var regions = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var off = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { StructuredRegions = false }, TestContext.Current.CancellationToken).Pages[0];
+        var geometry = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Mode = PdfLayoutMode.Geometry }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: one table with the two cells; the items, blocks, and text are the same without regions
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(regions.Regions));
+        Assert.Equal(["Left", "Right"], Assert.Single(table.Rows).Cells.Select(cell => cell.Text));
+        Assert.Empty(off.Regions);
+        Assert.Equal(regions.Blocks.Select(block => block.Text), off.Blocks.Select(block => block.Text));
+
+        // Assert: the outermost region of an item is the table for its cells and none for the paragraph or without regions
+        Assert.Same(table, regions.GetRegionOf(regions.Blocks.Single(block => block.Text == "Left")));
+        Assert.Null(regions.GetRegionOf(regions.Blocks.Single(block => block.Text == "Outside")));
+        Assert.Null(off.GetRegionOf(off.Items[0]));
+
+        // Assert: a page laid out by geometry has no regions
+        Assert.Equal(PdfLayoutSource.Geometry, geometry.Source);
+        Assert.Empty(geometry.Regions);
+    }
+
+    /// <summary>
     ///     Builds a document with a heading and one filled text field whose appearance shows the value.
     /// </summary>
     /// <param name="structure">Whether the page is tagged.</param>

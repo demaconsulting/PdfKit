@@ -243,7 +243,15 @@ internal sealed class StructureRegions
                     rows.Add((child, null));
                     break;
                 case "THead" or "TBody" or "TFoot":
-                    rows.AddRange(child.Children.Where(row => TypeName(row) == "TR").Select(row => (row, (PdfLogicalElement?)child)));
+                    foreach (var row in child.Children)
+                    {
+                        Poll();
+                        if (TypeName(row) == "TR")
+                        {
+                            rows.Add((row, child));
+                        }
+                    }
+
                     break;
                 case "Caption":
                     captions.Add(child);
@@ -255,19 +263,24 @@ internal sealed class StructureRegions
         }
 
         // Place every cell in the grid of the whole table, so rows on other pages are accounted for, and build the
-        // rows that have content on the page
+        // rows that have content on the page; rows without any content are not counted or numbered
         var occupied = new int[MaxColumns];
         var columnCount = 0;
+        var contentRowCount = 0;
         var built = new List<PdfLayoutTableRow>();
-        for (var rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+        foreach (var (row, section) in rows)
         {
-            var (row, section) = rows[rowIndex];
             var cells = new List<PdfLayoutTableCell>();
             var isOnPage = Covers(row);
             var column = 0;
-            foreach (var cell in row.Children.Where(child => TypeName(child) is "TH" or "TD"))
+            foreach (var cell in row.Children)
             {
                 Poll();
+                if (TypeName(cell) is not ("TH" or "TD"))
+                {
+                    continue;
+                }
+
                 while (column < MaxColumns && occupied[column] > 0)
                 {
                     column++;
@@ -303,15 +316,22 @@ internal sealed class StructureRegions
                 }
             }
 
-            if (isOnPage)
+            // A row with content on some page counts and is numbered among the rows of the whole table; one with
+            // content on this page is built
+            if (_ranges.TryGetValue(row, out var range) && range.First <= range.Last)
             {
-                built.Add(new PdfLayoutTableRow(row, rowIndex, section?.StandardType, cells));
+                if (isOnPage)
+                {
+                    built.Add(new PdfLayoutTableRow(row, contentRowCount, section?.StandardType, cells));
+                }
+
+                contentRowCount++;
             }
         }
 
         var captionBlocks = captions.SelectMany(caption => Collect(caption, level, excludeNested: true)).OfType<PdfLayoutBlock>().ToList();
         var (first, last) = _ranges[table];
-        return new PdfLayoutTable(table, contentItems, first, last, captionBlocks, built, rows.Count, columnCount);
+        return new PdfLayoutTable(table, contentItems, first, last, captionBlocks, built, contentRowCount, columnCount);
     }
 
     /// <summary>
@@ -344,7 +364,16 @@ internal sealed class StructureRegions
         }
 
         // The items of the whole list: each /LI, and a nested /L written directly in the list as an item of its own
-        var entries = list.Children.Where(child => TypeName(child) is "LI" or "L").ToList();
+        var entries = new List<PdfLogicalElement>();
+        foreach (var child in list.Children)
+        {
+            Poll();
+            if (TypeName(child) is "LI" or "L")
+            {
+                entries.Add(child);
+            }
+        }
+
         var built = new List<PdfLayoutListItem>();
         for (var index = 0; index < entries.Count; index++)
         {

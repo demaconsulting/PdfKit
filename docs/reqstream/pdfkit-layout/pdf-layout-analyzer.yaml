@@ -289,8 +289,7 @@ sections:
               Regions are additional information next to the items, so consumers that only read blocks keep their
               results; the option bounds the work for consumers that do not use them.
             tests:
-              - PdfKitLayout_Regions_TaggedTable_RowsCellsSpansAndHeaders
-              - StructureLayout_Layout_Regions_TableAndListGroupItems_OffBySetting
+              - PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-TextUnderRegion
             title: >-

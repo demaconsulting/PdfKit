@@ -9,7 +9,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         whether they sit directly in the table or in a <c>/THead</c>, <c>/TBody</c>, or <c>/TFoot</c> (see
 ///         <see cref="PdfLayoutTableRow.Section"/>). A row with no content at all (every cell empty) has no page and
 ///         is not reported. <see cref="RowCount"/> and <see cref="PdfLayoutTableRow.Index"/> count the rows of the
-///         whole table, and <see cref="PdfLayoutTableCell.Column"/> places each cell in the grid of the whole table
+///         whole table that have content on some page (an empty row is neither counted nor numbered), and
+///         <see cref="PdfLayoutTableCell.Column"/> places each cell in the grid of the whole table
 ///         (cells that span rows of earlier rows push the next cells right), so the rows of a table that continues
 ///         on another page fit together. The standard places no limit on the number of columns; the grid is cut at 1,024
 ///         columns.

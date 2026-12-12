@@ -507,6 +507,171 @@ public class StructureLayoutTests
     }
 
     /// <summary>
+    ///     Proves that a table row without any content is neither counted in <see cref="PdfLayoutTable.RowCount"/> nor
+    ///     numbered by <see cref="PdfLayoutTableRow.Index"/>, while its cells still take their place in the grid.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_TableWithEmptyRow_RowCountAndIndexExcludeIt()
+    {
+        // Arrange: a table of three rows: one with text, one whose cell has no content, and one with text
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "First"))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 650, Leading, "Last"))
+                .Finish();
+            var table = structure.Element(null, "Table", pages[0]);
+            structure.Mcid(structure.Element(structure.Element(table, "TR"), "TD"), 0);
+            structure.Element(structure.Element(table, "TR"), "TD");
+            structure.Mcid(structure.Element(structure.Element(table, "TR"), "TD"), 1);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: two rows with content, numbered 0 and 1, and counted as two
+        var table1 = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions!));
+        Assert.Equal(["First", "Last"], table1.Rows.Select(row => row.Cells[0].Text));
+        Assert.Equal([0, 1], table1.Rows.Select(row => row.Index));
+        Assert.Equal(2, table1.RowCount);
+    }
+
+    /// <summary>
+    ///     Proves that a table's grid and flags are built from the structure: a header row in a head section, a cell that
+    ///     spans two rows (from its attributes) pushing the next row's cell right, a cell spanning two columns, and the
+    ///     header flags of the cells.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_TableSpansHeadersAndSections_GridAndFlags()
+    {
+        // Arrange: THead with two TH; a body row whose first TD spans two rows; a row of one TD; a row of a TD spanning two
+        // columns
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TH", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 740, Leading, "Region"))
+                .Tagged("TH", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 740, Leading, "Q1"))
+                .Tagged("TD", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "North"))
+                .Tagged("TD", 3, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 700, Leading, "10"))
+                .Tagged("TD", 4, content => content.TextLines(PdfStandardFont.Helvetica, Size, 200, 680, Leading, "20"))
+                .Tagged("TD", 5, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 660, Leading, "Total"))
+                .Finish();
+            var table = structure.Element(null, "Table", pages[0]);
+            var head = structure.Element(structure.Element(table, "THead"), "TR");
+            structure.Mcid(structure.Element(head, "TH"), 0);
+            structure.Mcid(structure.Element(head, "TH"), 1);
+            var body = structure.Element(table, "TBody");
+            var first = structure.Element(body, "TR");
+            structure.Mcid(structure.Element(first, "TD", entries: new PdfDictionary { ["A"] = new PdfDictionary { ["O"] = new PdfName("Table"), ["RowSpan"] = new PdfInteger(2) } }), 2);
+            structure.Mcid(structure.Element(first, "TD"), 3);
+            structure.Mcid(structure.Element(structure.Element(body, "TR"), "TD"), 4);
+            structure.Mcid(structure.Element(structure.Element(body, "TR"), "TD", entries: new PdfDictionary { ["A"] = new PdfDictionary { ["O"] = new PdfName("Table"), ["ColSpan"] = new PdfInteger(2) } }), 5);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: four rows of two columns, in sections, with the head row flagged
+        var table1 = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions!));
+        Assert.Equal((4, 4, 2), (table1.Rows.Count, table1.RowCount, table1.ColumnCount));
+        Assert.Equal(["THead", "TBody", "TBody", "TBody"], table1.Rows.Select(row => row.Section!.Value));
+        Assert.Equal([true, false, false, false], table1.Rows.Select(row => row.IsHeader));
+        Assert.All(table1.Rows[0].Cells, cell => Assert.True(cell is { IsHeaderCell: true, IsInHead: true }));
+
+        // Assert: the tall cell pushes the next row's cell to column 1; the last cell spans both columns
+        var north = table1.Rows[1].Cells[0];
+        Assert.Equal(("North", 0, 2, 1), (north.Text, north.Column, north.RowSpan, north.ColSpan));
+        var twenty = Assert.Single(table1.Rows[2].Cells);
+        Assert.Equal(("20", 1), (twenty.Text, twenty.Column));
+        var total = Assert.Single(table1.Rows[3].Cells);
+        Assert.Equal(("Total", 0, 1, 2), (total.Text, total.Column, total.RowSpan, total.ColSpan));
+    }
+
+    /// <summary>
+    ///     Proves that a table that continues on a second page is reported on each page with that page's rows, the same
+    ///     element, and the position of each row in the whole table.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_TableAcrossPages_RowIndexesInWholeTable()
+    {
+        // Arrange: one table with two rows on the first page and one on the second
+        using var document = LayoutTestDocuments.BuildTagged(2, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Row 1"))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 680, Leading, "Row 2"))
+                .Finish();
+            pages[1].BeginContent()
+                .Tagged("TD", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Row 3"))
+                .Finish();
+            var table = structure.Element(null, "Table");
+            structure.Mcid(structure.Element(structure.Element(table, "TR", pages[0]), "TD"), 0);
+            structure.Mcid(structure.Element(structure.Element(table, "TR", pages[0]), "TD"), 1);
+            structure.Mcid(structure.Element(structure.Element(table, "TR", pages[1]), "TD"), 0);
+        });
+
+        // Act: lay out both pages
+        var first = Assert.IsType<PdfLayoutTable>(Assert.Single(Layout(document, 0).Regions!));
+        var second = Assert.IsType<PdfLayoutTable>(Assert.Single(Layout(document, 1).Regions!));
+
+        // Assert: each page has its rows, numbered in the whole table, of the same element and page range
+        Assert.Equal(["Row 1", "Row 2"], first.Rows.Select(row => row.Cells[0].Text));
+        Assert.Equal(["Row 3"], second.Rows.Select(row => row.Cells[0].Text));
+        Assert.Equal([0, 1], first.Rows.Select(row => row.Index));
+        Assert.Equal([2], second.Rows.Select(row => row.Index));
+        Assert.Equal((3, 3), (first.RowCount, second.RowCount));
+        Assert.Equal(first.StructureElementId, second.StructureElementId);
+        Assert.Equal((0, 1, 0, 1), (first.FirstPageIndex, first.LastPageIndex, second.FirstPageIndex, second.LastPageIndex));
+    }
+
+    /// <summary>
+    ///     Proves that a list is reported with labels and bodies and that a list nested in the body of an item is a
+    ///     region of that item, whose text is not part of the item's body.
+    /// </summary>
+    [Fact]
+    public void StructureLayout_Layout_Regions_NestedList_LabelsBodiesAndNestedRegion()
+    {
+        // Arrange: a list of two items; the second has a nested list of one item
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Lbl", 0, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "1."))
+                .Tagged("LBody", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 100, 700, Leading, "First"))
+                .Tagged("Lbl", 2, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 680, Leading, "2."))
+                .Tagged("P", 3, content => content.TextLines(PdfStandardFont.Helvetica, Size, 100, 680, Leading, "Second"))
+                .Tagged("Lbl", 4, content => content.TextLines(PdfStandardFont.Helvetica, Size, 120, 660, Leading, "-"))
+                .Tagged("LBody", 5, content => content.TextLines(PdfStandardFont.Helvetica, Size, 140, 660, Leading, "Nested"))
+                .Finish();
+            var list = structure.Element(null, "L", pages[0]);
+            var one = structure.Element(list, "LI");
+            structure.Mcid(structure.Element(one, "Lbl"), 0);
+            structure.Mcid(structure.Element(one, "LBody"), 1);
+            var two = structure.Element(list, "LI");
+            structure.Mcid(structure.Element(two, "Lbl"), 2);
+            var body = structure.Element(two, "LBody");
+            structure.Mcid(structure.Element(body, "P"), 3);
+            var nested = structure.Element(structure.Element(body, "L"), "LI");
+            structure.Mcid(structure.Element(nested, "Lbl"), 4);
+            structure.Mcid(structure.Element(nested, "LBody"), 5);
+        });
+
+        // Act: lay out the page
+        var page = Layout(document);
+
+        // Assert: one list of two items with their labels and bodies, in order
+        var list1 = Assert.IsType<PdfLayoutList>(Assert.Single(page.Regions!));
+        Assert.Equal((2, 2), (list1.ListItems.Count, list1.ItemCount));
+        Assert.Equal([("1.", "First"), ("2.", "Second")], list1.ListItems.Select(item => (item.LabelText, item.BodyText)));
+        Assert.Equal([0, 1], list1.ListItems.Select(item => item.Index));
+
+        // Assert: the nested list is a region of the second item, with its own label and body
+        Assert.Empty(list1.ListItems[0].Regions);
+        var nestedList = Assert.IsType<PdfLayoutList>(Assert.Single(list1.ListItems[1].Regions));
+        var nestedItem = Assert.Single(nestedList.ListItems);
+        Assert.Equal(("-", "Nested"), (nestedItem.LabelText, nestedItem.BodyText));
+    }
+
+    /// <summary>
     ///     Lays out one page of a tagged document from its logical structure, read with artifacts.
     /// </summary>
     /// <param name="document">The document.</param>

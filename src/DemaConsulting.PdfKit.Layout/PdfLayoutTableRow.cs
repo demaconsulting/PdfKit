@@ -34,8 +34,9 @@ public sealed class PdfLayoutTableRow
     public PdfLogicalElement StructureElement { get; }
 
     /// <summary>
-    ///     Gets the zero-based index of the row among the rows of the whole table (on all pages), which is where it
-    ///     belongs when the parts of a table on several pages are joined.
+    ///     Gets the zero-based index of the row among the rows of the whole table (on all pages) that have content,
+    ///     which is where it belongs when the parts of a table on several pages are joined; a row without any content
+    ///     is not numbered.
     /// </summary>
     public int Index { get; }
 

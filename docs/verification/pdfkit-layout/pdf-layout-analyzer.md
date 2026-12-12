@@ -242,6 +242,12 @@ scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidation
 annotations with `OperationCanceledException`, and the document analyzes normally afterwards. This scenario is tested by
 `PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws`.
 
+**PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry**: a tagged page with a one-row table and a
+paragraph reports one table region with the cells "Left" and "Right" by default; with the option off it has no regions
+and the same blocks; the outermost region of a cell's block is the table and of the paragraph's block is none;
+a page laid out by geometry has no regions. This scenario is tested by
+`PdfLayoutAnalyzer_Options_StructuredRegions_DefaultOnOffAndGeometry`.
+
 **PdfLayoutAnalyzer_Analyze_HiddenTextMarkOnGeometryPath_SplitsWordsAtHiddenBoundary**: "Visible" followed without a
 gap by the invisible "Hidden" is two words with Mark, the first visible and the second hidden, both from the analyzer's
 own extraction and from caller-extracted letters, and one word "VisibleHidden" by default. This scenario is tested by

@@ -115,7 +115,9 @@ reading-index order, optionally leaving out nested regions and named subtrees su
   element's own table attributes and its classes (`/A` and `/C`). Only rows whose subtree has content on the page are
   built; a row's cells are all its `TH`/`TD` children, those without content on the page with no items. A cell's items
   are those of its subtree without nested regions; the regions inside it are `FindRegions` of its children at the next
-  level.
+  level. A row whose whole subtree has no content on any page is placed in the grid (its cells still occupy columns) but
+  is neither counted in `RowCount` nor numbered: `RowCount` is the number of rows with content, and `Index` is a row's
+  position among them.
 - *List.* The items of the whole list are its `LI` children and `L` children (an `L` written directly in an `L` becomes
   an item of its own with no label and no body). For an `LI`: the label blocks are those of its `Lbl` children, the body
   items those of the rest of the item (its `LBody`, or the item's own content when it has none) without nested regions,
