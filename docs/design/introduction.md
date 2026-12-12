@@ -20,7 +20,7 @@ This document is intended for:
 
 ## Scope
 
-This document covers the detailed design of the four PdfKit systems and their constituent software items. PdfKitCore
+This document covers the detailed design of the five PdfKit systems and their constituent software items. PdfKitCore
 reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the outline
 items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides the 14
 standard fonts and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,

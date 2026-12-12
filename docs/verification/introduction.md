@@ -20,7 +20,7 @@ This document is intended for:
 
 ## Scope
 
-This document covers the verification design for the four PdfKit systems and their constituent software items.
+This document covers the verification design for the five PdfKit systems and their constituent software items.
 PdfKitCore reads, creates, edits, merges, and saves PDF documents, provides the 14 standard fonts and embedded TrueType
 and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped glyph runs, creates images
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
@@ -32,8 +32,10 @@ columns, figures, and running headers, footers, and page numbers, and orders blo
 tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs documents
 by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field locks,
 sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
-timestamps, and is verified here as well. The planned capabilities (long-term validation data)
-and the planned PDF commands of PdfKitTool are not yet verified.
+timestamps, and is verified here as well. PdfKitCjk, the optional CJK data package, is verified here for the decoding of
+the predefined CMaps it serves (text of CJK fonts without a ToUnicode map is extracted), the registration of its provider
+with the PdfKitCore registry, and the behavior of PdfKitCore when the package or a map is unavailable. The planned
+capabilities (long-term validation data) and the planned PDF commands of PdfKitTool are not yet verified.
 
 Test projects and test fixtures are outside the scope of this document: they are the means of verification,
 not software items, and have no verification design here.

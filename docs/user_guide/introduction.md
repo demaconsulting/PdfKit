@@ -1793,7 +1793,8 @@ document.Save("report-final.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Increm
 
 The text is read as UTF-8, or as UTF-16 or UTF-32 when it starts with that encoding's byte order mark, and returned as
 stored, including any `<?xpacket?>` wrapper. Parsing refuses document type definitions and never resolves external
-resources; metadata that is not well-formed XML throws `PdfFormatException`.
+resources; metadata that is not well-formed XML throws `PdfFormatException`. Writing refuses a document type too: an
+`XDocument` that has one gives `ArgumentException`, like text that has one.
 
 `SetXmpMetadata` takes XML text or an `XDocument`, checks that it is well-formed (`ArgumentException` otherwise), and
 writes it as a new, uncompressed UTF-8 metadata stream named by the catalog; saving never compresses metadata, so tools
@@ -2017,9 +2018,10 @@ regenerate them), `DefaultResources` is `/DR`, and `SignatureFlags` is `/SigFlag
 **Damaged and hostile forms.** Reading never throws for malformed data. The tree is walked iteratively and each node is
 entered once, so a cycle or a kid listed under two parents ends at the second visit, and the depth (64 levels), the
 number of fields (10,000), the widgets of a field (1,000), the number of entries examined (200,000), the options of a
-list (10,000), and the length of a value (1 MiB) are bounded. Each defect is an issue of kind `FormDefect` in
+list (10,000), the length of a value (1 MiB), and the length of a name (1,024 characters for a partial name, 4,096 for a
+full name) are bounded. Each defect is an issue of kind `FormDefect` in
 `form.Issues`, each limit an issue of kind `LimitReached` whose `LimitName` says which one (`FormFieldDepth`,
-`FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`, or
+`FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`, `FormFullNameLength`, or
 `FormAnnotationScan`), and `IsTruncated` is then set. XFA data and the selection indexes (`/I`) are not read, and the
 stored appearances of widgets are read only through `GetAppearance` and the opt-in annotation text (see *Appearance
 Streams* and *Annotation Text*). The form is a snapshot, read when first requested: read `document.Form`
@@ -2613,7 +2615,8 @@ static void Write(PdfLayoutRegion region)
 ```
 
 **Tables.** A `PdfLayoutTable` has `CaptionBlocks` and `CaptionText`, `Summary`, `Rows`, `RowCount` (all rows of the
-table, on every page), and `ColumnCount`. A `PdfLayoutTableRow` has `Index` (in the whole table), `Section` (`THead`,
+table that have content, on every page; a row without any content is not counted), and `ColumnCount`. A
+`PdfLayoutTableRow` has `Index` (among the rows of the whole table that have content), `Section` (`THead`,
 `TBody`, `TFoot`, or null), `IsHeader`, `Cells`, and `DisplayBounds`. A `PdfLayoutTableCell` has `Column` (the grid
 column of its left edge, which accounts for cells of earlier rows that span down), `RowSpan` and `ColSpan` (from the
 element's table attributes, directly in `/A` or through its attribute classes `/C`, default 1), the header flags
