@@ -34,7 +34,8 @@ sections:
             title: >-
               The Interpretation subsystem shall track the fill and stroke colors as the content states them — the
               color space name, the resolved color space, and the components with any pattern name and the pattern
-              the name selects — without converting them.
+              the name selects — without converting them, and ignore the color operators of uncolored content (Type 3
+              glyphs after d1 and uncolored pattern cells).
             justification: |
               Color conversion depends on the consumer's color management; text extraction reports colors as written
               and a renderer converts them itself. A renderer paints with the pattern object, so the interpreter
@@ -42,6 +43,7 @@ sections:
             children:
               - PdfKitCore-PdfContentInterpreter-Colors
               - PdfKitCore-PdfContentInterpreter-PatternColors
+              - PdfKitCore-PdfContentInterpreter-UncoloredContent
               - PdfKitCore-PdfGraphicsState-Colors
               - PdfKitCore-PdfGraphicsState-Pattern
             tests:
@@ -64,6 +66,38 @@ sections:
               - PdfKitCore-PdfContentDevice-ScopeResources
             tests:
               - InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns
+
+          - id: PdfKitCore-Interpretation-SoftMasks
+            title: >-
+              The Interpretation subsystem shall report a soft mask as a typed value — its subtype, group form,
+              backdrop, transfer function, and the transformation in effect when the content set it — beside the raw
+              soft-mask dictionary, with every event.
+            justification: |
+              A soft mask is evaluated in the coordinate system current when it was set (ISO 32000-2 §11.6.5.2), which
+              the state of a later painting operation no longer shows; a renderer must not have to track the
+              transformation itself.
+            children:
+              - PdfKitCore-PdfContentInterpreter-SoftMask
+              - PdfKitCore-PdfGraphicsState-SoftMask
+            tests:
+              - InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking
+
+          - id: PdfKitCore-Interpretation-TransparencyGroups
+            title: >-
+              The Interpretation subsystem shall start the content of each transparency group form with the alpha
+              constants, blend mode, and soft mask reset (unless the options turn that off), report the state of the
+              invoking operator with every nested content run, and identify transparency group scopes with their
+              flags and color space.
+            justification: |
+              A group is composited as a whole with the invoking transparency (ISO 32000-2 §11.6.6); a renderer that
+              also received it inside the group would apply it twice, and needs the invoking values to composite the
+              group.
+            children:
+              - PdfKitCore-PdfContentInterpreter-GroupTransparency
+              - PdfKitCore-PdfContentInterpreter-InvokingState
+              - PdfKitCore-PdfContentDevice-ScopeGroups
+            tests:
+              - InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking
 
           - id: PdfKitCore-Interpretation-Paths
             title: >-

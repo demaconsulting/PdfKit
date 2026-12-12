@@ -146,7 +146,23 @@ public sealed record PdfGraphicsState
     ///     Gets the soft mask (<c>/SMask</c>): its dictionary as the parameter dictionary gives it, or null for
     ///     <c>/None</c> (the initial value).
     /// </summary>
+    /// <remarks>
+    ///     This is the raw dictionary only. A renderer should use <see cref="SoftMaskInfo"/>, which holds the same
+    ///     dictionary with the typed entries and the transformation in effect when <c>gs</c> set the mask. The
+    ///     interpreter sets both together; code that sets one with <see langword="with"/> must set the other too.
+    /// </remarks>
     public PdfObject? SoftMask { get; init; }
+
+    /// <summary>
+    ///     Gets the soft mask (<c>/SMask</c>) with its typed entries and the transformation in effect when <c>gs</c>
+    ///     set it, or null for <c>/None</c> (the initial value); its <see cref="PdfSoftMask.Dictionary"/> is the
+    ///     instance <see cref="SoftMask"/> holds.
+    /// </summary>
+    /// <remarks>
+    ///     Inside a transparency group form the interpreter starts with no soft mask (see
+    ///     <see cref="PdfInterpreterOptions.ResetGroupTransparency"/>).
+    /// </remarks>
+    public PdfSoftMask? SoftMaskInfo { get; init; }
 
     /// <summary>
     ///     Gets the alpha source flag (<c>/AIS</c>).

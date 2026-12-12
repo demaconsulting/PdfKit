@@ -368,7 +368,16 @@ public sealed partial class PdfContentInterpreter
         {
             // Read the page's operations, charged to the run's content budgets; content that cannot be decoded or
             // parsed is reported and runs as empty content
-            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null, page.Resources, page.Resolver) { Page = page };
+            var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
+            var groupInfo = ReadTransparencyGroup(group, page.Resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Page, null, -1, null, page.ObjectId, null, page.Resources, page.Resolver)
+            {
+                Page = page,
+                IsTransparencyGroup = groupInfo.IsGroup,
+                IsIsolated = groupInfo.IsIsolated,
+                IsKnockout = groupInfo.IsKnockout,
+                GroupColorSpace = groupInfo.ColorSpace,
+            };
             ParsedContent content;
             try
             {
@@ -379,7 +388,6 @@ public sealed partial class PdfContentInterpreter
                 content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
             }
 
-            var group = TryGetEntry<PdfDictionary>(page.Dictionary, "Group", page.Resolver);
             RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);
         }
         finally
@@ -493,10 +501,20 @@ public sealed partial class PdfContentInterpreter
             // A form run on its own is the root scope; a placeholder frame with no operations holds its resolver so
             // that defects found before its operations run are reported at the form's scope
             var setup = GetFormSetup(form, resolver);
-            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver);
+            var scope = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, form, setup.Resources, resolver)
+            {
+                IsTransparencyGroup = setup.Transparency.IsGroup,
+                IsIsolated = setup.Transparency.IsIsolated,
+                IsKnockout = setup.Transparency.IsKnockout,
+                GroupColorSpace = setup.Transparency.ColorSpace,
+            };
             _state = PdfGraphicsState.Initial with { Transform = initialTransform };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
-            RunFormContent(scope, form, setup);
+
+            // The cell of an uncolored tiling pattern (/PaintType 2) takes the color of the pattern's use
+            var uncolored = TryResolve(resolver, form.Dictionary.Get("PatternType")) is PdfInteger { Value: 1 } &&
+                TryResolve(resolver, form.Dictionary.Get("PaintType")) is PdfInteger { Value: 2 };
+            RunFormContent(scope, form, setup, uncolored);
         }
         finally
         {
@@ -860,7 +878,13 @@ public sealed partial class PdfContentInterpreter
                 break;
 
             case OperatorFamily.Color:
-                ExecuteColor(operation.Operator, operands);
+                // Uncolored content (after d1, in a PaintType 2 cell) takes its color from the invoker: the
+                // operators are ignored by definition, not as a defect
+                if (!Frame.ColorsLocked)
+                {
+                    ExecuteColor(operation.Operator, operands);
+                }
+
                 break;
 
             case OperatorFamily.PathConstruction:
@@ -1316,6 +1340,12 @@ public sealed partial class PdfContentInterpreter
         ///     Gets or sets the number of <c>q</c> beyond the depth limit not yet restored.
         /// </summary>
         public int ExcessSaves { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the color operators are ignored: after <c>d1</c> in a Type 3
+        ///     glyph procedure and in an uncolored tiling pattern cell run directly (ISO 32000-2 §9.6.5, §8.7.3.3).
+        /// </summary>
+        public bool ColorsLocked { get; set; }
 
         /// <summary>
         ///     Gets or sets the number of marked-content sequences beyond the depth limit not yet ended.

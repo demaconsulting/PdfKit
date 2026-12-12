@@ -43,14 +43,80 @@ sections:
                 title: >-
                   The PdfContentInterpreter unit shall apply a graphics state parameter dictionary named by gs — line
                   width, cap, join, miter limit, dash, rendering intent, flatness, font, stroke and fill alpha, blend
-                  mode, soft mask, alpha source, text knockout, stroke adjustment, overprint (the stroke flag also
-                  setting the fill flag when that is absent), and overprint mode — and keep the dictionary in the
-                  state.
+                  mode, soft mask (see PdfKitCore-PdfContentInterpreter-SoftMask), alpha source, text knockout, stroke
+                  adjustment, overprint (the stroke flag also setting the fill flag when that is absent), and
+                  overprint mode — and keep the dictionary in the state.
                 justification: |
                   Transparency and overprint are set only through graphics state parameter dictionaries (ISO 32000-2
                   §8.4.5); entries the state does not track must stay reachable.
                 tests:
                   - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+
+              - id: PdfKitCore-PdfContentInterpreter-SoftMask
+                title: >-
+                  The PdfContentInterpreter unit shall give a soft mask set by gs as a typed value that carries the
+                  transformation in effect when gs ran (not the one in effect when an object is painted), the mask
+                  subtype, the resolved group form XObject, the backdrop color when it is a short array of numbers,
+                  and the transfer function as written, set the raw soft-mask dictionary unchanged and as the same
+                  instance, clear both for /None, and report a mask without a usable group form once per dictionary.
+                justification: |
+                  A soft mask is evaluated in the coordinate system current when it was set (ISO 32000-2 §11.6.5.2),
+                  which later cm operators change; a renderer cannot recover it from the painting state, and must not
+                  have to parse the mask dictionary itself.
+                tests:
+                  - PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm
+                  - PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer
+                  - PdfContentInterpreter_Run_SoftMask_NoneClears
+                  - PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged
+                  - PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported
+                  - PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied
+
+              - id: PdfKitCore-PdfContentInterpreter-GroupTransparency
+                title: >-
+                  The PdfContentInterpreter unit shall start the content of a transparency group form XObject (a form
+                  whose /Group has the subtype /Transparency) with stroke and fill alpha 1, blend mode Normal, and no
+                  soft mask, restore the invoking values when the group ends, leave all other forms, Type 3 glyph
+                  procedures, and the other graphics state parameters (including the alpha source and text knockout)
+                  inherited, and keep the invoking values inside groups when the options turn the reset off.
+                justification: |
+                  A transparency group is composited as a whole with the invoking alpha, blend mode, and soft mask
+                  (ISO 32000-2 §11.6.6); a device that also received them inside the group would apply them twice.
+                tests:
+                  - PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState
+                  - PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency
+                  - PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency
+                  - PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues
+                  - PdfContentInterpreter_Run_NestedGroups_EachResets
+
+              - id: PdfKitCore-PdfContentInterpreter-InvokingState
+                title: >-
+                  The PdfContentInterpreter unit shall give the begin and end events of every nested content run (form
+                  XObject or Type 3 glyph procedure) the graphics state at the invoking operator, before any
+                  transparency reset, give none to the content a run starts with, and mark a page or form whose /Group
+                  has the subtype /Transparency as a transparency group scope with its isolated and knockout flags and
+                  color space.
+                justification: |
+                  A renderer composites a group with the invoking state while the content inside starts from the reset
+                  state, and needs the group's flags and color space to allocate and blend it.
+                tests:
+                  - PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState
+                  - PdfContentInterpreter_Run_GroupScope_Properties
+                  - PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency
+                  - PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency
+
+              - id: PdfKitCore-PdfContentInterpreter-UncoloredContent
+                title: >-
+                  The PdfContentInterpreter unit shall ignore, without an issue, the color operators of a Type 3 glyph
+                  procedure after d1 and of the root form run of an uncolored tiling pattern cell (/PatternType 1 with
+                  /PaintType 2), while d0 procedures, colored cells, and ordinary forms keep them, and limit the
+                  ignoring to the content stream itself (forms it draws start unlocked).
+                justification: |
+                  Uncolored glyphs and pattern cells take the color of their use and specify none of their own (ISO
+                  32000-2 §9.6.5, §8.7.3.3); applying the operators would paint with the wrong color.
+                tests:
+                  - PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored
+                  - PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly
+                  - PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored
 
               - id: PdfKitCore-PdfContentInterpreter-Colors
                 title: >-

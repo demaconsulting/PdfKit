@@ -64,6 +64,20 @@ sections:
                 tests:
                   - PdfColorState_Pattern_HeldAsGivenNullByDefault
 
+              - id: PdfKitCore-PdfGraphicsState-SoftMask
+                title: >-
+                  The PdfGraphicsState unit shall hold a soft mask as a typed value — the mask dictionary, the
+                  transformation in effect when it was set, and its subtype, group form, backdrop, and transfer
+                  function — next to the unchanged raw soft-mask dictionary, with none by default and carried
+                  unchanged by copies of the state.
+                justification: |
+                  A renderer needs the transformation of the gs operator that set the mask, which the painting state
+                  no longer holds; the raw dictionary stays so that code written against the first release keeps
+                  working.
+                tests:
+                  - PdfGraphicsState_SoftMaskInfo_HeldAsGiven
+                  - PdfGraphicsState_Initial_StandardInitialValues
+
               - id: PdfKitCore-PdfGraphicsState-Dash
                 title: >-
                   The PdfGraphicsState unit shall describe a dash pattern as a copy of its lengths and its phase,

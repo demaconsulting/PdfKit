@@ -369,7 +369,8 @@ src/
 │   │                               PdfShadingEvent.cs, PdfMarkedContentEvent.cs, PdfOperationEvent.cs,
 │   │                               PdfContentScopeEvent.cs, PdfContentScope.cs, PdfContentScopeKind.cs,
 │   │                               PdfContentLocation.cs, PdfMarkedContent.cs, PdfGraphicsState.cs,
-│   │                               PdfColorState.cs, PdfDashPattern.cs, PdfPath.cs, PdfPathSegment.cs,
+│   │                               PdfColorState.cs, PdfDashPattern.cs, PdfSoftMask.cs, PdfSoftMaskSubtype.cs,
+│   │                               PdfPath.cs, PdfPathSegment.cs,
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
 │   │                               PdfTextExtractionOptions.cs, PdfExtractionIssue.cs, PdfExtractionIssueKind.cs,

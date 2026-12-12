@@ -1083,6 +1083,34 @@ A pattern color is resolved for you: after `scn` or `SCN` with a pattern name, `
 the `/Pattern` resources active at that operator; `PatternName` is still the name. `Pattern` is `null` when the color
 has no pattern or the pattern is not defined, which the interpreter reports as a `MissingResource` issue.
 
+A soft mask is evaluated in the coordinate system that was current when `gs` set it, which later `cm` operators change.
+`State.SoftMaskInfo` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
+dictionary (`Dictionary`, the same instance `State.SoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or
+`Unknown`), the `/G` form XObject as `Group` (resolved; a mask without a usable group is reported as a
+`MissingResource` issue), the `Backdrop` color (`/BC`, `null` when absent or malformed), and the `TransferFunction`
+(`/TR` as written, `/Identity` included). To evaluate a mask, run its group with
+`interpreter.RunForm(mask.Group, document, mask.Transform)` and use the result as the mask of what is painted while
+`SoftMaskInfo` is set. `State.SoftMask` still holds the raw dictionary, unchanged since 0.1.0-beta.1; prefer
+`SoftMaskInfo`, and set both if you copy a state with `with`.
+
+A form whose `/Group` has the subtype `/Transparency` is composited as a whole with the fill alpha, blend mode, and
+soft mask in effect when it is drawn, so its content starts with them reset (ISO 32000-2 §11.6.6): `FillAlpha` and
+`StrokeAlpha` are 1, `BlendMode` is `/Normal`, and `SoftMask` and `SoftMaskInfo` are `null`; they are restored when the
+form ends. The reset applies to the content of group forms only (not to other forms or Type 3 glyph procedures, and not
+to the other state, including `AlphaIsShape` and `TextKnockout`, which §11.6.6 does not reset). The values before the
+reset are `InvokingState` of the `BeginContent` and `EndContent` events, set for every form and Type 3 glyph the
+content draws (`null` for the content a run starts with), so a renderer can composite the group with
+`InvokingState.FillAlpha`, `BlendMode`, and `SoftMaskInfo`, while the content inside starts from `State`. The `Scope`
+tells whether it is a group: `IsTransparencyGroup`, `IsIsolated` (`/I`), `IsKnockout` (`/K`), and `GroupColorSpace`
+(`/CS`); the page scope reports the page's `/Group` the same way. In 0.1.0-beta.1 the content of a group form received
+the invoking values unchanged; set `new PdfInterpreterOptions { ResetGroupTransparency = false }` to get that behavior
+(the scope properties and `InvokingState` are still set).
+
+The color operators of uncolored content are ignored, as ISO 32000-2 defines (§9.6.5, §8.7.3.3), without an issue: in a
+Type 3 glyph procedure after `d1`, and in a form run directly with `RunForm` that is the cell of an uncolored tiling
+pattern (`/PatternType 1`, `/PaintType 2`), which takes the color of its use. The ignoring covers the content stream
+itself; a form it draws starts with its operators in effect.
+
 The interpreter is tolerant: it never throws for problems in the content. Operands that do not match an operator, an
 operator outside its context, unbalanced `Q` or `EMC` operators, missing resources, unreadable fonts, and recursive
 forms are reported to `ReportIssue`, and the run continues; an operator PdfKit does not know is passed to `Operation`
@@ -3935,7 +3963,8 @@ issues that name a limit. `PdfContentIssueKind`:
 (`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
 (4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
 (100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (67,108,864),
-`long MaxContentValues` (8,388,608), and `long MaxFontBytes` (268,435,456).
+`long MaxContentValues` (8,388,608), `long MaxFontBytes` (268,435,456), and `bool ResetGroupTransparency` (`true`: the
+content of a transparency group form starts with alpha 1, blend mode Normal, and no soft mask).
 
 ### PdfContentDevice and Its Events
 
@@ -3944,7 +3973,8 @@ does nothing. `protected void RequestStop()` asks the interpreter to stop the cu
 glyph; every open content run still ends, no issue is reported, and the next run starts afresh.
 
 - `BeginContent(in PdfContentScopeEvent e)` and `EndContent(in PdfContentScopeEvent e)`: `Scope`, `Matrix`,
-  `BoundingBox`, and `Group`.
+  `BoundingBox`, `Group`, and `InvokingState` (the state at the invoking operator before a transparency group resets
+  it; `null` for the content a run starts with).
 - `ShowGlyph(in PdfGlyphEvent e)`: `Font`, `Bytes`, `Code`, `CodeLength`, `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin`, `Advance`, `Quad`, `Bounds`, `RenderingMode`, `IsInvisible`,
   `IsVertical`, `IsType3`, and `IndexInOperation`.
@@ -3964,7 +3994,8 @@ Every event also has `PdfContentLocation Location`, `PdfGraphicsState State`, an
 `public readonly record struct PdfContentLocation(PdfContentScope Scope, int OperationIndex)`: where an operation is;
 `int[] GetPath()` gives the operation indexes from the root content. `public sealed class PdfContentScope`: `Kind`
 (`PdfContentScopeKind`: `Page`, `Form`, `Type3Glyph`, or `Operations`), `Parent`, `InvokingOperationIndex`, `Depth`,
-`ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, `Resources` (the effective resource dictionary of the content,
+`ResourceName`, `ObjectId`, `Stream`, `Page`, `Font`, `IsTransparencyGroup`, `IsIsolated`, `IsKnockout`,
+`GroupColorSpace` (the group's flags and color space), `Resources` (the effective resource dictionary of the content,
 `PdfDictionary?`), `Resolver` (the `IPdfObjectResolver` of its document), `PdfObject? GetResource(string category,
 PdfName name)` (a named resource with its reference resolved, or `null` when it is missing or unreadable; never throws
 for damaged objects and reports no issue), and `GetPath()`. `public sealed class PdfMarkedContent`: an open
@@ -3977,8 +4008,10 @@ marked-content sequence: `Tag`, `Properties`, `PropertiesName`, `Mcid`, `Nearest
 `LineCap`, `LineJoin`, `MiterLimit`, `Dash` (`PdfDashPattern`: `Lengths`, `Phase`, `IsSolid`), `RenderingIntent`,
 `Flatness`, `FillColor`, `StrokeColor`, `CharacterSpacing`, `WordSpacing`, `HorizontalScaling`, `Leading`, `Font`,
 `FontSize`, `FontResourceName`, `TextRenderingMode`, `IsTextInvisible`, `TextRise`, `StrokeAlpha`, `FillAlpha`,
-`BlendMode`, `SoftMask`, `AlphaIsShape`, `TextKnockout`, `StrokeAdjustment`, `StrokeOverprint`, `FillOverprint`,
-`OverprintMode`, and `LastExtGState`.
+`BlendMode`, `SoftMask` (the raw soft-mask dictionary), `SoftMaskInfo` (`PdfSoftMask?`: the soft mask with its
+`Transform` at `gs` time, `Dictionary`, `Subtype` (`PdfSoftMaskSubtype`: `Unknown`, `Alpha`, `Luminosity`), `Group`,
+`Backdrop`, and `TransferFunction`), `AlphaIsShape`, `TextKnockout`, `StrokeAdjustment`, `StrokeOverprint`,
+`FillOverprint`, `OverprintMode`, and `LastExtGState`.
 
 `public sealed record PdfColorState`: a color as the content states it; `ColorSpaceName`, `ColorSpace` (resolved),
 `Components`, `PatternName`, `PdfObject? Pattern` (the pattern object `scn`/`SCN` selected, from the `/Pattern`

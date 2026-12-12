@@ -58,7 +58,8 @@ identity, the page's default user space (y up, crop box and rotation not applied
 `ReportOperations` (true), `MaxStateDepth` (256), `MaxFormDepth` (32), `MaxType3Depth` (4), `MaxOperations`
 (50,000,000), `MaxGlyphs` (1,000,000), `MaxImages` (100,000), `MaxShadings` (100,000), `MaxPathSegments` (10,000,000),
 `MaxIssues` (10,000), `MaxContentBytes` (64 MiB; 256 MiB in 0.1.0-beta.1), `MaxContentValues` (8,388,608 value units),
-and `MaxFontBytes` (256 MiB), with `Default`.
+and `MaxFontBytes` (256 MiB), with `Default`. `ResetGroupTransparency` (default true) selects whether transparency group
+forms start with the transparency of the invoking content reset (added after 0.1.0-beta.1).
 
 **PdfContentDevice**: the public device base class; a device calls the protected `RequestStop` to end the current run.
 
@@ -136,6 +137,18 @@ device reads a named resource with `GetResource` instead of replicating which di
 decides the effective resources when it creates the scope, and builds the execution frame from the scope, so both hold
 the same dictionary. A pattern named by `scn` or `SCN` is looked up in the `/Pattern` resources at that moment and
 kept in `PdfColorState.Pattern`.
+
+**Soft masks and transparency groups.** A soft mask set by `gs` is a `PdfSoftMask` (`PdfGraphicsState.SoftMaskInfo`)
+with the CTM of the `gs` operator, because the mask is evaluated in the coordinate system current when it was set and
+later `cm` operators change `PdfGraphicsState.Transform`; the raw `SoftMask` dictionary stays as it was in
+`0.1.0-beta.1`. A form whose `/Group` has the subtype `/Transparency` starts with fill and stroke alpha 1, blend mode
+`/Normal`, and no soft mask (ISO 32000-2 §11.6.6), because a renderer composites the group as a whole with the
+invoking values; the scope event of every nested content run carries the invoking state, and the scope the group's
+flags and color space. `PdfInterpreterOptions.ResetGroupTransparency` turns the reset off.
+
+**Uncolored content.** The color operators of a Type 3 glyph procedure after `d1` and of the root form run of an
+uncolored tiling pattern cell (`/PaintType 2`) are ignored without an issue, as the standard defines for content that
+takes the color of its use.
 
 **Limits.** Saves and marked-content sequences beyond `MaxStateDepth`, forms beyond `MaxFormDepth`, Type 3 glyphs beyond
 `MaxType3Depth`, cycles, and runs beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments`

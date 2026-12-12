@@ -21,6 +21,8 @@ N/A - standard test environment; all inputs are created in memory.
   Type 3 glyph with and without own resources, and a form run on its own) and the resolving document; `GetResource`
   returns the resolved resource, and null without an exception or an issue for a missing, unreadable, or unavailable
   one, and rejects null arguments.
+- A scope is not a transparency group by default, with no flags and no group color space, and holds the flags and color
+  space it is given; a scope event has no invoking state by default and holds the one it is given.
 - Marked-content nodes read their MCID and find the nearest one.
 - A device's stop request is noted when the device asks and is cleared by the interpreter when a run begins; the effect
   on a run (it ends without an issue) is verified with the interpreter's unit test
@@ -64,6 +66,11 @@ scope created without resources or a document give null, with no exception and n
 **PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException** (error path): a null category and a null name
 are each refused with `ArgumentNullException`. This scenario is tested by
 `PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException`.
+
+**PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld**: a plain scope is not a transparency group and
+has no isolated or knockout flag and no group color space; a scope given the group properties holds them; a scope event
+without an invoking state has none, and one given a state holds that very instance. This scenario is tested by
+`PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld`.
 
 **PdfMarkedContent_Nesting_NearestMcidAndDepth**: P with MCID 3, Span without one, and Artifact with a name as MCID give
 MCIDs 3, none, and none, nearest MCIDs 3, depth 3, the property list name, the location, and the description

@@ -275,6 +275,40 @@ public class PdfContentDeviceTests
     }
 
     /// <summary>
+    ///     Proves that a scope is not a transparency group unless it is made one, with no flags and no group color
+    ///     space, and that a scope event has no invoking state unless it is given one.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld()
+    {
+        // Arrange: a plain scope, one made a group, and the events of both
+        var plain = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, null);
+        var colorSpace = new PdfName("DeviceRGB");
+        var group = new PdfContentScope(PdfContentScopeKind.Form, null, -1, null, null, null)
+        {
+            IsTransparencyGroup = true,
+            IsIsolated = true,
+            IsKnockout = true,
+            GroupColorSpace = colorSpace,
+        };
+        var invoking = PdfGraphicsState.Initial with { FillAlpha = 0.5 };
+
+        // Act: create the events
+        var withoutInvoking = new PdfContentScopeEvent { Scope = plain, State = PdfGraphicsState.Initial };
+        var withInvoking = new PdfContentScopeEvent { Scope = group, State = PdfGraphicsState.Initial, InvokingState = invoking };
+
+        // Assert: a plain scope is not a group and has no group entries; a group scope holds what it was given
+        Assert.False(plain.IsTransparencyGroup || plain.IsIsolated || plain.IsKnockout);
+        Assert.Null(plain.GroupColorSpace);
+        Assert.True(group.IsTransparencyGroup && group.IsIsolated && group.IsKnockout);
+        Assert.Same(colorSpace, group.GroupColorSpace);
+
+        // Assert: the invoking state is absent by default and held as given
+        Assert.Null(withoutInvoking.InvokingState);
+        Assert.Same(invoking, withInvoking.InvokingState);
+    }
+
+    /// <summary>
     ///     Proves that a scope chain gives the invoking operation indexes from the root, its depth, and a description,
     ///     and that a location appends its operation index.
     /// </summary>

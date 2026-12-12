@@ -32,6 +32,9 @@ fonts of the `SyntheticFontBuilder` test helper.
 - Shadings, inline images, and Type 3 glyph procedures of foreign content are reported in content order and page space.
 - A device finds the active resources of every event from its scope: the pattern a color names resolves to the same
   object the color state carries, on the page and in a form with its own resources.
+- A device reads transparency groups and soft masks without tracking anything: the page scope is an isolated group, the
+  soft mask keeps the matrix of its `gs` operator while the CTM moves on, a group form starts reset, and its scope event
+  holds the page's alpha and soft mask.
 - Invisible text is flagged, or skipped on request.
 - A device overriding only the glyph event receives the glyphs and nothing fails.
 - Hostile content (1,000 saves, a self-drawing form, a missing font, short operands, a stray token, an unknown
@@ -85,6 +88,14 @@ its own `/Pattern` resources each fill with a pattern named `/P1`, defined diffe
 resources; the two fills carry different pattern objects in their color state, and for each the scope of the event
 (page, then form) resolves `GetResource("Pattern", /P1)` to the very object the color state carries; no issues. This
 scenario is tested by `InterpretationSubsystem_ScopeResources_DeviceFindsActiveResourcesAndPatterns`.
+
+**InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking**: a hand-written page with an isolated
+`/Group` sets `/ca 0.5`, `/Multiply`, and a luminosity soft mask with backdrop [0] under a scaling by 0.5, scales by 2,
+fills, and draws a group form: the page scope is an isolated group with `/DeviceRGB` and no invoking state; the fill's
+soft mask is a luminosity mask with the group form and backdrop, and its transformation is the scaling of the `gs`
+operator [0.5 0 0 0.5 10 10] while the fill's CTM is [1 0 0 1 10 10]; the form is a knockout group scope whose fill sees
+alpha 1, `/Normal`, and no soft mask, and whose scope event holds alpha 0.5 and the very soft mask; no issues. This
+scenario is tested by `InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking`.
 
 **InterpretationSubsystem_InvisibleTextLayer_FlaggedOrSkipped**: "Seen" and invisible "Hidden" give all ten glyphs
 with six flagged invisible, or only "Seen" when invisible text is skipped. This scenario is tested by

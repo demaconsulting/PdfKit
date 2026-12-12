@@ -46,6 +46,14 @@ N/A - standard test environment; all inputs are created in memory.
   and filter name of ISO 32000-2 Tables 91 and 92 is expanded in the event dictionary.
 - A pattern named by `scn` or `SCN` is resolved from the resources active at that operator and kept in the color
   state; an undefined one is reported and leaves the pattern null.
+- A soft mask set by `gs` is typed with the CTM of that operator (not the later one), its subtype, group form,
+  backdrop, and transfer function, the raw dictionary is unchanged and the same instance, `/None` clears both, and a
+  mask without a group form is reported once.
+- A transparency group form starts with alpha 1, blend mode Normal, and no soft mask, and the invoking values are
+  restored after it and reported as the invoking state of the scope event; other forms and Type 3 glyphs inherit them;
+  the options turn the reset off; nested groups each reset.
+- Color operators after `d1` in a Type 3 glyph procedure, and in the root form run of an uncolored tiling pattern cell,
+  are ignored without an issue; `d0` procedures, colored cells, and ordinary forms keep them.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
 - Every limit issue names the option and its configured value, and a font defect issue carries the font and its
   resource name, so that a device can report each warning of the font; issues that are not about a limit or a font
@@ -91,6 +99,30 @@ flatness are set; cap 9, join 0.5, and a dash array with a string are reported. 
 reported, and a second dictionary sets a soft mask, a separate fill overprint, and a blend mode array. This scenario
 is tested by `PdfContentInterpreter_Run_ExtGState_TrackedEntriesApplied`.
 
+**PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm**: a soft mask applied at CTM [0.5 0 0 0.5 10 10] keeps that
+matrix as `SoftMaskInfo.Transform` for a paint at that CTM and for one after `2 0 0 2 0 0 cm` (whose own CTM is
+[1 0 0 1 10 10]), with the same instance for both; applying the same cached dictionary again after the `cm` captures
+[1 0 0 1 10 10] with the same group and dictionary; no issues. This scenario is tested by
+`PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm`.
+
+**PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer**: an alpha mask gives its subtype, the very group
+form, the backdrop [0.5, 1], and `/Identity` as written; a luminosity mask without a backdrop gives a null backdrop and
+its function dictionary; an unknown subtype, a backdrop holding a name, and a backdrop of 33 numbers give `Unknown` and
+a null backdrop and no transfer function, without issues. This scenario is tested by
+`PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer`.
+
+**PdfContentInterpreter_Run_SoftMask_NoneClears**: `/SMask /None` inside `q` clears `SoftMask` and `SoftMaskInfo`, and
+`Q` restores both to the very instance that was set. This scenario is tested by
+`PdfContentInterpreter_Run_SoftMask_NoneClears`.
+
+**PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged**: `SoftMask` is the `/SMask` dictionary of the parameter
+dictionary and the typed value's `Dictionary` is that same instance. This scenario is tested by
+`PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged`.
+
+**PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported** (error path): a mask without `/G` and one whose `/G` is not
+a stream are set without a group, each reported once as `MissingResource` however often it is applied. This scenario is
+tested by `PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported`.
+
 **PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues**: ICC-based (N 3), Separation, DeviceN (two
 colorants), CMYK, indexed, pattern, and pattern-with-base spaces get their initial colors; components and pattern
 names replace them (the two defined patterns are resolved to their dictionaries); device color operators set both; a
@@ -104,6 +136,20 @@ the resources define, for filling and stroking; an undefined name keeps `Pattern
 one `MissingResource`; a device color or `sc` drops the pattern; inside a form with its own `/Pattern` resources the
 same name resolves to the form's pattern. This scenario is tested by
 `PdfContentInterpreter_Run_PatternColor_PatternResolved`.
+
+**PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored**: a `d1` glyph whose procedure sets `rg`, `RG`, and `cs`
+after the metrics paints with the text's blue fill and the default stroke, a `d0` glyph keeps its own red, the page's
+color after the glyphs is still blue, and nothing is reported. This scenario is tested by
+`PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored`.
+
+**PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly**: in a glyph that sets a color before `d1`, then another
+after it and draws a form, the form's own color applies (green) and the glyph's color before `d1` applied (red), with no
+issue. This scenario is tested by `PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly`.
+
+**PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored**: running a pattern cell with `/PatternType 1`
+and `/PaintType 2` on its own paints with the initial color, while a `/PaintType 1` cell and an ordinary form run on
+their own take the red they set, and none reports an issue. This scenario is tested by
+`PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored`.
 
 **PdfContentInterpreter_Run_PathConstruction_SegmentsInPageSpace**: every construction operator under a translation
 gives the expected segments and points (`v` from the current point, `y` to its control point); a line without a
@@ -185,6 +231,37 @@ located at [2, 4], and cannot change the page's line width. This scenario is tes
 **PdfContentInterpreter_Run_FormXObject_OwnOrInvokingResources**: a form finds its own font and a form without
 resources the page's, and both glyphs carry the page's marked content. This scenario is tested by
 `PdfContentInterpreter_Run_FormXObject_OwnOrInvokingResources`.
+
+**PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState**: with fill alpha 0.5, stroke alpha
+0.4, `/Multiply`, a soft mask, and `/AIS true` set, a transparency group form with matrix [2 0 0 2 0 0] sees alpha 1 and
+1, `/Normal`, no soft mask (raw and typed), and `/AIS` still true, under its own matrix; its begin event's invoking
+state holds 0.5, 0.4, `/Multiply`, the page's very soft mask, and the identity transformation, and the end event holds
+the same invoking state and the restored state; the page's paint after the form sees the original values again; no
+issues. This scenario is tested by `PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState`.
+
+**PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency**: a form without `/Group` and one whose group has another
+subtype see the invoking alpha, blend mode, and soft mask, are not group scopes (no flags, no color space), and still
+report the invoking state. This scenario is tested by `PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency`.
+
+**PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency**: a Type 3 glyph procedure shown with alpha 0.5 and a soft
+mask paints with them, its scope is not a group, and its begin event reports the invoking state. This scenario is
+tested by `PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency`.
+
+**PdfContentInterpreter_Run_GroupScope_Properties**: forms with a full group (isolated, knockout, an array color space),
+a group with only the subtype, and a group whose color space is a reference give the flags and the resolved color space,
+false and null for absent entries; a group form run on its own is a group scope with no invoking state and the initial
+alpha; the operation-list root scope is not a group. This scenario is tested by
+`PdfContentInterpreter_Run_GroupScope_Properties`.
+
+**PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues**: with `ResetGroupTransparency` false a group
+form sees the invoking alpha, blend mode, and soft mask, its scope is still a group, and its events still report the
+invoking state; the default options reset. This scenario is tested by
+`PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues`.
+
+**PdfContentInterpreter_Run_NestedGroups_EachResets**: an outer group that sets alpha 0.25 and `/Screen`, draws an inner
+group, and paints again gives 0.25 / `/Screen`, 1 / `/Normal` in the inner group, and 0.25 / `/Screen` after it; the
+outer group's invoking state holds 0.5 and the inner group's holds 0.25 and `/Screen`. This scenario is tested by
+`PdfContentInterpreter_Run_NestedGroups_EachResets`.
 
 **PdfContentInterpreter_Run_FormCycle_ReportedNotRepeated** (error path): a self-drawing form and a pair drawing each
 other each run once with a cycle issue, and every begun run ends. This scenario is tested by

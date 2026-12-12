@@ -48,6 +48,20 @@ public readonly record struct PdfContentScopeEvent
     public required PdfGraphicsState State { get; init; }
 
     /// <summary>
+    ///     Gets the graphics state at the invoking operator (the <c>Do</c> of a form, the text-showing operation of a
+    ///     Type 3 glyph): the CTM before the form or glyph matrix, and the transparency parameters before a
+    ///     transparency group resets them (see <see cref="PdfInterpreterOptions.ResetGroupTransparency"/>); null for
+    ///     the scope a run starts with (a page, an operation list, or a form run directly).
+    /// </summary>
+    /// <remarks>
+    ///     A renderer composites a transparency group with the fill alpha, blend mode, and soft mask of this state
+    ///     (<see cref="PdfGraphicsState.FillAlpha"/>, <see cref="PdfGraphicsState.BlendMode"/>,
+    ///     <see cref="PdfGraphicsState.SoftMaskInfo"/>), while the content inside starts from <see cref="State"/>. The
+    ///     end event carries the same value as the begin event.
+    /// </remarks>
+    public PdfGraphicsState? InvokingState { get; init; }
+
+    /// <summary>
     ///     Gets the innermost open marked-content sequence of the invoking content, or null.
     /// </summary>
     public PdfMarkedContent? MarkedContent { get; init; }

@@ -111,6 +111,36 @@ public sealed class PdfContentScope
     public PdfDocumentFont? Font { get; internal init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the content is a transparency group: a page or form whose <c>/Group</c>
+    ///     entry has the subtype <c>/Transparency</c> (ISO 32000-2 §11.6.6).
+    /// </summary>
+    /// <remarks>
+    ///     Forms of this kind start with the transparency parameters of the invoking state reset (see
+    ///     <see cref="PdfInterpreterOptions.ResetGroupTransparency"/> and
+    ///     <see cref="PdfContentScopeEvent.InvokingState"/>). A <c>/Group</c> dictionary of another subtype does not
+    ///     make a transparency group. Type 3 glyph procedures and operation lists are never groups.
+    /// </remarks>
+    public bool IsTransparencyGroup { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the transparency group is isolated (<c>/I</c>); false when absent and for
+    ///     scopes that are not transparency groups.
+    /// </summary>
+    public bool IsIsolated { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the transparency group is a knockout group (<c>/K</c>); false when absent
+    ///     and for scopes that are not transparency groups.
+    /// </summary>
+    public bool IsKnockout { get; internal init; }
+
+    /// <summary>
+    ///     Gets the group color space (<c>/CS</c>) of the transparency group, resolved; null when absent and for
+    ///     scopes that are not transparency groups.
+    /// </summary>
+    public PdfObject? GroupColorSpace { get; internal init; }
+
+    /// <summary>
     ///     Gets the resources the content names its resources in, with inheritance applied: the page's resources for a
     ///     page, the <c>resources</c> argument for an operation list run by
     ///     <see cref="PdfContentInterpreter.Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>,

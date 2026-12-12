@@ -56,6 +56,17 @@ sections:
                   - PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull
                   - PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException
 
+              - id: PdfKitCore-PdfContentDevice-ScopeGroups
+                title: >-
+                  The PdfContentDevice unit shall let a scope tell whether its content is a transparency group, with
+                  its isolated and knockout flags and group color space (none by default), and a scope event carry the
+                  graphics state of the invoking operator (none by default).
+                justification: |
+                  A renderer opens a transparency group with its flags and composites it with the invoking state, which
+                  differs from the state the group's content starts with.
+                tests:
+                  - PdfContentScope_GroupProperties_NotAGroupByDefaultInvokingStateHeld
+
               - id: PdfKitCore-PdfContentDevice-MarkedContent
                 title: >-
                   The PdfContentDevice unit shall describe an open marked-content sequence with its tag, property list,

@@ -1153,6 +1153,8 @@ sections:
         children:
           - PdfKitCore-Interpretation-GraphicsState
           - PdfKitCore-Interpretation-Colors
+          - PdfKitCore-Interpretation-SoftMasks
+          - PdfKitCore-Interpretation-TransparencyGroups
           - PdfKitCore-Interpretation-Paths
           - PdfKitCore-Interpretation-Text
           - PdfKitCore-Interpretation-InvisibleText

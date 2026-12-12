@@ -1509,6 +1509,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfGraphicsState.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfColorState.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfDashPattern.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfSoftMask.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfSoftMaskSubtype.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfGraphicsStateTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation-PdfPath Review (one per unit)

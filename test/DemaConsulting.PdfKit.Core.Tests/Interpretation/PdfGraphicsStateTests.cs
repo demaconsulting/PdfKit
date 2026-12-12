@@ -44,6 +44,7 @@ public class PdfGraphicsStateTests
         Assert.Equal(1.0, state.FillAlpha);
         Assert.Equal(new PdfName("Normal"), state.BlendMode);
         Assert.Null(state.SoftMask);
+        Assert.Null(state.SoftMaskInfo);
         Assert.False(state.AlphaIsShape);
         Assert.True(state.TextKnockout);
         Assert.False(state.StrokeAdjustment);
@@ -173,6 +174,41 @@ public class PdfGraphicsStateTests
         Assert.Same(shading, copy.Pattern);
         Assert.Equal([1.0], copy.GetValues());
         Assert.Null((copy with { Pattern = null }).Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that a graphics state holds the typed soft mask it is given next to the raw one, has none by default,
+    ///     and that the typed mask keeps its entries and transformation.
+    /// </summary>
+    [Fact]
+    public void PdfGraphicsState_SoftMaskInfo_HeldAsGiven()
+    {
+        // Arrange: a soft-mask dictionary, its typed value with entries, and a transformation
+        var dictionary = new PdfDictionary { ["S"] = new PdfName("Alpha") };
+        var group = new PdfStream(new PdfDictionary(), Array.Empty<byte>());
+        var transform = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
+        var mask = new PdfSoftMask(dictionary, transform)
+        {
+            Subtype = PdfSoftMaskSubtype.Alpha,
+            Group = group,
+            Backdrop = [1.0],
+            TransferFunction = new PdfName("Identity"),
+        };
+
+        // Act: set both views, and copy the state with other values
+        var state = PdfGraphicsState.Initial with { SoftMask = dictionary, SoftMaskInfo = mask };
+        var copy = state with { LineWidth = 3 };
+
+        // Assert: the state holds both as given, none by default, and the typed value its entries
+        Assert.Same(dictionary, state.SoftMask);
+        Assert.Same(mask, state.SoftMaskInfo);
+        Assert.Same(dictionary, state.SoftMaskInfo.Dictionary);
+        Assert.Null(PdfGraphicsState.Initial.SoftMaskInfo);
+        Assert.Same(mask, copy.SoftMaskInfo);
+        Assert.Equal(transform, mask.Transform);
+        Assert.Equal((PdfSoftMaskSubtype.Alpha, 1), (mask.Subtype, mask.Backdrop.Count));
+        Assert.Same(group, mask.Group);
+        Assert.Equal(PdfSoftMaskSubtype.Unknown, new PdfSoftMask(dictionary, transform).Subtype);
     }
 
     /// <summary>

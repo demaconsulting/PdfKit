@@ -27,7 +27,9 @@ The events are `readonly record struct`s with `init` properties (value equality;
 `required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
 (`PdfMarkedContent?`), and:
 
-- `PdfContentScopeEvent`: `Scope`, `Matrix`, `BoundingBox` (`PdfRectangle?`), `Group` (`PdfDictionary?`).
+- `PdfContentScopeEvent`: `Scope`, `Matrix`, `BoundingBox` (`PdfRectangle?`), `Group` (`PdfDictionary?`), and
+  `InvokingState` (`PdfGraphicsState?`: the state at the invoking operator before the form or glyph matrix and before
+  a transparency group's reset; null for the content a run starts with; the same value in the begin and end events).
 - `PdfGlyphEvent`: `Font`, `Bytes`, `Code`, `CodeLength` (derived), `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
   `FontSize`, `Width`, `TextRenderingMatrix`, `Origin` and `Advance` (`(double X, double Y)`), `Quad`
   (`PdfQuadrilateral`), `Bounds`, `RenderingMode`, `IsInvisible` (derived: mode 3), `IsVertical`, `IsType3`,
@@ -42,7 +44,10 @@ The events are `readonly record struct`s with `init` properties (value equality;
 
 `PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
 `Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),
-`ResourceName`, `ObjectId`, `Stream`, the init-only `Page` and `Font`, and the content's resources: `Resources` (the
+`ResourceName`, `ObjectId`, `Stream`, the init-only `Page` and `Font`, the transparency group properties
+`IsTransparencyGroup` (the page's or form's `/Group` has the subtype `/Transparency`), `IsIsolated` (`/I`),
+`IsKnockout` (`/K`), and `GroupColorSpace` (the resolved `/CS`; false and null when the scope is not a group or the
+entry is absent), set by the interpreter with internal `init` accessors, and the content's resources: `Resources` (the
 effective `PdfDictionary?` with inheritance applied, set by the constructor) and `Resolver` (the `IPdfObjectResolver` of
 the document; a scope created without one, as tests do, uses a private resolver of direct objects only, `NoReferences`).
 `GetResource(category, name)` reads one named resource through `ResourceLookup.Read` (internal static: finds `name` in

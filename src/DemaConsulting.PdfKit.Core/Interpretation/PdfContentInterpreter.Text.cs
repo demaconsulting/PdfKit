@@ -601,12 +601,23 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Executes <c>d0</c> or <c>d1</c>, which only belong in Type 3 glyph procedures; elsewhere they are reported.
     /// </summary>
+    /// <remarks>
+    ///     <c>d1</c> declares the glyph uncolored: the rest of the procedure takes the color of the text, so its color
+    ///     operators are ignored (ISO 32000-2 §9.6.5). Only the procedure's own content stream is locked; a form it
+    ///     draws starts unlocked.
+    /// </remarks>
     /// <param name="operator">The operator.</param>
     private void ExecuteGlyphMetrics(string @operator)
     {
         if (Frame.Scope.Kind != PdfContentScopeKind.Type3Glyph)
         {
             Report(PdfContentIssueKind.OperatorOutOfContext, $"{@operator} outside a Type 3 glyph procedure; it is ignored.");
+            return;
+        }
+
+        if (@operator == "d1")
+        {
+            Frame.ColorsLocked = true;
         }
     }
 

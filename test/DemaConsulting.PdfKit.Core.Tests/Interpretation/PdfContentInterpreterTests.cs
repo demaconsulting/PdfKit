@@ -243,7 +243,8 @@ public class PdfContentInterpreterTests
             "<< /Type /ExtGState /LW 4 /LC 1 /LJ 2 /ML 3 /D [[2 1] 5] /RI /Saturation /FL 2 /CA 0.5 /ca 0.25 " +
             $"/BM /Multiply /SMask /None /AIS true /TK false /SA true /OP true /OPM 1 /Font [{font.Id.Number} 0 R 9] >>");
         world.AddResource("ExtGState", "GS1", parameters);
-        world.AddResource("ExtGState", "GS3", ContentTestWorld.Dictionary("<< /SMask << /S /Luminosity >> /OP true /op false /BM [/Screen] >>"));
+        var maskGroup = world.Add(ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
+        world.AddResource("ExtGState", "GS3", ContentTestWorld.Dictionary($"<< /SMask << /S /Luminosity /G {maskGroup.Id.Number} 0 R >> /OP true /op false /BM [/Screen] >>"));
 
         // Act: apply the first, a missing one, then the second
         var device = world.Run("/GS1 gs /GS2 gs 0 0 m S BT (A) Tj ET /GS3 gs 0 0 m S");
@@ -1947,6 +1948,451 @@ public class PdfContentInterpreterTests
 
             Interpreter.Run([], null, new TestObjectResolver(), PdfMatrix.Identity);
         }
+    }
+
+    /// <summary>
+    ///     Creates a mask group form XObject and a world with a graphics state parameter dictionary <c>GS</c> whose soft
+    ///     mask refers to it.
+    /// </summary>
+    /// <param name="world">The world that stores the objects.</param>
+    /// <param name="maskEntries">The entries of the soft-mask dictionary after <c>/G</c>.</param>
+    /// <param name="mask">The mask group form.</param>
+    /// <returns>The graphics state parameter dictionary.</returns>
+    private static PdfDictionary AddSoftMask(ContentTestWorld world, string maskEntries, out PdfStream mask)
+    {
+        mask = ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Group << /S /Transparency /CS /DeviceGray >> >>", "0.5 g 0 0 10 10 re f");
+        var reference = world.Add(mask);
+        var parameters = ContentTestWorld.Dictionary($"<< /Type /ExtGState /SMask << /Type /Mask /G {reference.Id.Number} 0 R {maskEntries} >> >>");
+        world.AddResource("ExtGState", "GS", parameters);
+        return parameters;
+    }
+
+    /// <summary>
+    ///     Proves that the typed soft mask carries the CTM in effect when <c>gs</c> set it, not the one in effect when
+    ///     the masked object is painted, and that applying a cached graphics state again later captures the new CTM.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_TransformIsGsTimeCtm()
+    {
+        // Arrange: a soft mask applied at CTM [0.5 0 0 0.5 10 10], then a cm, a paint, and the same gs again
+        var world = new ContentTestWorld();
+        var parameters = AddSoftMask(world, "/S /Luminosity", out var mask);
+        var content = "0.5 0 0 0.5 10 10 cm /GS gs 0 0 1 1 re f 2 0 0 2 0 0 cm 0 0 1 1 re f /GS gs 0 0 1 1 re f";
+
+        // Act: run it
+        var device = world.Run(content);
+
+        // Assert: the first paint sees the mask at the gs-time CTM, which is the state's CTM then
+        var gsTime = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
+        Assert.Equal(gsTime, device.Paths[0].State.SoftMaskInfo?.Transform);
+        Assert.Equal(gsTime, device.Paths[0].State.Transform);
+
+        // Assert: after the cm the CTM changed to [1 0 0 1 10 10] but the mask keeps the gs-time matrix
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[1].State.Transform);
+        Assert.Equal(gsTime, device.Paths[1].State.SoftMaskInfo?.Transform);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[1].State.SoftMaskInfo);
+
+        // Assert: applying the same dictionary again captures the CTM of that gs, with the same cached entries
+        var again = device.Paths[2].State.SoftMaskInfo;
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), again?.Transform);
+        Assert.Same(mask, again?.Group);
+        Assert.Same(parameters.Get("SMask"), again?.Dictionary);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the typed soft mask carries the subtype, the resolved group form, the backdrop, and the raw
+    ///     transfer function, and ignores what is malformed.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer()
+    {
+        // Arrange: an alpha mask with a backdrop and /Identity, a luminosity mask with a function, one of an unknown
+        // subtype with a malformed backdrop, and one with a backdrop that is too long
+        var world = new ContentTestWorld();
+        AddSoftMask(world, "/S /Alpha /BC [0.5 1] /TR /Identity", out var group);
+        world.AddResource("ExtGState", "Lum", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Luminosity /G {world.Add(group).Id.Number} 0 R /TR << /FunctionType 2 /Domain [0 1] /N 1 >> >> >>"));
+        world.AddResource("ExtGState", "Odd", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Other /G {world.Add(group).Id.Number} 0 R /BC [0 /A] >> >>"));
+        world.AddResource("ExtGState", "Long", ContentTestWorld.Dictionary(
+            $"<< /SMask << /S /Alpha /G {world.Add(group).Id.Number} 0 R /BC [{string.Join(' ', Enumerable.Repeat(0, 33))}] >> >>"));
+
+        // Act: apply each and paint
+        var device = world.Run("/GS gs 0 0 m f /Lum gs 0 0 m f /Odd gs 0 0 m f /Long gs 0 0 m f");
+
+        // Assert: the alpha mask
+        var alpha = device.Paths[0].State.SoftMaskInfo!;
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, alpha.Subtype);
+        Assert.Same(group, alpha.Group);
+        Assert.Equal([0.5, 1.0], alpha.Backdrop);
+        Assert.Equal("Identity", Assert.IsType<PdfName>(alpha.TransferFunction).Value);
+
+        // Assert: the luminosity mask without a backdrop, with the function dictionary resolved as given
+        var luminosity = device.Paths[1].State.SoftMaskInfo!;
+        Assert.Equal(PdfSoftMaskSubtype.Luminosity, luminosity.Subtype);
+        Assert.Null(luminosity.Backdrop);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(luminosity.TransferFunction)["FunctionType"]).Value);
+
+        // Assert: an unknown subtype and malformed or oversized backdrops are reported as absent without an issue
+        Assert.Equal(PdfSoftMaskSubtype.Unknown, device.Paths[2].State.SoftMaskInfo!.Subtype);
+        Assert.Null(device.Paths[2].State.SoftMaskInfo!.Backdrop);
+        Assert.Null(device.Paths[2].State.SoftMaskInfo!.TransferFunction);
+        Assert.Null(device.Paths[3].State.SoftMaskInfo!.Backdrop);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that <c>/SMask /None</c> clears both the raw and the typed soft mask, and that <c>Q</c> restores them.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_NoneClears()
+    {
+        // Arrange: a soft mask and a graphics state that turns it off
+        var world = new ContentTestWorld();
+        AddSoftMask(world, "/S /Alpha", out _);
+        world.AddResource("ExtGState", "Off", ContentTestWorld.Dictionary("<< /SMask /None >>"));
+
+        // Act: set it, clear it inside a q, and restore
+        var device = world.Run("/GS gs 0 0 m f q /Off gs 0 0 m f Q 0 0 m f");
+
+        // Assert: set, cleared in both properties, restored in both properties
+        Assert.NotNull(device.Paths[0].State.SoftMaskInfo);
+        Assert.Null(device.Paths[1].State.SoftMask);
+        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.NotNull(device.Paths[2].State.SoftMask);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, device.Paths[2].State.SoftMaskInfo);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfGraphicsState.SoftMask"/> is unchanged — the raw dictionary of the parameter
+    ///     dictionary — and is the same instance as <see cref="PdfSoftMask.Dictionary"/>.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged()
+    {
+        // Arrange: a soft mask
+        var world = new ContentTestWorld();
+        var parameters = AddSoftMask(world, "/S /Luminosity", out _);
+
+        // Act: apply it and paint
+        var device = world.Run("/GS gs 0 0 m f");
+
+        // Assert: the raw property is the dictionary of /SMask and the typed value wraps the same instance
+        var state = device.Paths[0].State;
+        Assert.Same(parameters.Get("SMask"), state.SoftMask);
+        Assert.Same(state.SoftMask, state.SoftMaskInfo?.Dictionary);
+    }
+
+    /// <summary>
+    ///     Proves that a soft mask without a usable <c>/G</c> is still set, with no group, and reported once however
+    ///     often the parameter dictionary is applied.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported()
+    {
+        // Arrange: a mask without /G and one whose /G is not a stream
+        var world = new ContentTestWorld();
+        world.AddResource("ExtGState", "NoG", ContentTestWorld.Dictionary("<< /SMask << /S /Alpha >> >>"));
+        world.AddResource("ExtGState", "BadG", ContentTestWorld.Dictionary("<< /SMask << /S /Alpha /G 5 >> >>"));
+
+        // Act: apply each twice
+        var device = world.Run("/NoG gs 0 0 m f /NoG gs 0 0 m f /BadG gs 0 0 m f /BadG gs");
+
+        // Assert: both masks are set without a group; one issue per dictionary
+        Assert.All(device.Paths, path => Assert.Null(path.State.SoftMaskInfo!.Group));
+        Assert.Equal(PdfSoftMaskSubtype.Alpha, device.Paths[0].State.SoftMaskInfo!.Subtype);
+        Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.MissingResource], device.IssueKinds);
+    }
+
+    /// <summary>
+    ///     Creates a world with a transparency group form <c>Fm1</c> and a graphics state <c>GS</c> with alpha 0.5, blend
+    ///     mode <c>/Multiply</c>, and a soft mask.
+    /// </summary>
+    /// <param name="formDictionary">The form's stream dictionary entries (the <c>/Subtype</c> and <c>/BBox</c> are added).</param>
+    /// <param name="formContent">The form's content.</param>
+    /// <returns>The world.</returns>
+    private static ContentTestWorld WorldWithGroupForm(string formDictionary, string formContent)
+    {
+        var world = new ContentTestWorld();
+        var mask = world.Add(ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 10 10] >>", "0 0 10 10 re f"));
+        world.AddResource("ExtGState", "GS", ContentTestWorld.Dictionary(
+            $"<< /ca 0.5 /CA 0.4 /BM /Multiply /AIS true /SMask << /S /Alpha /G {mask.Id.Number} 0 R >> >>"));
+        world.AddResource("ExtGState", "GS2", ContentTestWorld.Dictionary("<< /ca 0.25 /BM /Screen >>"));
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream($"<< /Type /XObject /Subtype /Form /BBox [0 0 100 100] {formDictionary} >>", formContent));
+        return world;
+    }
+
+    /// <summary>
+    ///     Proves that a transparency group form starts with alpha 1, blend mode Normal, and no soft mask — the invoking
+    ///     values are in the scope event's invoking state — and that the invoking values are back after the group.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_GroupForm_ResetsTransparencyAndExposesInvokingState()
+    {
+        // Arrange: invoking ca 0.5, CA 0.4, Multiply, a soft mask, and /AIS true; a group form that scales by 2
+        var world = WorldWithGroupForm("/Matrix [2 0 0 2 0 0] /Group << /S /Transparency >>", "0 0 1 1 re f 1 0 0 RG 0 0 m S");
+
+        // Act: set the state, draw the group, and paint after it
+        var device = world.Run("/GS gs 0 0 1 1 re f /Fm1 Do 0 0 1 1 re f");
+
+        // Assert: inside the group the parameters are reset to their initial values; /AIS is inherited
+        var inside = device.Paths[1].State;
+        Assert.Equal((1.0, 1.0), (inside.FillAlpha, inside.StrokeAlpha));
+        Assert.Equal(new PdfName("Normal"), inside.BlendMode);
+        Assert.Null(inside.SoftMask);
+        Assert.Null(inside.SoftMaskInfo);
+        Assert.True(inside.AlphaIsShape);
+        Assert.Equal(new PdfMatrix(2, 0, 0, 2, 0, 0), inside.Transform);
+
+        // Assert: the begin event holds the reset state and the invoking state, as it was at the Do
+        var begun = device.ContentBegun[1];
+        Assert.True(begun.Scope.IsTransparencyGroup);
+        Assert.Equal((1.0, 1.0), (begun.State.FillAlpha, begun.State.StrokeAlpha));
+        var invoking = begun.InvokingState!;
+        Assert.Equal((0.5, 0.4), (invoking.FillAlpha, invoking.StrokeAlpha));
+        Assert.Equal(new PdfName("Multiply"), invoking.BlendMode);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, invoking.SoftMaskInfo);
+        Assert.Equal(PdfMatrix.Identity, invoking.Transform);
+        Assert.Equal(invoking, device.ContentEnded[0].InvokingState);
+        Assert.Null(device.ContentBegun[0].InvokingState);
+
+        // Assert: after the group the outer state is restored, and the end event reports it
+        var after = device.Paths[3].State;
+        Assert.Equal((0.5, 0.4), (after.FillAlpha, after.StrokeAlpha));
+        Assert.Equal(new PdfName("Multiply"), after.BlendMode);
+        Assert.Same(device.Paths[0].State.SoftMaskInfo, after.SoftMaskInfo);
+        Assert.Equal(0.5, device.ContentEnded[0].State.FillAlpha);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a form without a transparency group — no <c>/Group</c>, or one of another subtype — inherits the
+    ///     transparency parameters, while the scope event still reports the invoking state.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NonGroupForm_InheritsTransparency()
+    {
+        // Arrange: a form without a group and one whose group has another subtype
+        var world = WorldWithGroupForm(string.Empty, "0 0 1 1 re f");
+        world.AddResource("XObject", "Fm2", ContentTestWorld.Stream(
+            "<< /Subtype /Form /BBox [0 0 100 100] /Group << /S /Other /I true /K true >> >>", "0 0 1 1 re f"));
+
+        // Act: draw both with the transparency set
+        var device = world.Run("/GS gs /Fm1 Do /Fm2 Do");
+
+        // Assert: both forms see the invoking values, and neither is a group
+        foreach (var path in device.Paths)
+        {
+            Assert.Equal((0.5, 0.4), (path.State.FillAlpha, path.State.StrokeAlpha));
+            Assert.Equal(new PdfName("Multiply"), path.State.BlendMode);
+            Assert.NotNull(path.State.SoftMaskInfo);
+        }
+
+        Assert.All(device.ContentBegun.Skip(1), begun =>
+        {
+            Assert.False(begun.Scope.IsTransparencyGroup);
+            Assert.False(begun.Scope.IsIsolated || begun.Scope.IsKnockout);
+            Assert.Null(begun.Scope.GroupColorSpace);
+            Assert.Equal(0.5, begun.InvokingState!.FillAlpha);
+        });
+    }
+
+    /// <summary>
+    ///     Proves that a Type 3 glyph procedure inherits the transparency parameters, is not a transparency group, and
+    ///     reports the invoking state.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3Glyph_InheritsTransparency()
+    {
+        // Arrange: a Type 3 font and the state with alpha 0.5 and a soft mask
+        var world = WorldWithGroupForm(string.Empty, string.Empty);
+        world.AddResource("Font", "T3", Type3Font(world, "500 0 d0 0 0 500 500 re f", "600 0 d0"));
+
+        // Act: show a glyph
+        var device = world.Run("/GS gs BT /T3 10 Tf (a) Tj ET");
+
+        // Assert: the procedure's paint inherits the values, and the scope is not a group
+        var state = device.Paths[0].State;
+        Assert.Equal((0.5, 0.4), (state.FillAlpha, state.StrokeAlpha));
+        Assert.NotNull(state.SoftMaskInfo);
+        var begun = device.ContentBegun[1];
+        Assert.Equal(PdfContentScopeKind.Type3Glyph, begun.Scope.Kind);
+        Assert.False(begun.Scope.IsTransparencyGroup);
+        Assert.Equal(0.5, begun.InvokingState!.FillAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that the scope reports the group's isolated and knockout flags and color space, with false and null
+    ///     for the entries it does not have, for a form drawn by <c>Do</c> and one run directly.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_GroupScope_Properties()
+    {
+        // Arrange: a form with every group entry, one with only the subtype, and a color space given by reference
+        var world = WorldWithGroupForm("/Group << /S /Transparency /I true /K true /CS [/ICCBased 5 0 R] >>", string.Empty);
+        world.AddResource("XObject", "Plain", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency >> >>", string.Empty));
+        var colorSpace = world.Add(ContentTestWorld.Parse("[/CalGray << /WhitePoint [1 1 1] >>]"));
+        world.AddResource("XObject", "ByRef", ContentTestWorld.Stream(
+            $"<< /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /K true /CS {colorSpace.Id.Number} 0 R >> >>", string.Empty));
+
+        // Act: draw all three, and run the first form directly
+        var device = world.Run("/Fm1 Do /Plain Do /ByRef Do");
+        var direct = new RecordingContentDevice();
+        var form = Assert.IsType<PdfStream>(world.Resolver.Resolve(((PdfDictionary)world.Resources.Get("XObject")!)["Fm1"]));
+        new PdfContentInterpreter(direct).RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the flags and the color space as written; absent entries are false and null
+        var full = device.ContentBegun[1].Scope;
+        Assert.True(full.IsTransparencyGroup && full.IsIsolated && full.IsKnockout);
+        Assert.IsType<PdfArray>(full.GroupColorSpace);
+        var plain = device.ContentBegun[2].Scope;
+        Assert.True(plain.IsTransparencyGroup);
+        Assert.False(plain.IsIsolated || plain.IsKnockout);
+        Assert.Null(plain.GroupColorSpace);
+        var byReference = device.ContentBegun[3].Scope;
+        Assert.True(byReference.IsKnockout);
+        Assert.False(byReference.IsIsolated);
+        Assert.Equal("CalGray", Assert.IsType<PdfName>(Assert.IsType<PdfArray>(byReference.GroupColorSpace)[0]).Value);
+
+        // Assert: a form run directly is a group scope without an invoking state
+        Assert.True(direct.ContentBegun[0].Scope.IsTransparencyGroup);
+        Assert.Null(direct.ContentBegun[0].InvokingState);
+        Assert.Equal(1.0, direct.ContentBegun[0].State.FillAlpha);
+        Assert.False(device.ContentBegun[0].Scope.IsTransparencyGroup);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfInterpreterOptions.ResetGroupTransparency"/> set to false gives a group form the
+    ///     invoking values unchanged, as <c>0.1.0-beta.1</c> did, while the scope still identifies the group.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_ResetGroupTransparencyOff_KeepsOuterValues()
+    {
+        // Arrange: a group form and the invoking transparency
+        var world = WorldWithGroupForm("/Group << /S /Transparency >>", "0 0 1 1 re f");
+
+        // Act: run with the reset off, and with the default options
+        var off = world.Run("/GS gs /Fm1 Do", new PdfInterpreterOptions { ResetGroupTransparency = false });
+        var on = world.Run("/GS gs /Fm1 Do");
+
+        // Assert: with the option off the form sees the invoking values, the scope is still a group, and the invoking
+        // state is still reported
+        var state = off.Paths[0].State;
+        Assert.Equal((0.5, 0.4, new PdfName("Multiply")), (state.FillAlpha, state.StrokeAlpha, (PdfName)state.BlendMode));
+        Assert.NotNull(state.SoftMaskInfo);
+        Assert.True(off.ContentBegun[1].Scope.IsTransparencyGroup);
+        Assert.Equal(0.5, off.ContentBegun[1].InvokingState!.FillAlpha);
+        Assert.Equal(0.5, off.ContentBegun[1].State.FillAlpha);
+
+        // Assert: the default is on
+        Assert.True(new PdfInterpreterOptions().ResetGroupTransparency);
+        Assert.Equal(1.0, on.Paths[0].State.FillAlpha);
+    }
+
+    /// <summary>
+    ///     Proves that every nested transparency group resets the parameters and reports the state of the group that
+    ///     invoked it, and that each level restores its own values.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_NestedGroups_EachResets()
+    {
+        // Arrange: an outer group that sets alpha 0.25 and Screen, draws an inner group, and paints after it
+        var world = WorldWithGroupForm("/Group << /S /Transparency >>", "/GS2 gs 0 0 1 1 re f /Fm2 Do 0 0 1 1 re f");
+        world.AddResource("XObject", "Fm2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency >> >>", "0 0 1 1 re f"));
+
+        // Act: run it with the page's transparency set
+        var device = world.Run("/GS gs /Fm1 Do");
+
+        // Assert: the outer group's paint uses its own 0.25 / Screen, the inner group starts reset, then 0.25 returns
+        Assert.Equal([0.25, 1.0, 0.25], device.Paths.Select(path => path.State.FillAlpha));
+        Assert.Equal(["Screen", "Normal", "Screen"], device.Paths.Select(path => ((PdfName)path.State.BlendMode).Value));
+
+        // Assert: each group reports the state of its invoker
+        Assert.Equal(0.5, device.ContentBegun[1].InvokingState!.FillAlpha);
+        Assert.Equal(0.25, device.ContentBegun[2].InvokingState!.FillAlpha);
+        Assert.Equal("Screen", ((PdfName)device.ContentBegun[2].InvokingState!.BlendMode).Value);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that color operators after <c>d1</c> in a Type 3 glyph procedure are ignored without an issue, that
+    ///     <c>d0</c> keeps them, and that color operators before <c>d1</c> and in a form the procedure draws still apply.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3D1_ColorOperatorsIgnored()
+    {
+        // Arrange: glyph a (d1) sets colors after the metrics; glyph b (d0) does too; both fill a square
+        var world = new ContentTestWorld();
+        world.AddResource("Font", "T3", Type3Font(
+            world,
+            "500 0 0 0 500 500 d1 1 0 0 rg 0 1 0 RG /DeviceCMYK cs 0 0 500 500 re f",
+            "600 0 d0 1 0 0 rg 0 0 500 500 re f"));
+
+        // Act: show both glyphs with a blue fill color
+        var device = world.Run("0 0 1 rg BT /T3 10 Tf (ab) Tj ET 0 0 1 1 re f");
+
+        // Assert: glyph a keeps the text color (blue) and the default stroke; glyph b (d0) takes its own red
+        var colorless = device.Paths[0].State;
+        Assert.Equal("DeviceRGB", colorless.FillColor.ColorSpaceName?.Value);
+        Assert.Equal([0.0, 0.0, 1.0], colorless.FillColor.GetValues());
+        Assert.Same(PdfColorState.Initial, colorless.StrokeColor);
+        Assert.Equal([1.0, 0.0, 0.0], device.Paths[1].State.FillColor.GetValues());
+
+        // Assert: the colors never leak out of the procedures, and ignoring is not reported
+        Assert.Equal([0.0, 0.0, 1.0], device.Paths[2].State.FillColor.GetValues());
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the color lock of a <c>d1</c> glyph procedure covers its own content only: a color operator that
+    ///     comes before <c>d1</c>, and a form the procedure draws, still apply.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_Type3D1_LockCoversOwnContentOnly()
+    {
+        // Arrange: a glyph that sets a color, declares d1, and draws a form that sets another color
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "0 1 0 rg 0 0 1 1 re f"));
+        world.AddResource("Font", "T3", Type3Font(world, "1 0 0 rg 500 0 0 0 500 500 d1 0 0 1 rg /Fm1 Do 0 0 1 1 re f", "0 0 d0"));
+
+        // Act: show the glyph
+        var device = world.Run("BT /T3 10 Tf (a) Tj ET");
+
+        // Assert: the form's own color applies; the procedure's color before d1 applied and the one after did not
+        Assert.Equal([0.0, 1.0, 0.0], device.Paths[0].State.FillColor.GetValues());
+        Assert.Equal([1.0, 0.0, 0.0], device.Paths[1].State.FillColor.GetValues());
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the root form run of an uncolored tiling pattern (<c>/PaintType 2</c>) ignores color operators
+    ///     without an issue, and that a colored cell (<c>/PaintType 1</c>) and an ordinary form run directly do not.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_RunForm_PaintType2Cell_ColorOperatorsIgnored()
+    {
+        // Arrange: an uncolored cell, a colored cell, and a plain form, all setting a fill color before painting
+        var world = new ContentTestWorld();
+        const string Content = "1 0 0 rg 0 0 1 1 re f";
+        var uncolored = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 2 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", Content);
+        var colored = ContentTestWorld.Stream("<< /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1 >>", Content);
+        var plain = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", Content);
+
+        // Act: run each directly
+        var results = new[] { uncolored, colored, plain }.Select(stream =>
+        {
+            var device = new RecordingContentDevice();
+            new PdfContentInterpreter(device).RunForm(stream, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+            return device;
+        }).ToArray();
+
+        // Assert: only the uncolored cell keeps the initial color, and none reports an issue
+        Assert.Same(PdfColorState.Initial, results[0].Paths[0].State.FillColor);
+        Assert.Equal([1.0, 0.0, 0.0], results[1].Paths[0].State.FillColor.GetValues());
+        Assert.Equal([1.0, 0.0, 0.0], results[2].Paths[0].State.FillColor.GetValues());
+        Assert.All(results, device => Assert.Empty(device.Issues));
     }
 
     /// <summary>

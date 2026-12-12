@@ -76,6 +76,52 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a renderer-style device reads a transparency group and a soft mask from a whole page without
+    ///     tracking anything: the page group is reported, the group form starts reset with its invoking state in the
+    ///     scope event, and the soft mask keeps the matrix of its <c>gs</c> operator while the content moves on.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_Transparency_DeviceSeesGroupsAndMasksWithoutTracking()
+    {
+        // Arrange: a page with its own group that sets a soft mask and alpha under a scaling, then draws a group form
+        using var document = ExtractionTestFile.Open(
+            "0.5 0 0 0.5 10 10 cm /GS gs 2 0 0 2 0 0 cm 0 0 1 1 re f /Fm1 Do",
+            "/ExtGState << /GS 5 0 R >> /XObject << /Fm1 7 0 R >>",
+            pageEntries: "/Group << /S /Transparency /I true /CS /DeviceRGB >>",
+            objects: builder => builder
+                .Object(5, "<< /ca 0.5 /BM /Multiply /SMask << /S /Luminosity /G 6 0 R /BC [0] >> >>")
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /CS /DeviceGray >>", PdfTestFileBuilder.Latin1("1 g 0 0 1 1 re f"))
+                .Stream(7, "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /Group << /S /Transparency /K true >>", PdfTestFileBuilder.Latin1("0 0 1 1 re f")));
+
+        // Act: run the page
+        var device = Run(document.Pages[0]);
+
+        // Assert: the page is an isolated group scope with no invoking state
+        var page = device.ContentBegun[0];
+        Assert.True(page.Scope.IsTransparencyGroup && page.Scope.IsIsolated);
+        Assert.Null(page.InvokingState);
+        Assert.Equal("DeviceRGB", Assert.IsType<PdfName>(page.Scope.GroupColorSpace).Value);
+
+        // Assert: the soft mask has the matrix of the gs operator although the CTM changed afterwards
+        var mask = device.Paths[0].State.SoftMaskInfo!;
+        Assert.Equal(new PdfMatrix(0.5, 0, 0, 0.5, 10, 10), mask.Transform);
+        Assert.Equal(new PdfMatrix(1, 0, 0, 1, 10, 10), device.Paths[0].State.Transform);
+        Assert.Equal(PdfSoftMaskSubtype.Luminosity, mask.Subtype);
+        Assert.Equal([0.0], mask.Backdrop);
+        var maskGroup = Assert.IsType<PdfDictionary>(mask.Group!.Dictionary["Group"]);
+        Assert.Equal("DeviceGray", Assert.IsType<PdfName>(maskGroup["CS"]).Value);
+
+        // Assert: the group form starts reset, and its scope event holds the values the page had
+        var form = device.ContentBegun[1];
+        Assert.True(form.Scope.IsTransparencyGroup && form.Scope.IsKnockout);
+        Assert.Equal((1.0, new PdfName("Normal")), (device.Paths[1].State.FillAlpha, (PdfName)device.Paths[1].State.BlendMode));
+        Assert.Null(device.Paths[1].State.SoftMaskInfo);
+        Assert.Equal(0.5, form.InvokingState!.FillAlpha);
+        Assert.Same(mask, form.InvokingState.SoftMaskInfo);
+        Assert.Empty(device.Issues);
+    }
+
+    /// <summary>
     ///     Proves that canceling a token from the device inside forms that draw forms ends the run within the polling
     ///     interval, leaves the open content runs unended, and leaves the interpreter ready to run the same page to the
     ///     end.

@@ -53,6 +53,28 @@ public sealed record PdfInterpreterOptions
     public bool ReportOperations { get; init; } = true;
 
     /// <summary>
+    ///     Gets a value indicating whether the content of a transparency group form XObject (a form with a
+    ///     <c>/Group</c> entry whose <c>/S</c> is <c>/Transparency</c>) starts with the transparency parameters reset:
+    ///     fill and stroke alpha 1, blend mode <c>/Normal</c>, and no soft mask; true by default.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         ISO 32000-2 §11.6.6 initializes these parameters when a group begins, because the group is composited
+    ///         as a whole with the invoking state's alpha, blend mode, and soft mask; a device that applied the
+    ///         inherited values to the group's objects again would apply them twice. The state before the reset is
+    ///         <see cref="PdfContentScopeEvent.InvokingState"/>. The other parameters, including
+    ///         <see cref="PdfGraphicsState.AlphaIsShape"/> and <see cref="PdfGraphicsState.TextKnockout"/> (§11.6.6
+    ///         does not list them), are inherited. The state is restored when the group ends.
+    ///     </para>
+    ///     <para>
+    ///         Set it to false to receive the invoking state unchanged inside groups, as <c>0.1.0-beta.1</c> reported
+    ///         it; <see cref="PdfContentScope.IsTransparencyGroup"/> still identifies the groups. Page and
+    ///         directly run forms start from the initial state and are not affected.
+    ///     </para>
+    /// </remarks>
+    public bool ResetGroupTransparency { get; init; } = true;
+
+    /// <summary>
     ///     Gets the largest number of graphics states saved by <c>q</c> at once, and of open marked-content sequences;
     ///     256 by default. Deeper saves are counted, so that their <c>Q</c> stays balanced, but not stored.
     /// </summary>

@@ -37,25 +37,27 @@ resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which s
   only while it runs) and `_workSinceCancellationCheck` (the work counted since the token was last polled), with the
   internal constant `CancellationCheckInterval` (64 units of work).
 
-`ExecutionFrame` (private sealed class), one per running content stream: `Scope`, `Operations`, `Resources`,
-`Resolver`, `StateBaseDepth`, `MarkedContentBase`, `MarkedContent`, `Path` (`PathBuilder`), `Text` (`TextPositioner`),
+`ExecutionFrame` (private sealed class), one per running content stream: `Scope`, `Operations`, `Resources`, `Resolver`,
+`StateBaseDepth`, `MarkedContentBase`, `MarkedContent`, `Path` (`PathBuilder`), `Text` (`TextPositioner`),
 `OperationIndex`, `InText`, `PendingClip` (`PdfFillRule?`), `TextClip` (glyph quadrilaterals), `ExcessSaves`,
-`ExcessMarkedContent`, and `CompatibilityDepth`. `Operands` (private readonly struct) is the operand list after the
-operand rules with typed accessors; `ParsedContent` and `NestedContent` (private records) carry parsed operations (with
-an `IssuesReported` flag, so the parser's issues of a stream are reported once per run, and the `Failure` of a stream
-that cannot be read, so it is not decoded again) and the parameters of a nested run; `GlyphCode` (private record
-struct) one code being shown. The per-run caches, all keyed by object identity and cleared when a run begins and ends,
-are `_parsedStreams` (stream → `ParsedContent`), `_inlineImageParameters` (inline image operation → expanded
-dictionary), `_dashPatterns` (dash array → `PdfDashPattern`), `_extGStates` (parameter dictionary → `ExtGStateEffect`,
-a private record of the tracked entries it holds, applied with one `with`), `_resources` (`ResourceKey` of resources,
-category, and name → `ResourceLookup.Entry` of the value or the reason it is missing), and `_forms` (form stream →
-`FormSetup` of matrix, bounding box, own resources, and group). `_contentBytes` (`FilterPipeline.DecodeBudget`) and
-`_contentValues` hold the run's content budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal
-constants.
+`ColorsLocked` (the color operators are ignored), `ExcessMarkedContent`, and `CompatibilityDepth`. `Operands` (private
+readonly struct) is the operand list after the operand rules with typed accessors; `ParsedContent` and `NestedContent`
+(private records) carry parsed operations (with an `IssuesReported` flag, so the parser's issues of a stream are
+reported once per run, and the `Failure` of a stream that cannot be read, so it is not decoded again) and the parameters
+of a nested run; `GlyphCode` (private record struct) one code being shown. The per-run caches, all keyed by object
+identity and cleared when a run begins and ends, are `_parsedStreams` (stream → `ParsedContent`),
+`_inlineImageParameters` (inline image operation → expanded dictionary), `_dashPatterns` (dash array →
+`PdfDashPattern`), `_extGStates` (parameter dictionary → `ExtGStateEffect`, a private record of the tracked entries it
+holds, applied with one `with`; its `SoftMaskParts` record holds the typed entries of the soft mask), `_resources`
+(`ResourceKey` of resources, category, and name → `ResourceLookup.Entry` of the value or the reason it is missing), and
+`_forms` (form stream → `FormSetup` of matrix, bounding box, own resources, group dictionary, and `GroupInfo` of the
+transparency group). `_contentBytes` (`FilterPipeline.DecodeBudget`) and `_contentValues` hold the run's content
+budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal constants.
 
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
 `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
-`MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, and the static `Default`.
+`MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, `ResetGroupTransparency` (default
+true), and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
@@ -149,13 +151,29 @@ line entries (a `/D` array of more than `MaxDashLength` elements is reported and
 (`/SMask /None` clears the soft mask), the overprint entries (`/OP` also sets the fill flag when `/op` is absent), and
 `/Font` (a font dictionary and size, with no resource name); the dictionary is kept as `LastExtGState`.
 
+**Soft masks**: a `/SMask` dictionary is read once per dictionary in a run (`ReadSoftMask`), into the cached
+`SoftMaskParts`: `/S` (`Alpha`, `Luminosity`, else `Unknown`), `/G` (resolved; a value that is not a stream is null and
+reported once as `MissingResource`, since the cache makes the report once per dictionary), `/BC` (an array of at most 32
+numbers, else null), and `/TR` (resolved and kept as written, `/Identity` included). The `PdfSoftMask` itself is
+created each time `gs` applies the dictionary (`ExtGStateEffect.Apply` → `CreateSoftMask`), because it carries
+`_state.Transform`, the CTM at the `gs` operator; the cached parts are shared. `SoftMask` (the raw dictionary) and
+`SoftMaskInfo` are always set together (`SoftMask` is the instance `SoftMaskInfo.Dictionary` holds) and cleared
+together by `/SMask /None`; both are saved and restored with the state. The matrix is that of the content that ran
+`gs`, in the coordinate system of the run (the initial transformation included), so a consumer maps the mask group with
+`RunForm(mask.Group, resolver, mask.Transform)`.
+
 **Colors**: `CS`/`cs` resolve the space (device spaces and `Pattern` by name, others through `/ColorSpace`) and set
 its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spaces with `/N` from the profile;
 0 0 0 1 for CMYK; 1 per colorant of Separation and DeviceN; none for patterns and unknown spaces); `SC`/`sc`/`SCN`/`scn`
 replace the components of the current space and, when the last operand is a name, look it up in the `/Pattern`
 resources with `LookupResource` and set `PdfColorState.Pattern` to the resolved object (a missing pattern is reported
 as `MissingResource` and leaves `Pattern` null, `PatternName` still naming it); the other color operators build a new
-color state, so they drop the pattern; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components.
+color state, so they drop the pattern; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components. When the
+running frame has `ColorsLocked`, `Execute` skips the whole color family without an issue (the operands were already
+checked; the ignoring is the standard's rule for uncolored content, not a defect): the lock is set by `d1` in a
+`Type3Glyph` scope (`ExecuteGlyphMetrics`) and, for a root `RunForm`, initially when the form's dictionary has
+`/PatternType 1` and `/PaintType 2` (an uncolored tiling pattern cell). It belongs to one frame: a form drawn by the
+content starts unlocked, a documented limit.
 
 **Paths**: `m`, `re`, and lines and curves go to the frame's `PathBuilder` under the CTM; a line or curve without a
 current point begins a subpath at its end point (`OperatorOutOfContext`); `h` closes the subpath, or, when there is no
@@ -187,23 +205,37 @@ reports a `FontError` naming `MaxFontBytes` (with `FontResourceName`, `LimitName
 3 and 7. A missing procedure is a `FontError`; a procedure on the active scope chain is a `RecursiveForm`; nesting at
 `MaxType3Depth` is a `RecursionDepthExceeded`. The procedure runs as a `Type3Glyph` scope (resource name = glyph name,
 `Font` set) with CTM = font matrix × text rendering matrix and the font's `/Resources` (else the showing content's),
-which the scope holds as its `Resources`.
+which the scope holds as its `Resources`. The scope event carries the invoking state; a glyph procedure never resets
+transparency.
 
 **XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage` (dictionary,
 data, placement = CTM, outline of the unit square and its axis-aligned bounds, `/ImageMask`); forms go to `DrawForm`
 (cycle and depth checks, then the form's `FormSetup` is read once per run with `GetFormSetup`/`ReadFormSetup` —
 `/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources`, all read through the document that owns the
-form — the form's scope is created with its effective resources, and `RunFormContent` computes /Matrix × CTM and runs
-the form);
+form — the form's scope is created with its effective resources and its transparency group properties, and
+`RunFormContent` computes /Matrix × CTM and runs the form);
 PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's content
-once per run (`TryGetContent`), saves the invoking state, reports `BeginContent`, reports the bounding box clip of
-forms, runs a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
+once per run (`TryGetContent`), saves the invoking state, sets the new CTM, resets the transparency of a
+transparency group (below), reports `BeginContent` with the invoking state, reports the bounding box clip of forms, runs
+a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
 `EndContent`. An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation
 in a run (the entries charged to `TryCountWork`) with `PdfContentOperation.GetExpandedInlineImageParameters` — every
 Table 91 key (`BPC`, `CS`, `D`, `DP`, `F`, `H`, `IM`, `I`, `W`, `L`), Table 92 color space name (`G`, `RGB`, `CMYK`,
 `I`, also inside arrays) and filter name (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`, also inside arrays) is
 expanded, other entries are untouched — and the same dictionary reported for every execution. `sh` reports the
 shading resource, charged to `TryCountShading`.
+
+**Transparency groups**: `ReadFormSetup` reads the `/Group` dictionary once per form and run (`ReadTransparencyGroup`,
+also used for the page): a dictionary whose `/S` is `/Transparency` is a group, with `/I` and `/K` (false unless the
+boolean true) and the resolved `/CS`; any other subtype, or no `/Group`, is not a group. The scope holds the result
+(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `GroupColorSpace`). When `RunNested` starts a scope that is a group
+and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1, `BlendMode`
+`/Normal`, and no `SoftMask` or `SoftMaskInfo` (ISO 32000-2 §11.6.6); the state before the reset is the `InvokingState`
+of the scope event (set for every nested run, null for the run's root scope, whose state starts from the initial one
+anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout (`/TK`) are not
+reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the start of a group,
+and `/AIS` only qualifies how those constants are read. With the option off the content starts from the invoking state
+unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or

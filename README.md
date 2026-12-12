@@ -31,8 +31,8 @@ The diagram below shows how an application calls the libraries and how a user or
 - 🔀 **Merging**: Import pages with their bookmarks, form fields, and tag structure
 - 🎨 **Page Drawing**: Shapes, text in standard and subset embedded fonts, and glyph runs
 - 🖼️ **Images**: Draw JPEG and PNG images and raw pixel buffers, with transparency
-- ⚙️ **Content**: Parse, edit, and interpret content (active resources and pattern colors for devices); extract text and
-  images (diagnostics, cancellation)
+- ⚙️ **Content**: Parse, edit, and interpret content (active resources, pattern colors, typed soft masks, and
+  transparency groups for devices); extract text and images (diagnostics, cancellation)
 - ♿ **Tagged PDF Reading**: Structure tree, roles, artifacts, and logical reading order
 - 🏷️ **Tagged PDF Writing**: Write tags and artifacts, mark PDF/UA, and check common problems
 - 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first
