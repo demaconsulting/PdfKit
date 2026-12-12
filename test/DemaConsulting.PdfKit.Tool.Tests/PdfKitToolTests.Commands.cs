@@ -111,6 +111,26 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command decodes Japanese text of a font with a predefined CMap and no ToUnicode map out of
+    ///     the box, because the tool carries the CJK package, and reports no unmapped glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup()
+    {
+        // Arrange: a page showing 日本語 in Shift-JIS through the predefined CMap 90ms-RKSJ-H
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("cjk.pdf", CreateCjkDocument());
+
+        // Act: print the text with the issues
+        var exitCode = RunTool(folder, out var output, "text", "cjk.pdf", "--show-issues");
+
+        // Assert: the text is decoded and nothing is reported as unmapped
+        Assert.Equal(0, exitCode);
+        Assert.Contains("日本語", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("no Unicode mapping", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the text command with --show-issues reports the issues of a damaged page and the glyphs without
     ///     Unicode text, still prints the text, and does not fail the run.
     /// </summary>

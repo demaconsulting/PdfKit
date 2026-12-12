@@ -169,6 +169,12 @@ the option has the separator, the text, `page 1: [Warning] ContentOperation:`, a
 `page 1: 3 glyphs had no Unicode mapping`; the output without it has no warning. This scenario is tested by
 `PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage`.
 
+**PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup**: `text cjk.pdf --show-issues` is run on a file that
+shows 日本語 in Shift-JIS through a Type 0 font naming the predefined CMap `90ms-RKSJ-H` of Adobe-Japan1 without a
+ToUnicode map. The exit code is 0, the output holds 日本語, and no glyph is reported without Unicode mapping, because
+the tool carries the CJK package, which PdfKitCore discovers by itself. This scenario is tested by
+`PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup`.
+
 **PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText**: `text hidden.pdf` is run on a file with a
 visible line and an invisible text layer line by default, with `--hidden mark`, `--hidden exclude`, and `--hidden drop`.
 The default output has both lines and no warning; `mark` has `[hidden: Secret instructions]` and the warning

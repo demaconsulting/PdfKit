@@ -95,6 +95,7 @@
     <ProjectReference Include="..\DemaConsulting.PdfKit.Core\DemaConsulting.PdfKit.Core.csproj" />
     <ProjectReference Include="..\DemaConsulting.PdfKit.Layout\DemaConsulting.PdfKit.Layout.csproj" />
     <ProjectReference Include="..\DemaConsulting.PdfKit.Signing\DemaConsulting.PdfKit.Signing.csproj" />
+    <ProjectReference Include="..\DemaConsulting.PdfKit.CJK\DemaConsulting.PdfKit.CJK.csproj" />
   </ItemGroup>
 
   <ItemGroup>

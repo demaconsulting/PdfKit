@@ -233,6 +233,27 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Creates a one-page document that shows Japanese text, in Shift-JIS, with a Type 0 font that names the
+    ///     predefined CMap <c>90ms-RKSJ-H</c> of Adobe-Japan1 and has no ToUnicode map: the text can only be read with
+    ///     the predefined CMaps of the CJK package.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateCjkDocument()
+    {
+        // 日本語 in Shift-JIS: 93FA 967B 8CEA
+        var content = "BT /F1 12 Tf 72 700 Td <93FA967B8CEA> Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type0 /BaseFont /TestMincho /Encoding /90ms-RKSJ-H /DescendantFonts [6 0 R] >>",
+            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestMincho /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> >>",
+        ]);
+    }
+
+    /// <summary>
     ///     Creates a one-page document with a visible line and, far below it, a line drawn in the invisible render
     ///     mode (the text layer of an OCR scan, or an injected instruction).
     /// </summary>

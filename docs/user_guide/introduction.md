@@ -49,6 +49,9 @@ Today the packages provide:
   asynchronous signer of the application's own for external key stores. It adds document timestamps and verifies every
   signature: byte range, digest, CMS signature, timestamp, the certificate chain against trust roots the application
   supplies, and what later revisions changed.
+- `DemaConsulting.PdfKit.CJK`: the optional CJK data package, built on the Core package. It carries Adobe's predefined
+  CMaps of the Japanese, Simplified Chinese, Traditional Chinese, and Korean character collections, so that the text of
+  CJK fonts that name a predefined CMap or have no ToUnicode map is extracted (see *CJK Text*).
 - `DemaConsulting.PdfKit.Tool`: the `pdfkit` command with PDF commands to inspect, extract text from, merge, edit,
   decrypt, verify, and check PDF files (see *Tool Usage*), the standard options, built-in help, and self-validation.
 
@@ -58,7 +61,8 @@ of content is, see *Writing Tagged PDF*). PdfKit does
 not shape text: it embeds fonts and draws the glyphs it is given, and scripts that need shaping are shaped by the
 application (see *Embedded Fonts*). When writing, the application decides where text goes: the library measures text,
 and the application breaks it into lines (see *Text and Fonts*). PdfKit does not decode image pixels or render pages,
-and it does not include the predefined CJK character maps (see *Decoded Fonts*).
+and the Core package does not include the data of the predefined CJK character maps, which the optional CJK package
+carries (see *CJK Text*).
 
 ## Scope
 
@@ -124,6 +128,14 @@ targets and depends on the Core package of the same version and on `System.Secur
 dotnet add package DemaConsulting.PdfKit.Signing
 ```
 
+To extract the text of Japanese, Chinese, and Korean documents whose fonts name a predefined CMap or carry no ToUnicode
+map (see *CJK Text*), also install the CJK data package. It has the same targets and depends on the Core package of the
+same version, and adds about 1.3 MB of compressed data to your application:
+
+```bash
+dotnet add package DemaConsulting.PdfKit.CJK
+```
+
 ## Tool
 
 The tool needs the .NET 10 SDK or later. Install it globally using the .NET CLI:
@@ -135,6 +147,8 @@ dotnet tool install -g DemaConsulting.PdfKit.Tool --prerelease
 The tool is a prerelease version for now, because it depends on the prerelease package DemaConsulting.FileScope; a
 stable tool version needs a stable FileScope version. Until then, `dotnet tool install` needs `--prerelease` (or an
 explicit `--version`).
+
+The tool carries the CJK package, so it decodes CJK text without any setup.
 
 For a repository or CI pipeline, install it as a local tool instead:
 
@@ -958,14 +972,15 @@ spent, one `IssueLimitReached` issue ends the list; this does not mean the text 
 set. A negative value throws `ArgumentOutOfRangeException`.
 
 **Unmapped text.** A glyph whose text the font does not give has `PdfLetter.Text` equal to `null`, and
-`PdfLetter.HasUnicode` is `false`; the plain text shows `UnmappedCharacter` in its place. This differs from a glyph
-that maps to no text at all, whose `Text` is the empty string and which is not unmapped. `UnmappedGlyphCount` counts the
+`PdfLetter.HasUnicode` is `false`; the plain text shows `UnmappedCharacter` in its place. This differs from a glyph that
+maps to no text at all, whose `Text` is the empty string and which is not unmapped. `UnmappedGlyphCount` counts the
 recorded letters that are not `HasUnicode`, except the letters whose text an applied `/ActualText` supplies (see
 *Replacement Text*). For each font that has unmapped glyphs, one `UnmappedGlyphs` issue names the font and the reason,
-which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a `ToUnicode` map,
-a font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry for them. The
-predefined CMaps of the CJK character collections (such as `UniJIS-UCS2-H`) are not shipped yet, so a CJK font that
-relies on one without a `ToUnicode` map is unmapped too, and the reason names the CMap.
+which `PdfDocumentFont.GetUnmappedReason()` also gives for any font: for example a CID font without a `ToUnicode` map, a
+font whose encoding and glyph names give no text for the codes, or a `ToUnicode` map without an entry for them. A CJK
+font that names a predefined CMap (such as `UniJIS-UCS2-H`), or belongs to an Adobe CJK character collection, without a
+`ToUnicode` map is unmapped too unless the CJK package is referenced (see *CJK Text*); the reason then names the CMap
+and says `reference DemaConsulting.PdfKit.CJK`.
 
 **Images and structure.** `PdfImageExtractor.Issues` lists the issues of an image pass run with your own interpreter
 (`Extract` discards them); fonts are not reported there, because the image pass decodes no text. Image data is never
@@ -975,6 +990,55 @@ what only the image pass found, such as a defect after the text pass stopped at 
 structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The layout analysis attributes them to the
 pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
 *Inspecting Files*).
+
+### CJK Text
+
+Japanese, Chinese, and Korean PDF files often use CID-keyed fonts that name a **predefined CMap** (`/Encoding
+/UniJIS-UCS2-H`, `/90ms-RKSJ-H`, `/GBK-EUC-H`, `/ETen-B5-H`, `/KSCms-UHC-H`, and so on) instead of embedding one, and
+leave out the `/ToUnicode` map. A CID is not text, so the text comes from two Adobe resources: the predefined CMap maps
+the codes of the string to CIDs, and the CID to Unicode map of the font's character collection (Adobe-Japan1,
+Adobe-GB1, Adobe-CNS1, Adobe-Korea1, or Adobe-KR) maps the CIDs to text. The Core package carries neither, so that
+applications without such documents carry no data; the optional `DemaConsulting.PdfKit.CJK` package carries both, as the
+unmodified Adobe CMap resources (BSD-3-Clause; 59 predefined CMaps with their vertical variants and five CID to Unicode
+maps, about 1.3 MB compressed).
+
+Install the package (see *Installation*) and nothing else is needed: the first time Core meets a predefined CMap that no
+registered provider has, it loads the assembly `DemaConsulting.PdfKit.CJK` and registers its provider, and does nothing
+when the assembly is absent. The text extraction, the interpreter, the layout analysis, and the tool then decode the
+text, with the CIDs and the vertical writing mode of the CMap, and report no unmapped glyphs:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+// With the DemaConsulting.PdfKit.CJK package referenced, a page whose Japanese text uses 90ms-RKSJ-H extracts as text
+using var document = PdfDocument.Open("japanese.pdf");
+var text = PdfTextExtractor.Extract(document.Pages[0]);
+Console.WriteLine(text.Text);
+```
+
+A font of an Adobe CJK collection without `/ToUnicode` gets its text from the collection's map even when its encoding is
+`Identity-H` or an embedded CMap, because its CIDs are the collection's CIDs. A font with a `/ToUnicode` map always
+keeps that map's text.
+
+**Trimmed and ahead-of-time compiled applications.** Nothing references the CJK assembly statically, so a trimmer or
+native AOT can remove it and the automatic discovery finds nothing. Call the registration once at startup instead; it
+works everywhere and registering twice is harmless:
+
+```csharp
+DemaConsulting.PdfKit.CJK.PdfKitCjk.Register();
+```
+
+**Without the package.** The glyphs of such a font are unmapped (`PdfLetter.HasUnicode` is `false`, the plain text shows
+the unmapped placeholder) and one `UnmappedGlyphs` issue per font says why, for example
+`predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available; reference DemaConsulting.PdfKit.CJK`.
+A predefined CMap the package does not carry (the UTF-8, UTF-32, and JIS2004 variants are not predefined CMaps of PDF)
+is reported as not available without the suggestion.
+
+**Your own CMaps.** `PdfPredefinedCMaps.Register(IPdfPredefinedCMapProvider)` registers a provider of your own, which
+returns the bytes of a CMap resource in Adobe's CMap syntax by name (`bool TryGetCMap(string name, out
+ReadOnlyMemory<byte> data)`); providers are asked in registration order and the first with data wins. `Unregister`
+removes one and `PdfPredefinedCMaps.IsAvailable(name)` asks whether a name can be had. Core parses each CMap once and
+shares it between documents and threads, and the names come from documents, so a provider must use them only as keys.
 
 ### Annotation Text
 
@@ -1695,8 +1759,9 @@ metrics).
 Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
 program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
 not read (`PdfFontProgram.GetData` throws `PdfFormatException` beyond 64 MiB). Character maps
-other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK character maps) are not
-included: codes in such fonts are read as two bytes, and their text comes only from the ToUnicode map. A decoded font
+other than Identity-H, Identity-V, and the ones embedded in the file (the predefined CJK character maps) come from the
+CJK package when it is referenced (see *CJK Text*); without it, codes in such fonts are read as two bytes, and their
+text comes only from the ToUnicode map. A decoded font
 reads text only; it cannot be used to show new text (use `PdfStandardFont` or `PdfEmbeddedFont`).
 
 ## XMP Metadata
@@ -5592,6 +5657,17 @@ New values are created with constructors, for example `new PdfInteger(5)`, `new 
 `new PdfDictionary()`, and `new PdfReference(12, 0)`; arrays and dictionaries are mutable, and every change to one that
 belongs to a document is saved with it.
 
+### PdfPredefinedCMaps and PdfKitCjk
+
+Namespace `DemaConsulting.PdfKit` (Core): `public interface IPdfPredefinedCMapProvider` with
+`bool TryGetCMap(string name, out ReadOnlyMemory<byte> data)`, and `public static class PdfPredefinedCMaps` with
+`Register(IPdfPredefinedCMapProvider)`, `bool Unregister(IPdfPredefinedCMapProvider)`, and
+`bool IsAvailable(string name)`.
+
+Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `public static class PdfKitCjk` with
+`Register()` (registers the package's provider; idempotent), `IPdfPredefinedCMapProvider Provider`, and
+`IReadOnlyList<string> CMapNames` (the 64 names the package carries).
+
 ### Exceptions
 
 - `PdfException`: the base of all PDF errors.
@@ -6218,7 +6294,7 @@ Limitations*. Had anything other than a signature changed between the steps, `Mo
 
 # Third-Party Notices
 
-The library embeds two sets of third-party data, unmodified, to provide the 14 standard fonts. The data is stored
+The Core library embeds two sets of third-party data, unmodified, to provide the 14 standard fonts. The data is stored
 gzip-compressed and decompressed to the original bytes when a font is first used:
 
 - **Adobe Core14 AFM files**: the font metrics of the 14 standard fonts, Copyright Adobe Systems. Adobe's terms allow
@@ -6231,6 +6307,15 @@ gzip-compressed and decompressed to the original bytes when a font is first used
 The notices, the glyph lists, and a
 [provenance README](https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.Core/Fonts/thirdparty/README.md)
 with the sources and checksums are in the `DemaConsulting.PdfKit.Core` package under `licenses/thirdparty/`.
+
+The CJK package embeds Adobe's open source CMap resources, unmodified and gzip-compressed, under the BSD-3-Clause
+license: 59 predefined encoding CMaps from [cmap-resources](https://github.com/adobe-type-tools/cmap-resources)
+(release 20231115) and five CID to Unicode maps from
+[mapping-resources-pdf](https://github.com/adobe-type-tools/mapping-resources-pdf) (release 20230118). The license
+texts, a
+[provenance README](https://github.com/demaconsulting/PdfKit/blob/main/src/DemaConsulting.PdfKit.CJK/thirdparty/README.md)
+with the sources and SHA-256 checksums of every file, and the checksum list are in the `DemaConsulting.PdfKit.CJK`
+package under `licenses/thirdparty/`.
 
 The packages bundle no TrueType or OpenType font: embedded fonts are the ones your application loads, and you remain
 responsible for their licenses (PdfKit refuses fonts whose embedding permissions forbid embedding). The tests use the

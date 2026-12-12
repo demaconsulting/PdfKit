@@ -193,8 +193,12 @@ and `VerifyCommand`, which pass the scope on to `PdfFile` or read certificate fi
   `PdfSignatureVerifier`, and the self-validation uses `PdfDocumentSigner` to create a signed test document. Its
   runtime OTS dependency `System.Security.Cryptography.Pkcs` (see *CryptographyPkcs*, the OTS integration design)
   is not part of the shared framework, so it is copied with the tool into the tool package.
-- **PdfKitCore, PdfKitLayout, and PdfKitSigning are built with the tool and ship inside the tool package**; they
-  are sibling systems of this repository, not OTS items.
+- **PdfKitCjk**: the tool project references the `DemaConsulting.PdfKit.CJK` project so that `text` (and every command
+  that reads text) decodes CJK fonts without a ToUnicode map out of the box. No tool code mentions it: PdfKitCore
+  discovers the assembly beside the tool by name (a dotnet tool is not trimmed). It adds about 1.3 MB of compressed data
+  to the tool package.
+- **PdfKitCore, PdfKitLayout, PdfKitSigning, and PdfKitCjk are built with the tool and ship inside the tool package**;
+  they are sibling systems of this repository, not OTS items.
 - **DemaConsulting.TestResults**: provides `TestResults`, `TestResult`, and `TestOutcome` for
   accumulating self-validation results, and `TrxSerializer` and `JUnitSerializer`
   (`DemaConsulting.TestResults.IO`) for writing results files (see *TestResults*, the OTS

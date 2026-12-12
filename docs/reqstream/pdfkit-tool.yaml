@@ -270,6 +270,18 @@ sections:
           - PdfKitTool_TextCommand_PageRange_PrintsSelectedPages
           - PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage
 
+      - id: PdfKitTool-TextCjk
+        title: >-
+          The tool shall decode the text of Japanese, Chinese, and Korean fonts that name a predefined CMap or belong to
+          an Adobe CJK character collection but have no ToUnicode map when run with the `text` command, without any
+          setup, because it carries the DemaConsulting.PdfKit.CJK package.
+        tags: [system]
+        justification: |
+          Users and AI agents run the tool on whatever documents they have; CJK documents commonly omit ToUnicode and
+          would otherwise print placeholders with an unmapped-glyph warning, so the tool ships the CMap data.
+        tests:
+          - PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup
+
       - id: PdfKitTool-TextHidden
         title: >-
           The tool shall keep, mark, or leave out the text a reader cannot see when run with the `text` command and the

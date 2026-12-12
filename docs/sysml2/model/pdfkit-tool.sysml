@@ -6,6 +6,7 @@ package PdfKitTool {
     private import PdfKitCore::*;
     private import PdfKitLayout::*;
     private import PdfKitSigning::*;
+    private import PdfKitCjk::*;
     private import SoftwareItemMetadata::*;
     private import OtsDependencies::*;
     private import SharedPackages::*;
@@ -46,4 +47,5 @@ package PdfKitTool {
     dependency PdfKitToolSystem to PdfKitCoreSystem;
     dependency PdfKitToolSystem to PdfKitLayoutSystem;
     dependency PdfKitToolSystem to PdfKitSigningSystem;
+    dependency PdfKitToolSystem to PdfKitCjkSystem;
 }
