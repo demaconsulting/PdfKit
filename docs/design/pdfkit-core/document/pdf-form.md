@@ -78,13 +78,12 @@ box otherwise; `Tx` is text; `Ch` is a combo box with the combo flag, a list box
 other or missing type is `Unknown`, with the raw name kept.
 
 **Values**: a text value is a string (`PdfString.ToText`, PDFDocEncoding or UTF-16), a name, or a stream decoded within
-1 MiB (rich text); anything else is reported and ignored. The decoded text, and the text of a name (also a button state),
-is cut to 1 MiB of characters. Results are
-cached by the instance of the raw value, so 10,000 fields that inherit one large value decode it once. A choice
-field's value is a string or an array of strings (`SelectedValues`, in order; at most 10,000 elements);
-`SelectedDisplayValues` maps each export value through the options and keeps a value the options do not list.
-`/Opt` entries are a string (export and display) or an array of the export value and the display text; other entries
-are skipped and reported; the parsed list is cached by the array instance.
+1 MiB (rich text); anything else is reported and ignored. The decoded text, and the text of a name (also a button
+state), is cut to 1 MiB of characters. Results are cached by the instance of the raw value, so 10,000 fields that
+inherit one large value decode it once. A choice field's value is a string or an array of strings (`SelectedValues`, in
+order; at most 10,000 elements); `SelectedDisplayValues` maps each export value through the options and keeps a value
+the options do not list. `/Opt` entries are a string (export and display) or an array of the export value and the
+display text; other entries are skipped and reported; the parsed list is cached by the array instance.
 
 **Button states** (ISO 32000-2 §12.7.5.2.3 and §12.7.5.2.4). A widget's `OnState` is the first key of its `/AP /N`
 (then `/D`) dictionary other than `Off` (the keys are distinct, so this looks at most two). A widget is **checked**
@@ -107,19 +106,18 @@ value; `SignedFieldCount` the terminal signature fields whose value is a diction
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of
-kind `FormDefect` (a missing or non-array `/Fields`, an entry that is not a dictionary or cannot be loaded, a node
-listed twice, a `/Kids` or `/Opt` entry that is not an array, an option or value of the wrong type, a value stream that
-cannot be decoded), and every limit that cuts the read short is reported as `LimitReached` with the `LimitName`
+Malformed data never throws: entries that cannot be used are skipped and reported as `PdfExtractionIssue` values of kind
+`FormDefect` (a missing or non-array `/Fields`, an entry that is not a dictionary or cannot be loaded, a node listed
+twice, a `/Kids` or `/Opt` entry that is not an array, an option or value of the wrong type, a value stream that cannot
+be decoded), and every limit that cuts the read short is reported as `LimitReached` with the `LimitName`
 `FormFieldDepth`, `FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`,
-`FormFullNameLength` (a full name longer than 4,096 characters is cut, and fields that share the cut name are found as the
-first of them), or
-`FormAnnotationScan`, with `IsTruncated` set. `NameTreeReader.TryResolve` turns `PdfException` into absence;
-`ObjectDisposedException` propagates (`PdfDocument.Form`, `PageIndex`, `DisplayRectangle`, and `GetAnnotation` throw it
-once the document is disposed). Each distinct message is recorded once; at most 100 defects are kept, followed by one
-that says later ones are not recorded, while limit issues are always kept (there are few distinct ones), so a truncated
-form always says why. The issue list is guarded by a lock because a page lookup can append to it; the rest of the
-snapshot is immutable and thread-safe.
+`FormFullNameLength` (a full name longer than 4,096 characters is cut, and fields that share the cut name are found as
+the first of them), or `FormAnnotationScan`, with `IsTruncated` set. `NameTreeReader.TryResolve` turns `PdfException`
+into absence; `ObjectDisposedException` propagates (`PdfDocument.Form`, `PageIndex`, `DisplayRectangle`, and
+`GetAnnotation` throw it once the document is disposed). Each distinct message is recorded once; at most 100 defects are
+kept, followed by one that says later ones are not recorded, while limit issues are always kept (there are few distinct
+ones), so a truncated form always says why. The issue list is guarded by a lock because a page lookup can append to it;
+the rest of the snapshot is immutable and thread-safe.
 
 **Approximations (the contract).** The selection indexes (`/I`) are ignored (the value takes precedence); XFA data and
 JavaScript are not read; appearances are not interpreted; names and values longer than the bounds are cut; the snapshot

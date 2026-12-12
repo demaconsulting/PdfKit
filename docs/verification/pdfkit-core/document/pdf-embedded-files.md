@@ -16,8 +16,9 @@ files, a specification without `/EF`, with a string, and with an `/EF` that poin
 parameters, and a name of 5,000 characters. The tests that cut the files and the associated entries at their bounds
 check the bound against the internal constants, which the tests of this repository may read. The annotation scan,
 portfolio schema, sort key, and collection item bounds are exercised by generated documents too (a page of 1,000,001
-annotation entries, a schema of 1,001 fields, a key of 5,000 characters, and a collection item of 101 entries). The bound
-of 1,048,576 name tree entries is the bound of `NameTreeReader.ReadAll`, which its own tests prove with small budgets.
+annotation entries, a schema of 1,001 fields, a key of 5,000 characters, and a collection item of 101 entries). The
+bound of 1,048,576 name tree entries is the bound of `NameTreeReader.ReadAll`, which its own tests prove with small
+budgets.
 
 #### Test Environment
 
@@ -106,11 +107,11 @@ tested by `PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut`.
 
 **PdfEmbeddedFiles_AnnotationScanBeyondLimit_StoppedAndReported**,
 **PdfEmbeddedFiles_PortfolioBounds_FieldsAndKeysCutAndReported**,
-**PdfEmbeddedFiles_CollectionItemBeyondLimit_CutAndReported** (boundary): a page that lists 1,000,001 annotation
-entries before a file attachment lists no file and reports the limit `EmbeddedFileAnnotationScan` with the snapshot
-truncated; a schema of 1,001 fields keeps 1,000 and reports `PortfolioSchemaFields`, and a schema field key and a sort key
-of 5,000 characters are cut to 4,096 with a defect; a collection item of 101 entries keeps 100 with one defect. These
-scenarios are tested by the tests of the same names.
+**PdfEmbeddedFiles_CollectionItemBeyondLimit_CutAndReported** (boundary): a page that lists 1,000,001 annotation entries
+before a file attachment lists no file and reports the limit `EmbeddedFileAnnotationScan` with the snapshot truncated; a
+schema of 1,001 fields keeps 1,000 and reports `PortfolioSchemaFields`, and a schema field key and a sort key of 5,000
+characters are cut to 4,096 with a defect; a collection item of 101 entries keeps 100 with one defect. These scenarios
+are tested by the tests of the same names.
 
 **PdfEmbeddedFiles_NoNames_Empty** (boundary), **PdfEmbeddedFiles_Cached_SameInstance**,
 **PdfDocument_EmbeddedFiles_Lazy_EmptyAndCached** (error path): a document that embeds nothing has an empty list that

@@ -137,8 +137,8 @@ tells what it did. `Depth` is the size of the stored stack after the event (shar
 includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
 a state, the restored one; for a frame-end restore, the saved state popped, which the interpreter also makes the current
 state, so after the unwinding of a run's root content the state of its `EndContent` is the state before the first
-unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when a
-restore is `Applied`, ignore the rest.
+unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when
+a restore is `Applied`, ignore the rest.
 
 | Case | Event | `Stored` | `Applied` | `Depth` |
 | --- | --- | --- | --- | --- |

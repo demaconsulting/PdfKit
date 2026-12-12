@@ -56,7 +56,8 @@ is tested by `TextCommand_Run_AnnotationsKinds_SelectByKind`.
 annotation, a stamp, and a sticky note, each with an appearance that shows its text, is read with `all` (the lines
 `[FreeText] first second`, `[Stamp] APPROVED`, and `[Text] Sticky` after the page text, the line break shown as a
 space), with each of `freetext`, `stamps`, and `others` alone (only that line), and with `--raw --annotations all` (the
-plain texts, no labels). This scenario is tested by `TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind`.
+plain texts, no labels). This scenario is tested by
+`TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind`.
 
 **TextCommand_Run_AnnotationsRaw_UsesTextOption**: The form is read with `--raw --annotations widgets`; the page text is
 followed by the field values as plain lines, without labels and without the password value. This scenario is tested by

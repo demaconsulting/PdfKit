@@ -177,8 +177,8 @@ the tool carries the CJK package, which PdfKitCore discovers by itself. This sce
 
 **PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup**: `text <file> --show-issues` is run on
 a file that shows 中文 in GBK through `GBK-EUC-H` of Adobe-GB1, on one that shows 한국어 in UHC through `KSCms-UHC-H` of
-Adobe-Korea1, and on one whose Identity-H font of Adobe-Japan1 shows the CIDs 843 and 845, each without a ToUnicode
-map. The exit codes are 0, the outputs hold 中文, 한국어, and あい, and no glyph is reported without Unicode mapping. This
+Adobe-Korea1, and on one whose Identity-H font of Adobe-Japan1 shows the CIDs 843 and 845, each without a ToUnicode map.
+The exit codes are 0, the outputs hold 中文, 한국어, and あい, and no glyph is reported without Unicode mapping. This
 scenario is tested by `PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup`.
 
 **PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText**: `text hidden.pdf` is run on a file with a

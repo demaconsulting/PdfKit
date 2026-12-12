@@ -32,8 +32,8 @@ Source files (in `src/DemaConsulting.PdfKit.Core/Fonts/`): `CMapParser.cs`, `CMa
   predefined CMap resource in Adobe's CMap syntax; thread-safe, no exception for unknown names, same bytes for the same
   name.
 - **PdfPredefinedCMaps** (public static class): the process-wide registry. State: one snapshot (`Registry`) of the
-  registered providers (an array) and the parsed CMaps by name (`ConcurrentDictionary`), replaced as a whole whenever the
-  registration changes and read without a lock; whether discovery ran. Public members `Register`, `Unregister`, and
+  registered providers (an array) and the parsed CMaps by name (`ConcurrentDictionary`), replaced as a whole whenever
+  the registration changes and read without a lock; whether discovery ran. Public members `Register`, `Unregister`, and
   `IsAvailable`; internal `TryGetCMap`, `HasProvider`, and `Reset` (for tests).
 
 Constants: `CMap.MaxMappings` = 1,048,576 (each code of a range counted, codespace ranges included),

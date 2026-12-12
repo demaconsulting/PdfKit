@@ -128,8 +128,8 @@ character over 1 MiB are cut to it with one limit issue. This scenario is tested
 `PdfForm_HugeNameValue_CutAndReported`.
 
 **PdfForm_LongNames_CutAndReported** (boundary): a partial name of 1,025 characters is cut to 1,024, and a chain of five
-fields whose full name is over 4,096 characters has it cut to 4,096; the limits `FormNameLength` and `FormFullNameLength`
-are reported. This scenario is tested by `PdfForm_LongNames_CutAndReported`.
+fields whose full name is over 4,096 characters has it cut to 4,096; the limits `FormNameLength` and
+`FormFullNameLength` are reported. This scenario is tested by `PdfForm_LongNames_CutAndReported`.
 
 **PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue** (boundary): a field with 1,001 widget kids keeps 1,000 and
 reports `FormWidgets`. This scenario is tested by `PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue`.

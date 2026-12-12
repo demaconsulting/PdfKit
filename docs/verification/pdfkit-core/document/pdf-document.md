@@ -9,10 +9,10 @@ of files whose section offsets the builder records. Saved output is opened again
 reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
 documented dependency, used as is.
 
-The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) are
-verified by the tests named below in the unit tests of this unit (`Document/PdfDocumentTests.cs`); the *StructureWriting*
-subsystem verifies the structure builder itself, and its tests (`StructureWriting/PdfStructureBuilderTests.cs`) cover the
-same saves in more detail but are not the evidence for the requirements of this unit. The tests drive a created or
+The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) are verified
+by the tests named below in the unit tests of this unit (`Document/PdfDocumentTests.cs`); the *StructureWriting*
+subsystem verifies the structure builder itself, and its tests (`StructureWriting/PdfStructureBuilderTests.cs`) cover
+the same saves in more detail but are not the evidence for the requirements of this unit. The tests drive a created or
 opened document through its public members and read the saved result back, the structure writing subsystem and the
 Content subsystem being documented dependencies used as they are.
 

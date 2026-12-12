@@ -26,16 +26,15 @@ and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
 from JPEG, PNG, and pixel data, builds page and form XObject content, parses and edits existing content, decodes the
 fonts of existing documents, interprets content for application devices, extracts the text and images of pages, reads
 and writes XMP metadata, reads annotations and links, and reads and writes the logical structure of tagged documents,
-and these
-capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks, detects
-columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading, from the
-tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs documents
-by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field locks,
-sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
+and these capabilities are verified here. PdfKitLayout groups the letters of a page into words, lines, and blocks,
+detects columns, figures, and running headers, footers, and page numbers, and orders blocks and figures for reading,
+from the tagged structure where it is usable and by geometry elsewhere, and is verified here too. PdfKitSigning signs
+documents by incremental update (PAdES baseline and adbe.pkcs7.detached, visible or invisible, certification, field
+locks, sequential signers, local or external signers, and signature and document timestamps) and verifies signatures and
 timestamps, and is verified here as well. PdfKitCjk, the optional CJK data package, is verified here for the decoding of
-the predefined CMaps it serves (text of CJK fonts without a ToUnicode map is extracted), the registration of its provider
-with the PdfKitCore registry, and the behavior of PdfKitCore when the package or a map is unavailable. The planned
-capabilities (long-term validation data) and the planned PDF commands of PdfKitTool are not yet verified.
+the predefined CMaps it serves (text of CJK fonts without a ToUnicode map is extracted), the registration of its
+provider with the PdfKitCore registry, and the behavior of PdfKitCore when the package or a map is unavailable. The
+planned capabilities (long-term validation data) and the planned PDF commands of PdfKitTool are not yet verified.
 
 Test projects and test fixtures are outside the scope of this document: they are the means of verification,
 not software items, and have no verification design here.
