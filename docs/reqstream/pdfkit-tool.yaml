@@ -270,6 +270,32 @@ sections:
           - PdfKitTool_TextCommand_PageRange_PrintsSelectedPages
           - PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage
 
+      - id: PdfKitTool-TextHidden
+        title: >-
+          The tool shall keep, mark, or leave out the text a reader cannot see when run with the `text` command and the
+          `--hidden` option, and warn about each page that has such text when it is marked or left out.
+        tags: [system]
+        justification: |
+          Text extracted from a PDF can contain text no person sees (an OCR text layer, a hidden layer, injected
+          instructions); users and AI agents that read the output need to exclude it or to see it marked.
+        children:
+          - PdfKitTool-Commands-TextHidden
+        tests:
+          - PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText
+
+      - id: PdfKitTool-InfoOptionalContent
+        title: >-
+          The tool shall summarize the optional content (layers) of a PDF file when run with the `info` command, and
+          print nothing about layers for a file without any.
+        tags: [system]
+        justification: |
+          Layers that are off by default hide content; users need to know a file has them before trusting its
+          extracted text.
+        children:
+          - PdfKitTool-Commands-InfoOptionalContent
+        tests:
+          - PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary
+
       - id: PdfKitTool-Structure
         title: The tool shall print the tag tree and the artifacts of a PDF file when run with the `structure` command.
         tags: [system]

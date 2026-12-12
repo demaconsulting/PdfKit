@@ -175,3 +175,65 @@ sections:
             tests:
               - PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws
               - PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenText
+            title: >-
+              The PdfLayoutAnalyzer unit shall handle the text a reader cannot see as the hidden text option says,
+              on the structure path and the geometry path alike: include it exactly as before (the default, with no
+              new issue), keep it with its words and blocks marked and split from visible words, or leave it out of
+              the layout; let a non-default layout handling override the text options' handling, also in
+              caller-supplied logical reading content options; apply the caller's optional content context to the text
+              and image extraction; and reject an undefined handling, naming the option.
+            justification: |
+              Text that is invisible, clipped away, in a layer that is off, or of zero size is read by every text
+              extractor and, when the text goes to a language model, is an injection vector; consumers must be able to
+              exclude it or to see exactly which words are hidden, while existing consumers keep their results.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+              - PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate
+              - PdfLayoutAnalyzer_Options_Defaults_Documented
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
+            title: >-
+              The PdfLayoutAnalyzer unit shall report, for each page, the number of hidden glyphs and the number per
+              single hidden reason (kept or excluded), for the document their sum, for each block the number of its
+              hidden letters, their reasons, and whether it is hidden or entirely hidden, and for each word whether it
+              is hidden and why.
+            justification: |
+              A page whose text is mostly hidden (the text layer of a scan) or that holds a few hidden words is told
+              apart by counts, and a consumer must be able to find the hidden blocks and words without re-reading
+              the letters.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
+            title: >-
+              The PdfLayoutAnalyzer unit shall report one issue of kind hidden text for each page with hidden glyphs
+              when hidden text is marked or excluded (carrying the number of glyphs, saying "page N contains K
+              invisible characters (likely an OCR text layer)" when the invisible render mode accounts for at least half
+              of the glyphs seen and listing the reasons otherwise, and saying that the glyphs were excluded when they
+              were), and report none when hidden text is included.
+            justification: |
+              Hidden text is a warning sign for the whole page; the issue lets a consumer decide without scanning the
+              letters, and the default must not add noise for existing consumers.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue
+              - PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded
+              - PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
+            title: >-
+              The PdfLayoutAnalyzer unit shall apply the hidden text option to caller-extracted letters: count the
+              hidden letters given, keep them when included or marked, leave them out when excluded, and report the
+              hidden text issue as for an analyzed page.
+            justification: |
+              Callers that extract the letters themselves need the same protection and diagnostics as callers that
+              let the analyzer extract.
+            tests:
+              - PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded
+              - PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage

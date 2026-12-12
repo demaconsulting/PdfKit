@@ -106,6 +106,36 @@ public class CommandsSubsystemTests
         Assert.Contains("Encrypted: no", plain.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Opened with:", plain.Output, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that the text and info commands work with the hidden text option and the layer summary: info names the
+    ///     layer that is off by default, text excludes the text that only that layer draws, and an invisible text layer is
+    ///     marked.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText()
+    {
+        // Arrange: a document with a layer that is off by default, and one with an invisible text layer
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var layers = folder.Write("layers.pdf", CreateOptionalContentDocument());
+        var invisible = folder.Write("invisible.pdf", CreateHiddenTextDocument());
+
+        // Act: summarize the layers, and read the text of both files by default and without hidden text
+        var info = Dispatch(folder, "info", layers);
+        var layerText = Dispatch(folder, "text", layers);
+        var layerExcluded = Dispatch(folder, "text", layers, "--hidden", "exclude");
+        var invisibleMarked = Dispatch(folder, "text", invisible, "--hidden", "mark");
+
+        // Assert: the layer is listed as off by default, and its text is read by default and left out when excluded
+        Assert.Contains("Hidden layer (off by default; intent View; print ON)", info.Output, StringComparison.Ordinal);
+        Assert.Contains("Only in hidden layer", layerText.Output, StringComparison.Ordinal);
+        Assert.Contains("Shown in layer", layerExcluded.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Only in hidden layer", layerExcluded.Output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 20 hidden glyphs (hidden layer: 20)", layerExcluded.Output, StringComparison.Ordinal);
+
+        // Assert: the invisible text layer is marked, not dropped
+        Assert.Contains("[hidden: Secret instructions]", invisibleMarked.Output, StringComparison.Ordinal);
+    }
     /// <summary>
     ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages, and the switches
     ///     leave them out.

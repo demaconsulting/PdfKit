@@ -60,6 +60,26 @@ sections:
             tests:
               - CommandsSubsystem_Workflow_MergeSelectRetitleInspect_ProducesExpectedDocument
 
+          - id: PdfKitTool-Commands-TextHidden
+            title: >-
+              The Commands subsystem shall let the text command keep, mark, or leave out the text a reader cannot see.
+            justification: |
+              Hidden text reaches language models through text extraction; the choice belongs to the command line.
+            children:
+              - PdfKitTool-TextCommand-Hidden
+            tests:
+              - CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText
+
+          - id: PdfKitTool-Commands-InfoOptionalContent
+            title: >-
+              The Commands subsystem shall summarize the optional content (layers) of a PDF file with the info command.
+            justification: |
+              Layers that are off by default hide text and graphics; users see them with the rest of the summary.
+            children:
+              - PdfKitTool-InfoCommand-OptionalContent
+            tests:
+              - CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText
+
           - id: PdfKitTool-Commands-Structure
             title: The Commands subsystem shall print the tag tree of a PDF file with the structure command.
             justification: |

@@ -36,7 +36,11 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     <c>--- Page N ---</c> and followed by its text, so the page boundaries are never lost. With
 ///     <c>--show-issues</c> the problems found while extracting the text (malformed content, font defects, glyphs
 ///     without Unicode text, limits that cut the text short) are written to stderr as warnings, one line each; they
-///     do not change the text on stdout or the exit code.
+///     do not change the text on stdout or the exit code. With <c>--hidden</c> the text a reader cannot see
+///     (invisible render mode, zero opacity, clipped away, outside the crop box, in a layer that is off, or of zero
+///     size) is kept (<c>include</c>, the default), kept and marked (<c>mark</c>: layout text wraps hidden parts as
+///     <c>[hidden: ...]</c>), or left out (<c>exclude</c>); for <c>mark</c> and <c>exclude</c> a page with hidden
+///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says.
 /// </remarks>
 internal static class TextCommand
 {
@@ -48,7 +52,7 @@ internal static class TextCommand
     /// <summary>
     ///     The options of the command that take a value.
     /// </summary>
-    private static readonly string[] ValueOptions = ["--pages", "--password"];
+    private static readonly string[] ValueOptions = ["--pages", "--password", "--hidden"];
 
     /// <summary>
     ///     The options of the command that take no value.
@@ -76,13 +80,16 @@ internal static class TextCommand
             ? Enumerable.Range(0, document.PageCount).ToList()
             : PageRangeParser.Parse(pagesSpec, document.PageCount).Distinct().ToList();
         var showIssues = reader.HasFlag("--show-issues");
+        var hidden = ParseHidden(reader.GetValue("--hidden"));
 
         if (reader.HasFlag("--raw"))
         {
+            var textOptions = new PdfTextExtractionOptions { HiddenText = hidden };
             foreach (var index in indexes)
             {
-                var text = PdfTextExtractor.Extract(document.Pages[index]);
+                var text = PdfTextExtractor.Extract(document.Pages[index], textOptions);
                 WritePage(context, index, text.Text);
+                WriteHiddenWarning(context, hidden, index, text.HiddenGlyphCount, text.HiddenGlyphReasonCounts);
                 if (showIssues)
                 {
                     WriteIssues(context, $"page {index + 1}", text.Issues, text.UnmappedGlyphCount);
@@ -93,7 +100,7 @@ internal static class TextCommand
         }
 
         var includeDecorations = reader.HasFlag("--include-decorations");
-        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes });
+        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden });
 
         // The issues of the document itself (no page) come first, once
         if (showIssues)
@@ -101,15 +108,164 @@ internal static class TextCommand
             WriteIssues(context, "document", [.. layout.Issues.Where(issue => issue.PageIndex is null)], 0);
         }
 
+        var mark = hidden == PdfHiddenTextHandling.Mark;
         foreach (var page in layout.Pages)
         {
-            WritePage(context, page.PageIndex, includeDecorations ? GetTextWithDecorations(page) : page.GetText());
+            WritePage(context, page.PageIndex, includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark));
+            WriteHiddenWarning(context, hidden, page.PageIndex, page.HiddenGlyphCount, page.HiddenGlyphReasonCounts);
             if (showIssues)
             {
                 WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.UnmappedGlyphCount);
             }
         }
     }
+
+    /// <summary>
+    ///     Reads the value of <c>--hidden</c>.
+    /// </summary>
+    /// <param name="value">The value, or <see langword="null"/> when the option was not given.</param>
+    /// <returns>The handling; <see cref="PdfHiddenTextHandling.Include"/> when the option was not given.</returns>
+    /// <exception cref="ArgumentException">Thrown when the value is not <c>include</c>, <c>mark</c>, or <c>exclude</c>.</exception>
+    private static PdfHiddenTextHandling ParseHidden(string? value)
+    {
+        if (value is null)
+        {
+            return PdfHiddenTextHandling.Include;
+        }
+
+        return value.ToUpperInvariant() switch
+        {
+            "INCLUDE" => PdfHiddenTextHandling.Include,
+            "MARK" => PdfHiddenTextHandling.Mark,
+            "EXCLUDE" => PdfHiddenTextHandling.Exclude,
+            _ => throw new ArgumentException($"Invalid --hidden value '{value}'; use include, mark, or exclude"),
+        };
+    }
+
+    /// <summary>
+    ///     Warns on stderr that a page has text a reader cannot see, when the text was marked or excluded.
+    /// </summary>
+    /// <remarks>
+    ///     The line is <c>page N: K hidden glyphs (reason: count, ...)</c>. It is written whatever
+    ///     <c>--show-issues</c> says, because the caller asked for the hidden text to be handled; <c>--silent</c> still
+    ///     suppresses it. Nothing is written for the default <c>include</c>, which keeps the output of earlier versions.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="hidden">The handling that was asked for.</param>
+    /// <param name="pageIndex">The zero-based page index.</param>
+    /// <param name="count">The number of hidden glyphs of the page.</param>
+    /// <param name="reasons">The number of hidden glyphs per single reason.</param>
+    private static void WriteHiddenWarning(
+        Context context,
+        PdfHiddenTextHandling hidden,
+        int pageIndex,
+        int count,
+        IReadOnlyDictionary<PdfHiddenReason, int> reasons)
+    {
+        if (hidden == PdfHiddenTextHandling.Include || count == 0)
+        {
+            return;
+        }
+
+        var glyphs = count == 1 ? "1 hidden glyph" : $"{count} hidden glyphs";
+        var why = string.Join(", ", reasons.OrderBy(entry => entry.Key).Select(entry => $"{DescribeReason(entry.Key)}: {entry.Value}"));
+        context.WriteWarning($"page {pageIndex + 1}: {glyphs} ({why})");
+    }
+
+    /// <summary>
+    ///     Describes a single hidden-text reason.
+    /// </summary>
+    /// <param name="reason">The reason.</param>
+    /// <returns>The description.</returns>
+    private static string DescribeReason(PdfHiddenReason reason) => reason switch
+    {
+        PdfHiddenReason.InvisibleRenderMode => "invisible render mode",
+        PdfHiddenReason.Transparent => "transparent",
+        PdfHiddenReason.ClippedOut => "clipped out",
+        PdfHiddenReason.OutsideCropBox => "outside the crop box",
+        PdfHiddenReason.OptionalContentHidden => "hidden layer",
+        PdfHiddenReason.ZeroSize => "zero size",
+        _ => reason.ToString(),
+    };
+
+    /// <summary>
+    ///     Returns the text of a block, with the hidden parts wrapped in <c>[hidden: ...]</c> when marking.
+    /// </summary>
+    /// <remarks>
+    ///     A block with no visible letter is wrapped as a whole. A block that mixes hidden and visible words is written
+    ///     line by line, each run of hidden words wrapped on its own, so that no hidden word reads as visible text.
+    /// </remarks>
+    /// <param name="block">The block.</param>
+    /// <param name="mark">Whether hidden text is marked.</param>
+    /// <returns>The text of the block.</returns>
+    private static string GetBlockText(PdfLayoutBlock block, bool mark)
+    {
+        var text = block.GetText(null);
+        if (!mark || !block.IsHidden || text.Length == 0)
+        {
+            return text;
+        }
+
+        if (block.IsEntirelyHidden)
+        {
+            return $"[hidden: {text}]";
+        }
+
+        return string.Join('\n', block.Lines.Select(GetLineText).Where(line => line.Length > 0));
+    }
+
+    /// <summary>
+    ///     Returns the text of a line whose hidden words are wrapped in <c>[hidden: ...]</c>, one wrapper per run of
+    ///     consecutive hidden words.
+    /// </summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The text of the line.</returns>
+    private static string GetLineText(PdfLayoutLine line)
+    {
+        var parts = new List<string>();
+        var run = new List<string>();
+        foreach (var word in line.Words.Where(word => word.Text.Length > 0))
+        {
+            if (word.IsHidden)
+            {
+                run.Add(word.Text);
+                continue;
+            }
+
+            FlushRun(parts, run);
+            parts.Add(word.Text);
+        }
+
+        FlushRun(parts, run);
+        return string.Join(' ', parts);
+    }
+
+    /// <summary>
+    ///     Moves a run of hidden words into the parts of a line as one wrapped part.
+    /// </summary>
+    /// <param name="parts">The parts of the line so far.</param>
+    /// <param name="run">The texts of the run; cleared.</param>
+    private static void FlushRun(List<string> parts, List<string> run)
+    {
+        if (run.Count == 0)
+        {
+            return;
+        }
+
+        parts.Add($"[hidden: {string.Join(' ', run)}]");
+        run.Clear();
+    }
+
+    /// <summary>
+    ///     Returns the text of a page: the texts of its blocks in reading order, separated by blank lines.
+    /// </summary>
+    /// <param name="page">The page layout.</param>
+    /// <param name="mark">Whether hidden text is marked.</param>
+    /// <returns>The text of the page.</returns>
+    private static string GetText(PdfLayoutPage page, bool mark) =>
+        mark
+            ? string.Join("\n\n", page.Blocks.Select(block => GetBlockText(block, true)).Where(text => text.Length > 0))
+            : page.GetText();
 
     /// <summary>
     ///     Writes the issues of a page or of the document as warnings, one line each, followed by the number of
@@ -148,10 +304,11 @@ internal static class TextCommand
     ///     keep their reading order.
     /// </remarks>
     /// <param name="page">The page layout.</param>
+    /// <param name="mark">Whether hidden text is marked.</param>
     /// <returns>The texts of the blocks and decorations, separated by blank lines.</returns>
-    private static string GetTextWithDecorations(PdfLayoutPage page)
+    private static string GetTextWithDecorations(PdfLayoutPage page, bool mark)
     {
-        var texts = page.Blocks.Select(block => (Block: block, Text: block.GetText(null))).ToList();
+        var texts = page.Blocks.Select(block => (Block: block, Text: GetBlockText(block, mark))).ToList();
         var ordered = page.Decorations
             .Select(decoration => decoration.Block)
             .OrderBy(block => block.DisplayBounds.Y)
@@ -159,7 +316,7 @@ internal static class TextCommand
         foreach (var block in ordered)
         {
             var index = texts.FindIndex(entry => entry.Block.DisplayBounds.Y > block.DisplayBounds.Y);
-            texts.Insert(index < 0 ? texts.Count : index, (block, block.GetText(null)));
+            texts.Insert(index < 0 ? texts.Count : index, (block, GetBlockText(block, mark)));
         }
 
         return string.Join("\n\n", texts.Select(entry => entry.Text).Where(text => text.Length > 0));

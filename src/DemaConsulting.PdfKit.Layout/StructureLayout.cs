@@ -308,7 +308,7 @@ internal sealed class StructureLayout
 
         // Artifacts become decorations; the items are numbered in their final order
         var decorations = _settings.HonorArtifacts
-            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, cancellationToken)
+            ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, cancellationToken, _settings.MarkHidden)
             : [];
         PdfLayoutItem.Number(builder.Items);
         return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached);
@@ -674,7 +674,7 @@ internal sealed class StructureLayout
             // Segment the missed letters into blocks as the geometry path does
             var glyphs = Take(letters);
             var blocks = BlockSegmenter.Segment(
-                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words, _cancellationToken), Settings.Lines, _cancellationToken),
+                LineGrouper.Group(WordGrouper.Group(glyphs, Settings.Words, _cancellationToken, Settings.MarkHidden), Settings.Lines, _cancellationToken),
                 Settings.Blocks,
                 _cancellationToken);
 
@@ -737,7 +737,7 @@ internal sealed class StructureLayout
             }
 
             var inContentOrder = glyphs.OrderBy(glyph => glyph.ContentIndex).ToList();
-            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words, _cancellationToken), Settings.Lines, _cancellationToken)
+            return [.. LineGrouper.Group(WordGrouper.Group(inContentOrder, Settings.Words, _cancellationToken, Settings.MarkHidden), Settings.Lines, _cancellationToken)
                 .OrderBy(line => line.Glyphs.Min(glyph => rank[glyph]))
                 .ThenBy(line => line.ContentIndex)];
         }

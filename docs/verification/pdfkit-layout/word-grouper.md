@@ -22,6 +22,7 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Directions, ligatures, combining marks, duplicates, replacement spans, and unmapped letters give the specified text.
 - Every glyph lands in exactly one word, also on hostile input, and shuffled input gives the same words.
 - Invalid options are rejected naming the option.
+- With the split request, a hidden letter never joins a visible word and word hidden state is reported.
 
 ### Test Scenarios
 
@@ -104,3 +105,16 @@ text, null arguments, and a null glyph throw; no glyph gives no word. This scena
 (throws), and with a list that cancels a source at its fifth read (throws); a token that is not cancelled gives the
 words "Some", "words", "to", and "group". This scenario is tested by
 `WordGrouper_Group_CancelledToken_ThrowsOperationCanceled`.
+
+**WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor**: "ab" visible, "cd" hidden (touching), a space,
+and "ef" visible give "ab", "cd", "ef" with the split (the hidden word has the union of its letters' reasons and the
+others none) and "abcd", "ef" without it, where the first word still reports a hidden letter. This scenario is tested
+by `WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor`.
+
+**WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible**: a hidden duplicate of a visible "a" and
+a hidden accent over a visible "e" stay hidden words of their own with the split (four glyphs, two hidden words), and
+join the visible letters without it ("a" and "é"). This scenario is tested by
+`WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible`.
+
+**WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState**: a hidden space between two visible words leaves both
+words visible. This scenario is tested by `WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState`.

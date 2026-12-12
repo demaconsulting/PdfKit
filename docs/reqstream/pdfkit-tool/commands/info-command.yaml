@@ -45,3 +45,19 @@ sections:
                 tests:
                   - InfoCommand_Run_EncryptedDocument_PrintsEncryptionDetails
                   - InfoCommand_Run_PlainDocument_PrintsNoEncryptionDetails
+
+              - id: PdfKitTool-InfoCommand-OptionalContent
+                title: >-
+                  The InfoCommand class shall, for a document with optional content, print after the tagged status the
+                  number of groups and how many are off by default, then one line per group (at most 50, then the
+                  number of the rest) with its name, its default state for viewing, its intent, and its state for
+                  printing, replacing control characters of a name, and print nothing for a document without optional
+                  content.
+                justification: |
+                  Text in a layer that is off is hidden text; users and scripts check which layers a file has before
+                  deciding how to read it. The listing is bounded, and a hostile layer name cannot start another line
+                  or move the cursor.
+                tests:
+                  - InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine
+                  - InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState
+                  - InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames

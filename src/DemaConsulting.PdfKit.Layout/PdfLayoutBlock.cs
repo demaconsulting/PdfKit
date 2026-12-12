@@ -45,6 +45,12 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
         Font = PdfFontStatistics.From(Glyphs);
         Text = GetText(PdfBlockTextOptions.Default);
 
+        // Hidden letters: all letters are counted, the explicit spaces do not decide whether the block is visible
+        HiddenLetterCount = Glyphs.Count(glyph => glyph.IsHidden);
+        HiddenReasons = Glyphs.Aggregate(PdfHiddenReason.None, (reasons, glyph) => reasons | glyph.HiddenReasons);
+        var measured = Glyphs.Where(glyph => !glyph.IsWhitespace).ToList();
+        IsEntirelyHidden = HiddenLetterCount > 0 && (measured.Count == 0 || measured.All(glyph => glyph.IsHidden));
+
         // The line spacing is the median distance between the baselines of consecutive lines
         LineSpacing = lines.Count < 2
             ? null
@@ -66,6 +72,34 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     <see cref="GetText"/> with the default options.
     /// </summary>
     public string Text { get; }
+
+    /// <summary>
+    ///     Gets the number of the block's letters that a reader cannot see (see <see cref="PdfLetter.IsHidden"/>),
+    ///     explicit spaces included.
+    /// </summary>
+    public int HiddenLetterCount { get; }
+
+    /// <summary>
+    ///     Gets the union of the reasons the block's letters are hidden (see <see cref="PdfLetter.HiddenReasons"/>);
+    ///     <see cref="PdfHiddenReason.None"/> when every letter is visible.
+    /// </summary>
+    public PdfHiddenReason HiddenReasons { get; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the block has at least one letter that a reader cannot see.
+    /// </summary>
+    public bool IsHidden => HiddenLetterCount > 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether the block has hidden letters and no visible letter (explicit spaces are
+    ///     ignored): a reader sees nothing of it.
+    /// </summary>
+    /// <remarks>
+    ///     With <see cref="PdfLayoutOptions.HiddenText"/> set to <see cref="PdfHiddenTextHandling.Mark"/>, hidden and
+    ///     visible words on one baseline can still share a block; compare <see cref="IsHidden"/> and this value, or
+    ///     look at <see cref="PdfLayoutWord.IsHidden"/> of the block's words.
+    /// </remarks>
+    public bool IsEntirelyHidden { get; }
 
     /// <summary>
     ///     Gets the font statistics of the block's letters (dominant font name, size, and style).

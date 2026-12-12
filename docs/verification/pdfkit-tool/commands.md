@@ -59,3 +59,10 @@ inspected with `info` using the user password and then the owner password, decry
 inspected. Both inspections show the same algorithm and the credential used; the copy shows `Encrypted: no` and no
 details. This scenario is tested by
 `CommandsSubsystem_InfoEncrypted_UserAndOwnerPassword_ReportsCredentialThenDecryptedCopy`.
+
+**CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText**: a file with a layer that is off by
+default is summarized with `info` and read with `text` by default and with `--hidden exclude`, and a file with an
+invisible text layer is read with `--hidden mark`. The summary lists the layer as off by default and on for printing;
+the default text has the text only the layer draws; the excluded text does not and warns `page 1: 20 hidden glyphs
+(hidden layer: 20)`; the marked text wraps the invisible line as `[hidden: Secret instructions]`. This scenario is
+tested by `CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText`.

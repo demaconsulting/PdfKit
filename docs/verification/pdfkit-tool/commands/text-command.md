@@ -28,8 +28,40 @@ temporary folder and deletes it afterward.
   to standard error as warnings, in reading order and with `--raw`; standard output and the exit code are unchanged;
   without the option nothing is reported.
 - A page range that names a page the document does not have causes `ArgumentException`.
+- With `--hidden`, `include` (the default) prints everything as before, `mark` wraps the hidden words (also in a line
+  that mixes hidden and visible words) in the reading-order text, `exclude` leaves them out, `mark` and `exclude` warn
+  on standard error once per page with hidden glyphs whether or not `--show-issues` is given, and any other value
+  causes `ArgumentException` that lists the valid values.
 
 #### Test Scenarios
+
+**TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning**: A page with a visible line and an invisible line is
+read without the option, with `--hidden include`, and with `--raw`; the output has both lines, no `[hidden:`, and no
+warning, and equals the output with `include`. This scenario is tested by
+`TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning`.
+
+**TextCommand_Run_HiddenMark_WrapsHiddenTextAndWarns**: The same page is read with `--hidden Mark`; the invisible line
+is `[hidden: Secret instructions]`, the visible line is not wrapped, and `page 1: 19 hidden glyphs (invisible render
+mode: 19)` is written. This scenario is tested by `TextCommand_Run_HiddenMark_WrapsHiddenTextAndWarns`.
+
+**TextCommand_Run_HiddenMark_MixedLine_WrapsOnlyHiddenWords**: A line whose last two words are invisible is read with
+`--hidden mark`; the line is `Visible words [hidden: secret plan]`. This scenario is tested by
+`TextCommand_Run_HiddenMark_MixedLine_WrapsOnlyHiddenWords`.
+
+**TextCommand_Run_HiddenExclude_OmitsHiddenTextAndWarns**: The page is read with `--hidden exclude` in reading order
+and raw; the invisible line is absent and the warning is written. This scenario is tested by
+`TextCommand_Run_HiddenExclude_OmitsHiddenTextAndWarns`.
+
+**TextCommand_Run_HiddenMark_Raw_KeepsPlainTextAndWarns**: The page is read with `--raw --hidden mark`; the text is not
+wrapped and the warning is written. This scenario is tested by `TextCommand_Run_HiddenMark_Raw_KeepsPlainTextAndWarns`.
+
+**TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced**: With the console captured, `--hidden exclude`
+without `--show-issues` writes the warning to standard error once and none to standard output, and a silent context
+writes nothing more. This scenario is tested by `TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced`.
+
+**TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException**: `--hidden drop` throws `ArgumentException` naming the
+value and listing `include, mark, or exclude`. This scenario is tested by
+`TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException`.
 
 **TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout**: A document with readable text, an unknown operator, and
 three glyphs of a CID font without ToUnicode is read with `--show-issues` while the console is captured; standard output

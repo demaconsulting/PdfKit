@@ -197,6 +197,7 @@ internal static partial class HeaderFooterDetector
     /// <param name="wordOptions">The word options; must not be null and must be valid.</param>
     /// <param name="lineOptions">The line options; must not be null and must be valid.</param>
     /// <param name="cancellationToken">The token that cancels the grouping; polled before each artifact sequence.</param>
+    /// <param name="splitHidden">Whether words are split where the hidden state of the glyphs changes (see <see cref="WordGrouper.Group"/>).</param>
     /// <returns>The artifact decorations, in artifact sequence order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
@@ -205,7 +206,8 @@ internal static partial class HeaderFooterDetector
         IReadOnlyList<LayoutGlyph> glyphs,
         PdfWordOptions wordOptions,
         PdfLineOptions lineOptions,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool splitHidden = false)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(wordOptions);
@@ -221,7 +223,7 @@ internal static partial class HeaderFooterDetector
         foreach (var sequence in glyphs.Where(glyph => glyph.IsArtifact).GroupBy(glyph => glyph.ArtifactSequence!.Value).OrderBy(group => group.Key))
         {
             var members = sequence.ToList();
-            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions, cancellationToken), lineOptions, cancellationToken);
+            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions, cancellationToken, splitHidden), lineOptions, cancellationToken);
             var block = new PdfLayoutBlock(lines);
             var kind = members[0].ArtifactSubtype switch
             {

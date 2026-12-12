@@ -50,4 +50,16 @@ internal sealed record LayoutSettings
     ///     Gets the largest number of letters of one page that are analyzed, in content order; at least 1.
     /// </summary>
     public int MaxLetters { get; init; } = 250_000;
+
+    /// <summary>
+    ///     Gets how hidden letters are handled: the effective handling after the layout options and the text options
+    ///     are combined (see <see cref="PdfLayoutOptions.HiddenText"/>).
+    /// </summary>
+    public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
+
+    /// <summary>
+    ///     Gets a value indicating whether words are split where the hidden state of the letters changes, so that
+    ///     every word is hidden or visible as a whole: true only for <see cref="PdfHiddenTextHandling.Mark"/>.
+    /// </summary>
+    public bool MarkHidden => HiddenText == PdfHiddenTextHandling.Mark;
 }

@@ -229,23 +229,60 @@ internal static class CommandTestSupport
         ];
 
         // Write the objects, then a classic cross-reference table of their offsets
-        var file = new System.Text.StringBuilder("%PDF-1.7\n");
-        var offsets = new List<int>();
-        for (var index = 0; index < objects.Length; index++)
+        return BuildRawPdf(objects);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with a visible line and, far below it, a line drawn in the invisible render
+    ///     mode (the text layer of an OCR scan, or an injected instruction).
+    /// </summary>
+    /// <param name="content">The content stream, or <see langword="null"/> for the visible and the invisible line; font <c>/F1</c> is Helvetica.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateHiddenTextDocument(string? content = null)
+    {
+        content ??= "BT /F1 12 Tf 72 700 Td (Visible words) Tj 3 Tr 0 -80 Td (Secret instructions) Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with optional content: a layer that is on, a layer that is off by default
+    ///     (but on for printing) holding a line of text, and further layers that are on.
+    /// </summary>
+    /// <param name="groupCount">The number of layers; at least 2.</param>
+    /// <param name="hiddenLayerName">The name of the layer that is off by default.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateOptionalContentDocument(int groupCount = 2, string hiddenLayerName = "Hidden layer")
+    {
+        const string Content =
+            "/OC /MC0 BDC BT /F1 12 Tf 72 700 Td (Shown in layer) Tj ET EMC " +
+            "/OC /MC1 BDC BT /F1 12 Tf 72 600 Td (Only in hidden layer) Tj ET EMC";
+        var objects = new List<string>
         {
-            offsets.Add(file.Length);
-            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{index + 1} 0 obj\n{objects[index]}\nendobj\n");
+            "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [GROUPS] /D << /OFF [7 0 R] " +
+            "/AS [ << /Event /Print /Category [/Print] /OCGs [7 0 R] >> ] >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /MC0 6 0 R /MC1 7 0 R >> >> >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /OCG /Name (Visible layer) >>",
+            $"<< /Type /OCG /Name ({hiddenLayerName}) /Usage << /Print << /PrintState /ON >> >> >>",
+        };
+        for (var number = 3; number <= groupCount; number++)
+        {
+            objects.Add($"<< /Type /OCG /Name (Extra layer {number}) >>");
         }
 
-        var xref = file.Length;
-        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
-        foreach (var offset in offsets)
-        {
-            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
-        }
-
-        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
-        return System.Text.Encoding.Latin1.GetBytes(file.ToString());
+        // The catalog lists the layers: objects 6 and 7, then the extra ones from object 8
+        var references = string.Join(' ', Enumerable.Range(6, groupCount).Select(number => $"{number} 0 R"));
+        objects[0] = objects[0].Replace("GROUPS", references, StringComparison.Ordinal);
+        return BuildRawPdf([.. objects]);
     }
 
     /// <summary>
@@ -390,4 +427,30 @@ internal static class CommandTestSupport
     /// <param name="text">The text.</param>
     private static void DrawLine(PdfContentBuilder content, double x, double y, string text) =>
         content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(x, y).ShowText(text).EndText();
+
+    /// <summary>
+    ///     Writes objects in PDF syntax, numbered from 1, with a classic cross-reference table; object 1 is the catalog.
+    /// </summary>
+    /// <param name="objects">The bodies of the objects.</param>
+    /// <returns>The bytes of the document.</returns>
+    private static byte[] BuildRawPdf(string[] objects)
+    {
+        var file = new System.Text.StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        for (var index = 0; index < objects.Length; index++)
+        {
+            offsets.Add(file.Length);
+            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{index + 1} 0 obj\n{objects[index]}\nendobj\n");
+        }
+
+        var xref = file.Length;
+        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+        {
+            file.Append(System.Globalization.CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
+        }
+
+        file.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return System.Text.Encoding.Latin1.GetBytes(file.ToString());
+    }
 }

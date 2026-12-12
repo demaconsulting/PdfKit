@@ -25,6 +25,13 @@ public class PdfLayoutAnalyzerTests
     private const double Leading = 12.0;
 
     /// <summary>
+    ///     The content of a scanned-document look-alike: a visible line and, far below, a line drawn in the invisible
+    ///     render mode (the text layer of an OCR scan, or an injected instruction).
+    /// </summary>
+    private const string InvisibleLayerContent =
+        "BT /F1 10 Tf 72 700 Td (Visible words) Tj 3 Tr 0 -80 Td (Secret instructions) Tj ET";
+
+    /// <summary>
     ///     The texts of the pages of the page selection test, different enough not to repeat as headers.
     /// </summary>
     private static readonly string[] Texts = ["Alpha section text", "Beta paragraph here", "Gamma closing words"];
@@ -346,6 +353,234 @@ public class PdfLayoutAnalyzerTests
         Assert.Same(PdfFigureOptions.Default, options.Figures);
         Assert.Same(PdfReadingOrderOptions.Default, options.ReadingOrder);
         Assert.Same(PdfHeaderFooterOptions.Default, options.HeadersFooters);
+        Assert.Equal(PdfHiddenTextHandling.Include, options.HiddenText);
+        Assert.Null(options.OptionalContent);
+    }
+
+    /// <summary>
+    ///     Proves that by default hidden text is laid out exactly as before (no new issue, no marks that change the
+    ///     result) while the page and the document count the hidden glyphs with their reason, and that the hidden
+    ///     block reports itself as hidden.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+
+        // Act: analyze with the default options and with Include given explicitly
+        var layout = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken);
+        var explicitInclude = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Include }, TestContext.Current.CancellationToken);
+
+        // Assert: both lines are in the text, as in 0.1.0-beta.1, and there is no hidden-text issue
+        var page = Assert.Single(layout.Pages);
+        Assert.Equal("Visible words\n\nSecret instructions", page.GetText());
+        Assert.DoesNotContain(layout.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal(page.GetText(), explicitInclude.Pages[0].GetText());
+        Assert.Equal(page.Issues, explicitInclude.Pages[0].Issues);
+
+        // Assert: the glyphs are counted on the page and the document with their reason, and the blocks say which is hidden
+        Assert.Equal((19, 19), (page.HiddenGlyphCount, layout.HiddenGlyphCount));
+        Assert.Equal(19, page.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Single(page.HiddenGlyphReasonCounts);
+        Assert.Equal([false, true], page.Blocks.Select(block => block.IsHidden));
+        Assert.Equal([false, true], page.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal([0, 19], page.Blocks.Select(block => block.HiddenLetterCount));
+        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], page.Blocks.Select(block => block.HiddenReasons));
+        Assert.Equal([false, true], page.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden).Distinct());
+    }
+
+    /// <summary>
+    ///     Proves that Mark keeps the hidden text, flags its words, and adds one issue worded for an OCR layer with
+    ///     the glyph count, and that Exclude removes the text from the layout while still counting it and saying so.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+
+        // Act: analyze with Mark and with Exclude
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: Mark keeps both blocks, the second one entirely hidden, and every word is hidden or visible as a whole
+        var markedPage = Assert.Single(marked.Pages);
+        Assert.Equal(["Visible words", "Secret instructions"], markedPage.Blocks.Select(block => block.Text));
+        Assert.Equal([false, true], markedPage.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal(["Visible", "words", "Secret", "instructions"], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.Text));
+        Assert.Equal([false, false, true, true], markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Select(word => word.IsHidden));
+        Assert.All(markedPage.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).Where(word => word.IsHidden), word => Assert.Equal(PdfHiddenReason.InvisibleRenderMode, word.HiddenReasons));
+
+        // Assert: the issue names the page and the number of invisible characters and the likely cause, with the count
+        var issue = Assert.Single(markedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
+        Assert.Equal((PdfExtractionIssueSeverity.Warning, 19, 0), (issue.Severity, issue.Count, issue.PageIndex));
+        Assert.Contains(marked.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+
+        // Assert: Exclude lays out the visible text only, still counts the hidden glyphs, and the issue says they were excluded
+        var excludedPage = Assert.Single(excluded.Pages);
+        Assert.Equal("Visible words", excludedPage.GetText());
+        Assert.Equal((19, 19), (excludedPage.HiddenGlyphCount, excluded.HiddenGlyphCount));
+        Assert.All(excludedPage.Blocks, block => Assert.False(block.IsHidden));
+        var excludedIssue = Assert.Single(excludedPage.Issues, entry => entry.Kind == PdfExtractionIssueKind.HiddenText);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer); they were excluded", excludedIssue.Message);
+    }
+
+    /// <summary>
+    ///     Proves that hidden text is handled on the structure path too: the page is laid out from its tags, the
+    ///     marked block is entirely hidden, the issue and counts of the extraction reach the layout page, and Exclude
+    ///     removes the hidden element's text, including when the caller supplies the content options.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded()
+    {
+        // Arrange: a tagged page whose second paragraph is drawn in the invisible render mode
+        using var document = RawPdfFile.OpenText(
+            "/P << /MCID 0 >> BDC BT /F1 10 Tf 72 700 Td (Visible words) Tj ET EMC " +
+            "/P << /MCID 1 >> BDC BT 3 Tr /F1 10 Tf 72 640 Td (Secret instructions) Tj ET EMC",
+            catalogEntries: "/StructTreeRoot 6 0 R /MarkInfo << /Marked true >>",
+            objects: new Dictionary<int, string>
+            {
+                [6] = "<< /Type /StructTreeRoot /K [7 0 R 8 0 R] >>",
+                [7] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 0 >>",
+                [8] = "<< /Type /StructElem /S /P /P 6 0 R /Pg 3 0 R /K 1 >>",
+            });
+        var supplied = new PdfLogicalReadingOptions { Content = new PdfStructureContentOptions() };
+
+        // Act: analyze with Include, Mark, Exclude, and Exclude with caller-supplied content options
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var marked = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken).Pages[0];
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+        var excludedSupplied = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude, Reading = supplied }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: by default both paragraphs are read, counted, and not reported
+        Assert.Equal((PdfLayoutSource.Structure, "Visible words\n\nSecret instructions", 19), (included.Source, included.GetText(), included.HiddenGlyphCount));
+        Assert.DoesNotContain(included.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+
+        // Assert: Mark flags the second paragraph's block and reports the issue
+        Assert.Equal(PdfLayoutSource.Structure, marked.Source);
+        Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
+        Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReason.InvisibleRenderMode]);
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message);
+
+        // Assert: Exclude removes the text, with and without caller-supplied content options
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
+        Assert.Equal(("Visible words", 19), (excludedSupplied.GetText(), excludedSupplied.HiddenGlyphCount));
+        Assert.Contains("they were excluded", Assert.Single(excludedSupplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that the optional content context of the layout options decides which layers are hidden on both the
+    ///     text and the counts: a layer that is off by default is hidden text, and an alternate configuration that
+    ///     turns it on makes the text visible.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext()
+    {
+        // Arrange: a layer that is off in the default configuration and on in an alternate one, with text in the layer
+        using var document = RawPdfFile.Open(
+            "/OC /MC0 BDC BT /F1 10 Tf 72 700 Td (Layer text) Tj ET EMC BT /F1 10 Tf 72 600 Td (Normal text) Tj ET",
+            "/Font << /F1 5 0 R >> /Properties << /MC0 6 0 R >>",
+            new Dictionary<int, string> { [5] = RawPdfFile.Helvetica, [6] = "<< /Type /OCG /Name (Layer) >>" },
+            "/OCProperties << /OCGs [6 0 R] /D << /BaseState /ON /OFF [6 0 R] >> /Configs [ << /Name (All on) /BaseState /ON >> ] >>");
+        var allOn = new PdfOptionalContentContext { Configuration = document.OptionalContent!.AlternateConfigurations[0] };
+
+        // Act: analyze with the defaults, excluding hidden text, and excluding hidden text under the alternate configuration
+        var included = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+        var excluded = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+        var visibleLayer = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude, OptionalContent = allOn }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the layer is read by default but counted as hidden with its reason
+        Assert.Equal(("Layer text\n\nNormal text", 10), (included.GetText(), included.HiddenGlyphCount));
+        Assert.Equal(10, included.HiddenGlyphReasonCounts[PdfHiddenReason.OptionalContentHidden]);
+
+        // Assert: excluded, only the normal text remains; with the layer on, nothing is hidden
+        Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.HiddenGlyphCount));
+        Assert.Equal(("Layer text\n\nNormal text", 0), (visibleLayer.GetText(), visibleLayer.HiddenGlyphCount));
+        Assert.DoesNotContain(visibleLayer.Issues, issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+    }
+
+    /// <summary>
+    ///     Proves that the layout's hidden text handling overrides the one of the text options, that a text option's
+    ///     own handling is honored when the layout asks for none, and that an undefined handling is rejected.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate()
+    {
+        // Arrange: a page with a visible and an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+        var textExcludes = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude };
+        var textMarks = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark };
+
+        // Act: the text options alone, the layout over text options that include, and the layout over text options that exclude
+        var byText = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textExcludes }, TestContext.Current.CancellationToken).Pages[0];
+        var layoutWins = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = textMarks, HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the text option excludes by itself, and an Exclude of the layout beats a Mark of the text options
+        Assert.Equal("Visible words", byText.GetText());
+        Assert.Equal("Visible words", layoutWins.GetText());
+
+        // Assert: an undefined handling is an option error naming the option
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = (PdfHiddenTextHandling)99 }, TestContext.Current.CancellationToken));
+        Assert.Equal(nameof(PdfLayoutOptions.HiddenText), error.ParamName);
+    }
+
+    /// <summary>
+    ///     Proves that letters a caller extracted are counted for hidden text, kept by Include and Mark (Mark adding
+    ///     the issue and flagging the words), and left out by Exclude with the issue saying so.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded()
+    {
+        // Arrange: the letters of a page with an invisible line
+        using var document = RawPdfFile.OpenText(InvisibleLayerContent);
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze the letters with each handling
+        var included = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var marked = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: Include keeps everything, counts the hidden letters, and adds no issue
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (included.GetText(), included.HiddenGlyphCount));
+        Assert.Empty(included.Issues);
+
+        // Assert: Mark keeps everything, flags the hidden block, and reports the issue worded as the extraction's
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (marked.GetText(), marked.HiddenGlyphCount));
+        Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
+        var issue = Assert.Single(marked.Issues);
+        Assert.Equal((PdfExtractionIssueKind.HiddenText, 19, 0), (issue.Kind, issue.Count, issue.PageIndex));
+        Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", issue.Message);
+        Assert.Equal("Mark", issue.Context["handling"]);
+
+        // Assert: Exclude leaves the hidden letters out, still counts them, and says they were excluded
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
+        var excludedIssue = Assert.Single(excluded.Issues);
+        Assert.EndsWith("; they were excluded", excludedIssue.Message, StringComparison.Ordinal);
+        Assert.Equal("Exclude", excludedIssue.Context["handling"]);
+    }
+
+    /// <summary>
+    ///     Proves that the wording of the hidden-text issue names the reasons instead of an OCR layer when the
+    ///     invisible render mode is not at least half of the letters seen, and uses the singular for one character.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage()
+    {
+        // Arrange: a long visible line followed by a single letter in the invisible render mode
+        using var document = RawPdfFile.OpenText("BT /F1 10 Tf 72 700 Td (Plenty of visible text) Tj 3 Tr (x) Tj ET");
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze with Mark
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+
+        // Assert: the message lists the reason and uses the singular
+        var issue = Assert.Single(layout.Issues);
+        Assert.Equal("page 1 contains 1 hidden character (invisible render mode: 1)", issue.Message);
     }
 
     /// <summary>

@@ -46,6 +46,8 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
 - `merge` and `pages` carry the bookmarks, form fields, and tag structure of the pages with the pages and leave a
   kind of feature out when its flag is given.
 - A failed command prints one `Error:` line and exits with code 1.
+- `text --hidden` keeps, marks, or excludes hidden text and warns per page for `mark` and `exclude`; `info` lists the
+  layers of a file that has some.
 
 ## Test Scenarios
 
@@ -164,6 +166,18 @@ a file with an unknown operator and three glyphs without Unicode text. The exit 
 the option has the separator, the text, `page 1: [Warning] ContentOperation:`, and
 `page 1: 3 glyphs had no Unicode mapping`; the output without it has no warning. This scenario is tested by
 `PdfKitTool_TextCommand_ShowIssues_ReportsMalformedPage`.
+
+**PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText**: `text hidden.pdf` is run on a file with a
+visible line and an invisible text layer line by default, with `--hidden mark`, `--hidden exclude`, and `--hidden drop`.
+The default output has both lines and no warning; `mark` has `[hidden: Secret instructions]` and the warning
+`page 1: 19 hidden glyphs (invisible render mode: 19)`; `exclude` has no trace of the hidden line and the warning;
+`drop` exits with code 1 and names the valid values. This scenario is tested by
+`PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText`.
+
+**PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary**: `info` is run on a file with a layer that is off by
+default and on a file without layers; the first output has `Optional content: 2 groups (1 off by default)` and the line
+of the hidden layer with its print state, the second no optional content line. This scenario is tested by
+`PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary`.
 
 **PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by

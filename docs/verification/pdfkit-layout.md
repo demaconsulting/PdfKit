@@ -53,6 +53,9 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
   count, and every truncated page has an issue that names the limit.
 - A cancelled token, given before or during the analysis, stops it with `OperationCanceledException` and no result, and
   the document analyzes normally afterwards.
+- Text a reader cannot see is read as before by default, and with the hidden text option is marked (with words and
+  blocks flagged) or left out, counted per page and document, and reported by one issue per page when marked or left
+  out.
 
 ## Test Scenarios
 
@@ -212,6 +215,15 @@ issues of the two passes keeps a later defect once. This scenario is tested by
 Three pages with more letters than a limit of 5, requested as pages 2, 0, and 1, are laid out in that order, and the
 document's limit issues are in the order of pages 0, 1, and 2. This scenario is tested by
 `PdfKitLayout_Diagnostics_RequestedPageOrder_IssuesInPageIndexOrder`.
+
+### Hidden Text: OCR Text Layer
+
+A hand-written page with a visible heading and a two-line text layer drawn in the invisible render mode (46 glyphs) is
+analyzed with each hidden text handling. By default all the text is read, the page and document count 46 hidden
+glyphs, and no issue is reported. With `Mark` the page's blocks are flagged (the visible heading is not hidden, the
+others are entirely hidden), and one issue says "page 1 contains 46 invisible characters (likely an OCR text layer)"
+with the count. With `Exclude` the page text is the heading alone and the 46 glyphs are still counted. This scenario is
+tested by `PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded`.
 
 ### Cancellation: Analyze Honored
 

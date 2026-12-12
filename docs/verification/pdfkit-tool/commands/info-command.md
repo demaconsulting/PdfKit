@@ -28,8 +28,23 @@ temporary folder and deletes it afterward.
 - An encrypted document lists its security handler, algorithm and key length, crypt filters, metadata flag,
   permissions with the raw value, and the credential that opened it, below the `Encrypted: yes` line; a document that is
   not encrypted has no such lines.
+- A document with optional content lists the number of layers and how many are off by default and, for each of at most
+  50 layers, its default view state, intent, and print state, with control characters of a name replaced; a document
+  without optional content has no such lines.
 
 #### Test Scenarios
+
+**InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine**: a plain document is summarized; the output has no
+`Optional content` line. This scenario is tested by `InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine`.
+
+**InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState**: a document with a layer that is on and a
+layer that is off for viewing and on for printing is summarized; the output has `Optional content: 2 groups (1 off by
+default)` and the two layer lines with their states, between the `Tagged:` and `Signatures:` lines. This scenario is
+tested by `InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState`.
+
+**InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames**: a document with sixty layers, one named with
+a line feed, is summarized; fifty layer lines and `... and 10 more` are written and the name is on one line. This
+scenario is tested by `InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames`.
 
 **InfoCommand_Run_PlainDocument_PrintsSummary**: A two-page document with a title is summarized;
 the exit code is 0 and the output has the file path, the PDF version, `Pages: 2`, one collapsed

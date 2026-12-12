@@ -56,6 +56,68 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that a document without optional content prints no optional content line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about layers
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Optional content", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the optional content summary counts the layers and the ones that are off by default, and lists
+    ///     each layer with its state for viewing and for printing.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState()
+    {
+        // Arrange: a document with a layer that is on and a layer that is off for viewing and on for printing
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("layers.pdf", CreateOptionalContentDocument());
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the summary and one line per layer, between the tagged and signature lines
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Optional content: 2 groups (1 off by default)", output, StringComparison.Ordinal);
+        Assert.Contains("  Visible layer (on by default; intent View; print ON)", output, StringComparison.Ordinal);
+        Assert.Contains("  Hidden layer (off by default; intent View; print ON)", output, StringComparison.Ordinal);
+        Assert.True(output.IndexOf("Tagged:", StringComparison.Ordinal) < output.IndexOf("Optional content:", StringComparison.Ordinal));
+        Assert.True(output.IndexOf("Optional content:", StringComparison.Ordinal) < output.IndexOf("Signatures:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that at most fifty layers are listed, that the rest are counted, and that control characters of a layer
+    ///     name cannot start another line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames()
+    {
+        // Arrange: sixty layers, one of them named with a line feed
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("many.pdf", CreateOptionalContentDocument(60, "Evil\\nname"));
+
+        // Act: run the command
+        var (output, _) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: fifty lines of layers, the remaining ten counted, and the name on one line
+        Assert.Contains("Optional content: 60 groups (1 off by default)", output, StringComparison.Ordinal);
+        Assert.Equal(50, output.Split('\n').Count(line => line.StartsWith("  ", StringComparison.Ordinal) && line.Contains("by default;", StringComparison.Ordinal)));
+        Assert.Contains("  ... and 10 more", output, StringComparison.Ordinal);
+        Assert.Contains("  Evil name (off by default; intent View; print ON)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that pages of different sizes and rotations get one line per size.
     /// </summary>
     [Fact]

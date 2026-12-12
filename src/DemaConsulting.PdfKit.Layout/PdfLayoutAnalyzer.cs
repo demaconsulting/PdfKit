@@ -186,14 +186,15 @@ public static class PdfLayoutAnalyzer
                 continue;
             }
 
-            var text = PdfTextExtractor.Extract(page, options.Text, cancellationToken);
-            var (images, imageIssues) = settings.IncludeImages ? ExtractImages(page, cancellationToken) : ([], []);
+            var text = PdfTextExtractor.Extract(page, options.EffectiveText(options.Text), cancellationToken);
+            var (images, imageIssues) = settings.IncludeImages ? ExtractImages(page, options, cancellationToken) : ([], []);
             geometric.Add((slot, PrepareGeometry(
                 page,
                 text.Letters,
                 text.IsTruncated,
                 LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
                 text.UnmappedGlyphCount,
+                (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts),
                 images,
                 settings,
                 logical.Page?.Coverage,
@@ -277,7 +278,11 @@ public static class PdfLayoutAnalyzer
     ///     unmapped (<see cref="PdfLayoutPage.UnmappedGlyphCount"/>) when it has no Unicode text
     ///     (<see cref="PdfLetter.HasUnicode"/>) and no replacement text that
     ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/> (the default
-    ///     applies it) supplies.
+    ///     applies it) supplies. Hidden letters (see <see cref="PdfLayoutOptions.HiddenText"/>) are counted from the
+    ///     letters given in <see cref="PdfLayoutPage.HiddenGlyphCount"/>; with
+    ///     <see cref="PdfHiddenTextHandling.Exclude"/> they are left out of the layout, and with
+    ///     <see cref="PdfHiddenTextHandling.Mark"/> or <see cref="PdfHiddenTextHandling.Exclude"/> the page gets a
+    ///     <see cref="PdfExtractionIssueKind.HiddenText"/> issue when it has any.
     /// </remarks>
     /// <param name="page">The page the letters come from; must not be null.</param>
     /// <param name="letters">The letters in content order (as <see cref="PdfTextExtractor"/> gives them); must not be null or hold null.</param>
@@ -333,11 +338,20 @@ public static class PdfLayoutAnalyzer
         }
 
         // The geometry path for one page, with no other page to compare with
-        var settings = (options ?? PdfLayoutOptions.Default).Validate();
+        var effective = options ?? PdfLayoutOptions.Default;
+        var settings = effective.Validate();
         cancellationToken.ThrowIfCancellationRequested();
         var applyActualText = (options?.Text ?? PdfTextExtractionOptions.Default).ApplyActualText;
-        var (unmapped, issues) = LayoutIssues.Unmapped(letters, applyActualText, page.Index);
-        var prepared = PrepareGeometry(page, letters, false, issues, unmapped, settings.IncludeImages ? images ?? [] : [], settings, null, cancellationToken);
+
+        // Hidden letters are counted from the letters given, and left out when asked for
+        var hidden = LayoutIssues.CountHidden(letters);
+        var excluded = settings.HiddenText == PdfHiddenTextHandling.Exclude && hidden.Count > 0;
+        var analyzed = excluded ? [.. letters.Where(letter => !letter.IsHidden)] : letters;
+        var (unmapped, unmappedIssues) = LayoutIssues.Unmapped(analyzed, applyActualText, page.Index);
+        var issues = settings.HiddenText != PdfHiddenTextHandling.Include && hidden.Count > 0
+            ? [.. unmappedIssues, LayoutIssues.HiddenText(page.Index, hidden.Count, hidden.Reasons, letters.Count, excluded)]
+            : unmappedIssues;
+        var prepared = PrepareGeometry(page, analyzed, false, issues, unmapped, hidden, settings.IncludeImages ? images ?? [] : [], settings, null, cancellationToken);
         return FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
     }
 
@@ -380,11 +394,15 @@ public static class PdfLayoutAnalyzer
     /// <returns>The logical reading options.</returns>
     private static PdfLogicalReadingOptions ReadingOptions(PdfLayoutOptions options)
     {
+        // The hidden text handling and the optional content context reach the content options the caller supplied too
         var reading = options.Reading ?? PdfLogicalReadingOptions.Default;
+        var content = reading.Content is { } supplied
+            ? supplied with { Text = options.EffectiveText(supplied.Text), Images = options.EffectiveImages(supplied.Images) }
+            : new PdfStructureContentOptions { Text = options.EffectiveText(options.Text), Images = options.EffectiveImages(null) };
         return reading with
         {
             IncludeArtifacts = true,
-            Content = reading.Content ?? new PdfStructureContentOptions { Text = options.Text },
+            Content = content,
         };
     }
 
@@ -497,12 +515,15 @@ public static class PdfLayoutAnalyzer
     ///     Lists the images of a page with the issues the image pass found.
     /// </summary>
     /// <param name="page">The page.</param>
+    /// <param name="options">The layout options, whose optional content context is applied.</param>
     /// <param name="cancellationToken">The token that cancels the listing.</param>
     /// <returns>The images and the image pass's issues.</returns>
-    private static (IReadOnlyList<PdfPageImage> Images, IReadOnlyList<PdfExtractionIssue> Issues) ExtractImages(PdfPage page, CancellationToken cancellationToken)
+    private static (IReadOnlyList<PdfPageImage> Images, IReadOnlyList<PdfExtractionIssue> Issues) ExtractImages(PdfPage page, PdfLayoutOptions options, CancellationToken cancellationToken)
     {
-        var extractor = new PdfImageExtractor(page);
-        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var imageOptions = options.EffectiveImages(null);
+        var extractor = new PdfImageExtractor(page, imageOptions);
+        var interpreterOptions = imageOptions?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
+        new PdfContentInterpreter(extractor, interpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
         return (extractor.GetResult(), extractor.Issues);
     }
 
@@ -554,6 +575,8 @@ public static class PdfLayoutAnalyzer
             IsReadingOrderApproximate = result.IsReadingOrderApproximate,
             Issues = issues,
             UnmappedGlyphCount = logical.UnmappedGlyphCount,
+            HiddenGlyphCount = logical.HiddenGlyphCount,
+            HiddenGlyphReasonCounts = logical.HiddenGlyphReasonCounts,
         };
     }
 
@@ -566,6 +589,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="textTruncated">Whether the text extraction was cut short.</param>
     /// <param name="issues">The issues of the page's extraction, or what the letters show when nothing was extracted.</param>
     /// <param name="unmappedGlyphCount">The number of letters without Unicode text.</param>
+    /// <param name="hidden">The number of hidden letters of the page and the count per single reason.</param>
     /// <param name="images">The images of the page.</param>
     /// <param name="settings">The settings of the analysis.</param>
     /// <param name="coverage">The structure coverage of the page, or null.</param>
@@ -577,6 +601,7 @@ public static class PdfLayoutAnalyzer
         bool textTruncated,
         IReadOnlyList<PdfExtractionIssue> issues,
         int unmappedGlyphCount,
+        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) hidden,
         IReadOnlyList<PdfPageImage> images,
         LayoutSettings settings,
         PdfStructureCoverage? coverage,
@@ -595,7 +620,7 @@ public static class PdfLayoutAnalyzer
         // Words, lines, and blocks
         var words = WordGrouper.Group(body, settings.Words, cancellationToken);
         var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
-        return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached, coverage, pageIssues, unmappedGlyphCount);
+        return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons);
     }
 
     /// <summary>
@@ -632,6 +657,8 @@ public static class PdfLayoutAnalyzer
             IsReadingOrderApproximate = isApproximate,
             Issues = isApproximate ? [.. prepared.Issues, LayoutIssues.GraphLimit(settings.ReadingOrder.MaxGraphItems, page.Index)] : prepared.Issues,
             UnmappedGlyphCount = prepared.UnmappedGlyphCount,
+            HiddenGlyphCount = prepared.HiddenGlyphCount,
+            HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
         };
     }
 
@@ -655,6 +682,8 @@ public static class PdfLayoutAnalyzer
     /// <param name="Coverage">The structure coverage of the page, or null.</param>
     /// <param name="Issues">The issues of the page so far: the extraction's, and the letter limit.</param>
     /// <param name="UnmappedGlyphCount">The number of the page's letters without Unicode text.</param>
+    /// <param name="HiddenGlyphCount">The number of the page's hidden letters.</param>
+    /// <param name="HiddenGlyphReasonCounts">The number of hidden letters per single reason.</param>
     private sealed record GeometryPage(
         PdfPage Page,
         IReadOnlyList<LayoutGlyph> Glyphs,
@@ -664,5 +693,7 @@ public static class PdfLayoutAnalyzer
         bool IsTruncated,
         PdfStructureCoverage? Coverage,
         IReadOnlyList<PdfExtractionIssue> Issues,
-        int UnmappedGlyphCount);
+        int UnmappedGlyphCount,
+        int HiddenGlyphCount,
+        IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts);
 }

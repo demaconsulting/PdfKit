@@ -65,23 +65,24 @@ The system exposes the following public API to external consumers (namespace `De
   `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
   the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
-  `MaxLettersPerPage`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
-  `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`,
-  `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`,
-  `Dehyphenate`)
+  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, and the step options `Words`, `Lines`, `Blocks`, `Figures`,
+  `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`,
+  `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions`
+  (`LineBreaks`, `Dehyphenate`); the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
+  `PdfOptionalContentContext` belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `GetText`),
-  `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`,
-  `Coverage`, `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `GetText`),
-  with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
-  (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`,
-  `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
-  (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`), `PdfLayoutFigure` (`Image`,
-  `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`,
-  `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
-  `IsBold`, `IsItalic`), `PdfFontStatistics`, `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration`
-  (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`,
-  `Margin`, `Artifact`)
+  `UnmappedGlyphCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`,
+  `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
+  `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
+  `GetText`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`,
+  `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `StructureType`,
+  `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
+  `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
+  `IsEntirelyHidden`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`,
+  `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`,
+  `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsHidden`, `HiddenReasons`), `PdfFontStatistics`,
+  `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`),
+  and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
@@ -131,7 +132,9 @@ throw. These are design measures within the library, not segregated items.
 6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
 7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered
 8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
-   pass's limit issues not already reported, then the layout's own limits), and its unmapped glyph count
+   pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
+   With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
+   `Mark` the word grouping splits at hidden/visible boundaries
 
 **Structure path (per page whose structure is usable, `StructureLayout`):**
 

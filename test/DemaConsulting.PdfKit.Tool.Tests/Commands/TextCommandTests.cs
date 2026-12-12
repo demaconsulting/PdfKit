@@ -246,6 +246,179 @@ public class TextCommandTests
     }
 
     /// <summary>
+    ///     Test that without the hidden option the text a reader cannot see is printed as before, with no warning, in
+    ///     reading order and raw, and that the value include does the same.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: run the command without the option, with include, and raw
+        var (plain, plainExit) = Run(folder, TextCommand.Run, path);
+        var (included, includedExit) = Run(folder, TextCommand.Run, path, "--hidden", "include");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw");
+
+        // Assert: all the text is printed, unmarked, and nothing is warned about
+        Assert.Equal((0, 0, 0), (plainExit, includedExit, rawExit));
+        Assert.Equal(plain, included);
+        foreach (var output in new[] { plain, raw })
+        {
+            Assert.Contains("Visible words", output, StringComparison.Ordinal);
+            Assert.Contains("Secret instructions", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("[hidden:", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("hidden glyph", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the mark option wraps the text a reader cannot see in the reading-order text, keeps the visible
+    ///     text as it is, and warns about the page with the reason and the count.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenMark_WrapsHiddenTextAndWarns()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: run the command with mark (the value is not case sensitive)
+        var (output, exitCode) = Run(folder, TextCommand.Run, path, "--hidden", "Mark");
+
+        // Assert: the hidden block is marked, the visible one is not, and the page is warned about
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Visible words", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[hidden: Visible", output, StringComparison.Ordinal);
+        Assert.Contains("[hidden: Secret instructions]", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the mark option wraps only the hidden words of a line that mixes visible and hidden words, so no
+    ///     hidden word reads as visible text.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenMark_MixedLine_WrapsOnlyHiddenWords()
+    {
+        // Arrange: one line whose last two words are drawn in the invisible render mode
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("mixed.pdf", CreateHiddenTextDocument("BT /F1 12 Tf 72 700 Td (Visible words) Tj ( ) Tj 3 Tr (secret plan) Tj ET"));
+
+        // Act: run the command with mark
+        var (output, _) = Run(folder, TextCommand.Run, path, "--hidden", "mark");
+
+        // Assert: the visible words are plain and the hidden run is wrapped once
+        Assert.Contains("Visible words [hidden: secret plan]", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the exclude option leaves the text a reader cannot see out of the output, in reading order and
+    ///     raw, and still warns about the page.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenExclude_OmitsHiddenTextAndWarns()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: run the command with exclude, in reading order and raw
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path, "--hidden", "exclude");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw", "--hidden", "exclude");
+
+        // Assert: only the visible text is printed, and the page is warned about
+        Assert.Equal((0, 0), (readingExit, rawExit));
+        foreach (var output in new[] { reading, raw })
+        {
+            Assert.Contains("Visible words", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Secret", output, StringComparison.Ordinal);
+            Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the raw option with mark keeps the plain text and only adds the warning.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenMark_Raw_KeepsPlainTextAndWarns()
+    {
+        // Arrange: a page with a visible line and an invisible line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: run the command with --raw and mark
+        var (output, _) = Run(folder, TextCommand.Run, path, "--raw", "--hidden", "mark");
+
+        // Assert: the text is not wrapped, and the page is warned about
+        Assert.Contains("Secret instructions", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[hidden:", output, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the hidden-text warning goes to stderr whatever the show-issues option says, that stdout holds the
+    ///     text alone, and that the silent option suppresses the warning.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced()
+    {
+        // Arrange: a page with an invisible line, and the console captured
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("hidden.pdf", CreateHiddenTextDocument());
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        try
+        {
+            using var outWriter = new StringWriter();
+            using var errorWriter = new StringWriter();
+            Console.SetOut(outWriter);
+            Console.SetError(errorWriter);
+
+            // Act: run the command with exclude, then again silently
+            using (var context = Context.Create([]))
+            {
+                TextCommand.Run(context, [path, "--hidden", "exclude"]);
+                Assert.Equal(0, context.ExitCode);
+            }
+
+            var warned = errorWriter.ToString();
+            using (var silent = Context.Create(["--silent"]))
+            {
+                TextCommand.Run(silent, [path, "--hidden", "exclude"]);
+            }
+
+            // Assert: stderr holds the warning once (not twice), stdout no warning, and silence adds nothing
+            Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", warned, StringComparison.Ordinal);
+            Assert.DoesNotContain("HiddenText", warned, StringComparison.Ordinal);
+            Assert.DoesNotContain("hidden glyphs", outWriter.ToString(), StringComparison.Ordinal);
+            Assert.Equal(warned, errorWriter.ToString());
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
+    }
+
+    /// <summary>
+    ///     Test that an unknown hidden value is an argument error that lists the valid values.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException()
+    {
+        // Arrange: a one-page document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("one.pdf", CreateDocument(1));
+
+        // Act / Assert: the value is not one of the three
+        var exception = Assert.Throws<ArgumentException>(() => Run(folder, TextCommand.Run, path, "--hidden", "drop"));
+        Assert.Contains("'drop'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("include, mark, or exclude", exception.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Returns the part of the output that belongs to one page.
     /// </summary>
     /// <param name="output">The output of the command.</param>

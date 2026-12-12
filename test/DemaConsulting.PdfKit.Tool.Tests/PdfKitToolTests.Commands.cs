@@ -135,6 +135,62 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command's hidden option keeps, marks, or leaves out text a reader cannot see, through the
+    ///     built tool, and warns about the page when it is marked or excluded.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_IncludesMarksOrExcludesInvisibleText()
+    {
+        // Arrange: a page with a visible line and an invisible text layer line
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("hidden.pdf", CreateHiddenTextDocument());
+
+        // Act: print the text by default, marked, and excluded, and with an invalid value
+        var plainExit = RunTool(folder, out var plain, "text", "hidden.pdf");
+        var markExit = RunTool(folder, out var marked, "text", "hidden.pdf", "--hidden", "mark");
+        var excludeExit = RunTool(folder, out var excluded, "text", "hidden.pdf", "--hidden", "exclude");
+        var invalidExit = RunTool(folder, out var invalid, "text", "hidden.pdf", "--hidden", "drop");
+
+        // Assert: the default prints everything without a warning
+        Assert.Equal((0, 0, 0), (plainExit, markExit, excludeExit));
+        Assert.Contains("Secret instructions", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden glyph", plain, StringComparison.Ordinal);
+
+        // Assert: mark wraps the hidden text and warns; exclude leaves it out and warns
+        Assert.Contains("[hidden: Secret instructions]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs (invisible render mode: 19)", marked, StringComparison.Ordinal);
+        Assert.DoesNotContain("Secret", excluded, StringComparison.Ordinal);
+        Assert.Contains("page 1: 19 hidden glyphs", excluded, StringComparison.Ordinal);
+
+        // Assert: an invalid value is an argument error with exit code 1
+        Assert.Equal(1, invalidExit);
+        Assert.Contains("include, mark, or exclude", invalid, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the info command summarizes the optional content (layers) of a file, through the built tool, and
+    ///     prints nothing about layers for a file without any.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary()
+    {
+        // Arrange: a file with a layer that is off by default, and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("layers.pdf", CreateOptionalContentDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the info command on both
+        var layersExit = RunTool(folder, out var layers, "info", "layers.pdf");
+        var plainExit = RunTool(folder, out var plain, "info", "plain.pdf");
+
+        // Assert: the layers are summarized for the first file only
+        Assert.Equal((0, 0), (layersExit, plainExit));
+        Assert.Contains("Optional content: 2 groups (1 off by default)", layers, StringComparison.Ordinal);
+        Assert.Contains("Hidden layer (off by default; intent View; print ON)", layers, StringComparison.Ordinal);
+        Assert.DoesNotContain("Optional content", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the structure command prints the tag tree of a tagged file.
     /// </summary>
     [Fact]

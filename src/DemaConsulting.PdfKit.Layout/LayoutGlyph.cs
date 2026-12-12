@@ -196,6 +196,16 @@ internal sealed class LayoutGlyph
     public bool IsArtifact => ArtifactSequence is not null;
 
     /// <summary>
+    ///     Gets the reasons the letter is hidden from a reader (<see cref="PdfHiddenReason.None"/> for a visible one).
+    /// </summary>
+    public PdfHiddenReason HiddenReasons { get; private init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the letter is hidden from a reader for any reason.
+    /// </summary>
+    public bool IsHidden => HiddenReasons != PdfHiddenReason.None;
+
+    /// <summary>
     ///     Gets the extent of the glyph box along the baseline.
     /// </summary>
     public double Width => U1 - U0;
@@ -333,7 +343,8 @@ internal sealed class LayoutGlyph
             artifactSequence: artifactSequence,
             artifactSubtype: artifactSequence is null ? null : subtype?.Value,
             letter: letter,
-            displayBounds: letter.DisplayBounds);
+            displayBounds: letter.DisplayBounds,
+            hiddenReasons: letter.HiddenReasons);
     }
 
     /// <summary>
@@ -365,6 +376,7 @@ internal sealed class LayoutGlyph
     /// <param name="artifactSubtype">The artifact subtype, or null.</param>
     /// <param name="letter">The source letter, or null.</param>
     /// <param name="displayBounds">The display bounds, bounded to ±<see cref="MaxCoordinate"/>, or null to derive them from the frame box.</param>
+    /// <param name="hiddenReasons">The reasons the glyph is hidden from a reader.</param>
     /// <returns>The glyph.</returns>
     public static LayoutGlyph Create(
         string? text,
@@ -385,7 +397,8 @@ internal sealed class LayoutGlyph
         int? artifactSequence = null,
         string? artifactSubtype = null,
         PdfLetter? letter = null,
-        PdfDisplayRectangle? displayBounds = null)
+        PdfDisplayRectangle? displayBounds = null,
+        PdfHiddenReason hiddenReasons = PdfHiddenReason.None)
     {
         // Sanitize the box and keep it ordered
         var startU = Clamp(u0);
@@ -422,6 +435,7 @@ internal sealed class LayoutGlyph
             DisplayBounds = displayBounds is { } given ? SanitizeBounds(given) : frame.ToDisplayRectangle(startU, top, endU, bottom),
             IsWhitespace = !string.IsNullOrEmpty(text) && text.All(char.IsWhiteSpace),
             IsCombiningMark = !string.IsNullOrEmpty(text) && text.All(IsMark),
+            HiddenReasons = hiddenReasons,
         };
     }
 

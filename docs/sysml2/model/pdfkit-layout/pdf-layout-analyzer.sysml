@@ -17,7 +17,7 @@ package PdfKitLayout_PdfLayoutAnalyzer {
     private import PdfKitCore_PdfStructureContent::*;
 
     part def PdfLayoutAnalyzer {
-        doc /* The public facade of the layout analysis library: validates the options and resolves them into the analysis settings; reads the structure tree once and, in automatic mode with a usable tree, the logical structure (the whole document, or each requested page on its own); lays out each page whose structure verdict is usable from the structure and every other page by geometry (text and image extraction, artifacts as decorations, words, lines, and blocks, header and footer detection across the analyzed geometric pages, columns, figures, and one reading order of blocks and figures); analyzes one page on its own and caller-extracted letters by the same geometry path; and reports the document and page results with their source, coverage, body font size, limit flags, and issues (PdfKitCore's extraction issues, the structure tree's issues attributed to the pages that have the elements, the layout's own limits, and the unmapped glyph count with one issue per font); and takes a cancellation token that it polls between pages and stages and passes to the structure reading, the extraction, and the layout units. */
+        doc /* The public facade of the layout analysis library: validates the options and resolves them into the analysis settings; reads the structure tree once and, in automatic mode with a usable tree, the logical structure (the whole document, or each requested page on its own); lays out each page whose structure verdict is usable from the structure and every other page by geometry (text and image extraction, artifacts as decorations, words, lines, and blocks, header and footer detection across the analyzed geometric pages, columns, figures, and one reading order of blocks and figures); analyzes one page on its own and caller-extracted letters by the same geometry path; and reports the document and page results with their source, coverage, body font size, limit flags, and issues (PdfKitCore's extraction issues, the structure tree's issues attributed to the pages that have the elements, the layout's own limits, and the unmapped glyph count with one issue per font); handles the text a reader cannot see as the hidden text option says (included, marked with word splitting, or excluded, forwarding the effective text and optional content options to both paths and to caller-supplied content options, and filtering caller-extracted letters), counts the hidden glyphs per page, reason, and document, and reports a hidden text issue; and takes a cancellation token that it polls between pages and stages and passes to the structure reading, the extraction, and the layout units. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -66,7 +66,7 @@ package PdfKitLayout_PdfLayoutAnalyzer {
     // Uses each page's index, display transformation, and size
     dependency PdfLayoutAnalyzer to PdfPage;
 
-    // Extracts the letters of geometric pages, with their issues and unmapped glyph count
+    // Extracts the letters of geometric pages, with their issues, unmapped glyph count, and hidden text handling and counts
     dependency PdfLayoutAnalyzer to PdfTextExtractor;
 
     // Extracts the drawn images of geometric pages, with the limit issues of the image pass

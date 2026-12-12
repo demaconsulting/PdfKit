@@ -121,6 +121,20 @@ sections:
             tests:
               - WordGrouper_Group_HostileSizes_EveryGlyphOnce
 
+          - id: PdfKitLayout-WordGrouper-HiddenSplit
+            title: >-
+              The WordGrouper unit shall, when asked to split at hidden state, end a word where the hidden state of
+              consecutive letters changes, never attach a hidden duplicate or combining mark to a visible letter, and
+              report for each word whether it is hidden (ignoring explicit spaces) and the union of its letters' hidden
+              reasons; without the request it groups hidden and visible letters alike.
+            justification: |
+              A hidden word that shares a word with visible text cannot be marked or removed without damaging the
+              visible text; word state must therefore be all or nothing when the consumer wants hidden text marked.
+            tests:
+              - WordGrouper_Group_SplitHidden_HiddenRunSplitsFromVisibleNeighbor
+              - WordGrouper_Group_SplitHidden_HiddenDuplicateAndMark_NotAttachedToVisible
+              - WordGrouper_Group_SplitHidden_SpacesDoNotDecideWordState
+
           - id: PdfKitLayout-WordGrouper-Deterministic
             title: The WordGrouper unit shall give the same words for the same letters in any input order.
             justification: |

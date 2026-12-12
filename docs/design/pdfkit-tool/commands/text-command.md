@@ -5,14 +5,15 @@
 `TextCommand` implements the `text` command. Its responsibility is to print the text of a PDF file page by page, in
 reading order by default (without page decorations unless `--include-decorations` is given) or in content order with
 `--raw`, for all pages or for the pages named by `--pages`. With `--show-issues` it also reports, as warnings on
-stderr, what the extraction found wrong or tolerated on each printed page.
+stderr, what the extraction found wrong or tolerated on each printed page. With `--hidden` it keeps, marks, or leaves
+out the text a reader cannot see, and warns about each page that has some when it is marked or left out.
 
 #### Data Model
 
 `TextCommand` holds no instance state. The class is `internal static` with the following members:
 
 - `Name` — the public constant `"text"`, the command name as the user types it.
-- `ValueOptions` — the private array `["--pages", "--password"]`.
+- `ValueOptions` — the private array `["--pages", "--password", "--hidden"]`.
 - `FlagOptions` — the private array `["--raw", "--include-decorations", "--show-issues"]`.
 
 #### Key Methods
@@ -40,6 +41,20 @@ tag tree when the document has a usable one and the page geometry otherwise. (6)
 of each page (and, in reading order, first the issues of the document that belong to no page, under the scope
 `document`) call `WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`,
 `PdfLayoutPage` otherwise).
+
+**Hidden text.** `ParseHidden` reads `--hidden` (case-insensitive `include`, `mark`, or `exclude`; none means
+`include`) and throws `ArgumentException` "Invalid --hidden value 'x'; use include, mark, or exclude" otherwise. The
+value is passed as `PdfTextExtractionOptions.HiddenText` with `--raw` and as `PdfLayoutOptions.HiddenText` otherwise,
+so with `include` the output equals that of earlier versions. For `mark` in reading order, `GetBlockText` wraps the text
+of a block with `IsEntirelyHidden` as `[hidden: text]`; a block that mixes hidden and visible words is written line by
+line (`GetLineText`), each run of consecutive hidden words wrapped on its own, so no hidden word reads as visible text;
+the block texts are joined with blank lines like `PdfLayoutPage.GetText`, with or without decorations. With `--raw` the
+text is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning` writes, for `mark` and `exclude`
+and each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning`
+(stderr, the log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the
+hidden text to be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. Hidden
+text that is not detected (the color of its background, covered by other content, soft-masked) is not reported, as
+the help card says.
 
 **WriteIssues**: Writes the issues of a scope as warnings, one `Context.WriteWarning` line each in the form
 `page N: [Severity] Kind: Message` (`document: ...` for the document), followed, when the unmapped glyph count is
@@ -76,8 +91,11 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
   `WriteWarning`.
 - **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text, `PdfPageText.Issues` and
   `UnmappedGlyphCount`, and `PdfExtractionIssue`.
-- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` for the reading-order text, and
-  `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, and `PdfLayoutDocument.Issues` for the issues.
+- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` (`PageIndexes`, `HiddenText`) for the
+  reading-order text, and `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, `PdfLayoutPage.HiddenGlyphCount`,
+  `PdfLayoutPage.HiddenGlyphReasonCounts`, `PdfLayoutBlock.IsHidden`, `PdfLayoutBlock.IsEntirelyHidden`,
+  `PdfLayoutWord.IsHidden`, and `PdfLayoutDocument.Issues` for the issues and the marks. PdfKitCore also supplies
+  `PdfHiddenTextHandling`, `PdfHiddenReason`, `PdfTextExtractionOptions.HiddenText`, and `PdfPageText.HiddenGlyphCount`.
 
 #### Callers
 

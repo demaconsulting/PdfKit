@@ -2,10 +2,10 @@
 
 #### Purpose
 
-`InfoCommand` implements the `info` command. Its responsibility is to print a read-only summary of
-one PDF file: the PDF version, the page count with the page sizes, the encryption status with its details for an
-encrypted file, the
-revision count, the tagged status, the signature summary, and the document information.
+`InfoCommand` implements the `info` command. Its responsibility is to print a read-only summary of one PDF file: the PDF
+version, the page count with the page sizes, the encryption status with its details for an encrypted file, the revision
+count, the tagged status, the optional content summary (for a file with layers), the signature summary, and the document
+information.
 
 #### Data Model
 
@@ -30,8 +30,9 @@ Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single i
 read the `--password` value; (3) read the bytes with `PdfFile.ReadAllBytes` and open the document with
 `PdfFile.Open`; (4) write `File:` and `PDF version:` lines, plus a `Repaired:` line when `PdfDocument.IsRepaired` is
 set; (5) write the pages and `Encrypted:` lines, then the encryption details with `WriteEncryption`, then the
-`Revisions:` line; (6) write the tagged and signature lines; (7) write the `Document information:` heading followed by
-each line of `PdfFile.DescribeInfo`, indented by two spaces.
+`Revisions:` line; (6) write the tagged line, the optional content summary (`WriteOptionalContent`), and the signature
+line; (7) write the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by two
+spaces.
 
 **WritePages**: Writes the `Pages:` line and the page sizes. The pages are grouped with LINQ by the key (`MediaBox`,
 `CropBox`, `Rotation`) with all four coordinates of each box, in order of first appearance; the sizes are rounded only
@@ -49,6 +50,14 @@ password|user password|empty user password`.
 
 **WriteTagged**: Reads the structure with `PdfStructureTree.Read` (PdfKitCore) and writes
 `Tagged: yes (structure usable: yes|no, N elements)` or `Tagged: no`.
+
+**WriteOptionalContent**: Writes nothing when `PdfDocument.OptionalContent` is null. Otherwise it writes
+`Optional content: N group(s) (M off by default)` (M counts the groups for which `IsOn` with
+`PdfOptionalContentContext.Default` is false), then one line per group, at most `MaxGroupLines` (50), in the form
+`  {name} ({on|off} by default; intent {intents}; print {ON|OFF})` (the print state is `IsOn` with
+`PdfOptionalContentContext.ForPrint`), and `  ... and K more` for the rest. `Printable` replaces each control
+character of a name or intent, read from the file, with a space, so a hostile name cannot start another line or move
+the cursor.
 
 **WriteSignatures**: Calls `PdfSignatureVerifier.Verify` (PdfKitSigning) with the password and
 writes `Signatures: none` or `Signatures: N (intact: I, not intact: M)` from the
@@ -71,8 +80,9 @@ unreadable signature structure does not fail the command.
 - **PdfFile** — reads the file bytes, opens the document, and describes the document information.
 - **PageRangeParser** — formats the page indexes of a group as a range list.
 - **Context** — receives every output line through `WriteLine`.
-- **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`,
-  `Revisions`, `Info`, `Encryption` with `PdfEncryptionInfo`) and `PdfStructureTree.Read`.
+- **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`, `Revisions`, `Info`,
+  `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, and `PdfDocument.OptionalContent` with
+  `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`.
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
 - **.NET BCL** — `System.Linq` and `CultureInfo`.
 

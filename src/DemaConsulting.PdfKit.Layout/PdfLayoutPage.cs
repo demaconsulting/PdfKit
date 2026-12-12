@@ -195,6 +195,25 @@ public sealed class PdfLayoutPage
     public int UnmappedGlyphCount { get; internal init; }
 
     /// <summary>
+    ///     Gets the number of the page's letters that a reader cannot see for any reason (see
+    ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
+    ///     kept or left out by <see cref="PdfLayoutOptions.HiddenText"/>. Default 0.
+    /// </summary>
+    /// <remarks>
+    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///     it is counted from the letters given. Letters dropped by
+    ///     <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> being false are not counted.
+    /// </remarks>
+    public int HiddenGlyphCount { get; internal init; }
+
+    /// <summary>
+    ///     Gets how many of the page's hidden letters have each single <see cref="PdfHiddenReason"/>; a letter with
+    ///     several reasons counts once for each, and reasons nobody has are absent. Never null.
+    /// </summary>
+    public IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts { get; internal init; } = new Dictionary<PdfHiddenReason, int>();
+
+    /// <summary>
     ///     Gets a value indicating whether the reading order is approximate because the page has more items than the
     ///     reading order's graph limit (see <see cref="PdfReadingOrderOptions.MaxGraphItems"/>).
     /// </summary>

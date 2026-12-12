@@ -37,6 +37,8 @@ The diagram below shows how an application calls the libraries and how a user or
 - ♿ **Tagged PDF Reading**: Structure tree, roles, artifacts, and logical reading order
 - 🏷️ **Tagged PDF Writing**: Write tags and artifacts, mark PDF/UA, and check common problems
 - 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first
+- 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
+  off-layer text, with options to mark or exclude it before the text reaches a language model
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
 - 🧰 **Command-Line Tool**: `pdfkit` inspects, merges, edits, decrypts, and verifies PDFs

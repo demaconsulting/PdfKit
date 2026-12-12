@@ -26,6 +26,8 @@ N/A - standard test environment; the documents are built in memory.
   and a limit issue that explains every truncation and an approximate reading order.
 - A cancelled token, given before or during the analysis, stops every analysis method with
   `OperationCanceledException`, before any work when it is already cancelled.
+- The hidden text option keeps, marks, or excludes hidden text on both paths and for caller letters, counts it, and
+  reports it by an issue only when marking or excluding.
 
 ### Test Scenarios
 
@@ -144,3 +146,43 @@ document analyzes normally afterwards. This scenario is tested by `PdfLayoutAnal
 read, and a page list that cancels one at its first read, make the analysis of letters and of the document throw
 `OperationCanceledException` instead of completing. This scenario is tested by
 `PdfLayoutAnalyzer_Analyze_TokenCancelledDuringAnalysis_Throws`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue**: a page with a visible line and an
+invisible line is read with both lines by default and with `Include`, with no hidden text issue and equal issues; the
+page and document count 19 hidden glyphs, the page counts 19 for the invisible render mode only, the second block is
+hidden and entirely hidden with 19 hidden letters and that reason, and the words of the page are hidden or not. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextDefault_IncludedAndCountedWithoutIssue`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue**: with `Mark` both blocks are kept, the
+words "Secret" and "instructions" are hidden with the invisible render mode reason, and one warning of kind hidden text
+says "page 1 contains 19 invisible characters (likely an OCR text layer)" with count 19, also listed by the document;
+with `Exclude` the text is "Visible words", 19 glyphs are still counted, and the issue ends with "; they were
+excluded". This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextMarkAndExclude_FlagOrRemoveWithIssue`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded**: a tagged page with a hidden second paragraph
+is laid out from its structure; by default both paragraphs are read and counted without an issue; `Mark` flags the
+second block and reports the issue through the logical page; `Exclude` removes the text, also with caller-supplied
+content options. This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOnStructurePath_MarkedAndExcluded`.
+
+**PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext**: text in a layer that is off by
+default is read and counted with the reason hidden optional content by default, left out with `Exclude`, and read and
+not counted when the layout's optional content context is an alternate configuration that turns the layer on. This
+scenario is tested by `PdfLayoutAnalyzer_Analyze_OptionalContentLayer_HiddenByDefaultVisibleByContext`.
+
+**PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate**: the text options' `Exclude` excludes by itself, a
+layout `Exclude` beats the text options' `Mark`, and an undefined handling throws `ArgumentOutOfRangeException` naming
+`HiddenText`. This scenario is tested by `PdfLayoutAnalyzer_Analyze_HiddenTextOptions_OverrideAndValidate`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded**: the extracted letters of a page with an
+invisible line give, by handling, the full text with the count and no issue (`Include`), the full text with a flagged
+block and the issue with the context entry `Mark` (`Mark`), and the visible text with the issue ending "; they were
+excluded" (`Exclude`). This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage**: one invisible letter after a long visible line
+gives the message "page 1 contains 1 hidden character (invisible render mode: 1)" (no OCR wording, singular). This
+scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage`.
+
+**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include` and the default optional
+content context is null (with the other documented defaults). This scenario is tested by
+`PdfLayoutAnalyzer_Options_Defaults_Documented`.

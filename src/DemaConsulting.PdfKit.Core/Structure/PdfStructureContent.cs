@@ -308,7 +308,8 @@ public sealed class PdfStructureContent
         // can be read
         var text = PdfTextExtractor.Extract(page, options.Text, cancellationToken);
         var imageExtractor = new PdfImageExtractor(page, options.Images);
-        new PdfContentInterpreter(imageExtractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        var imageInterpreterOptions = options.Images?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;
+        new PdfContentInterpreter(imageExtractor, imageInterpreterOptions).Run(page, PdfMatrix.Identity, cancellationToken);
         return new PdfStructureContent(
             tree,
             page,

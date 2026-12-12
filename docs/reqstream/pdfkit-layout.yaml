@@ -382,6 +382,27 @@ sections:
         tests:
           - PdfKitLayout_AnalyzeLetters_ExtractedLetters_SameAsAnalyze
 
+      - id: PdfKitLayout-HiddenText
+        title: >-
+          The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render
+          mode, zero opacity, clipped away, outside the crop box, in a layer that is off, or of zero size) on both
+          analysis paths and for caller-extracted letters, report the hidden glyphs of each page and document by
+          reason and the hidden words and blocks, and report a page with hidden glyphs by an issue when the text is
+          marked or left out, keeping the results and issues unchanged by default.
+        tags: [system]
+        justification: |
+          Consumers feeding extracted text to language models need to defend against text a person never sees (an
+          OCR text layer, or injected instructions) and to know when a page has some, without losing the results
+          existing consumers rely on.
+        children:
+          - PdfKitLayout-WordGrouper-HiddenSplit
+          - PdfKitLayout-PdfLayoutAnalyzer-HiddenText
+          - PdfKitLayout-PdfLayoutAnalyzer-HiddenCounts
+          - PdfKitLayout-PdfLayoutAnalyzer-HiddenTextIssue
+          - PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
+        tests:
+          - PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded
+
       - id: PdfKitLayout-Options
         title: >-
           The library shall work with documented default options and reject unusable option values and arguments,

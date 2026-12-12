@@ -50,7 +50,8 @@ cancellationToken)**: the same with null options. **Link(tree, page, options, ca
 is a page of the tree's document (`FindPageIndex` of its
 dictionary, and the same document), polls the token, extracts the text with the options and the token (the text pass:
 `PdfTextExtractor.Extract(page, options.Text, cancellationToken)`) and the images with an own `PdfImageExtractor` run
-by a `PdfContentInterpreter` with the token (the image pass, so that the extractor's `Issues` can be read), reads the
+by a `PdfContentInterpreter` with the token (the image pass, so that the extractor's `Issues` can be read, and with the
+optional content context of `options.Images` when it sets one, as `PdfImageExtractor.Extract` does), reads the
 annotations, and links; cancellation throws `OperationCanceledException` before anything is linked.
 **Link(tree, page, text, images, annotations)**: links the caller's results with the default text rules; its `Issues`
 are those of the given text (no image pass ran).

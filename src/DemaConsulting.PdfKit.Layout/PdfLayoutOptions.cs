@@ -134,6 +134,44 @@ public sealed record PdfLayoutOptions
     public PdfHeaderFooterOptions HeadersFooters { get; init; } = PdfHeaderFooterOptions.Default;
 
     /// <summary>
+    ///     Gets how text that a reader cannot see (invisible render mode, zero opacity, clipped away, outside the crop
+    ///     box, in hidden optional content, or zero size; see <see cref="PdfHiddenReason"/>) is handled. Default
+    ///     <see cref="PdfHiddenTextHandling.Include"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         <see cref="PdfHiddenTextHandling.Include"/> (the default) lays out every letter as beta.1 did and adds no
+    ///         issue; the hidden letters carry their reasons (<see cref="PdfLetter.HiddenReasons"/>) and the pages
+    ///         count them (<see cref="PdfLayoutPage.HiddenGlyphCount"/>). <see cref="PdfHiddenTextHandling.Mark"/>
+    ///         keeps the hidden letters but never joins a hidden and a visible letter into one word, so that
+    ///         <see cref="PdfLayoutWord.IsHidden"/> is true for a whole word or not at all, and adds one
+    ///         <see cref="PdfExtractionIssueKind.HiddenText"/> issue to each page with hidden letters. Hidden and
+    ///         visible words on one baseline can still share a line and a block (see
+    ///         <see cref="PdfLayoutBlock.IsEntirelyHidden"/>). <see cref="PdfHiddenTextHandling.Exclude"/> leaves
+    ///         the hidden letters out of the layout (they are still counted and reported with the same issue).
+    ///     </para>
+    ///     <para>
+    ///         A value other than <see cref="PdfHiddenTextHandling.Include"/> overrides
+    ///         <see cref="PdfTextExtractionOptions.HiddenText"/> of <see cref="Text"/>, and of the content options of
+    ///         <see cref="Reading"/>, on both analysis paths. Images are not removed by this option: they carry
+    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: text of the
+    ///         color of its background or covered by other content is not detected.
+    ///     </para>
+    /// </remarks>
+    public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
+
+    /// <summary>
+    ///     Gets the optional content context that decides which layers are on (see
+    ///     <see cref="PdfOptionalContentContext"/>), or null for the document's default configuration. Default null.
+    /// </summary>
+    /// <remarks>
+    ///     Applied to the text extraction (unless <see cref="PdfTextExtractionOptions.OptionalContent"/> of
+    ///     <see cref="Text"/> sets one) and to the image extraction of both analysis paths, so that text and images in
+    ///     a layer that is off are hidden (<see cref="PdfHiddenReason.OptionalContentHidden"/>).
+    /// </remarks>
+    public PdfOptionalContentContext? OptionalContent { get; init; }
+
+    /// <summary>
     ///     Checks every value and resolves the settings of the analysis.
     /// </summary>
     /// <returns>The settings of the analysis.</returns>
@@ -149,7 +187,16 @@ public sealed record PdfLayoutOptions
         RequireNotNull(ReadingOrder, nameof(ReadingOrder)).Validate();
         RequireNotNull(HeadersFooters, nameof(HeadersFooters)).Validate();
         LayoutGeometry.RequireOption(Enum.IsDefined(Mode), Mode, nameof(Mode), "The layout mode is not defined.");
+        LayoutGeometry.RequireOption(Enum.IsDefined(HiddenText), HiddenText, nameof(HiddenText), "The hidden text handling is not defined.");
         LayoutGeometry.RequireOption(MaxLettersPerPage >= 1, MaxLettersPerPage, nameof(MaxLettersPerPage), "The letter limit must be at least 1.");
+
+        // The handling the letters get: the layout's when it asks for one, else the text options' (an undefined value
+        // there is reported by the extraction, which is the only one to read it)
+        var handling = HiddenText;
+        if (handling == PdfHiddenTextHandling.Include && Text is { } text && Enum.IsDefined(text.HiddenText))
+        {
+            handling = text.HiddenText;
+        }
 
         // The settings both analysis paths share
         return new LayoutSettings
@@ -162,7 +209,47 @@ public sealed record PdfLayoutOptions
             IncludeImages = IncludeImages,
             HonorArtifacts = HonorArtifacts,
             MaxLetters = MaxLettersPerPage,
+            HiddenText = handling,
         };
+    }
+
+    /// <summary>
+    ///     Returns the text extraction options the analysis uses: the given options with this record's
+    ///     <see cref="HiddenText"/> (when it is not <see cref="PdfHiddenTextHandling.Include"/>) and
+    ///     <see cref="OptionalContent"/> (when the options set none) applied.
+    /// </summary>
+    /// <param name="text">The text options of the caller, or null.</param>
+    /// <returns>The same options when nothing is to be applied; otherwise the effective options.</returns>
+    internal PdfTextExtractionOptions? EffectiveText(PdfTextExtractionOptions? text)
+    {
+        if (HiddenText == PdfHiddenTextHandling.Include && OptionalContent is null)
+        {
+            return text;
+        }
+
+        var effective = text ?? PdfTextExtractionOptions.Default;
+        return effective with
+        {
+            HiddenText = HiddenText != PdfHiddenTextHandling.Include ? HiddenText : effective.HiddenText,
+            OptionalContent = effective.OptionalContent ?? OptionalContent,
+        };
+    }
+
+    /// <summary>
+    ///     Returns the image extraction options the analysis uses: the given options with this record's
+    ///     <see cref="OptionalContent"/> applied when the options set none.
+    /// </summary>
+    /// <param name="images">The image options of the caller, or null.</param>
+    /// <returns>The same options when nothing is to be applied; otherwise the effective options.</returns>
+    internal PdfImageExtractionOptions? EffectiveImages(PdfImageExtractionOptions? images)
+    {
+        if (OptionalContent is null)
+        {
+            return images;
+        }
+
+        var effective = images ?? PdfImageExtractionOptions.Default;
+        return effective.OptionalContent is null ? effective with { OptionalContent = OptionalContent } : effective;
     }
 
     /// <summary>

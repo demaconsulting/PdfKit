@@ -29,7 +29,8 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// </summary>
 /// <remarks>
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
-///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the signature summary, and the document information.
+///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the
+///     optional content (layer) summary when the document has layers, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
 internal static class InfoCommand
@@ -38,6 +39,11 @@ internal static class InfoCommand
     ///     The name of the command as the user types it.
     /// </summary>
     public const string Name = "info";
+
+    /// <summary>
+    ///     The largest number of optional content groups that are listed one per line.
+    /// </summary>
+    private const int MaxGroupLines = 50;
 
     /// <summary>
     ///     The options of the command that take a value.
@@ -73,6 +79,7 @@ internal static class InfoCommand
         WriteEncryption(context, document.Encryption);
         context.WriteLine($"Revisions: {document.Revisions.Count}");
         WriteTagged(context, document);
+        WriteOptionalContent(context, document);
         WriteSignatures(context, bytes, password);
 
         context.WriteLine("Document information:");
@@ -155,6 +162,56 @@ internal static class InfoCommand
             ? $"Tagged: yes (structure usable: {usable}, {tree.ElementCount} elements)"
             : "Tagged: no");
     }
+
+    /// <summary>
+    ///     Writes the optional content (layer) summary: the number of groups and how many are off by default, then
+    ///     one line per group.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without optional content. At most <see cref="MaxGroupLines"/> groups are
+    ///     listed. The state of a group is the one of the document's default configuration, for viewing and for
+    ///     printing.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteOptionalContent(Context context, PdfDocument document)
+    {
+        if (document.OptionalContent is not { } optionalContent)
+        {
+            return;
+        }
+
+        var groups = optionalContent.Groups;
+        var off = groups.Count(group => !optionalContent.IsOn(group, PdfOptionalContentContext.Default));
+        context.WriteLine($"Optional content: {groups.Count} {(groups.Count == 1 ? "group" : "groups")} ({off} off by default)");
+        foreach (var group in groups.Take(MaxGroupLines))
+        {
+            var view = optionalContent.IsOn(group, PdfOptionalContentContext.Default) ? "on" : "off";
+            var print = optionalContent.IsOn(group, PdfOptionalContentContext.ForPrint) ? "ON" : "OFF";
+            var intent = group.Intents.Count == 0 ? "View" : string.Join(", ", group.Intents);
+            context.WriteLine($"  {Printable(group.Name)} ({view} by default; intent {Printable(intent)}; print {print})");
+        }
+
+        if (groups.Count > MaxGroupLines)
+        {
+            context.WriteLine($"  ... and {groups.Count - MaxGroupLines} more");
+        }
+    }
+
+    /// <summary>
+    ///     Replaces the control characters of a text read from the file, so that a name cannot move the cursor or
+    ///     start another line of the summary.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text with each control character replaced by a space.</returns>
+    private static string Printable(string text) =>
+        string.Create(text.Length, text, static (span, source) =>
+        {
+            for (var index = 0; index < source.Length; index++)
+            {
+                span[index] = char.IsControl(source[index]) ? ' ' : source[index];
+            }
+        });
 
     /// <summary>
     ///     Writes the signature summary.

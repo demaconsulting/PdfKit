@@ -184,23 +184,32 @@ page that the file does not have are errors, and nothing is written.
 the MediaBox, CropBox, and rotation (for example
 `pages 1-2,5: MediaBox 612 x 792 pt, CropBox 612 x 792 pt, rotation 0`); whether the file is encrypted and, if it is,
 how (the security handler, algorithm and key length, crypt filters, permissions, and which password opened it); the
-number of
-revisions; whether it is tagged and the structure usable; the number of signatures and how many are intact; and the
-document information, including custom entries.
+number of revisions; whether it is tagged and the structure usable; for a file with layers (optional content), the
+number of layers and how many are off by default, then one line per layer (at most 50) with its default state, intent,
+and print state, as `Hidden layer (off by default; intent View; print ON)`; the number of signatures and how many are
+intact; and the document information, including custom entries.
 
-`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--show-issues]` prints the text of the pages. Each
-page starts with a line `--- Page N ---`, so a script can split the output. By default the text is in reading order: the
-tag tree is followed when the file has a usable one, and the page geometry is analyzed otherwise (the Layout library);
-running headers, footers, and page numbers are left out. With `--include-decorations` they are kept in their reading
-position (a header before the body, a footer or page number after it). Decorations are found by comparing the analyzed
-pages, so `--pages` limits what can be compared. With `--raw` the text is in content order, as the content stream draws
-it. With `--show-issues` the problems the extraction found are written to stderr as warnings, one line each
-(`page N: [Severity] Kind: Message`, and `document: ...` for problems of the whole file), followed by
-`page N: K glyphs had no Unicode mapping` when glyphs have no text, for example a CID font without a ToUnicode map,
-whose text shows as replacement characters. The warnings leave the text on stdout and the exit code unchanged,
-`--silent` suppresses them, and `--log` records them; their format is for people, not for scripts (see *Diagnostics and
-Unmapped Text* and *Diagnostics* under *Layout Analysis*). The output is UTF-8 text without a byte order mark; the tool
-sets the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
+`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude] [--show-issues]`
+prints the text of the pages. Each page starts with a line `--- Page N ---`, so a script can split the output. By
+default the text is in reading order: the tag tree is followed when the file has a usable one, and the page geometry is
+analyzed otherwise (the Layout library); running headers, footers, and page numbers are left out. With
+`--include-decorations` they are kept in their reading position (a header before the body, a footer or page number after
+it). Decorations are found by comparing the analyzed pages, so `--pages` limits what can be compared. With `--raw` the
+text is in content order, as the content stream draws it. With `--show-issues` the problems the extraction found are
+written to stderr as warnings, one line each (`page N: [Severity] Kind: Message`, and `document: ...` for problems of
+the whole file), followed by `page N: K glyphs had no Unicode mapping` when glyphs have no text, for example a CID font
+without a ToUnicode map, whose text shows as replacement characters. The warnings leave the text on stdout and the exit
+code unchanged, `--silent` suppresses them, and `--log` records them; their format is for people, not for scripts (see
+*Diagnostics and Unmapped Text* and *Diagnostics* under *Layout Analysis*). The output is UTF-8 text without a byte
+order mark; the tool sets the console encoding itself, so non-ASCII text also shows correctly on a Windows console.
+
+`--hidden` chooses what happens to text a reader cannot see (the invisible text layer of a scan, text of zero opacity
+or size, clipped away or outside the crop box, or in a layer that is off): `include` (the default) prints it as earlier
+versions did, with nothing extra; `mark` prints it with the hidden parts of the reading-order text wrapped as
+`[hidden: ...]` (with `--raw` only the warning is added); `exclude` leaves it out. For `mark` and `exclude` every page
+with hidden glyphs also gets a warning on stderr, `page N: K hidden glyphs (invisible render mode: K)`, whether or not
+`--show-issues` is given; `--silent` suppresses it. If the output goes to a language model, use `exclude` (see the
+security note under *Hidden Text and Optional Content*); no warning is not proof that all text is visible.
 
 `pdfkit structure <file>` prints the tag tree as an indented list: the structure type (`Type -> Standard` when a role
 map changes it), the language, alternate description, and actual text where present, and a snippet of the text of the
@@ -922,6 +931,131 @@ not receive the end-of-content events of a cancelled run.
 Tokens are thread-safe, so any thread can cancel. The documents, interpreters, and extractors are not (see *Disposal and
 Thread Safety*): cancel from another thread, but do not use the document from two threads at once. The layout analysis
 has the same overloads (see *Analysis Cancellation* under *Layout Analysis*).
+
+## Hidden Text and Optional Content
+
+A page can hold content that a reader never sees. Text extraction returns it anyway, so it needs a decision. PdfKit
+reports, for every letter and image, why a reader cannot see it, counts those glyphs per page, and can leave them out.
+
+> **Security: hidden text and prompt injection.** A PDF can carry text that a reader never sees but a text extractor
+> returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
+> text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text
+> with zero opacity or zero size. If the extracted text is passed to a language model, such text is an injection
+> vector. PdfKit's defaults keep the behavior of 0.1.0-beta.1 (all text included). Consumers that feed models should
+> use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check `HiddenGlyphCount`, and treat
+> any page with hidden glyphs as untrusted. PdfKit does **not** detect text with the same color as its background,
+> text covered by other content, or soft-masked text; do not treat an empty hidden-glyph count as proof that all text is
+> visible.
+
+### Visibility Flags and Hidden Text Handling
+
+Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` set of flags, and `IsHidden` (any reason).
+`PdfLetter` also has `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent` as shortcuts:
+
+| `PdfHiddenReason` | The glyph or image is hidden because |
+| --- | --- |
+| `InvisibleRenderMode` | Text rendering mode 3 (invisible) or 7 (clip only), as the text layer of a scan |
+| `Transparent` | Every painted channel has zero alpha |
+| `ClippedOut` | Its bounds lie entirely outside the clip of the content |
+| `OutsideCropBox` | Its bounds lie entirely outside the page's crop box |
+| `OptionalContentHidden` | It is in optional content (a layer) that is off |
+| `ZeroSize` | The font size is 0, or an image's quad has no area |
+
+The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
+letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one
+`HiddenText` issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to
+`MaxTextLength`) and adds the issue. The page counts them whatever the handling is:
+
+```csharp
+var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude });
+if (text.HiddenGlyphCount > 0)
+{
+    // For example: "page 3 contains 412 invisible characters (likely an OCR text layer); they were excluded"
+    var issue = text.Issues.First(issue => issue.Kind == PdfExtractionIssueKind.HiddenText);
+    Console.WriteLine(issue.Message);
+    foreach (var (reason, count) in text.HiddenGlyphReasonCounts)
+    {
+        Console.WriteLine($"  {reason}: {count}");
+    }
+}
+```
+
+`HiddenGlyphReasonCounts` counts each single reason (a glyph with two reasons counts once for each). Letters dropped
+by `IncludeInvisibleText = false` are removed before counting, so they are not counted. With the default `Include` no
+`HiddenText` issue is added, so the issues of beta.1 do not change. The message says "(likely an OCR text layer)" when
+the invisible render mode accounts for at least half of the glyphs of the page; this is a heuristic, not a proof.
+`PdfLogicalPage` has the same two counts for the structure reading.
+
+Clipping is judged by the axis-aligned bounds of the clip path (curve control points included, so a visible glyph is
+never reported as clipped out because of a curve); text partly inside the clip is visible. Glyph boxes are the
+interpreter's font-metric estimates, and a box that only touches the clip or the crop box counts as inside.
+`IsOutsideCropBox` assumes the identity initial transform that `Extract` uses. Not detected: text colored like its
+background, text covered by other content or behind an opaque shape, text hidden by a soft mask, and very small but
+non-zero font sizes.
+
+### Optional Content
+
+Optional content groups (layers) can be switched on and off by the viewer. `PdfDocument.OptionalContent` is a snapshot
+of the catalog's `/OCProperties`, or `null` when the document has none:
+
+```csharp
+if (document.OptionalContent is { } content)
+{
+    foreach (var group in content.Groups)
+    {
+        var view = content.IsOn(group, PdfOptionalContentContext.Default);
+        var print = content.IsOn(group, PdfOptionalContentContext.ForPrint);
+        Console.WriteLine($"{group.Name}: view {(view ? "on" : "off")}, print {(print ? "on" : "off")}, intents {string.Join(", ", group.Intents)}");
+    }
+
+    foreach (var issue in content.Issues)
+    {
+        Console.WriteLine($"[{issue.Severity}] {issue.Message}"); // a malformed /OCProperties is reported, never thrown
+    }
+}
+```
+
+`Groups` holds `PdfOptionalContentGroup` values (`Name`, `Intents`, typed `Usage` with the raw dictionary, `ObjectId`,
+and `IsOnByDefault`); `DefaultConfiguration` and `AlternateConfigurations` hold the configurations (`BaseState`, the on,
+off, and locked groups, `/RBGroups`, `/Order`, and `/AS` auto states). `IsOn(group, context)` gives the state of a
+group, and `IsVisible(oc, context)` evaluates the `/OC` entry of any object, a group or a membership dictionary (`/OCMD`
+with `/OCGs`, `/P`, and a `/VE` visibility expression with `And`, `Or`, and `Not`); an entry that is null or unknown is
+visible. `FindGroup` finds the group of a reference or dictionary. The evaluation never throws; a malformed or too deep
+expression is visible and adds an issue of kind `OptionalContent` to `Issues`.
+
+`PdfOptionalContentContext` chooses how the state is evaluated: `Default` (the document's `/D` configuration, intent
+`View`, event `View`) and `ForPrint` are ready-made; `Configuration` selects another configuration, `Intent` the intent
+(a group whose intent matches neither it nor `All` is ignored), `Event` selects the `/AS` auto states and the usage
+state (`View`, `Print`, or `Export`), and `ApplyAutoStates` switches the auto states off. The `/Zoom`, `/Language`, and
+`/User` categories are exposed but depend on viewer state, so they are not applied, and `/RBGroups` and locked groups
+are reported, not enforced. `PdfAnnotation.OptionalContent` is the `/OC` entry of an annotation, and
+`IsOptionalContentVisible(context)` evaluates it with the owning document.
+
+Pass a context to extraction with `PdfTextExtractionOptions.OptionalContent` and
+`PdfImageExtractionOptions.OptionalContent`; without one, the default configuration decides:
+
+```csharp
+var all = new PdfOptionalContentContext { Configuration = document.OptionalContent!.AlternateConfigurations[0] };
+var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { OptionalContent = all });
+```
+
+### Interpreter: Hidden Content and Clips
+
+`PdfContentInterpreter` evaluates `BDC /OC` marked content (nested, too), the `/OC` entry of forms and image
+XObjects, and reports it on the events. `PdfMarkedContent.IsOptionalContentHidden` and
+`PdfContentScope.IsOptionalContentHidden` say whether the node or any ancestor is hidden, and each of `PdfGlyphEvent`,
+`PdfImageEvent`, `PdfPathEvent`, `PdfShadingEvent`, and `PdfClipEvent` has `IsOptionalContentHidden`. By default every
+event is delivered, as before. A renderer sets `PdfInterpreterOptions.SkipHiddenOptionalContent` to stop receiving
+the paint events (glyphs, path paints, images, shadings) of hidden content and the run of hidden forms; the marked
+content, operation, and clip events and the effect of clips on the state are always delivered. The context comes from
+`PdfInterpreterOptions.OptionalContent` (default: the document's default configuration), and the interpreter finds the
+document through the resolver of the run, so a raw run with another resolver evaluates no optional content.
+
+The graphics state now tracks the clip as bounds: `PdfGraphicsState.ClipBounds` is the page-space bounds of the
+intersection of all clips so far (`null` when unclipped), `IsClipEmpty` says the intersection has no area, and
+`IsOutsideClip(bounds)` tests a rectangle. `PdfGlyphEvent.IsClippedOut` and `PdfImageEvent.IsClippedOut` use it. The
+exact clip path is not kept, so a rotated or non-rectangular clip can leave a glyph in the corner of its bounds
+"inside".
 
 ## Listing Images
 
@@ -1771,6 +1905,45 @@ var images = PdfImageExtractor.Extract(page);
 var layoutPage = PdfLayoutAnalyzer.AnalyzeLetters(page, text.Letters, images);
 ```
 
+### Hidden Text
+
+By default the layout reads every letter, hidden or not, as 0.1.0-beta.1 did, so a page that holds invisible text (see
+*Hidden Text and Optional Content* for the security note) lays it out like the visible text.
+`PdfLayoutOptions.HiddenText` (`PdfHiddenTextHandling`) changes that on both analysis paths and for `AnalyzeLetters`:
+
+- `Include` (the default): nothing changes, and no issue is added. The flags and counts below are filled.
+- `Mark`: the hidden letters stay, but a word never mixes hidden and visible letters, and the page gets a `HiddenText`
+  issue, for example "page 1 contains 19 invisible characters (likely an OCR text layer)".
+- `Exclude`: the hidden letters are left out of the layout, still counted, and the issue says they were excluded.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { HiddenText = PdfHiddenTextHandling.Mark });
+foreach (var page in layout.Pages.Where(page => page.HiddenGlyphCount > 0))
+{
+    Console.WriteLine($"Page {page.PageIndex + 1}: {page.HiddenGlyphCount} hidden glyphs");
+    foreach (var (reason, count) in page.HiddenGlyphReasonCounts)
+    {
+        Console.WriteLine($"  {reason}: {count}");
+    }
+
+    foreach (var block in page.Blocks.Where(block => block.IsEntirelyHidden))
+    {
+        Console.WriteLine($"  hidden block: {block.Text}");
+    }
+}
+```
+
+`PdfLayoutPage.HiddenGlyphCount` and `HiddenGlyphReasonCounts` count the hidden glyphs of the page (kept or excluded;
+for `AnalyzeLetters` from the letters you give), and `PdfLayoutDocument.HiddenGlyphCount` is the sum. A `PdfLayoutBlock`
+has `HiddenLetterCount`, `HiddenReasons`, `IsHidden` (some letter is hidden), and `IsEntirelyHidden` (hidden letters and
+no visible letter, explicit spaces ignored); a `PdfLayoutWord` has `IsHidden` and `HiddenReasons`. Hidden and visible
+words on one baseline can still share a line and a block, so check `IsHidden` of the words, not only of the block, when
+you need exact text. A value other than `Include` overrides `HiddenText` of `PdfLayoutOptions.Text` and of the content
+options of `PdfLayoutOptions.Reading`, and `PdfLayoutOptions.OptionalContent` (a `PdfOptionalContentContext`) is applied
+to the text and image extraction unless the extraction options set one. Images are not removed by `HiddenText`: they
+carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
+Optional Content*; an empty count is not proof that all text is visible.
+
 ### Options and Limits
 
 `PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
@@ -1785,6 +1958,7 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
+| `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
 
@@ -4208,11 +4382,17 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
-`int MaxIssues` (1,000).
+`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
+`PdfOptionalContentContext? OptionalContent` (null). `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
+`PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
+`OptionalContentHidden`, and `ZeroSize`.
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, and `int UnmappedGlyphCount`.
+`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`, and
+`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`. `PdfLetter` and `PdfPageImage` have
+`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`.
+`PdfExtractionIssueKind` has the added members `HiddenText` and `OptionalContent`.
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
 Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
@@ -4435,7 +4615,8 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
-`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `Words`, `Lines`, `Blocks`, `Figures`,
+`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `PdfHiddenTextHandling HiddenText` (`Include`),
+`PdfOptionalContentContext? OptionalContent` (null), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
@@ -4444,11 +4625,12 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
 `IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
-and `string GetText(PdfBlockTextOptions? options = null)`.
+`int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
 `Blocks`, `Figures`, `Decorations`, `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
-`IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, and
+`IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
+`int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `string GetText(PdfBlockTextOptions? options = null)`.
 
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
@@ -4459,7 +4641,8 @@ and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
 feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, and `int? Column`.
+`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`, and
+`bool IsEntirelyHidden`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
 `string? Text`, and `Letters` (the last three from a tagged figure).
@@ -4472,7 +4655,7 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 `public sealed class PdfLayoutLine`: `Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, and `Font`.
 
 `public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
-`IsBold`, `IsItalic`, and `ContentIndex`.
+`IsBold`, `IsItalic`, `ContentIndex`, `bool IsHidden`, and `PdfHiddenReason HiddenReasons`.
 
 `public sealed record PdfFontStatistics(string FontName, double FontSize, double AverageFontSize, double BoldRatio,
 double ItalicRatio, int LetterCount)`: `static Empty`, `IsBold`, and `IsItalic` (more than half of the letters).

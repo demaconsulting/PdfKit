@@ -33,6 +33,10 @@ examples:
   (`owner password`, `user password`, or `empty user password`). Permissions are reported only; the tool does not
   enforce them.
 - **Tagged**: whether the file has a tag tree, and whether that structure is usable for reading order.
+- **Optional content**: for a file with layers, `Optional content: N groups (M off by default)` and one line per
+  group (the first 50, then `... and K more`) as `Layer name (off by default; intent View; print ON)`: whether the
+  layer is on in the default configuration for viewing, its intent, and whether it is on for printing. Text in a layer
+  that is off is hidden text (see `text --hidden`). Nothing is printed for a file without layers.
 - **Signatures**: how many, and how many are intact. Use `verify` for the details.
 - **Document information**: title, author, subject, keywords, creator, producer, dates, and custom entries.
 
