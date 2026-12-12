@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         The namespace is exposed, not modeled: <c>/Schema</c> and <c>/RoleMapNS</c> are available through
-///         <see cref="Dictionary"/>. Instances are created by <see cref="PdfStructureTree.Read"/>, one per namespace
+///         <see cref="Dictionary"/>. Instances are created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>, one per namespace
 ///         dictionary, so they compare by identity. Immutable once read; the dictionary belongs to the document.
 ///     </para>
 /// </remarks>

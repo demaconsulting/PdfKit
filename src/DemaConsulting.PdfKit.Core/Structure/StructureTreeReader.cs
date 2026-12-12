@@ -225,6 +225,21 @@ internal sealed class StructureTreeReader
     private bool _walking;
 
     /// <summary>
+    ///     The number of nodes between polls of the cancellation token while a walk runs.
+    /// </summary>
+    internal const int CancellationCheckInterval = 256;
+
+    /// <summary>
+    ///     The cancellation token of the running walk; <see cref="CancellationToken.None"/> otherwise.
+    /// </summary>
+    private CancellationToken _cancellationToken;
+
+    /// <summary>
+    ///     The nodes charged since the token was last polled.
+    /// </summary>
+    private int _chargedSinceCancellationCheck;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="StructureTreeReader"/> class.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -288,9 +303,14 @@ internal sealed class StructureTreeReader
     /// <summary>
     ///     Walks the tree from the root's kids.
     /// </summary>
+    /// <param name="cancellationToken">The token polled every <see cref="CancellationCheckInterval"/> nodes.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal void Walk()
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    internal void Walk(CancellationToken cancellationToken = default)
     {
+        // A token that is already cancelled ends the read before any node is read
+        cancellationToken.ThrowIfCancellationRequested();
+        _cancellationToken = cancellationToken;
         _walking = true;
         try
         {
@@ -299,6 +319,7 @@ internal sealed class StructureTreeReader
         finally
         {
             _walking = false;
+            _cancellationToken = default;
         }
     }
 
@@ -359,6 +380,13 @@ internal sealed class StructureTreeReader
         if (!_walking)
         {
             return true;
+        }
+
+        // Poll the token every CancellationCheckInterval nodes, so a huge tree can be abandoned
+        if (++_chargedSinceCancellationCheck >= CancellationCheckInterval)
+        {
+            _chargedSinceCancellationCheck = 0;
+            _cancellationToken.ThrowIfCancellationRequested();
         }
 
         if (_budget > 0)

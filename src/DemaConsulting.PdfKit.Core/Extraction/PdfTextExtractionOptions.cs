@@ -55,4 +55,17 @@ public sealed record PdfTextExtractionOptions
     ///     </para>
     /// </remarks>
     public int MaxTextLength { get; init; } = 16_000_000;
+
+    /// <summary>
+    ///     Gets the largest number of issues kept in <see cref="PdfPageText.Issues"/>; 1,000 by default. Must not be
+    ///     negative (the extractor's constructor refuses a negative value).
+    /// </summary>
+    /// <remarks>
+    ///     Hostile or badly damaged content can produce millions of defects; the limit bounds the memory of the list.
+    ///     When it is spent, one issue of kind <see cref="PdfExtractionIssueKind.IssueLimitReached"/> is added and
+    ///     later issues are dropped, except issues of kind <see cref="PdfExtractionIssueKind.LimitReached"/>, which
+    ///     explain an incomplete result and are always kept. Spending the budget does not set
+    ///     <see cref="PdfPageText.IsTruncated"/>: the text is not affected.
+    /// </remarks>
+    public int MaxIssues { get; init; } = 1_000;
 }

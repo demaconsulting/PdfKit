@@ -1571,6 +1571,10 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ExtractionIssueMapper.cs"  # unit source (shared with images)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)

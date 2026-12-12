@@ -41,6 +41,74 @@ public class InterpretationSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that canceling a token from the device inside forms that draw forms ends the run within the polling
+    ///     interval, leaves the open content runs unended, and leaves the interpreter ready to run the same page to the
+    ///     end.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_Cancellation_AcrossForms()
+    {
+        // Arrange: a page that draws form 1 ten times, each drawing form 2 ten times, whose content is a line (three
+        // operations): 10 + 100 + 300 = 410 operations in all; a device that cancels after 50 of them
+        const string Draw = "/Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do /Fm1 Do";
+        var drawInner = Draw.Replace("Fm1", "Fm2", StringComparison.Ordinal);
+        using var document = ExtractionTestFile.Open(
+            Draw,
+            "/XObject << /Fm1 5 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Fm2 6 0 R >> >>", PdfTestFileBuilder.Latin1(drawInner))
+                .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10]", PdfTestFileBuilder.Latin1("0 0 m 1 1 l S")));
+        var page = document.Pages[0];
+        using var source = new CancellationTokenSource();
+        var device = new CancelAfterContentDevice(source, 50);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run the page with the token
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(page, PdfMatrix.Identity, source.Token));
+
+        // Assert: the run ended soon after the cancellation, with the page and a form still open
+        Assert.InRange(device.OperationCount, 50, 50 + PdfContentInterpreter.CancellationCheckInterval);
+        Assert.True(device.ContentBegun > device.ContentEnded);
+
+        // Act: run the page again without cancellation
+        var before = device.OperationCount;
+        interpreter.Run(page, PdfMatrix.Identity, CancellationToken.None);
+
+        // Assert: the interpreter ran every one of the 410 operations
+        Assert.Equal(410, device.OperationCount - before);
+    }
+
+    /// <summary>
+    ///     Proves that the issues of a run carry their context for devices: the issue of a font with defects carries the
+    ///     font and its resource name, and the issue that stops a run at a limit carries the limit's name and value.
+    /// </summary>
+    [Fact]
+    public void InterpretationSubsystem_IssueContext_LimitAndFontReported()
+    {
+        // Arrange: a page showing three glyphs of a font whose /Widths holds names, and a glyph limit of 2
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (abc) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(
+                5,
+                "<< /Type /Font /Subtype /Type1 /BaseFont /Broken /Encoding /WinAnsiEncoding /FirstChar 0 /LastChar 1 /Widths [/a /b] >>"));
+        var device = new RecordingContentDevice();
+
+        // Act: interpret the page with the glyph limit
+        new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxGlyphs = 2 })
+            .Run(document.Pages[0], PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the font issue carries the font the glyphs are shown in and its resource name
+        var fontIssue = Assert.Single(device.Issues, issue => issue.Font is not null);
+        Assert.Same(device.Glyphs[0].Font, fontIssue.Font);
+        Assert.Equal(new PdfName("F1"), fontIssue.FontResourceName);
+
+        // Assert: the limit issue names the limit and its value
+        var limitIssue = Assert.Single(device.Issues, issue => issue.Kind == PdfContentIssueKind.OperationLimitReached);
+        Assert.Equal(("MaxGlyphs", 2L), (limitIssue.LimitName, limitIssue.LimitValue));
+    }
+
+    /// <summary>
     ///     Proves that text in a standard font is decoded and positioned with the font's AFM widths and metrics.
     /// </summary>
     [Fact]

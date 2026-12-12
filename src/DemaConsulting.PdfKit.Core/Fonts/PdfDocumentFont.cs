@@ -368,6 +368,43 @@ public sealed partial class PdfDocumentFont
     public string? GetGlyphName(int code) => IsComposite ? GetCompositeGlyphName(code) : _simpleEncoding?.GetGlyphName(code);
 
     /// <summary>
+    ///     Describes why codes of this font can have no Unicode text (<see cref="GetUnicode"/> returns null), for
+    ///     diagnostics.
+    /// </summary>
+    /// <remarks>
+    ///     The reason depends on the font, not on a particular code, so that one sentence explains every unmapped
+    ///     glyph of the font: a composite font without a ToUnicode CMap (CIDs are not text; a predefined CMap PdfKit
+    ///     does not ship, such as the CJK ones, is named with its character collection), a ToUnicode CMap that lacks
+    ///     the codes, or a simple font whose encoding and glyph names give no text. It reads the font dictionary again
+    ///     for the character collection, never throws for damaged entries, and is thread-safe as the document is.
+    /// </remarks>
+    /// <returns>A short English description, never null or empty.</returns>
+    public string GetUnmappedReason()
+    {
+        // A ToUnicode CMap exists but does not cover the code
+        if (_toUnicode is not null)
+        {
+            return "the ToUnicode map has no entry for these codes";
+        }
+
+        if (!IsComposite)
+        {
+            return "no ToUnicode map, and the encoding and glyph names give no text for these codes";
+        }
+
+        // A composite font's CIDs are not text; name the predefined CMap PdfKit does not have when that is why the
+        // codes cannot even be mapped to CIDs
+        if (_encoding is { IsUnknownPredefined: true } encoding)
+        {
+            var collection = DescribeCharacterCollection();
+            var detail = collection is null ? string.Empty : $" (character collection {collection})";
+            return $"CID font without ToUnicode; predefined CMap {encoding.Name}{detail} is not available";
+        }
+
+        return "CID font without ToUnicode";
+    }
+
+    /// <summary>
     ///     Returns the font's kind and name, for diagnostics.
     /// </summary>
     /// <returns>For example <c>TrueType ABCDEF+Arial</c>.</returns>

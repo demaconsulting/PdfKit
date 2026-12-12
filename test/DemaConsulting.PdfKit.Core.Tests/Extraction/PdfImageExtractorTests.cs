@@ -35,7 +35,7 @@ public class PdfImageExtractorTests
             objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true /Filter /FlateDecode", compressed));
 
         // Act: list the images and decode the one found
-        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0]));
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], TestContext.Current.CancellationToken));
         var decoded = image.Decode();
 
         // Assert: what the image is and where it is drawn
@@ -80,7 +80,7 @@ public class PdfImageExtractorTests
                 .Stream(6, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", TestEncoders.ZlibCompress(jpeg)));
 
         // Act: list the images and decode both
-        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var images = PdfImageExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var plain = images[0].Decode();
         var compressed = images[1].Decode();
 
@@ -104,7 +104,7 @@ public class PdfImageExtractorTests
         using var document = ExtractionTestFile.Open("q 20 0 0 10 0 0 cm BI /W 2 /H 1 /CS /RGB /BPC 8 /F /AHx ID FF00000000FF> EI Q");
 
         // Act: list the images and decode the one found
-        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0]));
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], TestContext.Current.CancellationToken));
         var decoded = image.Decode();
 
         // Assert: an inline image with full keys and names, at the BI operation, decoded to its samples
@@ -139,7 +139,7 @@ public class PdfImageExtractorTests
                 .Object(6, "[/CalGray << /WhitePoint [0.9505 1 1.089] >>]"));
 
         // Act: list the images
-        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var images = PdfImageExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page's Indexed space, the form's CalGray space, and the undefined name alone
         Assert.Equal(3, images.Count);
@@ -169,7 +169,7 @@ public class PdfImageExtractorTests
                 .Stream(8, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ImageMask true", [0x40, 0x80]));
 
         // Act: list the images
-        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var images = PdfImageExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the soft mask stream and color-key array, the stencil mask stream, and the stencil mask image
         Assert.Equal(3, images.Count);
@@ -200,7 +200,7 @@ public class PdfImageExtractorTests
                 .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Im0 5 0 R >> >>", PdfTestFileBuilder.Latin1("q /Im0 Do Q")));
 
         // Act: list the images
-        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var images = PdfImageExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: three draws of the same object; the second has MCID 3; the third is operation 1 of the form drawn by
         // page operation 5
@@ -232,7 +232,7 @@ public class PdfImageExtractorTests
                 .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /Im0 5 0 R >> >>", PdfTestFileBuilder.Latin1(leaf)));
 
         // Act: list the images
-        var images = PdfImageExtractor.Extract(document.Pages[0]);
+        var images = PdfImageExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: 100 XObject draws sharing one filter list of 20 names, whose decoding is refused, and 100 inline
         // draws sharing one parameter dictionary per inline image operation
@@ -269,8 +269,8 @@ public class PdfImageExtractorTests
         var page = document.Pages[0];
 
         // Act: list the images without and with the undrawn ones
-        var drawn = PdfImageExtractor.Extract(page);
-        var all = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true });
+        var drawn = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var all = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
 
         // Assert: only Im0 by default; with the option, Im0 then the undrawn Im1 and Im2 without placement
         Assert.Equal("Im0", Assert.Single(drawn).ResourceName!.Value);
@@ -295,6 +295,78 @@ public class PdfImageExtractorTests
     {
         // Act / Assert: a null page is refused by the constructor and by Extract
         Assert.Throws<ArgumentNullException>(() => new PdfImageExtractor(null!));
-        Assert.Throws<ArgumentNullException>(() => PdfImageExtractor.Extract(null!));
+        Assert.Throws<ArgumentNullException>(() => PdfImageExtractor.Extract(null!, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Proves that an image limit of the interpreter is reported by the extractor's issues as a limit issue that
+    ///     names the option and its value, and that a clean page has no issues.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_ImageLimit_ReportedAsLimitReached()
+    {
+        // Arrange: a page that draws one image three times, and an interpreter with an image limit of 2
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im0 Do /Im0 Do",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8", Samples));
+        var page = document.Pages[0];
+        var limited = new PdfImageExtractor(page);
+        var clean = new PdfImageExtractor(page);
+
+        // Act: run the page into each extractor
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxImages = 2 }).Run(page);
+        new PdfContentInterpreter(clean).Run(page);
+
+        // Assert: two images listed, and one error issue naming the limit, the page, and the operation that hit it
+        Assert.Equal(2, limited.GetResult().Count);
+        var issue = Assert.Single(limited.Issues);
+        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxImages"), (issue.Kind, issue.Severity, issue.LimitName));
+        Assert.Equal(2L, issue.LimitValue);
+        Assert.Equal((0, 2), (issue.PageIndex, issue.Location!.Value.OperationIndex));
+
+        // Assert: the page that is within the limits has no issues
+        Assert.Equal(3, clean.GetResult().Count);
+        Assert.Empty(clean.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a content defect found while listing images is an issue of the extractor, with the page index
+    ///     and its operation.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_MissingResource_ReportedWithLocation()
+    {
+        // Arrange: a page that draws an image resource its resources do not define
+        using var document = ExtractionTestFile.Open("/Missing Do");
+
+        // Act: run the page into an extractor
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+
+        // Assert: no images, and one warning for the missing resource at operation 0
+        Assert.Empty(extractor.GetResult());
+        var issue = Assert.Single(extractor.Issues);
+        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfExtractionIssueSeverity.Warning, 0), (issue.Kind, issue.Severity, issue.PageIndex));
+        Assert.Equal(0, issue.Location!.Value.OperationIndex);
+    }
+
+    /// <summary>
+    ///     Proves that a token that is already cancelled stops listing before any image is found.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_PreCancelledToken_Throws()
+    {
+        // Arrange: a page that draws an image, and a cancelled token
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder.Stream(5, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8", Samples));
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        // Act / Assert: listing throws, and the overload with a live token still lists the image
+        Assert.Throws<OperationCanceledException>(() => PdfImageExtractor.Extract(document.Pages[0], null, source.Token));
+        Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, CancellationToken.None));
     }
 }

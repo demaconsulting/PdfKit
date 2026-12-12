@@ -12,7 +12,7 @@ namespace DemaConsulting.PdfKit;
 ///         dictionary). This base class holds what they share: their place in the tree and their page.
 ///     </para>
 ///     <para>
-///         Nodes are created by <see cref="PdfStructureTree.Read"/> and immutable afterwards. The page is the
+///         Nodes are created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/> and immutable afterwards. The page is the
 ///         <see cref="PdfPage"/> instance of the document's page list when the tree was read.
 ///     </para>
 /// </remarks>

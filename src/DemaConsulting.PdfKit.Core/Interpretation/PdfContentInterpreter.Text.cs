@@ -163,6 +163,8 @@ public sealed partial class PdfContentInterpreter
             return cached;
         }
 
+        // Loading a font parses its streams, which cannot be interrupted, so poll before starting
+        _cancellationToken.ThrowIfCancellationRequested();
         var refusals = _fontStreams.BudgetRefusals;
         var font = PdfDocumentFont.Load(dictionary, resolver, _fontStreams);
         var limited = _fontStreams.BudgetRefusals != refusals;
@@ -185,15 +187,27 @@ public sealed partial class PdfContentInterpreter
 
         if (font.Warnings.Count > 0)
         {
+            // The issue names only the first defect; it carries the font, whose Warnings list every one
             var more = font.Warnings.Count > 1 ? $" ({font.Warnings.Count - 1} more)" : string.Empty;
-            Report(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}");
+            DeliverIssue(
+                CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}") with
+                {
+                    Font = font,
+                    FontResourceName = name,
+                });
         }
 
         if (limited)
         {
-            Report(
-                PdfContentIssueKind.FontError,
-                $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).");
+            DeliverIssue(
+                CreateIssue(
+                    PdfContentIssueKind.FontError,
+                    $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).") with
+                {
+                    FontResourceName = name,
+                    LimitName = nameof(PdfInterpreterOptions.MaxFontBytes),
+                    LimitValue = _options.MaxFontBytes,
+                });
         }
 
         return font;

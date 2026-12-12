@@ -109,6 +109,7 @@ public sealed class PdfStructureContent
     /// <param name="images">The page's images.</param>
     /// <param name="annotations">The page's annotations.</param>
     /// <param name="rules">The text rules.</param>
+    /// <param name="imageIssues">The issues of the image pass, or empty when the caller extracted the images.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private PdfStructureContent(
         PdfStructureTree tree,
@@ -117,7 +118,8 @@ public sealed class PdfStructureContent
         PdfPageText text,
         IReadOnlyList<PdfPageImage> images,
         IReadOnlyList<PdfAnnotation> annotations,
-        StructureTextRules rules)
+        StructureTextRules rules,
+        IReadOnlyList<PdfExtractionIssue> imageIssues)
     {
         Tree = tree;
         Page = page;
@@ -127,6 +129,7 @@ public sealed class PdfStructureContent
         Annotations = annotations;
         Rules = rules;
         References = tree.GetReferences(pageIndex);
+        Issues = CombineIssues(text.Issues, imageIssues);
 
         // Group the content by what its marked content makes of it, then match the tree's references
         var artifacts = new Dictionary<int[], (PdfMarkedContent Sequence, List<PdfLetter> Letters, List<PdfPageImage> Images)>(PathComparer.Instance);
@@ -175,6 +178,19 @@ public sealed class PdfStructureContent
     ///     Gets the page's extracted text.
     /// </summary>
     public PdfPageText Text { get; }
+
+    /// <summary>
+    ///     Gets the problems found while extracting the page's content: the issues of <see cref="Text"/>, plus the
+    ///     limits (kind <see cref="PdfExtractionIssueKind.LimitReached"/>) that only the image pass reached, such as
+    ///     the interpreter's image limit.
+    /// </summary>
+    /// <remarks>
+    ///     The two passes run the same content, so a content defect would be found twice; only limit issues the text
+    ///     pass did not already report (compared by <see cref="PdfExtractionIssue.LimitName"/>) are added. When the
+    ///     content was linked from results the caller extracted (the overload taking <c>text</c> and
+    ///     <c>images</c>), this is the issues of that text. Never null.
+    /// </remarks>
+    public IReadOnlyList<PdfExtractionIssue> Issues { get; }
 
     /// <summary>
     ///     Gets the page's extracted images (only drawn images are linked).
@@ -252,15 +268,74 @@ public sealed class PdfStructureContent
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the text options' length limit is negative.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)
+    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null) =>
+        Link(tree, page, options, CancellationToken.None);
+
+    /// <summary>
+    ///     Links a structure tree to a page's content with the default options, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     Shorthand for <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/>
+    ///     with null options.
+    /// </remarks>
+    /// <param name="tree">The document's structure tree; must not be null.</param>
+    /// <param name="page">A page of the tree's document; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the linking.</param>
+    /// <returns>The linked content.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tree"/> or <paramref name="page"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="page"/> is not a page of the tree's document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, CancellationToken cancellationToken) =>
+        Link(tree, page, null, cancellationToken);
+
+    /// <summary>
+    ///     Links a structure tree to a page's content, extracting the page's text and images, honoring a
+    ///     cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The token is passed to both extraction passes (see
+    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>) and polled
+    ///     before the page is touched. Cancellation throws <see cref="OperationCanceledException"/> and returns no
+    ///     partial result. Everything else is as in
+    ///     <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions)"/>; the extraction issues of the
+    ///     page are in <see cref="Issues"/>.
+    /// </remarks>
+    /// <param name="tree">The document's structure tree; must not be null.</param>
+    /// <param name="page">A page of the tree's document; must not be null.</param>
+    /// <param name="options">The extraction options, or null for <see cref="PdfStructureContentOptions.Default"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the linking.</param>
+    /// <returns>The linked content.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tree"/> or <paramref name="page"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="page"/> is not a page of the tree's document, or the text options are invalid
+    ///     (see <see cref="PdfTextExtractor"/>).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the text options' length limit is negative.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(page);
         options ??= PdfStructureContentOptions.Default;
         var pageIndex = PageIndexOf(tree, page);
-        var text = PdfTextExtractor.Extract(page, options.Text);
-        var images = PdfImageExtractor.Extract(page, options.Images);
-        return new PdfStructureContent(tree, page, pageIndex, text, images, page.GetAnnotations(), StructureTextRules.From(options.Text));
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // The text pass, then the image pass with its own extractor, so that its issues (such as the image limit)
+        // can be read
+        var text = PdfTextExtractor.Extract(page, options.Text, cancellationToken);
+        var imageExtractor = new PdfImageExtractor(page, options.Images);
+        new PdfContentInterpreter(imageExtractor).Run(page, PdfMatrix.Identity, cancellationToken);
+        return new PdfStructureContent(
+            tree,
+            page,
+            pageIndex,
+            text,
+            imageExtractor.GetResult(),
+            page.GetAnnotations(),
+            StructureTextRules.From(options.Text),
+            imageExtractor.Issues);
     }
 
     /// <summary>
@@ -292,7 +367,37 @@ public sealed class PdfStructureContent
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(annotations);
         var pageIndex = PageIndexOf(tree, page);
-        return new PdfStructureContent(tree, page, pageIndex, text, images, annotations, StructureTextRules.From(null));
+        return new PdfStructureContent(tree, page, pageIndex, text, images, annotations, StructureTextRules.From(null), []);
+    }
+
+    /// <summary>
+    ///     Combines the issues of the text pass with the limit issues only the image pass reported.
+    /// </summary>
+    /// <remarks>
+    ///     Internal so that the composition rule can be tested without images beyond the interpreter's limits.
+    /// </remarks>
+    /// <param name="textIssues">The issues of the text pass.</param>
+    /// <param name="imageIssues">The issues of the image pass.</param>
+    /// <returns>The text issues followed by the image-pass limit issues whose limit the text pass did not report.</returns>
+    internal static IReadOnlyList<PdfExtractionIssue> CombineIssues(IReadOnlyList<PdfExtractionIssue> textIssues, IReadOnlyList<PdfExtractionIssue> imageIssues)
+    {
+        if (imageIssues.Count == 0)
+        {
+            return textIssues;
+        }
+
+        // The passes run the same content: only a limit that the image pass alone reached adds information
+        var combined = new List<PdfExtractionIssue>(textIssues);
+        var reportedLimits = new HashSet<string?>(textIssues.Where(issue => issue.Kind == PdfExtractionIssueKind.LimitReached).Select(issue => issue.LimitName));
+        foreach (var issue in imageIssues)
+        {
+            if (issue.Kind == PdfExtractionIssueKind.LimitReached && reportedLimits.Add(issue.LimitName))
+            {
+                combined.Add(issue);
+            }
+        }
+
+        return combined.AsReadOnly();
     }
 
     /// <summary>

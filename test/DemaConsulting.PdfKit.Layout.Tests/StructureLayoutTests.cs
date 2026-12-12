@@ -323,7 +323,7 @@ public class StructureLayoutTests
         });
 
         // Act: lay out both pages from one reading
-        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
         var layout = new StructureLayout(structure.Elements, new LayoutSettings());
         var first = layout.Layout(document.Pages[0], structure.Pages[0]);
         var second = layout.Layout(document.Pages[1], structure.Pages[1]);
@@ -370,7 +370,7 @@ public class StructureLayoutTests
         using var document = LayoutTestDocuments.Build(content => content
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "abc")
             .TextLines(PdfStandardFont.Helvetica, Size, 72, 600, Leading, "de"));
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
         PdfLetter[] shuffled = [letters[4], letters[1], letters[3], letters[0], letters[2], letters[1]];
 
         // Act: put them in content order
@@ -413,7 +413,7 @@ public class StructureLayoutTests
             pages[1].BeginContent().Finish();
             structure.Mcid(structure.Element(null, "P", pages[0]), 0);
         });
-        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var structure = PdfLogicalStructure.Read(document, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
         var layout = new StructureLayout(structure.Elements, new LayoutSettings());
 
         // Act / Assert: each invalid argument throws

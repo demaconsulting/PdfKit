@@ -43,7 +43,24 @@ public sealed record PdfLetter
     ///     Gets the Unicode text the glyph shows, or null when the font does not say (no ToUnicode map, encoding, or
     ///     glyph name gives it). May hold several characters (a ligature) or be empty (a glyph mapped to no text).
     /// </summary>
+    /// <remarks>
+    ///     A null value means "unknown" (the glyph is unmapped, see <see cref="HasUnicode"/>); an empty string means
+    ///     "known to be no text" and is not unmapped.
+    /// </remarks>
     public string? Text { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the font gives the glyph's Unicode text, that is whether <see cref="Text"/>
+    ///     is not null.
+    /// </summary>
+    /// <remarks>
+    ///     False marks an unmapped glyph: the font has no ToUnicode entry, encoding, glyph name, or program map for its
+    ///     code, so the text cannot be read from the file (the page's plain text holds
+    ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for it). It exists so that consumers can find
+    ///     unmapped glyphs without comparing against null; they are counted in
+    ///     <see cref="PdfPageText.UnmappedGlyphCount"/>.
+    /// </remarks>
+    public bool HasUnicode => Text is not null;
 
     /// <summary>
     ///     Gets the character code shown.

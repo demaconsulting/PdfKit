@@ -40,7 +40,7 @@ internal static class FigureDetector
     /// <summary>
     ///     Finds the figures of a page among its images.
     /// </summary>
-    /// <param name="images">The images of the page (normally from <see cref="PdfImageExtractor.Extract"/>); must not be null or hold null.</param>
+    /// <param name="images">The images of the page (normally from <see cref="PdfImageExtractor.Extract(PdfPage, PdfImageExtractionOptions)"/>); must not be null or hold null.</param>
     /// <param name="glyphs">All glyphs of the page in content order, artifacts included, whose content indexes the block keys use; must not be null.</param>
     /// <param name="blocks">The text blocks of the page, which give the body font size and the text over images; must not be null.</param>
     /// <param name="pageWidth">The display width of the page; must be finite and greater than 0.</param>

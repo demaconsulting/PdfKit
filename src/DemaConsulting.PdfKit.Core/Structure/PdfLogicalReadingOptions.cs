@@ -1,8 +1,8 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The options of reading the logical structure of a document with <see cref="PdfLogicalStructure.Read"/> or
-///     <see cref="PdfLogicalStructure.ReadPage"/>.
+///     The options of reading the logical structure of a document with <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions)"/> or
+///     <see cref="PdfLogicalStructure.ReadPage(PdfPage, PdfLogicalReadingOptions)"/>.
 /// </summary>
 /// <remarks>
 ///     An immutable record; <see cref="Default"/> holds the default values, and <see langword="with"/> changes a copy.

@@ -15,7 +15,7 @@ namespace DemaConsulting.PdfKit;
 ///         and the stream against the letters and images extracted from the page.
 ///     </para>
 ///     <para>
-///         Created by <see cref="PdfStructureTree.Read"/>; immutable afterwards.
+///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>; immutable afterwards.
 ///     </para>
 /// </remarks>
 public sealed class PdfMarkedContentReference : PdfStructureNode

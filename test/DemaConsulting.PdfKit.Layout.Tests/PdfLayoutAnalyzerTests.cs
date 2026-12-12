@@ -39,7 +39,7 @@ public class PdfLayoutAnalyzerTests
         // Arrange: a two-page document and its first page's letters
         using var document = LayoutTestDocuments.BuildPages(2, (content, _) => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 700, Leading, "Text"));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page).Letters;
+        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act / Assert: null arguments
         Assert.Throws<ArgumentNullException>(() => PdfLayoutAnalyzer.Analyze(null!));
@@ -313,11 +313,11 @@ public class PdfLayoutAnalyzerTests
             .Picture(72, 400, 200, 150)
             .Artifact("Footer", footer => footer.TextLines(PdfStandardFont.Helvetica, 9, 72, 30, 11, "Footer")));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page).Letters;
+        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: analyze the letters without images, with images, and with a letter limit and artifacts not honored
         var textOnly = PdfLayoutAnalyzer.AnalyzeLetters(page, letters);
-        var withImages = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, PdfImageExtractor.Extract(page));
+        var withImages = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, PdfImageExtractor.Extract(page, TestContext.Current.CancellationToken));
         var limited = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { MaxLettersPerPage = 6, HonorArtifacts = false });
 
         // Assert: the geometry path on the caller's letters

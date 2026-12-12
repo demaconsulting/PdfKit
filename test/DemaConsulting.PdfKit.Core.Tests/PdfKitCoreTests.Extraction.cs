@@ -582,7 +582,7 @@ public partial class PdfKitCoreTests
         var bySegments = Run(page, new PdfInterpreterOptions { MaxPathSegments = 30 });
         var byIssues = Run(page, new PdfInterpreterOptions { MaxIssues = 5 });
         var byDefaults = Run(page, PdfInterpreterOptions.Default);
-        var limitedText = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 10_000 });
+        var limitedText = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 10_000 }, TestContext.Current.CancellationToken);
 
         // Assert: each painting limit stopped its run once, naming the limit, with every begun run ended
         Assert.Equal(50, byImages.Images.Count);
@@ -613,7 +613,7 @@ public partial class PdfKitCoreTests
         // of 100,000 bytes, and list the images with the defaults
         var operandPage = document.Pages[3];
         var byContent = Run(operandPage, new PdfInterpreterOptions { MaxContentValues = 20_000, MaxContentBytes = 100_000 });
-        var operandImages = PdfImageExtractor.Extract(operandPage);
+        var operandImages = PdfImageExtractor.Extract(operandPage, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the 100 inline images share one parameter dictionary, and the 100 lines one dash pattern of 1,024
         // lengths (the long dash arrays ignored) with the graphics state's line width
@@ -641,8 +641,8 @@ public partial class PdfKitCoreTests
         // Act: on the fifth page, run with a font limit of 6 MiB, and extract the text and the images with the defaults
         var fontPage = document.Pages[4];
         var byFonts = Run(fontPage, new PdfInterpreterOptions { MaxFontBytes = 6 * 1024 * 1024 });
-        var fontText = PdfTextExtractor.Extract(fontPage);
-        var fontImages = PdfImageExtractor.Extract(fontPage);
+        var fontText = PdfTextExtractor.Extract(fontPage, cancellationToken: TestContext.Current.CancellationToken);
+        var fontImages = PdfImageExtractor.Extract(fontPage, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit;
         // G's copy does not fit, is reported once naming the limit, and shows its codes through its encoding; with
@@ -681,7 +681,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text of the page
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the plain text joins the three strings in content order without inserting anything
         Assert.Equal("Total:Gr\u00FC\u00DFe \u20AC5fine", text.Text);
@@ -717,7 +717,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet." + fixture));
 
         // Act: extract the text of its page
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text, one letter per character, each with a box of positive height (fonts without /Widths
         // give glyphs no width: widths are not read from font programs)
@@ -737,7 +737,7 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(FixtureLoader.Load("canvasnet.text-composite-truetype-identity-h.pdf"));
 
         // Act: extract the letters
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: "H" at (10, 20), "O" 42 points to the right, both with their CIDs
         Assert.Equal((10.0, 20.0), letters[0].Origin);
@@ -761,7 +761,7 @@ public partial class PdfKitCoreTests
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
         var page = document.Pages[0];
-        var letter = PdfTextExtractor.Extract(page).Letters.First(found => found.Text == "D");
+        var letter = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters.First(found => found.Text == "D");
 
         // Act: remove the letter's operation, store the operations, save, and reopen
         var operations = page.GetContentOperations();
@@ -773,7 +773,7 @@ public partial class PdfKitCoreTests
         // Assert: the removed operation showed the letter; the saved page shows only "Keep"
         Assert.Equal(PdfContentScopeKind.Page, letter.Location.Scope.Kind);
         Assert.Equal("Tj", removed.Operator);
-        Assert.Equal("Keep", PdfTextExtractor.Extract(saved.Pages[0]).Text);
+        Assert.Equal("Keep", PdfTextExtractor.Extract(saved.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Text);
     }
 
     /// <summary>
@@ -801,8 +801,8 @@ public partial class PdfKitCoreTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text, with and without applying replacement text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
-        var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false });
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var raw = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: each replacement once; one letter per glyph, in two spans, with the glyphs' own text kept
         Assert.Equal(Shaped + "hy", text.Text);
@@ -836,9 +836,9 @@ public partial class PdfKitCoreTests
         using var combined = PdfDocument.Open(FixtureLoader.Load("canvasnet.combined-vector-text-image.pdf"));
 
         // Act: list the images
-        var builtImages = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true });
-        var singleImage = Assert.Single(PdfImageExtractor.Extract(single.Pages[0]));
-        var combinedImage = Assert.Single(PdfImageExtractor.Extract(combined.Pages[0]));
+        var builtImages = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
+        var singleImage = Assert.Single(PdfImageExtractor.Extract(single.Pages[0], TestContext.Current.CancellationToken));
+        var combinedImage = Assert.Single(PdfImageExtractor.Extract(combined.Pages[0], TestContext.Current.CancellationToken));
 
         // Assert: the PNG's samples after its Flate filter and predictor, the soft mask of the transparent pixels,
         // and the JPEG's bytes; nothing undrawn
@@ -875,7 +875,7 @@ public partial class PdfKitCoreTests
 
         // Act: read the display geometry and extract the letter
         var fixturePage = rotated.Pages[0];
-        var letter = Assert.Single(PdfTextExtractor.Extract(document.Pages[0]).Letters);
+        var letter = Assert.Single(PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters);
 
         // Assert: the fixture displays 100 wide and 200 tall, with the page-space origin at the top left
         Assert.Equal((100.0, 200.0), (fixturePage.DisplayWidth, fixturePage.DisplayHeight));
@@ -885,5 +885,75 @@ public partial class PdfKitCoreTests
         Assert.Equal(300 - letter.Bounds.Right, letter.DisplayBounds.X, 9);
         Assert.Equal(letter.Bounds.Bottom, letter.DisplayBounds.Y, 9);
         Assert.Equal(180, letter.Rotation, 9);
+    }
+
+    /// <summary>
+    ///     Proves that a damaged page from another producer extracts what it can and tells the caller what it could not:
+    ///     the content defects with their operations, the font that has no Unicode mapping with the number of its
+    ///     glyphs, and a limit that cut the page short, with its name.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExtractionDiagnostics_MalformedAndCidPage_IssuesReported()
+    {
+        // Arrange: a file whose page shows a known glyph, three glyphs of an Identity-H font without ToUnicode, and
+        // an unknown operator
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (a) Tj /F2 10 Tf <000700080009> Tj ET foo",
+            "/Font << /F1 5 0 R /F2 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Object(6, "<< /Type /Font /Subtype /Type0 /BaseFont /CidFont /Encoding /Identity-H /DescendantFonts [7 0 R] >>")
+                .Object(7, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /CidFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>"));
+        var page = document.Pages[0];
+        var token = TestContext.Current.CancellationToken;
+
+        // Act: extract the page, and again with a text limit that cuts it short
+        var text = PdfTextExtractor.Extract(page, cancellationToken: token);
+        var cut = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 2 }, token);
+
+        // Assert: the unknown operator and the font's unmapped glyphs are reported, and the letters tell which glyphs
+        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal([true, false, false, false], text.Letters.Select(letter => letter.HasUnicode));
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
+        var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Equal((3, "CidFont"), (unmapped.Count, unmapped.FontName));
+        Assert.False(text.IsTruncated);
+
+        // Assert: the cut page is truncated, and a limit issue names the limit that did it
+        Assert.True(cut.IsTruncated);
+        Assert.Contains(cut.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength" && issue.LimitValue == 2);
+    }
+
+    /// <summary>
+    ///     Proves that a caller can cancel extraction of a page and reading of the structure: a token that is already
+    ///     cancelled stops each entry point with <see cref="OperationCanceledException"/>, while the same calls with a
+    ///     live token succeed.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Cancellation_ExtractText_Honored()
+    {
+        // Arrange: a page with text and an image, a cancelled token, and a live one
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (Hi) Tj ET /Im0 Do",
+            "/Font << /F1 5 0 R >> /XObject << /Im0 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0]));
+        var page = document.Pages[0];
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var live = TestContext.Current.CancellationToken;
+
+        // Act / Assert: every entry point throws the cancellation for the cancelled token
+        Assert.Throws<OperationCanceledException>(() => PdfTextExtractor.Extract(page, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfImageExtractor.Extract(page, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfStructureTree.Read(document, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.ReadPage(page, cancelled.Token));
+
+        // Assert: the same calls with a live token give the page's content
+        Assert.Equal("Hi", PdfTextExtractor.Extract(page, live).Text);
+        Assert.Single(PdfImageExtractor.Extract(page, live));
+        Assert.False(PdfStructureTree.Read(document, live).IsPresent);
     }
 }

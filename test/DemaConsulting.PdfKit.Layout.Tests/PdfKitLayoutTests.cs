@@ -167,7 +167,7 @@ public partial class PdfKitLayoutTests
         {
             // Act: analyze the page, and extract its letters directly
             var page = PdfLayoutAnalyzer.Analyze(document).Pages[0];
-            var extracted = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+            var extracted = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
             // Assert: the letters of the result are the extracted letters, each exactly once
             var found = page.Blocks.SelectMany(block => block.Letters)
@@ -220,7 +220,7 @@ public partial class PdfKitLayoutTests
         var crowdedPage = PdfLayoutAnalyzer.Analyze(crowded, new PdfLayoutOptions { ReadingOrder = new PdfReadingOrderOptions { MaxGraphItems = 10 } }).Pages[0];
 
         // Assert: everything completes, every letter is kept within the limits, and cut-short analysis is flagged
-        Assert.Equal(PdfTextExtractor.Extract(piled.Pages[0]).Letters.Count, piledPage.Blocks.Sum(block => block.Letters.Count));
+        Assert.Equal(PdfTextExtractor.Extract(piled.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters.Count, piledPage.Blocks.Sum(block => block.Letters.Count));
         Assert.False(piledPage.IsTruncated);
         Assert.True(cut.IsTruncated);
         Assert.True(cut.Pages[0].IsTruncated);

@@ -9,12 +9,12 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Read"/> reads the structure tree, extracts every page exactly once in page order and links it to
+///         <see cref="Read(PdfDocument, PdfLogicalReadingOptions)"/> reads the structure tree, extracts every page exactly once in page order and links it to
 ///         the tree (<see cref="PdfStructureContent"/>), and then mirrors the tree as <see cref="PdfLogicalElement"/>s
 ///         whose content follows each element's kids in logical order, across pages. Elements keep their types, so a
 ///         converter can map headings, paragraphs, lists (<c>L</c>, <c>LI</c>, <c>Lbl</c>, <c>LBody</c>), tables
 ///         (<c>Table</c>, <c>TR</c>, <c>TH</c>, <c>TD</c>), figures (with <see cref="PdfLogicalElement.AlternateDescription"/>),
-///         links, notes, code, and quotations. <see cref="ReadPage"/> does the same for one page, keeping only the
+///         links, notes, code, and quotations. <see cref="ReadPage(PdfPage, PdfLogicalReadingOptions)"/> does the same for one page, keeping only the
 ///         elements with content on it and their ancestors.
 ///     </para>
 ///     <para>
@@ -114,12 +114,55 @@ public sealed class PdfLogicalStructure
     /// <exception cref="ArgumentException">Thrown when the text extraction options are invalid.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)
+    public static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null) =>
+        Read(document, options, CancellationToken.None);
+
+    /// <summary>
+    ///     Reads the logical structure of a whole document with the default options, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     Shorthand for <see cref="Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/> with null options.
+    /// </remarks>
+    /// <param name="document">The document; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The logical structure; for an untagged document, no elements and an unusable verdict.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfLogicalStructure Read(PdfDocument document, CancellationToken cancellationToken) =>
+        Read(document, null, cancellationToken);
+
+    /// <summary>
+    ///     Reads the logical structure of a whole document, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The token is passed to the structure tree read (see
+    ///     <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/>) and to the
+    ///     extraction of every page, and is polled between pages. Cancellation throws
+    ///     <see cref="OperationCanceledException"/> and returns no partial result. Everything else is as in
+    ///     <see cref="Read(PdfDocument, PdfLogicalReadingOptions)"/>.
+    /// </remarks>
+    /// <param name="document">The document; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfLogicalReadingOptions.Default"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The logical structure; for an untagged document, no elements and an unusable verdict.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <see cref="PdfLogicalReadingOptions.MaxTextLength"/> is negative,
+    ///     <see cref="PdfLogicalReadingOptions.MinimumCoverage"/> is not from 0 to 1, or the structure or text options
+    ///     are out of range.
+    /// </exception>
+    /// <exception cref="ArgumentException">Thrown when the text extraction options are invalid.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
         options = Validate(options);
-        var tree = PdfStructureTree.Read(document, options.Structure);
-        return Build(tree, document.Pages, options, prune: false);
+        var tree = PdfStructureTree.Read(document, options.Structure, cancellationToken);
+        return Build(tree, document.Pages, options, prune: false, cancellationToken);
     }
 
     /// <summary>
@@ -127,7 +170,7 @@ public sealed class PdfLogicalStructure
     /// </summary>
     /// <remarks>
     ///     The document's whole structure tree is read; only the page is extracted. To read every page, use
-    ///     <see cref="Read"/>, which reads the tree once.
+    ///     <see cref="Read(PdfDocument, PdfLogicalReadingOptions)"/>, which reads the tree once.
     /// </remarks>
     /// <param name="page">A page of an open document; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfLogicalReadingOptions.Default"/>.</param>
@@ -136,10 +179,53 @@ public sealed class PdfLogicalStructure
     /// <exception cref="ArgumentException">
     ///     Thrown when the page belongs to no document, or the text extraction options are invalid.
     /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of range (see <see cref="Read"/>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when an option is out of range (see <see cref="Read(PdfDocument, PdfLogicalReadingOptions)"/>).
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)
+    public static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null) =>
+        ReadPage(page, options, CancellationToken.None);
+
+    /// <summary>
+    ///     Reads the logical structure of one page with the default options, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     Shorthand for <see cref="ReadPage(PdfPage, PdfLogicalReadingOptions, CancellationToken)"/> with null options.
+    /// </remarks>
+    /// <param name="page">A page of an open document; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The logical structure of the page.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the page belongs to no document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfLogicalStructure ReadPage(PdfPage page, CancellationToken cancellationToken) =>
+        ReadPage(page, null, cancellationToken);
+
+    /// <summary>
+    ///     Reads the logical structure of one page, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The cancellation behavior is that of <see cref="Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/>;
+    ///     everything else is as in <see cref="ReadPage(PdfPage, PdfLogicalReadingOptions)"/>.
+    /// </remarks>
+    /// <param name="page">A page of an open document; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfLogicalReadingOptions.Default"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The logical structure of the page.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the page belongs to no document, or the text extraction options are invalid.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when an option is out of range (see <see cref="Read(PdfDocument, PdfLogicalReadingOptions)"/>).
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(page);
         if (page.Document is not { } document)
@@ -148,8 +234,8 @@ public sealed class PdfLogicalStructure
         }
 
         options = Validate(options);
-        var tree = PdfStructureTree.Read(document, options.Structure);
-        return Build(tree, [page], options, prune: true);
+        var tree = PdfStructureTree.Read(document, options.Structure, cancellationToken);
+        return Build(tree, [page], options, prune: true, cancellationToken);
     }
 
     /// <summary>
@@ -207,16 +293,24 @@ public sealed class PdfLogicalStructure
     /// <param name="pages">The pages to read, in page order.</param>
     /// <param name="options">The options.</param>
     /// <param name="prune">Whether only elements with content on the pages read are kept.</param>
+    /// <param name="cancellationToken">The token polled before each page and passed to its extraction.</param>
     /// <returns>The logical structure.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private static PdfLogicalStructure Build(PdfStructureTree tree, IReadOnlyList<PdfPage> pages, PdfLogicalReadingOptions options, bool prune)
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static PdfLogicalStructure Build(
+        PdfStructureTree tree,
+        IReadOnlyList<PdfPage> pages,
+        PdfLogicalReadingOptions options,
+        bool prune,
+        CancellationToken cancellationToken)
     {
         // Each page is extracted and linked once, in page order
         var contents = new Dictionary<int, PdfStructureContent>();
         var logicalPages = new List<PdfLogicalPage>();
         foreach (var page in pages)
         {
-            var content = PdfStructureContent.Link(tree, page, options.Content);
+            cancellationToken.ThrowIfCancellationRequested();
+            var content = PdfStructureContent.Link(tree, page, options.Content, cancellationToken);
             contents[content.PageIndex] = content;
             logicalPages.Add(new PdfLogicalPage(content, tree.IsUsable, options));
         }

@@ -202,8 +202,8 @@ public partial class PdfKitLayoutTests
             .Paragraph(PdfStandardFont.Helvetica, Size, 320, 500, 220, Leading, "RIGHT " + LayoutTestDocuments.Filler(121, 30))
             .Artifact("Footer", footer => footer.TextLines(PdfStandardFont.Helvetica, 9, 72, 30, 11, "Footer text")));
         var page = document.Pages[0];
-        var letters = PdfTextExtractor.Extract(page).Letters;
-        var images = PdfImageExtractor.Extract(page);
+        var letters = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters;
+        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: analyze the extracted letters with and without the images, and the document by geometry
         var fromLetters = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, images);

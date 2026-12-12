@@ -22,7 +22,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         once by the logical reading (each page extracted once); pages whose structure is not usable are then
 ///         extracted again for the geometry path, because the logical reading does not expose a page's letters in
 ///         content order. When <see cref="PdfLayoutOptions.PageIndexes"/> selects some pages only, the structure tree
-///         is re-read for each of them (see <see cref="PdfLogicalStructure.ReadPage"/>).
+///         is re-read for each of them (see <see cref="PdfLogicalStructure.ReadPage(PdfPage, PdfLogicalReadingOptions)"/>).
 ///     </para>
 ///     <para>
 ///         <b>Bounded and deterministic.</b> At most <see cref="PdfLayoutOptions.MaxLettersPerPage"/> letters of a

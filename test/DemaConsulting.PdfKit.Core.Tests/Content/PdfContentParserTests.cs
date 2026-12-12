@@ -610,6 +610,30 @@ public class PdfContentParserTests
     }
 
     /// <summary>
+    ///     Proves that the parser's issues carry no interpretation context, which only interpretation adds: the font,
+    ///     the font's resource name, and the limit name and value are null on a parser issue, and are optional members
+    ///     that a copy can set.
+    /// </summary>
+    [Fact]
+    public void PdfContentIssue_ContextProperties_NullFromParserAndSettableOnCopies()
+    {
+        // Arrange: parse content with a stray parenthesis
+        PdfContentParser.Parse(Bytes("1 w ) 2 w"), out var issues);
+        var parsed = Assert.Single(issues);
+
+        // Act: copy the issue with interpretation context
+        var limited = parsed with { LimitName = "MaxOperations", LimitValue = 5, FontResourceName = new PdfName("F1") };
+
+        // Assert: the parser's issue has none of it; the copy carries the context and keeps the rest
+        Assert.Null(parsed.Font);
+        Assert.Null(parsed.FontResourceName);
+        Assert.Null(parsed.LimitName);
+        Assert.Null(parsed.LimitValue);
+        Assert.Equal(("MaxOperations", 5L, new PdfName("F1")), (limited.LimitName, limited.LimitValue, limited.FontResourceName));
+        Assert.Equal((parsed.Kind, parsed.Message, parsed.Offset), (limited.Kind, limited.Message, limited.Offset));
+    }
+
+    /// <summary>
     ///     Gets the bytes of content written as text, one byte per character.
     /// </summary>
     /// <param name="text">The content text; characters up to U+00FF.</param>

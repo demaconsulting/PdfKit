@@ -84,7 +84,7 @@ public class LayoutGeometryTests
     {
         // Arrange: "Hi" in 10-point Helvetica with the baseline at y = 700 on a Letter page (display y = 92)
         using var document = LayoutTestDocuments.Build(content => content.TextLines(PdfStandardFont.Helvetica, 10, 72, 700, 12, "Hi"));
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Act: project the letters
         var glyphs = LayoutGlyph.Project(document.Pages[0], letters, 1.0);

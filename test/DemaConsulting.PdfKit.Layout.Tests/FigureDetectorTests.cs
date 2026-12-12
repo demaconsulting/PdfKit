@@ -116,7 +116,7 @@ public class FigureDetectorTests
             .Picture(72, 700, 100, 50)
             .EndMarkedContent());
         var page = document.Pages[0];
-        var images = PdfImageExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act: detect with and without honoring artifacts
         var honored = FigureDetector.Detect(images, [], [], page.DisplayWidth, page.DisplayHeight, true, PdfFigureOptions.Default);

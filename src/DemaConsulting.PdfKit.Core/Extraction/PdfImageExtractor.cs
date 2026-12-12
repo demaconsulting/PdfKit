@@ -9,7 +9,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
+///         <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (with the identity initial transformation, so that page space is the page's default user
 ///         space), and call <see cref="GetResult"/>.
@@ -91,6 +91,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
     private readonly Dictionary<DescriptionKey, ImageDescription> _descriptions = [];
 
     /// <summary>
+    ///     The problems found while listing, in order.
+    /// </summary>
+    private readonly List<PdfExtractionIssue> _issues = [];
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfImageExtractor"/> class for a page.
     /// </summary>
     /// <param name="page">The page whose content will be run into the extractor; must not be null.</param>
@@ -117,11 +122,70 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <returns>The images: the drawn ones in content order, then the undrawn ones when asked for.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)
+    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null) =>
+        Extract(page, options, CancellationToken.None);
+
+    /// <summary>
+    ///     Lists the images of a page with the default options, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     Shorthand for <see cref="Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/> with null options.
+    /// </remarks>
+    /// <param name="page">The page; must not be null.</param>
+    /// <param name="cancellationToken">The token that cancels the listing.</param>
+    /// <returns>The drawn images in content order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, CancellationToken cancellationToken) =>
+        Extract(page, null, cancellationToken);
+
+    /// <summary>
+    ///     Lists the images of a page, honoring a cancellation token.
+    /// </summary>
+    /// <remarks>
+    ///     The token is polled as described for
+    ///     <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>. Cancellation throws
+    ///     <see cref="OperationCanceledException"/> and returns no partial list (it is never reported as an issue and
+    ///     never swallowed). Everything else is as in <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/>.
+    /// </remarks>
+    /// <param name="page">The page; must not be null.</param>
+    /// <param name="options">The options, or null for <see cref="PdfImageExtractionOptions.Default"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the listing.</param>
+    /// <returns>The images: the drawn ones in content order, then the undrawn ones when asked for.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)
     {
         var extractor = new PdfImageExtractor(page, options);
-        new PdfContentInterpreter(extractor).Run(page);
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, cancellationToken);
         return extractor.GetResult();
+    }
+
+    /// <summary>
+    ///     Gets the problems found while listing the images, in the order found: the defects of the content the
+    ///     interpreter reported (including limits such as <see cref="PdfInterpreterOptions.MaxImages"/>, as issues
+    ///     of kind <see cref="PdfExtractionIssueKind.LimitReached"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Meant to be read after the run. Fonts are not reported here (the image pass does not decode text); the
+    ///     number of issues is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxIssues"/>. Image
+    ///     data is never decoded, so an undecodable image is not an issue of this list.
+    /// </remarks>
+    public IReadOnlyList<PdfExtractionIssue> Issues => _issues;
+
+    /// <summary>
+    ///     Records the defects the interpreter reports.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    public override void ReportIssue(PdfContentIssue issue)
+    {
+        ArgumentNullException.ThrowIfNull(issue);
+        if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
+        {
+            _issues.Add(mapped);
+        }
     }
 
     /// <summary>

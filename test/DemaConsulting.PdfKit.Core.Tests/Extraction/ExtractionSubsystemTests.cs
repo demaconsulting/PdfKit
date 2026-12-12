@@ -18,6 +18,76 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that a damaged page with a CID font that has no ToUnicode map reports its defects, the unmapped glyphs
+    ///     of the font, and its image defects, from the text and the image extractors, in the same terms.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported()
+    {
+        // Arrange: a page with a known glyph, three glyphs of an Identity-H font without ToUnicode, an unknown operator,
+        // and an image the resources do not define
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (a) Tj /F2 10 Tf <000700080009> Tj ET foo /Missing Do",
+            "/Font << /F1 5 0 R /F2 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Object(6, "<< /Type /Font /Subtype /Type0 /BaseFont /CidFont /Encoding /Identity-H /DescendantFonts [7 0 R] >>")
+                .Object(7, "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /CidFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>"));
+        var page = document.Pages[0];
+        var images = new PdfImageExtractor(page);
+
+        // Act: extract the text, and list the images with an interpreter of its own
+        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(images).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the text pass reports the unmapped glyphs of the font, the unknown operator, and the missing resource
+        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(
+            [PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueKind.MissingResource, PdfExtractionIssueKind.UnmappedGlyphs],
+            text.Issues.Select(issue => issue.Kind));
+
+        // Assert: the image pass describes the same content defects the same way, and has no font issues
+        Assert.Equal(
+            text.Issues.Where(issue => issue.Kind != PdfExtractionIssueKind.UnmappedGlyphs).Select(issue => (issue.Kind, issue.Message, issue.PageIndex)),
+            images.Issues.Select(issue => (issue.Kind, issue.Message, issue.PageIndex)));
+        Assert.Empty(images.GetResult());
+    }
+
+    /// <summary>
+    ///     Proves that cancellation reaches the extractors through the interpreter: a token that is already cancelled
+    ///     stops both, and a token cancelled from the device after a number of operations ends the extraction of a long
+    ///     page within the polling interval, leaving the extractor with a fraction of the page.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_Cancellation_TextAndImages()
+    {
+        // Arrange: a page of 10,000 text-showing operations, a cancelled token, and a device that forwards to a text
+        // extractor and cancels after 200 operations
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf " + string.Concat(Enumerable.Repeat("(a) Tj ", 10_000)) + "ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var page = document.Pages[0];
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new CancellationTokenSource();
+        var device = new ForwardingContentDevice(source, 200);
+        var extractor = new PdfTextExtractor(page);
+        device.Target = extractor;
+
+        // Act / Assert: both extractors refuse a cancelled token
+        Assert.Throws<OperationCanceledException>(() => PdfTextExtractor.Extract(page, null, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() => PdfImageExtractor.Extract(page, null, cancelled.Token));
+
+        // Act: run the page into the extractor, which the device cancels after 200 operations
+        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(device).Run(page, PdfMatrix.Identity, source.Token));
+
+        // Assert: the run ended within the polling interval, and the extractor holds only what was shown before
+        Assert.InRange(device.OperationCount, 200, 200 + PdfContentInterpreter.CancellationCheckInterval);
+        Assert.InRange(extractor.GetResult().Letters.Count, 198, 200 + PdfContentInterpreter.CancellationCheckInterval);
+    }
+
+    /// <summary>
     ///     Proves that a page with text in a standard font and an embedded subset font, a PNG image with transparency,
     ///     and a JPEG image gives its letters, its plain text in content order without inserted spaces, and its images
     ///     with their masks and data.
@@ -39,8 +109,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images
-        var text = PdfTextExtractor.Extract(page);
-        var images = PdfImageExtractor.Extract(page);
+        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text in content order with no space between the two lines; Helvetica's H is 0.722 em wide
         Assert.Equal("HelloGr\u00FC\u00DFe", text.Text);
@@ -81,7 +151,7 @@ public class ExtractionSubsystemTests
         using var document = PdfDocument.Open(built.ToArray());
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the run's text once; three letters, all in one replacement span, advancing along the baseline
         Assert.Equal(Shaped, text.Text);
@@ -110,8 +180,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images
-        var letter = Assert.Single(PdfTextExtractor.Extract(page).Letters);
-        var image = Assert.Single(PdfImageExtractor.Extract(page));
+        var letter = Assert.Single(PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Letters);
+        var image = Assert.Single(PdfImageExtractor.Extract(page, TestContext.Current.CancellationToken));
 
         // Assert: upright text runs up the display (270 degrees); bounds are the display images of page-space bounds:
         // display x = 700 - y and display y = 550 - x
@@ -143,8 +213,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list every image
-        var text = PdfTextExtractor.Extract(page);
-        var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true });
+        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
 
         // Assert: the form's text twice and the invisible text; the form's image twice, the inline image, and the
         // undrawn image
@@ -190,8 +260,8 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: extract the text and list the images with the default options
-        var text = PdfTextExtractor.Extract(page);
-        var images = PdfImageExtractor.Extract(page);
+        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: every letter's text cut to 256 Bs; the text truncated near the default limit of 16,000,000
         var limit = PdfTextExtractionOptions.Default.MaxTextLength;
@@ -234,7 +304,7 @@ public class ExtractionSubsystemTests
         var page = document.Pages[0];
 
         // Act: list the images with the default options
-        var images = PdfImageExtractor.Extract(page);
+        var images = PdfImageExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: 50,000 draws of the XObject sharing one filter list, refused when decoded; 50,000 inline draws
         // sharing the parameters of the two inline image operations

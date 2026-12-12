@@ -32,7 +32,7 @@ namespace DemaConsulting.PdfKit;
 ///         attributes with their default values.
 ///     </para>
 ///     <para>
-///         Created by <see cref="PdfStructureTree.Read"/>; immutable afterwards. <see cref="GetAttribute"/> loads
+///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>; immutable afterwards. <see cref="GetAttribute"/> loads
 ///         objects from the document, so the same thread-safety rules as for <see cref="PdfDocument"/> apply.
 ///     </para>
 /// </remarks>

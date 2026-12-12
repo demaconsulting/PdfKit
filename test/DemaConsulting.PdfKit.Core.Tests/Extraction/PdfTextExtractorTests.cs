@@ -1,4 +1,5 @@
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 
@@ -29,7 +30,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf 72 700 Td (Hi) Tj ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: two letters 5 points wide, from the descent to the ascent, at the Tj operation (index 3)
         Assert.Equal("Hi", text.Text);
@@ -61,7 +62,7 @@ public class PdfTextExtractorTests
             "/P <</MCID 5>> BDC /Span BMC 1 0 0 rg 0 0 1 RG BT /F1 10 Tf 2 Tr (A) Tj ET EMC EMC BT /F1 10 Tf (B) Tj ET");
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: the first letter carries the state and sequences; the second lies in none
         var first = letters[0];
@@ -91,7 +92,7 @@ public class PdfTextExtractorTests
             "( ) Tj /Span <</ActualText <FEFF00E9>>> BDC (e) Tj EMC ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: each replacement once; letters keep their own text with the outermost replacement and span number
         Assert.Equal("fi \u00E9", text.Text);
@@ -112,7 +113,7 @@ public class PdfTextExtractorTests
             "/Span <</ActualText (-)>> BDC EMC BT /F1 10 Tf (a) Tj /Span <</ActualText 5>> BDC (b) Tj EMC ET");
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the empty span's replacement, then the glyphs' own text
         Assert.Equal("-ab", text.Text);
@@ -130,7 +131,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf /Span <</ActualText (X)>> BDC (ab) Tj EMC ET /Span <</ActualText (Y)>> BDC EMC");
 
         // Act: extract without applying replacement text
-        var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false });
+        var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
 
         // Assert: the glyphs' own text only; the letters still report the span
         Assert.Equal("ab", text.Text);
@@ -155,8 +156,8 @@ public class PdfTextExtractorTests
 
         // Act: extract with the default and with an empty unmapped-character text
         var page = document.Pages[0];
-        var defaults = PdfTextExtractor.Extract(page);
-        var dropped = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { UnmappedCharacter = string.Empty });
+        var defaults = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var dropped = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { UnmappedCharacter = string.Empty }, TestContext.Current.CancellationToken);
 
         // Assert: the letter has no text but its CID; the plain text has U+FFFD or nothing
         Assert.Equal("a\uFFFDb", defaults.Text);
@@ -177,8 +178,8 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract with and without invisible text
-        var included = PdfTextExtractor.Extract(page);
-        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { IncludeInvisibleText = false });
+        var included = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { IncludeInvisibleText = false }, TestContext.Current.CancellationToken);
 
         // Assert: both glyphs by default, the first flagged; only the visible one otherwise
         Assert.Equal("ab", included.Text);
@@ -200,7 +201,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont("BT /F1 10 Tf 100 200 Td (a) Tj 0 2 -2 0 300 400 Tm (b) Tj ET", pageEntries: "/Rotate 90");
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: upright text runs down the rotated display; the turned text runs right; page-space boxes are mapped
         Assert.Equal(90, letters[0].Rotation, 9);
@@ -227,7 +228,7 @@ public class PdfTextExtractorTests
                 .Stream(6, "/Type /XObject /Subtype /Form /BBox [0 0 100 100]", form));
 
         // Act: extract the text
-        var letters = PdfTextExtractor.Extract(document.Pages[0]).Letters;
+        var letters = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: two letters, each in a form scope invoked by its Do operation (indexes 0 and 2), at Tj (index 2)
         Assert.Equal(2, letters.Count);
@@ -256,7 +257,7 @@ public class PdfTextExtractorTests
                 .Stream(7, string.Empty, procedure));
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: only the Type 3 glyph
         Assert.Equal("a", text.Text);
@@ -281,7 +282,7 @@ public class PdfTextExtractorTests
                 .Stream(7, string.Empty, procedure));
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the three Type 3 glyphs without any replacement text
         Assert.Equal("aaa", text.Text);
@@ -291,7 +292,7 @@ public class PdfTextExtractorTests
 
     /// <summary>
     ///     Proves that an extractor run with an interpreter of the caller's gives the same result as
-    ///     <see cref="PdfTextExtractor.Extract"/>, and that the result is a snapshot.
+    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>, and that the result is a snapshot.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun()
@@ -309,7 +310,7 @@ public class PdfTextExtractorTests
         // Assert: nothing before the run; the same text as Extract after it
         Assert.Empty(before.Letters);
         Assert.Equal(string.Empty, before.Text);
-        Assert.Equal(PdfTextExtractor.Extract(page).Text, after.Text);
+        Assert.Equal(PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken).Text, after.Text);
         Assert.Equal(2, after.Letters.Count);
 
         // Assert: the letters cannot be changed through the list, which stays what the run gave
@@ -330,9 +331,9 @@ public class PdfTextExtractorTests
         var page = document.Pages[0];
 
         // Act: extract with the default limit, with a limit of 4, and with a limit of 0
-        var full = PdfTextExtractor.Extract(page);
-        var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 });
-        var none = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 0 });
+        var full = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 }, TestContext.Current.CancellationToken);
+        var none = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 0 }, TestContext.Current.CancellationToken);
 
         // Assert: the default keeps everything; the limits keep the first letters only and mark the result truncated
         Assert.Equal(16_000_000, PdfTextExtractionOptions.Default.MaxTextLength);
@@ -352,7 +353,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont(string.Concat(Enumerable.Repeat("/Span <</ActualText (XYZ)>> BDC EMC ", 100)));
 
         // Act: extract with a limit of 31 code units
-        var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MaxTextLength = 31 });
+        var text = PdfTextExtractor.Extract(document.Pages[0], new PdfTextExtractionOptions { MaxTextLength = 31 }, TestContext.Current.CancellationToken);
 
         // Assert: ten replacements fit; the eleventh would exceed the limit, so the text stops there
         Assert.Equal(string.Concat(Enumerable.Repeat("XYZ", 10)), text.Text);
@@ -420,7 +421,7 @@ public class PdfTextExtractorTests
         using var document = OpenWithTestFont(content);
 
         // Act: extract the text
-        var text = PdfTextExtractor.Extract(document.Pages[0]);
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the first glyph is replaced by XY, the second is its own text
         Assert.Equal("XYb", text.Text);
@@ -441,9 +442,357 @@ public class PdfTextExtractorTests
 
         // Act / Assert: null page and null unmapped-character text are refused
         Assert.Throws<ArgumentNullException>(() => new PdfTextExtractor(null!));
-        Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!));
+        Assert.Throws<ArgumentNullException>(() => PdfTextExtractor.Extract(null!, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { UnmappedCharacter = null! }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxTextLength = -1 }));
+    }
+
+    /// <summary>
+    ///     Proves that the content defects the interpreter finds reach the page text as typed issues, each with the page
+    ///     index and the operation it was found at, while the readable text is still extracted.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_MalformedContent_IssuesOnPageText()
+    {
+        // Arrange: text, then an unknown operator (operation 4), a Td with a name operand (operation 5), and a stray
+        // closing parenthesis, which is a lexical defect
+        using var document = OpenWithTestFont("BT /F1 10 Tf (Hi) Tj ET foo /X Td ) 1 0 0 rg");
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the text is intact, the page is not truncated, and every issue names page 0
+        Assert.Equal("Hi", text.Text);
+        Assert.False(text.IsTruncated);
+        Assert.Equal(0, text.UnmappedGlyphCount);
+        Assert.All(text.Issues, issue => Assert.Equal(0, issue.PageIndex));
+
+        // Assert: the unknown operator is an operation defect at operation 4, with its original kind as context
+        var unknown = Assert.Single(text.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.UnknownOperator));
+        Assert.Equal((PdfExtractionIssueKind.ContentOperation, PdfExtractionIssueSeverity.Warning), (unknown.Kind, unknown.Severity));
+        Assert.Equal(4, unknown.Location!.Value.OperationIndex);
+        Assert.Equal(PdfContentScopeKind.Page, unknown.Location.Value.Scope.Kind);
+        Assert.Contains("foo", unknown.Message, StringComparison.Ordinal);
+
+        // Assert: the operand mismatch is an operation defect at operation 5, and the stray parenthesis a syntax defect
+        var mismatch = Assert.Single(text.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.OperandMismatch));
+        Assert.Equal((PdfExtractionIssueKind.ContentOperation, 5), (mismatch.Kind, mismatch.Location!.Value.OperationIndex));
+        Assert.Contains(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.ContentSyntax && issue.Severity == PdfExtractionIssueSeverity.Warning);
+    }
+
+    /// <summary>
+    ///     Proves that a font with defects gives one issue per warning, once per font and page, with the font's resource
+    ///     name and base font name, no duplicate of the interpreter's summary, and that a shared interpreter, which loads
+    ///     the font only on the first page, still reports the warnings on the second page.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_BrokenFont_WarningsOncePerFont()
+    {
+        // Arrange: a font whose /Widths holds names, shown three times on the page
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf (a) Tj (b) Tj /F1 10 Tf (c) Tj ET",
+            FontResources,
+            objects: builder => builder.Object(
+                5,
+                "<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Broken /Encoding /WinAnsiEncoding /FirstChar 0 /LastChar 1 /Widths [/a /b] >>"));
+        var page = document.Pages[0];
+
+        // Act: extract the page, and then the page twice with one shared interpreter, which caches the font
+        var text = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var device = new ForwardingContentDevice();
+        var interpreter = new PdfContentInterpreter(device);
+        var first = new PdfTextExtractor(page);
+        device.Target = first;
+        interpreter.Run(page);
+        var second = new PdfTextExtractor(page);
+        device.Target = second;
+        interpreter.Run(page);
+
+        // Assert: one font issue per warning of the font, in order, each once, with the font's names
+        var font = text.Letters[0].Font;
+        Assert.NotEmpty(font.Warnings);
+        var fontIssues = text.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.FontDefect).ToList();
+        Assert.Equal(font.Warnings.Select(warning => $"font F1 (ABCDEF+Broken): {warning}"), fontIssues.Select(issue => issue.Message));
+        Assert.All(fontIssues, issue =>
+        {
+            Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+            Assert.Equal(new PdfName("F1"), issue.FontResourceName);
+            Assert.Equal("ABCDEF+Broken", issue.FontName);
+            Assert.Equal(0, issue.PageIndex);
+        });
+
+        // Assert: the interpreter's summary of the font is not reported on top of them
+        Assert.DoesNotContain(text.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.FontError));
+
+        // Assert: the second run of the shared interpreter did not load the font again, yet reports the same warnings
+        Assert.Equal(fontIssues.Select(issue => issue.Message), first.GetResult().Issues.Select(issue => issue.Message));
+        Assert.Equal(fontIssues.Select(issue => issue.Message), second.GetResult().Issues.Select(issue => issue.Message));
+    }
+
+    /// <summary>
+    ///     Proves that a truncation by the text length limit is explained by one limit issue that names the limit and its
+    ///     configured value, while text that fits has no issue.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_MaxTextLength_LimitIssueExplainsTruncation()
+    {
+        // Arrange: ten glyphs shown by the Tj operation (operation 2)
+        using var document = OpenWithTestFont("BT /F1 10 Tf (abcdefghij) Tj ET");
+        var page = document.Pages[0];
+
+        // Act: extract with a limit of 4 and with the default limit
+        var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 4 }, TestContext.Current.CancellationToken);
+        var full = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: truncated, explained by one error that names the limit, its value, the page, and the glyph's operation
+        Assert.True(limited.IsTruncated);
+        var issue = Assert.Single(limited.Issues);
+        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxTextLength"), (issue.Kind, issue.Severity, issue.LimitName));
+        Assert.Equal(4L, issue.LimitValue);
+        Assert.Equal(0, issue.PageIndex);
+        Assert.Equal(2, issue.Location!.Value.OperationIndex);
+
+        // Assert: complete text carries no issue
+        Assert.False(full.IsTruncated);
+        Assert.Empty(full.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that a run stopped by an interpreter limit is explained by a limit issue that names the interpreter
+    ///     option and its value, for the operation limit and for the glyph limit.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Run_InterpreterLimit_LimitIssueNamesLimit()
+    {
+        // Arrange: four operations showing five glyphs, run with an operation limit of 2 and with a glyph limit of 3
+        using var document = OpenWithTestFont("BT /F1 10 Tf (abcde) Tj ET");
+        var page = document.Pages[0];
+        var byOperations = new PdfTextExtractor(page);
+        var byGlyphs = new PdfTextExtractor(page);
+
+        // Act: run the page into each extractor
+        new PdfContentInterpreter(byOperations, new PdfInterpreterOptions { MaxOperations = 2 }).Run(page);
+        new PdfContentInterpreter(byGlyphs, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+
+        // Assert: each is truncated, explained by one limit error naming the option and the configured value
+        var operations = byOperations.GetResult();
+        Assert.True(operations.IsTruncated);
+        var operationsIssue = Assert.Single(operations.Issues);
+        Assert.Equal((PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Error, "MaxOperations"), (operationsIssue.Kind, operationsIssue.Severity, operationsIssue.LimitName));
+        Assert.Equal(2L, operationsIssue.LimitValue);
+        var glyphs = byGlyphs.GetResult();
+        Assert.True(glyphs.IsTruncated);
+        var glyphsIssue = Assert.Single(glyphs.Issues);
+        Assert.Equal(("MaxGlyphs", 3L), (glyphsIssue.LimitName, glyphsIssue.LimitValue));
+    }
+
+    /// <summary>
+    ///     Proves that glyphs of a CID font without a ToUnicode map are counted as unmapped, that the page reports one
+    ///     issue for the font with the count and the reason, and that the letters tell mapped from unmapped glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue()
+    {
+        // Arrange: a known glyph, then three glyphs of an Identity-H font without ToUnicode (CIDs 7, 8, 9), then a
+        // known glyph
+        using var document = OpenWithCidFont("BT /F1 10 Tf (a) Tj /F2 10 Tf <000700080009> Tj /F1 10 Tf (b) Tj ET");
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: three unmapped glyphs, flagged on their letters only; the plain text holds placeholders
+        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal([true, false, false, false, true], text.Letters.Select(letter => letter.HasUnicode));
+        Assert.Equal("a\uFFFD\uFFFD\uFFFDb", text.Text);
+
+        // Assert: one summary for the font, with the count, the font's names, the first glyph's location, and the reason
+        var issue = Assert.Single(text.Issues);
+        Assert.Equal((PdfExtractionIssueKind.UnmappedGlyphs, PdfExtractionIssueSeverity.Warning, 3), (issue.Kind, issue.Severity, issue.Count));
+        Assert.Equal((new PdfName("F2"), "CidFont", 0), (issue.FontResourceName, issue.FontName, issue.PageIndex));
+        Assert.Equal(4, issue.Location!.Value.OperationIndex);
+        Assert.Equal("font F2 (CidFont): 3 glyphs had no Unicode mapping (CID font without ToUnicode)", issue.Message);
+    }
+
+    /// <summary>
+    ///     Proves that a CID font whose predefined CMap is not available gives an unmapped issue that names the CMap and
+    ///     its character collection, and that its letters have no CID.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_PredefinedCMapMissing_ReasonNamesCMap()
+    {
+        // Arrange: one glyph of a font that uses the predefined CMap UniJIS-UCS2-H of Adobe-Japan1
+        using var document = OpenWithCidFont("BT /F2 10 Tf <3042> Tj ET", "/UniJIS-UCS2-H", "Japan1");
+
+        // Act: extract the text
+        var text = PdfTextExtractor.Extract(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: one unmapped glyph without CID; the reason names the CMap and the character collection
+        Assert.Equal(1, text.UnmappedGlyphCount);
+        Assert.Null(text.Letters[0].Cid);
+        var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+        Assert.Equal(1, issue.Count);
+        Assert.Contains("1 glyph had no Unicode mapping", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("predefined CMap UniJIS-UCS2-H (character collection Adobe-Japan1) is not available", issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that an unmapped glyph whose text an applied replacement text supplies is not counted, and that it is
+    ///     counted when replacement text is not applied.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted()
+    {
+        // Arrange: an unmapped glyph inside a span whose replacement is A
+        using var document = OpenWithCidFont("BT /F2 10 Tf /Span <</ActualText (A)>> BDC <0007> Tj EMC ET");
+        var page = document.Pages[0];
+
+        // Act: extract with replacement text applied (the default) and not applied
+        var applied = PdfTextExtractor.Extract(page, cancellationToken: TestContext.Current.CancellationToken);
+        var notApplied = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { ApplyActualText = false }, TestContext.Current.CancellationToken);
+
+        // Assert: applied, the plain text holds A, nothing is unmapped, and the letter still has no Unicode of its own
+        Assert.Equal("A", applied.Text);
+        Assert.Equal(0, applied.UnmappedGlyphCount);
+        Assert.Empty(applied.Issues);
+        Assert.False(applied.Letters[0].HasUnicode);
+
+        // Assert: not applied, the plain text holds the placeholder and the glyph counts as unmapped
+        Assert.Equal(1, notApplied.UnmappedGlyphCount);
+        Assert.Single(notApplied.Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs);
+    }
+
+    /// <summary>
+    ///     Proves that the issue limit bounds the issues kept, adds one issue that says so without marking the text
+    ///     truncated, and still keeps the limit issue that explains a stopped run.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated()
+    {
+        // Arrange: ten unknown operators, one glyph; extractors with an issue limit of 3 and of 0
+        using var document = OpenWithTestFont("BT /F1 10 Tf (a) Tj ET " + string.Concat(Enumerable.Repeat("foo ", 10)));
+        var page = document.Pages[0];
+        var none = new PdfTextExtractor(page, new PdfTextExtractionOptions { MaxIssues = 0 });
+
+        // Act: extract with the limit of 3, and run into the extractor with no issue allowed and a stopping operation limit
+        var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxIssues = 3 }, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(none, new PdfInterpreterOptions { MaxOperations = 8 }).Run(page);
+        var stopped = none.GetResult();
+
+        // Assert: three issues kept, then one that names the budget; the text is complete
+        Assert.Equal(1_000, PdfTextExtractionOptions.Default.MaxIssues);
+        Assert.Equal(
+            [.. Enumerable.Repeat(PdfExtractionIssueKind.ContentOperation, 3), PdfExtractionIssueKind.IssueLimitReached],
+            limited.Issues.Select(issue => issue.Kind));
+        var budget = limited.Issues[^1];
+        Assert.Equal(("MaxIssues", 3L), (budget.LimitName, budget.LimitValue));
+        Assert.False(limited.IsTruncated);
+        Assert.Equal("a", limited.Text);
+
+        // Assert: with no issues allowed, the limit that stopped the run is kept and the budget is named after it
+        Assert.True(stopped.IsTruncated);
+        Assert.Equal([PdfExtractionIssueKind.LimitReached, PdfExtractionIssueKind.IssueLimitReached], stopped.Issues.Select(issue => issue.Kind));
+    }
+
+    /// <summary>
+    ///     Proves that a token that is already cancelled stops extraction before any event is delivered, by the static
+    ///     method and by the interpreter run into an extractor.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents()
+    {
+        // Arrange: a page with text, and a cancelled token
+        using var document = OpenWithTestFont("BT /F1 10 Tf (Hi) Tj ET");
+        var page = document.Pages[0];
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        var device = new CancelAfterContentDevice(source, int.MaxValue);
+        var extractor = new PdfTextExtractor(page);
+
+        // Act / Assert: the static extraction throws, and so does a run into an extractor and into a counting device
+        Assert.Throws<OperationCanceledException>(() => PdfTextExtractor.Extract(page, null, source.Token));
+        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, source.Token));
+        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(device).Run(page, PdfMatrix.Identity, source.Token));
+
+        // Assert: nothing was delivered or recorded
+        Assert.Empty(extractor.GetResult().Letters);
+        Assert.Equal((0, 0), (device.OperationCount, device.ContentEnded));
+    }
+
+    /// <summary>
+    ///     Proves that a token cancelled from inside the run, by a device after a number of operations, ends a long run
+    ///     within the polling interval, without end-of-content events, and that a run that is not cancelled still completes.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled()
+    {
+        // Arrange: a page of 50,000 text-showing operations, and a device that cancels after 100 operations
+        using var document = OpenWithTestFont("BT /F1 10 Tf " + string.Concat(Enumerable.Repeat("(a) Tj ", 50_000)) + "ET");
+        var page = document.Pages[0];
+        using var source = new CancellationTokenSource();
+        var device = new CancelAfterContentDevice(source, 100);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run the page with the token
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(page, PdfMatrix.Identity, source.Token));
+
+        // Assert: the run went on after the cancellation for at most one polling interval of operations, and ended
+        // without its end-of-content event
+        Assert.InRange(device.OperationCount, 100, 100 + PdfContentInterpreter.CancellationCheckInterval);
+        Assert.Equal(0, device.ContentEnded);
+
+        // Act: run the same interpreter again without cancellation
+        interpreter.Run(page, PdfMatrix.Identity, CancellationToken.None);
+
+        // Assert: the interpreter was not left running, and the second run completed (its end-of-content event came)
+        Assert.True(device.OperationCount > 50_000);
+        Assert.Equal(1, device.ContentEnded);
+    }
+
+    /// <summary>
+    ///     Proves that the issue type has no required context beyond kind, severity, and message, that its optional
+    ///     context can be extended without a signature change, and that the enumeration values are explicit.
+    /// </summary>
+    [Fact]
+    public void PdfExtractionIssue_Construct_OptionalContextDefaultsAndExtensible()
+    {
+        // Arrange / Act: an issue with required members only, and a copy with context
+        var issue = new PdfExtractionIssue(PdfExtractionIssueKind.Other, PdfExtractionIssueSeverity.Information, "message");
+        var copy = issue with
+        {
+            PageIndex = 2,
+            Count = 5,
+            Context = new Dictionary<string, string> { ["ocg"] = "Layer 1" },
+        };
+
+        // Assert: optional members are empty by default and the original is unchanged
+        Assert.Equal(("message", null, null), (issue.Message, issue.PageIndex, issue.LimitName));
+        Assert.Null(issue.Location);
+        Assert.Null(issue.FontResourceName);
+        Assert.Null(issue.ObjectId);
+        Assert.Null(issue.Count);
+        Assert.Empty(issue.Context);
+
+        // Assert: the copy carries open-ended context next to the typed members
+        Assert.Equal(("Layer 1", 2, 5), (copy.Context["ocg"], copy.PageIndex, copy.Count));
+
+        // Assert: values are explicit and never renumbered
+        Assert.Equal(0, (int)PdfExtractionIssueKind.Other);
+        Assert.Equal(7, (int)PdfExtractionIssueKind.LimitReached);
+        Assert.Equal(10, (int)PdfExtractionIssueKind.StructureDefect);
+        Assert.Equal([0, 1, 2], [(int)PdfExtractionIssueSeverity.Information, (int)PdfExtractionIssueSeverity.Warning, (int)PdfExtractionIssueSeverity.Error]);
+    }
+
+    /// <summary>
+    ///     Proves that the extractor refuses a negative issue limit.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Constructor_NegativeIssueLimit_Throws()
+    {
+        // Arrange: a page
+        using var document = OpenWithTestFont(string.Empty);
+
+        // Act / Assert: a negative issue limit is refused
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfTextExtractor(document.Pages[0], new PdfTextExtractionOptions { MaxIssues = -1 }));
     }
 
     /// <summary>
@@ -454,4 +803,21 @@ public class PdfTextExtractorTests
     /// <returns>The document.</returns>
     private static PdfDocument OpenWithTestFont(string content, string pageEntries = "") =>
         ExtractionTestFile.Open(content, FontResources, pageEntries, builder => builder.Object(5, ExtractionTestFile.TestFont()));
+
+    /// <summary>
+    ///     Opens a one-page document that defines the test font as <c>/F1</c> and a CID font as <c>/F2</c> that has no
+    ///     ToUnicode map.
+    /// </summary>
+    /// <param name="content">The content-stream text.</param>
+    /// <param name="encoding">The CID font's encoding name, <c>/Identity-H</c> by default.</param>
+    /// <param name="ordering">The ordering of the CID font's character collection (registry Adobe).</param>
+    /// <returns>The document.</returns>
+    private static PdfDocument OpenWithCidFont(string content, string encoding = "/Identity-H", string ordering = "Identity") =>
+        ExtractionTestFile.Open(
+            content,
+            "/Font << /F1 5 0 R /F2 6 0 R >>",
+            objects: builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Object(6, $"<< /Type /Font /Subtype /Type0 /BaseFont /CidFont /Encoding {encoding} /DescendantFonts [7 0 R] >>")
+                .Object(7, $"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /CidFont /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 0 >> >>"));
 }

@@ -107,8 +107,8 @@ public partial class PdfKitCoreTests
         using var reopened = PdfDocument.Open(built.ToArray());
 
         // Act: read the tree and the logical structure
-        var tree = PdfStructureTree.Read(reopened);
-        var logical = PdfLogicalStructure.Read(reopened, new PdfLogicalReadingOptions { IncludeArtifacts = true });
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var logical = PdfLogicalStructure.Read(reopened, new PdfLogicalReadingOptions { IncludeArtifacts = true }, TestContext.Current.CancellationToken);
         var table1 = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Table");
         var logicalTable = Assert.Single(logical.EnumerateElements(), element => element.StandardType?.Value == "Table");
         var text = logical.Elements[0].GetText();
@@ -196,9 +196,9 @@ public partial class PdfKitCoreTests
         using var reopened = PdfDocument.Open(built.ToArray());
 
         // Act: read back
-        var tree = PdfStructureTree.Read(reopened);
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.EnumerateElements().ToList();
-        var linked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var linkElement = Assert.Single(elements, element => element.StandardType?.Value == "Link");
         var annotationRead = Assert.Single(reopened.Pages[0].GetAnnotations());
 
@@ -255,10 +255,10 @@ public partial class PdfKitCoreTests
         using var reopened = PdfDocument.Open(built.ToArray());
 
         // Act: read back
-        var tree = PdfStructureTree.Read(reopened);
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
         var element = Assert.Single(tree.EnumerateElements(), item => item.StandardType?.Value == "P");
         var reference = Assert.IsType<PdfMarkedContentReference>(Assert.Single(element.Kids));
-        var linked = PdfStructureContent.Link(tree, reopened.Pages[0]);
+        var linked = PdfStructureContent.Link(tree, reopened.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the reference names the form and the page, and the letters of the form belong to the paragraph
         Assert.False(reference.IsInPageContent);
@@ -295,7 +295,7 @@ public partial class PdfKitCoreTests
         using var reopened = PdfDocument.Open(built.ToArray());
 
         // Act
-        var tree = PdfStructureTree.Read(reopened);
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
         var elements = tree.EnumerateElements().ToList();
 
         // Assert: the role map and the elements read back, and the content carries the custom tag
@@ -347,9 +347,9 @@ public partial class PdfKitCoreTests
         // Act: save incrementally and read back
         var updated = opened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
         using var reopened = PdfDocument.Open(updated);
-        var tree = PdfStructureTree.Read(reopened);
-        var firstLinked = PdfStructureContent.Link(tree, reopened.Pages[0]);
-        var secondLinked = PdfStructureContent.Link(tree, reopened.Pages[1]);
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
+        var firstLinked = PdfStructureContent.Link(tree, reopened.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        var secondLinked = PdfStructureContent.Link(tree, reopened.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the original is a prefix, two revisions, both pages linked, keys after the original's
         Assert.True(updated.AsSpan().StartsWith(original));
@@ -390,7 +390,7 @@ public partial class PdfKitCoreTests
         // Act: save twice (the second save reuses the parent tree objects) and read the second back
         _ = built.ToArray();
         using var reopened = PdfDocument.Open(built.ToArray());
-        var tree = PdfStructureTree.Read(reopened);
+        var tree = PdfStructureTree.Read(reopened, cancellationToken: TestContext.Current.CancellationToken);
         var found = reopened.Pages.Select(page => tree.FindElement(page, 0)).ToList();
 
         // Assert: every page's first marked content leads to its own paragraph
