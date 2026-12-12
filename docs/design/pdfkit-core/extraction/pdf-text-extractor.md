@@ -113,7 +113,9 @@ new `PdfContentInterpreter` (default options, the optional content context of th
 `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
 `OperationCanceledException` and returns no result. The constructor refuses a negative `MaxIssues`.
 
-**AddAnnotationAppearances(interpreter, cancellationToken)** (`PdfTextExtractor.Annotations.cs`): returns at once when
+**AddAnnotationAppearances(interpreter, cancellationToken)** (`PdfTextExtractor.Annotations.cs`, internal: called by
+`Extract` and `ExtractAnnotationAppearances`, which are the entry points; a caller with its own interpreter has no
+supported way to share it): returns at once when
 `AnnotationAppearances` is `None` or the text is already truncated. Otherwise it walks `PdfPage.GetAnnotations()` in
 order, examining only the annotations of a selected kind (`Widget` is `Widgets`, `FreeText`, `Stamp`, `Popup` never,
 every other or missing subtype `Others`) and at most `MaxAnnotations` (10,000, an internal constant) of them: the next
@@ -230,6 +232,29 @@ interpreter they create. The constructor refuses an undefined `HiddenText` with 
 total and the context holds `hidden`, `optionalContentOff`, and `noAppearance`. It also gives `AnnotationTexts` (a copy
 of the entries in `/Annots` order).
 
+**Text under a region** (`PdfLetter.IsIn`, `PdfPageText.GetLettersIn` and `GetTextIn`, `PdfOverlapRule`,
+`PdfRegionGeometry`). A region is a `PdfQuadrilateral` in page space, a list of them, a `PdfRectangle` (page space, as a
+quadrilateral with the identity), or a `PdfDisplayRectangle`, which `PdfPageText` maps back to page space with the
+inverse of the page's display transformation (`PdfMatrix.TryInvert`; the page's transformation is stored on the result
+when the extractor makes it) and tests as a rotated quadrilateral, so it is exact on rotated pages. `PdfRegionGeometry`
+prepares each region once: a convex quadrilateral becomes a counterclockwise polygon (a clockwise one is reversed), one
+that is twisted or dented (a bow tie, whose signed area is zero) is replaced by its axis-aligned bounds, and one without
+area selects nothing. A letter's glyph box (`Quad`, an affine image of a rectangle, so always convex) is then tested by
+the rule: **Center** (the default) — the average of its corners lies in the region, boundary included (a distance
+tolerance of 1e-9); **HalfArea** — the Sutherland-Hodgman clip of the box by the region has at least half the box's
+area; **Any** — the clip has area above a billionth of the box's (touching an edge is not an overlap); **Contained** —
+the clip has all the box's area (within a billionth). A box without area (a zero-width glyph) falls back to Center. The
+tolerance makes the edge cases deterministic: a letter exactly half inside is selected by HalfArea, a letter whose
+center is on the boundary by Center, and adjacent regions that share an edge can select one letter twice only when its
+center is on the edge. The letters are returned in content order, each once, however many regions select them; the cost
+is the letters times the regions. The annotation conveniences (`GetMarkedLetters`/`GetMarkedText`,
+`GetLinkLetters`/`GetLinkText`) choose the quadrilaterals (or the rectangle when there are none) and drop the letters of
+annotation appearances. `PdfRegionGeometry.JoinLetters` builds the text: each letter's text (U+FFFD when it has none) in
+order, with one space between two consecutive letters when neither side already has white space and the next letter's
+origin is more than a fifth of the larger point size beyond the previous letter's end point along the previous baseline,
+or more than half a point size off its baseline (another line); letters of vertical fonts are joined as they are. Words,
+hyphen removal, and reading order are the layout library's business.
+
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null page, `ArgumentException` for a null unmapped-character text,
@@ -252,11 +277,15 @@ returned. Extractors are not thread-safe (one per page and run), while a `Cancel
 - **PdfAnnotation**, **PdfAppearance**, **PdfForm**, **PdfFormField** (Document subsystem) — the annotation pass: the
   annotation's flags, optional content, and normal appearance with its fit matrix, and the field of a widget with its
   value.
-- **PdfMatrix** (Content subsystem) — the text rendering and display matrices.
+- **PdfMatrix** (Content subsystem) — the text rendering and display matrices, and the inverse of the display matrix
+  that maps display-space regions back to page space.
 - **PdfContentIssue** (Content subsystem) — the issues the interpreter reports, mapped to extraction issues.
 - **PdfObject**, **PdfName**, and **PdfString** (Objects subsystem) — reading `/ActualText`.
 
 #### Callers
 
-- Applications — extract the text of pages and read its issues; opt in to annotation text.
+- Applications — extract the text of pages and read its issues; opt in to annotation text; select the text under a
+  region.
+- **PdfAnnotation** (Document subsystem) — `PdfTextMarkupAnnotation` and `PdfLinkAnnotation` select the letters under
+  their areas with `PdfPageText`.
 - **PdfStructureContent** (Structure subsystem) — runs the text pass of a page with a token and reads its issues.

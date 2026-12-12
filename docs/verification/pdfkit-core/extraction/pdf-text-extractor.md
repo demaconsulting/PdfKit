@@ -61,6 +61,10 @@ N/A - standard test environment; all inputs are created in memory.
 - The annotation pass shares the text and issue limits with the page, examines at most 10,000 annotations, ends a
   recursive appearance, reports a defect of one appearance with the annotation named while reading the rest, refuses
   undefined kinds, and honors the cancellation token.
+- Letters under a region are selected by each overlap rule exactly (the boundary included, half area exactly, touching
+  edges not overlapping), for rotated letters, tilted and clockwise or dented regions, and display-space regions on a
+  rotated page; a region without area selects nothing; the text of a selection has spaces at gaps and line breaks only;
+  an undefined rule and a null list are refused.
 
 #### Test Scenarios
 
@@ -395,5 +399,36 @@ widget's letters and text without the page's, and an empty result when no kind i
 `PdfTextExtractor_ExtractAnnotationAppearances_OnlyAnnotationLetters`.
 
 **PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter**: a caller's interpreter that runs the page and then the
-annotation pass into one extractor gives the result of the static method, and a null interpreter is refused. This
-scenario is tested by `PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter`.
+annotation pass into one extractor gives the result of the static method, and a null interpreter is refused (the pass is
+internal and the test reaches it through the library's own test access). This scenario is tested by
+`PdfTextExtractor_AddAnnotationAppearances_CustomInterpreter`.
+
+**PdfOverlapRule_AllRules_SelectByCenterAreaAnyAndContainment**: the letters ABCD of 5 points each from x = 100; a
+region from 102.6 to 112.4 selects B by Center, HalfArea, and Contained and ABC by Any; a region from 102.5 to 112.5
+(exactly half of A and C) selects ABC by Center (center on the boundary) and by HalfArea and B by Contained; a region
+from 105 to 110 selects only B by every rule, since touching an edge is not an overlap. This scenario is tested by
+`PdfOverlapRule_AllRules_SelectByCenterAreaAnyAndContainment`.
+
+**PdfPageText_GetLettersIn_EmptyAndMultipleRegions_AndInvalidArguments** (error path): a region without width selects
+nothing; two regions given out of order (and one twice) select A and D once each in content order; a region off the
+text and an empty list select nothing and give empty text; a null list is refused with `ArgumentNullException` and an
+undefined rule with `ArgumentOutOfRangeException`, for the page text and for the letter. This scenario is tested by
+`PdfPageText_GetLettersIn_EmptyAndMultipleRegions_AndInvalidArguments`.
+
+**PdfPageText_GetLettersIn_RotatedLettersAndQuadrilaterals_ExactGeometry**: two letters on a 45 degree baseline; the
+quadrilateral of the first letter's box selects only that letter by every rule, while its axis-aligned bounds also
+select the second by Center and Any and only the first by Contained, and the second letter does not overlap the first's
+quadrilateral. This scenario is tested by `PdfPageText_GetLettersIn_RotatedLettersAndQuadrilaterals_ExactGeometry`.
+
+**PdfLetter_IsIn_ClockwiseAndNonConvexRegions_Normalized**: a region listed clockwise contains the letter, a bow tie
+around it is replaced by its bounds and contains it, a bow tie elsewhere and a flat region do not. This scenario is
+tested by `PdfLetter_IsIn_ClockwiseAndNonConvexRegions_Normalized`.
+
+**PdfPageText_GetLettersIn_DisplayRegionOnRotatedPage_SameAsPageSpace**: on a page rotated 90 degrees the display
+bounds of each letter select that letter (Center and HalfArea), a display box around both selects both, and the
+page-space bounds and quadrilaterals of the letters give the same text. This scenario is tested by
+`PdfPageText_GetLettersIn_DisplayRegionOnRotatedPage_SameAsPageSpace`.
+
+**PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces**: "Hel" and "lo" shown separately but adjacent, "World" after a
+gap of 5 points, and "Next" on the next line give "Hello World Next" for the whole page, and a region over the end of
+"World" gives "rld". This scenario is tested by `PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces`.

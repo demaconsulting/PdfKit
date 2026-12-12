@@ -16,6 +16,8 @@ N/A - standard test environment.
   other angles use sine and cosine.
 - The product applies the first matrix first; points transform as documented.
 - Elements and angles that are not finite are refused.
+- The inverse undoes the matrix; a matrix without an inverse (flattening, or a determinant that underflows) reports
+  none.
 
 #### Test Scenarios
 
@@ -36,3 +38,8 @@ refused as an element, a rotation angle, and a translation. This scenario is tes
 
 **PdfMatrix_ToString_Elements_InvariantText**: a translation by (2.5, −3) formats as `[1 0 0 1 2.5 -3]`. This scenario
 is tested by `PdfMatrix_ToString_Elements_InvariantText`.
+
+**PdfMatrix_TryInvert_InvertibleAndSingularMatrices**: a quarter turn with a mirror and a move (as a rotated page's
+display transformation) inverts, and transforming a point by the matrix and then by the inverse gives the point; the
+flattening matrix `[1 2 2 4 0 0]` has none and gives the identity; a matrix of 1e-200 scales (a determinant that rounds
+to zero) has none. This scenario is tested by `PdfMatrix_TryInvert_InvertibleAndSingularMatrices`.

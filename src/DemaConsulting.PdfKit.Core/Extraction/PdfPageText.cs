@@ -29,6 +29,7 @@ public sealed class PdfPageText
     /// <param name="hiddenGlyphCount">The number of hidden glyphs seen.</param>
     /// <param name="hiddenGlyphReasonCounts">The number of hidden glyphs per single reason; null for none.</param>
     /// <param name="annotationTexts">The text of the annotations, in <c>/Annots</c> order; null for none.</param>
+    /// <param name="displayTransform">The page's display transformation, or null when unknown.</param>
     internal PdfPageText(
         IReadOnlyList<PdfLetter> letters,
         string text,
@@ -37,7 +38,8 @@ public sealed class PdfPageText
         int unmappedGlyphCount = 0,
         int hiddenGlyphCount = 0,
         IReadOnlyDictionary<PdfHiddenReason, int>? hiddenGlyphReasonCounts = null,
-        IReadOnlyList<PdfAnnotationText>? annotationTexts = null)
+        IReadOnlyList<PdfAnnotationText>? annotationTexts = null,
+        PdfMatrix? displayTransform = null)
     {
         Letters = letters is PdfLetter[] array ? Array.AsReadOnly(array) : letters;
         Text = text;
@@ -47,7 +49,13 @@ public sealed class PdfPageText
         HiddenGlyphCount = hiddenGlyphCount;
         HiddenGlyphReasonCounts = hiddenGlyphReasonCounts ?? EmptyReasonCounts;
         AnnotationTexts = annotationTexts ?? [];
+        DisplayTransform = displayTransform;
     }
+
+    /// <summary>
+    ///     Gets the display transformation of the page the text comes from, or null when it is not known.
+    /// </summary>
+    internal PdfMatrix? DisplayTransform { get; }
 
     /// <summary>
     ///     The reason counts of a page without hidden glyphs.
@@ -150,6 +158,123 @@ public sealed class PdfPageText
     ///     no letters.
     /// </remarks>
     public IReadOnlyList<PdfAnnotationText> AnnotationTexts { get; }
+
+    /// <summary>
+    ///     Gets the letters that lie in a region of the page, in content order.
+    /// </summary>
+    /// <remarks>
+    ///     The region is in page space (y upward, crop box and rotation not applied), the same space as
+    ///     <see cref="PdfLetter.Quad"/> and the rectangles and <see cref="PdfTextMarkupAnnotation.QuadPoints"/> of
+    ///     annotations. A letter is selected by <paramref name="rule"/> (see <see cref="PdfLetter.IsIn(PdfQuadrilateral, PdfOverlapRule)"/>
+    ///     and <see cref="PdfOverlapRule"/>); the default selects the letters whose glyph box center is in the region.
+    ///     All letters are considered, including those of annotation appearances (<see cref="PdfLetter.SourceAnnotation"/>)
+    ///     and hidden ones (<see cref="PdfLetter.IsHidden"/>); filter the result for them when they are not wanted.
+    ///     Costs the number of letters.
+    /// </remarks>
+    /// <param name="region">The region in page space; it may be rotated.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The selected letters; empty when none.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public IReadOnlyList<PdfLetter> GetLettersIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        GetLettersIn([region], rule);
+
+    /// <summary>
+    ///     Gets the letters that lie in an axis-aligned region of the page, in content order.
+    /// </summary>
+    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The selected letters; empty when none.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public IReadOnlyList<PdfLetter> GetLettersIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        GetLettersIn([PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity)], rule);
+
+    /// <summary>
+    ///     Gets the letters that lie in an axis-aligned region of the displayed page, in content order.
+    /// </summary>
+    /// <remarks>
+    ///     The region is in display space (origin top-left, y downward, after the crop box and <c>/Rotate</c>, see
+    ///     <see cref="PdfPage.DisplayTransform"/>). It is mapped to page space exactly (the display transformation only
+    ///     swaps and mirrors axes), so a rotated letter is still tested by its own box.
+    /// </remarks>
+    /// <param name="region">The region in display space.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The selected letters; empty when none.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the page's display transformation is not known.</exception>
+    public IReadOnlyList<PdfLetter> GetLettersIn(PdfDisplayRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        var transform = DisplayTransform ?? throw new InvalidOperationException("The page's display transformation is not known.");
+        return PdfRegionGeometry.ToPageSpace(transform, region) is { } quadrilateral ? GetLettersIn([quadrilateral], rule) : [];
+    }
+
+    /// <summary>
+    ///     Gets the letters that lie in at least one of several regions of the page, in content order, each once.
+    /// </summary>
+    /// <param name="regions">The regions in page space, for example the quadrilaterals of a highlight; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The selected letters; empty when none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="regions"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public IReadOnlyList<PdfLetter> GetLettersIn(IReadOnlyList<PdfQuadrilateral> regions, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        var prepared = PdfRegionGeometry.PrepareAll(regions);
+        return [.. Letters.Where(letter => PdfRegionGeometry.MatchesAny(letter, prepared, rule))];
+    }
+
+    /// <summary>
+    ///     Gets the text of the letters that lie in a region of the page.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The text of the letters of <see cref="GetLettersIn(PdfQuadrilateral, PdfOverlapRule)"/> in content order
+    ///         (<see cref="PdfLetter.Text"/>, or U+FFFD for a letter without Unicode text), with one space inserted
+    ///         where the glyph boxes show a gap wider than a fifth of a point size or a change of line and the text has
+    ///         no space. Replacement text, hyphen removal, and reading order are not applied; use
+    ///         <c>PdfLayoutPage.GetTextIn</c> of PdfKitLayout for text grouped into words and lines.
+    ///     </para>
+    /// </remarks>
+    /// <param name="region">The region in page space; it may be rotated.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The text; empty when no letter is in the region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public string GetTextIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
+
+    /// <summary>
+    ///     Gets the text of the letters that lie in an axis-aligned region of the page (see
+    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>).
+    /// </summary>
+    /// <param name="region">The region in page space (y upward).</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The text; empty when no letter is in the region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public string GetTextIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
+
+    /// <summary>
+    ///     Gets the text of the letters that lie in an axis-aligned region of the displayed page (see
+    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>).
+    /// </summary>
+    /// <param name="region">The region in display space (origin top-left, y downward).</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The text; empty when no letter is in the region.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the page's display transformation is not known.</exception>
+    public string GetTextIn(PdfDisplayRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
+
+    /// <summary>
+    ///     Gets the text of the letters that lie in at least one of several regions of the page (see
+    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>), in content order.
+    /// </summary>
+    /// <param name="regions">The regions in page space; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The text; empty when no letter is in a region.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="regions"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public string GetTextIn(IReadOnlyList<PdfQuadrilateral> regions, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetLettersIn(regions, rule), "\uFFFD");
 
     /// <summary>
     ///     Returns the plain text.

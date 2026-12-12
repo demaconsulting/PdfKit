@@ -423,3 +423,37 @@ sections:
                 tests:
                   - PdfTextExtractor_AnnotationAppearances_UndefinedKindBits_ThrowsArgumentOutOfRange
                   - PdfTextExtractor_AnnotationAppearances_Cancellation_ThrowsOperationCanceled
+
+              - id: PdfKitCore-PdfTextExtractor-RegionLetters
+                title: >-
+                  The PdfTextExtractor unit shall select the letters of a page that lie in a region — a quadrilateral, a
+                  list of quadrilaterals, a rectangle in page space, or a rectangle in display space (mapped back to
+                  page space exactly, also on a rotated page) — in content order and each once, by an overlap rule that
+                  is configurable and documented (the glyph box's center in the region by default; at least half of its
+                  area; any shared area; or all of it), testing the glyph box and the region as the quadrilaterals they
+                  are so that rotated letters and rotated regions are exact, with the boundary belonging to the region,
+                  a clockwise or dented region normalized (a dented one replaced by its bounds), a region without area
+                  selecting nothing, and an undefined rule or a null list refused.
+                justification: |
+                  Quoting the text under a highlight, underline, strike-out, or link needs the geometry work that every
+                  consumer would otherwise repeat; a documented, configurable rule with exact handling of rotation makes
+                  the quote reproducible.
+                tests:
+                  - PdfOverlapRule_AllRules_SelectByCenterAreaAnyAndContainment
+                  - PdfPageText_GetLettersIn_EmptyAndMultipleRegions_AndInvalidArguments
+                  - PdfPageText_GetLettersIn_RotatedLettersAndQuadrilaterals_ExactGeometry
+                  - PdfLetter_IsIn_ClockwiseAndNonConvexRegions_Normalized
+                  - PdfPageText_GetLettersIn_DisplayRegionOnRotatedPage_SameAsPageSpace
+                  - PdfMatrix_TryInvert_InvertibleAndSingularMatrices
+
+              - id: PdfKitCore-PdfTextExtractor-RegionText
+                title: >-
+                  The PdfTextExtractor unit shall give the text of the letters in a region in content order (U+FFFD for
+                  a letter without Unicode text), inserting one space where the glyph boxes show a gap wider than a
+                  fifth of a point size or a change of line and the text has none, and leaving the letters of annotation
+                  appearances and hidden letters to the caller to filter.
+                justification: |
+                  Text without word spaces is not a quote; the heuristic is simple and documented, and the layout
+                  library offers word-based text for callers that need more.
+                tests:
+                  - PdfPageText_GetTextIn_GapsAndLineBreaks_InsertSpaces

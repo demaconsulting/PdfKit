@@ -109,10 +109,11 @@ public sealed partial class PdfTextExtractor
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> calls this after it runs the
-    ///         page; a caller that runs the page with its own interpreter calls it afterwards with the same
-    ///         interpreter, which must deliver its events to this extractor (the interpreter is reused, so fonts are
-    ///         shared, and it must not be running). It does nothing when
+    ///         <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> and
+    ///         <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> call
+    ///         this; it is not public because they are the entry points (the first for the page together with its
+    ///         annotations, the second for the annotations alone). The interpreter is the one that ran the page, so
+    ///         fonts are shared; it must deliver its events to this extractor and must not be running. It does nothing when
     ///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> is
     ///         <see cref="PdfAnnotationAppearanceKinds.None"/> or when the text is already truncated.
     ///     </para>
@@ -142,7 +143,7 @@ public sealed partial class PdfTextExtractor
     /// <exception cref="InvalidOperationException">Thrown when the interpreter is running.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void AddAnnotationAppearances(PdfContentInterpreter interpreter, CancellationToken cancellationToken)
+    internal void AddAnnotationAppearances(PdfContentInterpreter interpreter, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(interpreter);
         var kinds = _options.AnnotationAppearances;

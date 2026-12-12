@@ -33,6 +33,8 @@ N/A - standard test environment.
   degree turned, and flipping matrices (the form-to-page map equals the matrix followed by the fit, and running the form
   with the fit matrix puts its glyphs in the rectangle), and degenerate or overflowing geometry gives no appearance and
   a reason, never an exception.
+- The text under a highlight, strike-out, or link follows its quadrilaterals or else its rectangle, by the chosen rule,
+  without the letters of annotation appearances; a null text and an undefined rule are refused.
 
 #### Test Scenarios
 
@@ -171,3 +173,10 @@ the fit. This scenario is tested by `PdfAnnotation_Appearance_FormToPageMatrix_E
 
 **PdfAnnotation_Appearance_MalformedMatrix_Identity** (error path): a matrix of five numbers reads as the identity. This
 scenario is tested by `PdfAnnotation_Appearance_MalformedMatrix_Identity`.
+
+**PdfTextMarkupAndLinkAnnotation_GetMarkedAndLinkText_UseQuadPointsThenRectangle**: on a page with "Hello" and "World"
+on two lines, a highlight with quadrilaterals in "Z" order over "Hello", a strike-out with only a rectangle over
+"World", a link with a rectangle over "Hello", and a link whose rectangle is the whole page but whose quadrilateral is
+over "World" give "Hello", "World", "Hello", and "World" (the last by Contained, the strike-out by HalfArea), with their
+letters; a null text and an undefined rule are refused. This scenario is tested by
+`PdfTextMarkupAndLinkAnnotation_GetMarkedAndLinkText_UseQuadPointsThenRectangle`.

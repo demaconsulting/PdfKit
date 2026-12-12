@@ -89,4 +89,39 @@ public sealed class PdfLinkAnnotation : PdfAnnotation
     ///     annotations; empty when absent, in which case <see cref="PdfAnnotation.Rectangle"/> is the area.
     /// </summary>
     public IReadOnlyList<PdfQuadrilateral> QuadPoints { get; }
+
+    /// <summary>
+    ///     Gets the letters of the page's text under the link, in content order.
+    /// </summary>
+    /// <remarks>
+    ///     The letters in <see cref="QuadPoints"/>, or in <see cref="PdfAnnotation.Rectangle"/> when there are none,
+    ///     selected by <paramref name="rule"/> (see <see cref="PdfOverlapRule"/>). Letters drawn by annotation
+    ///     appearances (<see cref="PdfLetter.SourceAnnotation"/>) are left out.
+    /// </remarks>
+    /// <param name="text">The text of the link's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>); must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The letters under the link; empty when none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public IReadOnlyList<PdfLetter> GetLinkLetters(PdfPageText text, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.SelectUnder(text, QuadPoints, Rectangle, rule);
+    }
+
+    /// <summary>
+    ///     Gets the text under the link, the label of a <c>[text](uri)</c> Markdown link.
+    /// </summary>
+    /// <remarks>
+    ///     The text of <see cref="GetLinkLetters"/>, joined as <see cref="PdfPageText.GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>
+    ///     does. For text grouped into words and lines use the PdfKitLayout overload (<c>GetLinkText(PdfLayoutPage)</c>
+    ///     of <c>PdfLayoutAnnotationExtensions</c>).
+    /// </remarks>
+    /// <param name="text">The text of the link's page; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The text under the link; empty when there is none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public string GetLinkText(PdfPageText text, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetLinkLetters(text, rule), "\uFFFD");
 }

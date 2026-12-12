@@ -58,6 +58,28 @@ public class PdfMatrixTests
     }
 
     /// <summary>
+    ///     Proves that the inverse undoes the matrix, and that a matrix that flattens the plane or overflows has none.
+    /// </summary>
+    [Fact]
+    public void PdfMatrix_TryInvert_InvertibleAndSingularMatrices()
+    {
+        // Arrange: a rotation by a quarter turn with a mirror and a move, as a rotated page's display transformation
+        var matrix = new PdfMatrix(0, -1, -1, 0, 792, 612);
+
+        // Act: invert it and apply both
+        var inverted = matrix.TryInvert(out var inverse);
+        var (x, y) = inverse.Transform(matrix.Transform(30, 40).X, matrix.Transform(30, 40).Y);
+
+        // Assert: the round trip gives the point back; a flattening matrix and an overflowing one have no inverse
+        Assert.True(inverted);
+        Assert.Equal(30, x, 9);
+        Assert.Equal(40, y, 9);
+        Assert.False(new PdfMatrix(1, 2, 2, 4, 0, 0).TryInvert(out var singular));
+        Assert.Equal(PdfMatrix.Identity, singular);
+        Assert.False(new PdfMatrix(1e-200, 0, 0, 1e-200, 1, 1).TryInvert(out _));
+    }
+
+    /// <summary>
     ///     Proves that elements that are not finite are refused.
     /// </summary>
     /// <param name="value">The invalid element.</param>

@@ -55,8 +55,10 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances`
   (a `PdfAnnotationAppearanceKinds` flags value, `None` by default) opts in to the text of annotations: `PdfLetter` has
   `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a
-  `PdfAnnotationText` per annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` and
-  `AddAnnotationAppearances` run the annotation pass alone or on a caller's interpreter.
+  `PdfAnnotationText` per annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass
+  alone. Text under a region: `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space
+  rectangle, or a display-space rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`,
+  `Any`, `Contained`).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -166,6 +168,18 @@ field instead (source `FormValue`, no letters, never for a password field). The 
 (`None`) runs nothing, so default results are those of `0.1.0-beta.1`. Letters from appearances are an opt-in addition
 after the page's letters, so consumers that map letters to the page's structure tree (marked-content identifiers) must
 ignore letters that have a `SourceAnnotation`.
+
+**Text under a region.** Quoting what a highlight marks and labeling what a link covers needs the letters inside
+quadrilaterals that may be rotated. `PdfPageText.GetLettersIn`/`GetTextIn` and `PdfLetter.IsIn` test each letter's glyph
+box (a quadrilateral in page space) against the region by a `PdfOverlapRule`: `Center` (the default; the box's center
+is in the region, the boundary included), `HalfArea` (at least half the box's area is, from a polygon clip), `Any`
+(some area is shared; touching is not), or `Contained` (all of it); the choice is configurable because the right rule
+depends on how tightly the producer drew its regions, and the center rule is the default because a letter cannot be in
+two regions that merely share an edge. A display-space rectangle is mapped to page space with the inverse of the page's
+display transformation, so rotated pages are exact. The text joins the selected letters in content order and puts a
+space at a gap or a line change (see *PdfTextExtractor*); words and reading order are the layout library's. Hidden
+letters and letters from annotation appearances are not filtered by the page helpers (they carry their reasons and
+`SourceAnnotation`); the annotation conveniences leave the appearance letters out.
 
 **Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled

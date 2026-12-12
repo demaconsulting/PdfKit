@@ -43,6 +43,8 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
 - Annotation text is extracted only on request: the default result of a page with filled form fields is its own text;
   with widgets selected the appearance text is tagged by annotation and field, a field without an appearance reports its
   value, and a hidden field is skipped and counted.
+- Letters under a region are selected by the overlap rule exactly for tilted text and rotated pages, and hidden letters
+  stay selectable with their reasons.
 
 ### Test Scenarios
 
@@ -111,3 +113,12 @@ no annotation text by default; with widgets selected it extracts as "Form", "Ann
 letters of which six are tagged with the field "name", two entries with the sources Appearance and FormValue, and one
 information issue counting the hidden field. This scenario is tested by
 `ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters`.
+
+**ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule**: two letters on a 45 degree baseline are selected by
+their own quadrilaterals alone by every rule, their axis-aligned bounds also reach the second letter by Any and Center
+but not by Contained; on a page rotated 90 degrees the display bounds of a letter select it and two quadrilaterals give
+both. This scenario is tested by `ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule`.
+
+**ExtractionSubsystem_RegionText_HiddenLetters_StillSelected**: a visible letter and an invisible one beside it are both
+selected by a region over the page, the second still reporting the invisible render mode as its reason. This scenario is
+tested by `ExtractionSubsystem_RegionText_HiddenLetters_StillSelected`.

@@ -1615,4 +1615,38 @@ public class DocumentSubsystemTests
         Assert.Equal((340.0, 300.0), (Math.Round(corners[0].X, 9), Math.Round(corners[0].Y, 9)));
         Assert.Equal((300.0, 500.0), (Math.Round(corners[1].X, 9), Math.Round(corners[1].Y, 9)));
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem's annotations give the text they cover: a highlight with a quadrilateral
+    ///     and a link with only a rectangle over the page's letters, the highlight's marked letters leaving out the
+    ///     letters of annotation appearances.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText()
+    {
+        // Arrange: "Hello" and "World" on two lines, a highlight over "World" (quadrilateral), a link over "Hello"
+        // (rectangle), and a stamp whose appearance draws "Stamp" over "Hello"
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 700 Td (Hello) Tj 0 -14 Td (World) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            "/Annots [10 0 R 11 0 R 12 0 R]",
+            builder => builder
+                .Object(5, ExtractionTestFile.TestFont())
+                .Object(10, "<< /Type /Annot /Subtype /Highlight /Rect [100 684 125 694] /QuadPoints [100 694 125 694 100 684 125 684] >>")
+                .Object(11, "<< /Type /Annot /Subtype /Link /Rect [100 698 125 708] /A << /S /URI /URI (https://example.com) >> >>")
+                .Object(12, "<< /Type /Annot /Subtype /Stamp /Rect [100 698 125 708] /AP << /N 13 0 R >> >>")
+                .Stream(13, "/Type /XObject /Subtype /Form /BBox [0 0 25 10] /Resources << /Font << /F1 5 0 R >> >>", PdfTestFileBuilder.Latin1("BT /F1 10 Tf 0 2 Td (Stamp) Tj ET")));
+        var options = new PdfTextExtractionOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Stamps };
+        var text = PdfTextExtractor.Extract(document.Pages[0], options, TestContext.Current.CancellationToken);
+        var annotations = document.Pages[0].GetAnnotations();
+
+        // Act: ask the annotations for their text
+        var marked = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]).GetMarkedText(text);
+        var linked = Assert.IsType<PdfLinkAnnotation>(annotations[1]).GetLinkText(text);
+
+        // Assert: the page's own letters under each; the stamp's letters are in the page text but not in the quote
+        Assert.Contains(text.Letters, letter => letter.SourceAnnotation is not null);
+        Assert.Equal("World", marked);
+        Assert.Equal("Hello", linked);
+    }
 }

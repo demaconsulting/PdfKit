@@ -280,6 +280,49 @@ public sealed record PdfLetter
     public string? SourceFieldName { get; internal init; }
 
     /// <summary>
+    ///     Decides whether the letter lies in a region of the page, by an overlap rule.
+    /// </summary>
+    /// <remarks>
+    ///     The glyph box (<see cref="Quad"/>) and the region are both in page space and both may be rotated; the
+    ///     region is treated as a convex polygon, and a region whose corners are twisted or dented is replaced by its
+    ///     axis-aligned bounds. A region without area contains no letter. See <see cref="PdfOverlapRule"/> for the
+    ///     rules and their edge cases (the boundary belongs to the region).
+    /// </remarks>
+    /// <param name="region">The region in page space, for example one of <see cref="PdfTextMarkupAnnotation.QuadPoints"/>.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.Matches(Quad, PdfRegionGeometry.Prepare(region), rule);
+    }
+
+    /// <summary>
+    ///     Decides whether the letter lies in an axis-aligned region of the page, by an overlap rule.
+    /// </summary>
+    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        IsIn(PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity), rule);
+
+    /// <summary>
+    ///     Decides whether the letter lies in at least one of several regions of the page, by an overlap rule.
+    /// </summary>
+    /// <param name="regions">The regions in page space, for example the quadrilaterals of a highlight; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns><see langword="true"/> when the rule selects the letter for some region; false for an empty list.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="regions"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public bool IsIn(IReadOnlyList<PdfQuadrilateral> regions, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.MatchesAny(this, PdfRegionGeometry.PrepareAll(regions), rule);
+    }
+
+    /// <summary>
     ///     Describes the letter, for diagnostics.
     /// </summary>
     /// <returns>The text and the page-space bounds, for example <c>'A' [72 698.2 80.7 709.6]</c>.</returns>

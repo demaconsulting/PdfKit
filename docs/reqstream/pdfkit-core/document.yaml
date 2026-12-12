@@ -819,3 +819,16 @@ sections:
               - PdfKitCore-PdfAnnotation-AppearanceMapping
             tests:
               - DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped
+
+          - id: PdfKitCore-Document-AnnotationText
+            title: >-
+              The Document subsystem shall give, for a text markup annotation and a link, the text of a page under the
+              annotation (in its quadrilaterals, or in its rectangle when it has none), so that a highlight can be
+              quoted and a link labeled, without the text of annotation appearances.
+            justification: |
+              Only the annotation knows which regions it covers; the subsystem hands them to the text extraction once
+              instead of every consumer repeating the choice between quadrilaterals and rectangle.
+            children:
+              - PdfKitCore-PdfAnnotation-MarkedAndLinkText
+            tests:
+              - DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText

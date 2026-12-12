@@ -28,6 +28,7 @@ sections:
               - PdfKitCore-PdfMatrix-Factories
               - PdfKitCore-PdfMatrix-Multiply
               - PdfKitCore-PdfMatrix-Validation
+              - PdfKitCore-PdfMatrix-Invert
             tests:
               - ContentSubsystem_GraphicsOperators_StateColorsAndShapes_Written
 

@@ -1770,3 +1770,19 @@ sections:
           - PdfKitCore-Extraction-AnnotationText
         tests:
           - PdfKitCore_ExtractAnnotationText_FilledForm_OptInTaggedLetters
+
+      - id: PdfKitCore-TextUnderRegion
+        title: >-
+          The library shall give the letters and the text of a page that lie under a region — the quadrilaterals of a
+          highlight, underline, or strike-out and the rectangle or quadrilaterals of a link, or any region the caller
+          states in page space or display space — by a documented, configurable overlap rule, exactly for rotated
+          text, rotated regions, and rotated pages, with conveniences on text markup annotations and links.
+        tags: [system]
+        justification: |
+          A consumer that converts a document to Markdown quotes highlighted text and writes links as [text](uri);
+          without the helpers each one repeats the geometry and chooses its own overlap rule.
+        children:
+          - PdfKitCore-Extraction-RegionText
+          - PdfKitCore-Document-AnnotationText
+        tests:
+          - PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage

@@ -152,3 +152,15 @@ sections:
                   - PdfAnnotation_Appearance_FitMatrixWithRunForm_PlacesGlyphsInRect
                   - PdfAnnotation_Appearance_FormToPageMatrix_EqualsMatrixTimesFit
                   - PdfAnnotation_Appearance_MalformedMatrix_Identity
+
+              - id: PdfKitCore-PdfAnnotation-MarkedAndLinkText
+                title: >-
+                  The PdfAnnotation unit shall give, for a text markup annotation and a link, the letters and the text
+                  of a page's text under the annotation — in its quadrilaterals, or in its rectangle when it has none —
+                  by a chosen overlap rule, in content order, leaving out the letters of annotation appearances, and
+                  refuse a null text and an undefined rule.
+                justification: |
+                  Consumers quote highlighted text and label links with the text under them; the annotation knows which
+                  regions it covers and the extraction knows the letters.
+                tests:
+                  - PdfTextMarkupAndLinkAnnotation_GetMarkedAndLinkText_UseQuadPointsThenRectangle

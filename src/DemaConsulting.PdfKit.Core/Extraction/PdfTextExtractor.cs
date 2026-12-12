@@ -73,7 +73,7 @@ namespace DemaConsulting.PdfKit;
 ///         <b>Annotation text.</b> The text of filled-in form fields, free text notes, and stamps is drawn by the
 ///         annotations' appearance streams, not by the page's content, so it is not extracted by default. With
 ///         <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> the extractor runs the normal appearance of the
-///         selected annotations after the page's content (<see cref="AddAnnotationAppearances"/>), in <c>/Annots</c>
+///         selected annotations after the page's content, in <c>/Annots</c>
 ///         order and placed in each annotation's rectangle, tags their letters with the annotation
 ///         (<see cref="PdfLetter.SourceAnnotation"/>), and lists the text of each annotation in
 ///         <see cref="PdfPageText.AnnotationTexts"/>. Hidden and no-view annotations and annotations in optional
@@ -429,7 +429,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             _unmappedCount,
             _hiddenCount,
             new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
-            [.. _annotationTexts]);
+            [.. _annotationTexts],
+            _page.DisplayTransform);
     }
 
     /// <summary>

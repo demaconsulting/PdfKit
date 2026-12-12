@@ -34,4 +34,40 @@ public sealed class PdfTextMarkupAnnotation : PdfAnnotation
     ///     not a number are skipped and a trailing partial group is ignored, so the list may be empty.
     /// </summary>
     public IReadOnlyList<PdfQuadrilateral> QuadPoints { get; }
+
+    /// <summary>
+    ///     Gets the letters of the page's text that the annotation marks, in content order.
+    /// </summary>
+    /// <remarks>
+    ///     The letters in <see cref="QuadPoints"/> (in <see cref="PdfAnnotation.Rectangle"/> when there are none),
+    ///     selected by <paramref name="rule"/> (see <see cref="PdfOverlapRule"/>); rotated quadrilaterals are handled
+    ///     exactly. Letters drawn by annotation appearances (<see cref="PdfLetter.SourceAnnotation"/>) are not part of
+    ///     the page's own text and are left out.
+    /// </remarks>
+    /// <param name="text">The text of the annotation's page (<see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>); must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The marked letters; empty when none.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public IReadOnlyList<PdfLetter> GetMarkedLetters(PdfPageText text, PdfOverlapRule rule = PdfOverlapRule.Center)
+    {
+        PdfRegionGeometry.RequireRule(rule);
+        return PdfRegionGeometry.SelectUnder(text, QuadPoints, Rectangle, rule);
+    }
+
+    /// <summary>
+    ///     Gets the text the annotation marks, for example the words under a highlight.
+    /// </summary>
+    /// <remarks>
+    ///     The text of <see cref="GetMarkedLetters"/>, joined as <see cref="PdfPageText.GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>
+    ///     does, in content order. For text grouped into words and lines use the PdfKitLayout overload
+    ///     (<c>GetMarkedText(PdfLayoutPage)</c> of <c>PdfLayoutAnnotationExtensions</c>).
+    /// </remarks>
+    /// <param name="text">The text of the annotation's page; must not be null.</param>
+    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
+    /// <returns>The marked text; empty when nothing is under the annotation.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
+    public string GetMarkedText(PdfPageText text, PdfOverlapRule rule = PdfOverlapRule.Center) =>
+        PdfRegionGeometry.JoinLetters(GetMarkedLetters(text, rule), "\uFFFD");
 }

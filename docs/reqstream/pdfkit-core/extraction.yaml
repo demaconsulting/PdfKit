@@ -282,3 +282,19 @@ sections:
               - PdfKitCore-PdfTextExtractor-AnnotationArguments
             tests:
               - ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters
+
+          - id: PdfKitCore-Extraction-RegionText
+            title: >-
+              The Extraction subsystem shall select the letters of a page under a region (a quadrilateral, several
+              quadrilaterals, or a rectangle in page space or in display space) by a documented, configurable overlap
+              rule, exactly for rotated letters, rotated regions, and rotated pages, and give their text with spaces
+              where the geometry shows a word or line break, leaving hidden letters and their reasons as extracted.
+            justification: |
+              Quoting highlights and labeling links needs the letters under a region; the rule and the geometry belong
+              with the letters, once, instead of in every consumer.
+            children:
+              - PdfKitCore-PdfTextExtractor-RegionLetters
+              - PdfKitCore-PdfTextExtractor-RegionText
+            tests:
+              - ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule
+              - ExtractionSubsystem_RegionText_HiddenLetters_StillSelected

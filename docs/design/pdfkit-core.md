@@ -282,7 +282,8 @@ The system exposes the following public API to external consumers:
   scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
   and `PdfPathSegmentKind`
 - **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device,
-  `ExtractAnnotationAppearances` and `AddAnnotationAppearances` for annotation text),
+  `ExtractAnnotationAppearances` for annotation text), the text-under-region helpers (`PdfPageText.GetLettersIn` and
+  `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`),
   `PdfTextExtractionOptions` (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`,
   `MaxIssues`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`,
   `IsTruncated`, `Issues`,

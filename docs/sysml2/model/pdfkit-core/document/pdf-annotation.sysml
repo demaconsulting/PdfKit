@@ -15,9 +15,10 @@ package PdfKitCore_PdfAnnotation {
     private import PdfKitCore_PdfOptionalContent::*;
     private import PdfKitCore_PdfForm::*;
     private import PdfKitCore_PdfContentInterpreter::*;
+    private import PdfKitCore_PdfTextExtractor::*;
 
     part def PdfAnnotation {
-        doc /* Reads the annotations of a page into typed read-only snapshots (links with their action, destination, and quadrilaterals; highlight, underline, squiggly, and strikeout text markup with oriented quadrilaterals; popups; other types generically) with their rectangles in page and display space, common and markup entries, flags, and popup, parent, and reply relationships among the page's annotations, and tells whether an annotation is visible by evaluating its optional content entry, skipping and reporting malformed entries without throwing; selects the normal, rollover, or down appearance stream an annotation shows (a stream, or the state its appearance state, its form field's value, or Off names, falling back to the normal appearance) and maps it into the annotation's rectangle as ISO 32000-2 section 12.5.5 specifies, giving the fit matrix and the form-to-page matrix, and refusing degenerate or overflowing geometry with a reason. */
+        doc /* Reads the annotations of a page into typed read-only snapshots (links with their action, destination, and quadrilaterals; highlight, underline, squiggly, and strikeout text markup with oriented quadrilaterals; popups; other types generically) with their rectangles in page and display space, common and markup entries, flags, and popup, parent, and reply relationships among the page's annotations, and tells whether an annotation is visible by evaluating its optional content entry, skipping and reporting malformed entries without throwing; selects the normal, rollover, or down appearance stream an annotation shows (a stream, or the state its appearance state, its form field's value, or Off names, falling back to the normal appearance) and maps it into the annotation's rectangle as ISO 32000-2 section 12.5.5 specifies, giving the fit matrix and the form-to-page matrix, and refusing degenerate or overflowing geometry with a reason; and gives, for a text markup annotation and a link, the letters and the text of a page's text under its quadrilaterals (or its rectangle when it has none) by an overlap rule. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
@@ -65,6 +66,9 @@ package PdfKitCore_PdfAnnotation {
 
     // Reads a form's matrix as the interpreter does, so that the appearance map agrees with running the form
     dependency PdfAnnotation to PdfContentInterpreter;
+
+    // Selects the letters under the annotation from the page's text, with the overlap rule and the text joining
+    dependency PdfAnnotation to PdfTextExtractor;
 
     // Reads annotation dictionaries, rectangles, QuadPoints, names, strings, numbers, and references
     dependency PdfAnnotation to PdfDictionary;

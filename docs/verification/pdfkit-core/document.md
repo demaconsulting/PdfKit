@@ -83,6 +83,7 @@ folder, which deletes it afterwards; otherwise N/A - standard test environment.
   the dangling page content, and the replaced object, tree issues first and repair issues last.
 - The appearance of widgets and free text annotations is selected by state and mapped into their rectangles, a turned
   form included.
+- A highlight and a link give the text of the page under them, without the letters of annotation appearances.
 
 ### Test Scenarios
 
@@ -352,3 +353,8 @@ field with one appearance stream, and a free text note whose 200 by 40 form is t
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and
 (300, 500), the corners of the note's rectangle. This scenario is tested by
 `DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped`.
+
+**DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText**: a page with "Hello" and "World" on two lines,
+a highlight with a quadrilateral over "World", a link with a rectangle over "Hello", and a stamp whose appearance draws
+"Stamp" over "Hello", extracted with stamps selected, give "World" and "Hello": the stamp's letters are in the page text
+but not in the quotes. This scenario is tested by `DocumentSubsystem_AnnotationText_HighlightAndLink_MarkedAndLinkText`.

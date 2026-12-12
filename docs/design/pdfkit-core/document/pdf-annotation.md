@@ -106,6 +106,14 @@ problem):
 to fall back to included); otherwise it describes the defect, so that an audit can tell a damaged appearance from an
 annotation that shows nothing.
 
+**Text under the annotation** (`PdfTextMarkupAnnotation.GetMarkedLetters`/`GetMarkedText`,
+`PdfLinkAnnotation.GetLinkLetters`/`GetLinkText`). Both choose the regions the annotation covers: its `QuadPoints`, or,
+when there are none, its `/Rect` as a quadrilateral. `PdfRegionGeometry.SelectUnder` hands them to
+`PdfPageText.GetLettersIn` with the overlap rule (default Center; see *PdfTextExtractor*) and drops the letters that
+have a `SourceAnnotation`, which are annotation appearances and not the page's own text, so quoting a highlight is the
+same whether or not the page was extracted with annotations. The text is joined as `PdfPageText.GetTextIn` does. A null
+text or an undefined rule throws.
+
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped and reported as `PdfAnnotationIssue`, other
@@ -126,6 +134,8 @@ geometry that overflows is a problem); it throws `ArgumentOutOfRangeException` f
 - **PdfForm** — `FindWidgetByDictionary` and the field's button state, for the state of a widget without `/AS`.
 - **PdfContentInterpreter** — its form matrix reader, shared so that the helper and the interpreter read `/Matrix`
   alike.
+- **PdfTextExtractor** (`PdfPageText`, `PdfLetter`, `PdfRegionGeometry`) — the letters under the annotation and their
+  joined text.
 - **TextPositioner** — the overflow-refusing matrix construction and product.
 - **NameTreeReader** — the shared tolerant resolution.
 - **PdfDate** — the modification date.

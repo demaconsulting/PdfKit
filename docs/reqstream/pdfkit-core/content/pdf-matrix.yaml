@@ -39,3 +39,14 @@ sections:
                   PDF numbers cannot express NaN or infinity.
                 tests:
                   - PdfMatrix_Constructor_NonFiniteElement_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfMatrix-Invert
+                title: >-
+                  The PdfMatrix unit shall compute the inverse of a matrix whose determinant is not zero and whose
+                  inverse is finite, so that a point transformed by the matrix and then by the inverse is the point, and
+                  report that there is none otherwise.
+                justification: |
+                  Mapping a region given in display space back to page space needs the inverse of the page's display
+                  transformation; a degenerate matrix must not divide by zero.
+                tests:
+                  - PdfMatrix_TryInvert_InvertibleAndSingularMatrices

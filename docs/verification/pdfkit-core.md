@@ -957,6 +957,15 @@ the option the text is "Name:" and "Ann" on separate lines, the letters of "Ann"
 first lies at the hand-computed box in the widget's rectangle, and one entry has the field name, the text, and the
 source Appearance.
 
+### Text Under a Region: Highlight and Link on a Rotated Page
+
+**Test**: `PdfKitCore_TextUnderRegion_HighlightAndLink_QuotedFromRotatedPage`
+
+Builds a page rotated 90 degrees with the sentence "Quote this phrase now", adds a highlight over "this phrase" and a
+link with a web address over "now" as low-level annotations, saves, reopens, and extracts the text. Asserts the
+highlight quotes "this phrase", the link label and address make `[now](https://example.com/now)`, and the display-space
+region of the highlight selects the same letters.
+
 ### Interpret Optional Content: Flagged and Skipped
 
 **Test**: `PdfKitCore_InterpretOptionalContent_LayeredPage_FlaggedAndSkipped`

@@ -18,6 +18,60 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that the Extraction subsystem selects the letters under regions by an overlap rule on a page with
+    ///     tilted text: a tilted quadrilateral selects exactly its letter, the axis-aligned bounds of that letter reach
+    ///     the next, and a display-space region on a rotated page finds the letters the same way.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_RegionText_TiltedAndRotated_SelectedByRule()
+    {
+        // Arrange: two letters on a 45 degree baseline, and the same two on a page rotated by 90 degrees
+        using var tilted = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 0.70710678 0.70710678 -0.70710678 0.70710678 200 200 Tm (AB) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        using var rotated = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 200 Td (AB) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            "/Rotate 90",
+            builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var tiltedText = PdfTextExtractor.Extract(tilted.Pages[0], null, TestContext.Current.CancellationToken);
+        var rotatedText = PdfTextExtractor.Extract(rotated.Pages[0], null, TestContext.Current.CancellationToken);
+        var a = tiltedText.Letters[0];
+
+        // Act and Assert: the letter's own quadrilateral selects it alone by every rule; its bounds also reach B
+        Assert.All(Enum.GetValues<PdfOverlapRule>(), rule => Assert.Equal("A", tiltedText.GetTextIn(a.Quad, rule)));
+        Assert.Equal("AB", tiltedText.GetTextIn(a.Bounds, PdfOverlapRule.Any));
+        Assert.Equal("A", tiltedText.GetTextIn(a.Bounds, PdfOverlapRule.Contained));
+
+        // Assert: on the rotated page the display box of each letter finds that letter, and the text joins both
+        Assert.Equal("B", rotatedText.GetTextIn(rotatedText.Letters[1].DisplayBounds));
+        Assert.Equal("AB", rotatedText.GetTextIn([rotatedText.Letters[0].Quad, rotatedText.Letters[1].Quad]));
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem hides nothing from region text and keeps the other defaults: it
+    ///     reports the text in a region of a page with letters that are hidden or from an annotation as they are.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_RegionText_HiddenLetters_StillSelected()
+    {
+        // Arrange: a visible letter and an invisible letter side by side
+        using var document = ExtractionTestFile.Open(
+            "BT /F1 10 Tf 100 700 Td (A) Tj 3 Tr (B) Tj ET",
+            "/Font << /F1 5 0 R >>",
+            objects: builder => builder.Object(5, ExtractionTestFile.TestFont()));
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act: select both by a region
+        var selected = text.GetLettersIn(new PdfRectangle(0, 0, 612, 792));
+
+        // Assert: both are selected, and the hidden one still says why it is hidden
+        Assert.Equal(["A", "B"], selected.Select(letter => letter.Text));
+        Assert.Equal([PdfHiddenReason.None, PdfHiddenReason.InvisibleRenderMode], selected.Select(letter => letter.HiddenReasons));
+    }
+
+    /// <summary>
     ///     Proves that the Extraction subsystem tells a reader from a program what is hidden on a page: a scanned
     ///     page's invisible text layer, a clipped glyph, an off-layer glyph, and an off-crop-box glyph are flagged with
     ///     their reasons and counted, and the three handling modes keep, mark, or leave out the hidden letters, with
