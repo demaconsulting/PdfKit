@@ -58,6 +58,13 @@ internal sealed record LayoutSettings
     public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
 
     /// <summary>
+    ///     Gets the kinds of annotation whose text is extracted and reported apart from the body: the effective kinds
+    ///     after the layout options and the text options are combined (see
+    ///     <see cref="PdfLayoutOptions.AnnotationAppearances"/>).
+    /// </summary>
+    public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
+
+    /// <summary>
     ///     Gets a value indicating whether words are split where the hidden state of the letters changes, so that
     ///     every word is hidden or visible as a whole: true only for <see cref="PdfHiddenTextHandling.Mark"/>.
     /// </summary>

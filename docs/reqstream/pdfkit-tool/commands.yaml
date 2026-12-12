@@ -80,6 +80,29 @@ sections:
             tests:
               - CommandsSubsystem_HiddenText_LayerSummaryAndExclusion_ReportAndOmitHiddenText
 
+          - id: PdfKitTool-Commands-InfoForm
+            title: >-
+              The Commands subsystem shall summarize the interactive form of a PDF file with the info command.
+            justification: |
+              Users see whether a file is a form, how much of it is filled, and whether its appearances may be stale
+              with the rest of the summary.
+            children:
+              - PdfKitTool-InfoCommand-Form
+            tests:
+              - CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText
+
+          - id: PdfKitTool-Commands-TextAnnotations
+            title: >-
+              The Commands subsystem shall let the text command print the text of annotations such as form field
+              values.
+            justification: |
+              The answers of a filled-in form are read from annotations, which the page text does not contain; the
+              choice belongs to the command line.
+            children:
+              - PdfKitTool-TextCommand-Annotations
+            tests:
+              - CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText
+
           - id: PdfKitTool-Commands-Structure
             title: The Commands subsystem shall print the tag tree of a PDF file with the structure command.
             justification: |

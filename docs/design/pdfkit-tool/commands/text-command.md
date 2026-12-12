@@ -6,14 +6,15 @@
 reading order by default (without page decorations unless `--include-decorations` is given) or in content order with
 `--raw`, for all pages or for the pages named by `--pages`. With `--show-issues` it also reports, as warnings on
 stderr, what the extraction found wrong or tolerated on each printed page. With `--hidden` it keeps, marks, or leaves
-out the text a reader cannot see, and warns about each page that has some when it is marked or left out.
+out the text a reader cannot see, and warns about each page that has some when it is marked or left out. With
+`--annotations` it also prints the text of annotations (form field values, free text, stamps) after each page's text.
 
 #### Data Model
 
 `TextCommand` holds no instance state. The class is `internal static` with the following members:
 
 - `Name` — the public constant `"text"`, the command name as the user types it.
-- `ValueOptions` — the private array `["--pages", "--password", "--hidden"]`.
+- `ValueOptions` — the private array `["--pages", "--password", "--hidden", "--annotations"]`.
 - `FlagOptions` — the private array `["--raw", "--include-decorations", "--show-issues"]`.
 
 #### Key Methods
@@ -56,6 +57,20 @@ hidden text to be handled; with `--show-issues` the extraction's own `HiddenText
 text that is not detected (the color of its background, covered by other content, soft-masked) is not reported, as
 the help card says.
 
+**Annotation text.** `ParseAnnotations` reads `--annotations` as a comma-separated list of case-insensitive `widgets`,
+`freetext`, `stamps`, `others`, and `all` (entries trimmed, flags combined; none means
+`PdfAnnotationAppearanceKinds.None`) and throws `ArgumentException` "Invalid --annotations value 'x'; use a
+comma-separated list of widgets, freetext, stamps, others, or all" for an empty or unknown entry. The value is passed as
+`PdfTextExtractionOptions.AnnotationAppearances` with `--raw` (the extractor appends one plain line per annotation to
+the page text, without a label) and as `PdfLayoutOptions.AnnotationAppearances` otherwise. In reading order,
+`AppendAnnotations` writes after the page text (including its decorations, when asked for), following a blank line, one
+line per `PdfLayoutPage.AnnotationTexts` item: `[field NAME] text` for an item with a field name and `[Subtype] text`
+for another annotation (`[Annotation]` when it has no subtype). The names and texts come from the file, so `Printable`
+replaces every control character, line feeds included, with a space: one annotation is one line, and a value cannot
+forge another line or move the cursor. Password fields never yield text (PdfKitCore), so their values are never printed.
+The annotation issues are listed with `--show-issues` through the page's `Issues`. The items are never part of the
+reading order, so without `--annotations` the output is that of earlier versions.
+
 **WriteIssues**: Writes the issues of a scope as warnings, one `Context.WriteWarning` line each in the form
 `page N: [Severity] Kind: Message` (`document: ...` for the document), followed, when the unmapped glyph count is
 positive, by `page N: K glyphs had no Unicode mapping`. The format is for people, not for scripts. The warnings go to
@@ -91,11 +106,14 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
   `WriteWarning`.
 - **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text, `PdfPageText.Issues` and
   `UnmappedGlyphCount`, and `PdfExtractionIssue`.
-- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` (`PageIndexes`, `HiddenText`) for the
+- **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` (`PageIndexes`, `HiddenText`,
+  `AnnotationAppearances`) for the
   reading-order text, and `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, `PdfLayoutPage.HiddenGlyphCount`,
-  `PdfLayoutPage.HiddenGlyphReasonCounts`, `PdfLayoutBlock.IsHidden`, `PdfLayoutBlock.IsEntirelyHidden`,
+  `PdfLayoutPage.HiddenGlyphReasonCounts`, `PdfLayoutPage.AnnotationTexts` with `PdfLayoutAnnotationText`,
+  `PdfLayoutBlock.IsHidden`, `PdfLayoutBlock.IsEntirelyHidden`,
   `PdfLayoutWord.IsHidden`, and `PdfLayoutDocument.Issues` for the issues and the marks. PdfKitCore also supplies
-  `PdfHiddenTextHandling`, `PdfHiddenReason`, `PdfTextExtractionOptions.HiddenText`, and `PdfPageText.HiddenGlyphCount`.
+  `PdfHiddenTextHandling`, `PdfHiddenReason`, `PdfTextExtractionOptions.HiddenText`, `PdfPageText.HiddenGlyphCount`,
+  `PdfAnnotationAppearanceKinds`, and `PdfTextExtractionOptions.AnnotationAppearances`.
 
 #### Callers
 

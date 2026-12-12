@@ -403,6 +403,23 @@ sections:
         tests:
           - PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded
 
+      - id: PdfKitLayout-AnnotationText
+        title: >-
+          The library shall let a consumer opt in to the text of annotations (form field values, free text, stamps)
+          and report it for each page as separate items with the annotation, its field name, its source, its
+          rectangle, and its words, apart from the reading order, on both analysis paths and for caller-extracted
+          letters, keeping the results, the structure coverage, and the issues unchanged by default.
+        tags: [system]
+        justification: |
+          The answers of a filled-in form and the text of notes and stamps are drawn by annotation appearances, not by
+          the page content, so a layout of the page content alone misses them; consumers need them labeled with the
+          field that holds them, without existing consumers' results or the verdict on a tagged page changing.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-AnnotationText
+          - PdfKitLayout-PdfLayoutAnalyzer-AnnotationOptions
+        tests:
+          - PdfKitLayout_AnnotationText_FilledForm_SeparateItems
+
       - id: PdfKitLayout-Options
         title: >-
           The library shall work with documented default options and reject unusable option values and arguments,

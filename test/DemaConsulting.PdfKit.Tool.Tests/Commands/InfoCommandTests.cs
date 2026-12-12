@@ -118,6 +118,49 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that a document with an interactive form prints the form summary line between the layers and the
+    ///     signatures: the field count, how many are filled, how many are signed, and whether the form asks viewers
+    ///     to regenerate the appearances.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_FormDocument_PrintsFormSummary()
+    {
+        // Arrange: a form with five fields, four of them with a value, and an unsigned signature field
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var plain = folder.Write("form.pdf", CreateFormDocument());
+        var stale = folder.Write("stale.pdf", CreateFormDocument(needAppearances: true));
+
+        // Act: run the command on both
+        var (output, exitCode) = Run(folder, InfoCommand.Run, plain);
+        var (staleOutput, staleExit) = Run(folder, InfoCommand.Run, stale);
+
+        // Assert: the summary line is between the tagged and signature lines, and NeedAppearances follows the form
+        Assert.Equal((0, 0), (exitCode, staleExit));
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", output, StringComparison.Ordinal);
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances yes", staleOutput, StringComparison.Ordinal);
+        Assert.True(output.IndexOf("Tagged:", StringComparison.Ordinal) < output.IndexOf("Form:", StringComparison.Ordinal));
+        Assert.True(output.IndexOf("Form:", StringComparison.Ordinal) < output.IndexOf("Signatures:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a document without an interactive form prints no form line.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_NoForm_PrintsNoFormLine()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about forms
+        Assert.Equal(0, exitCode);
+        Assert.DoesNotContain("Form:", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that pages of different sizes and rotations get one line per size.
     /// </summary>
     [Fact]

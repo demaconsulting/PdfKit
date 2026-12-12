@@ -31,8 +31,18 @@ temporary folder and deletes it afterward.
 - A document with optional content lists the number of layers and how many are off by default and, for each of at most
   50 layers, its default view state, intent, and print state, with control characters of a name replaced; a document
   without optional content has no such lines.
+- A document with an interactive form prints the number of fields, how many are filled, how many are signed, and
+  whether it sets NeedAppearances, between the layers and the signatures; a document without a form has no such line.
 
 #### Test Scenarios
+
+**InfoCommand_Run_FormDocument_PrintsFormSummary**: a form with five fields, four with a value, and an unsigned
+signature field is summarized, with and without NeedAppearances; the output has `Form: 5 fields (4 filled, 0 signed),
+NeedAppearances no` or `yes`, between the `Tagged:` and `Signatures:` lines. This scenario is tested by
+`InfoCommand_Run_FormDocument_PrintsFormSummary`.
+
+**InfoCommand_Run_NoForm_PrintsNoFormLine**: a plain document is summarized; the output has no `Form:` line. This
+scenario is tested by `InfoCommand_Run_NoForm_PrintsNoFormLine`.
 
 **InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine**: a plain document is summarized; the output has no
 `Optional content` line. This scenario is tested by `InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine`.

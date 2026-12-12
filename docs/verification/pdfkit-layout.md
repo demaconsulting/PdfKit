@@ -56,6 +56,9 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
 - Text a reader cannot see is read as before by default, and with the hidden text option is marked (with words and
   blocks flagged) or left out, counted per page and document, and reported by one issue per page when marked or left
   out.
+- The text of annotations is not read by default; with the annotation kinds option the answers of a filled form and the
+  text of free text and stamps are reported as separate items with their field names, apart from the body, whose text,
+  structure verdict, and issues do not change.
 
 ## Test Scenarios
 
@@ -224,6 +227,15 @@ glyphs, and no issue is reported. With `Mark` the page's blocks are flagged (the
 others are entirely hidden), and one issue says "page 1 contains 46 invisible characters (likely an OCR text layer)"
 with the count. With `Exclude` the page text is the heading alone and the 46 glyphs are still counted. This scenario is
 tested by `PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded`.
+
+### Annotation Text: Filled Form
+
+A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and
+a stamp is analyzed with the defaults, with widgets, and with every kind. By default there are no annotation items and
+the body is the heading. With widgets the page has two items in page order: the first field's text from its appearance
+(source appearance) and the second's value (source form value), each with its field name; with every kind the stamp's
+text follows, with no field name. The body text, the number of items, the tagged verdict, and the issues of the document
+are the same for every selection. This scenario is tested by `PdfKitLayout_AnnotationText_FilledForm_SeparateItems`.
 
 ### Cancellation: Analyze Honored
 

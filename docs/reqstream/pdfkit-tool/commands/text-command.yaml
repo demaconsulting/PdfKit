@@ -76,6 +76,26 @@ sections:
                   - TextCommand_Run_HiddenWarning_StderrWithoutShowIssuesAndCanBeSilenced
                   - TextCommand_Run_HiddenInvalidValue_ThrowsArgumentException
 
+              - id: PdfKitTool-TextCommand-Annotations
+                title: >-
+                  The TextCommand class shall, with the --annotations option (a comma-separated list of widgets,
+                  freetext, stamps, others, or all), print after the text of each page, following a blank line, one
+                  line for each annotation of the selected kinds that has text ("[field NAME] text" for a form field,
+                  "[Subtype] text" for another annotation), showing line breaks and other control characters of the
+                  file as spaces, never print the value of a password field, print the annotation text of the raw
+                  extraction as plain lines, print nothing extra without the option, and report an invalid value as an
+                  argument error that lists the valid kinds.
+                justification: |
+                  The answers of a form and the text of notes and stamps are not page content; users need them labeled
+                  with their field, one annotation per line so that a value cannot forge another line, while the default
+                  output stays what scripts already get.
+                tests:
+                  - TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText
+                  - TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines
+                  - TextCommand_Run_AnnotationsKinds_SelectByKind
+                  - TextCommand_Run_AnnotationsRaw_UsesTextOption
+                  - TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException
+
               - id: PdfKitTool-TextCommand-PageSelection
                 title: >-
                   The TextCommand class shall limit the pages with a --pages range list and report an

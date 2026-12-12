@@ -237,3 +237,43 @@ sections:
             tests:
               - PdfLayoutAnalyzer_AnalyzeLetters_HiddenLetters_CountedMarkedAndExcluded
               - PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-AnnotationText
+            title: >-
+              The PdfLayoutAnalyzer unit shall, for the annotation kinds the options select, read the text of the
+              annotations of each page apart from the page's own content and report one item per annotation in
+              /Annots order (annotation, index, field name, source, text built by the word and line grouping of its
+              letters, words, rectangle) in the page's annotation texts, on the structure path and the geometry path
+              alike, without the annotations entering the body, the structure coverage and verdict of a tagged page,
+              the decorations, or the glyph counts, merge the issues of the annotation extraction into the page's
+              issues and mark the page truncated when a limit cut them short, take letters that have a source
+              annotation out of the body of caller-extracted letters and report them as items, and by default (no
+              kind selected) read no annotation and leave the result unchanged.
+            justification: |
+              The answers of a form and the text of notes and stamps are drawn by annotation appearances; consumers
+              want them labeled with their field and apart from the reading order, whose semantics for a form they
+              cannot infer, while a tagged page must keep its usable verdict and existing results must not change.
+            tests:
+              - PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged
+              - PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems
+              - PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems
+              - PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned
+              - PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance
+              - PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt
+              - PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem
+              - PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-AnnotationOptions
+            title: >-
+              The PdfLayoutAnalyzer unit shall let a layout annotation kind selection other than none override the
+              annotation kinds of the text options (which apply when the layout selects none), run the page's own
+              text extraction with no annotation selected on both paths, reject an undefined kind flag naming the
+              option, and stop an analysis that extracts annotations when its cancellation token is cancelled.
+            justification: |
+              The layout option follows the hidden text option's override rule so that one setting decides, an
+              extraction that included annotations in the body would break the structure verdict, and the extra pass
+              must be bounded by the same cancellation as the rest.
+            tests:
+              - PdfLayoutAnalyzer_Options_Defaults_Documented
+              - PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride
+              - PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws

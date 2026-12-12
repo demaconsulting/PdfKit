@@ -40,8 +40,8 @@ reads a file also accepts `--password <text>` for an encrypted file.
 
 | Command | Arguments | Report |
 | --- | --- | --- |
-| `info` | `<file>` | Version, pages, encryption, revisions, tags, optional content, signatures, information |
-| `text` | `<file> [--pages r] [--raw] [--include-decorations] [--hidden h]` | `--- Page N ---`, then the page text |
+| `info` | `<file>` | Version, pages, encryption, revisions, tags, optional content, form, signatures, information |
+| `text` | `<file> [--pages r] [--raw] [--include-decorations] [--hidden h] [--annotations k]` | Text of each page |
 | `structure` | `<file>` | Indented tag tree and artifacts summary |
 | `merge` | `-o <out> <file>[:ranges]... [--no-*]` | `Wrote {out}: N pages from M files` |
 | `pages` | `<file> -o <out> --select r`, `--delete r`, or `--rotate a:r` | `Wrote {out}: N pages` |

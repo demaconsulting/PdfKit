@@ -186,10 +186,14 @@ the MediaBox, CropBox, and rotation (for example
 how (the security handler, algorithm and key length, crypt filters, permissions, and which password opened it); the
 number of revisions; whether it is tagged and the structure usable; for a file with layers (optional content), the
 number of layers and how many are off by default, then one line per layer (at most 50) with its default state, intent,
-and print state, as `Hidden layer (off by default; intent View; print ON)`; the number of signatures and how many are
+and print state, as `Hidden layer (off by default; intent View; print ON)`; for a file with an interactive form
+(AcroForm), `Form: N fields (M filled, K signed), NeedAppearances yes|no` (the fields that hold values, how many have a
+value, how many signature fields are signed, and whether the form asks viewers to regenerate the appearances of its
+fields, so that the stored appearances may be out of date); the number of signatures and how many are
 intact; and the document information, including custom entries.
 
-`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude] [--show-issues]`
+`pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
+[--annotations <kinds>] [--show-issues]`
 prints the text of the pages. Each page starts with a line `--- Page N ---`, so a script can split the output. By
 default the text is in reading order: the tag tree is followed when the file has a usable one, and the page geometry is
 analyzed otherwise (the Layout library); running headers, footers, and page numbers are left out. With
@@ -210,6 +214,16 @@ versions did, with nothing extra; `mark` prints it with the hidden parts of the 
 with hidden glyphs also gets a warning on stderr, `page N: K hidden glyphs (invisible render mode: K)`, whether or not
 `--show-issues` is given; `--silent` suppresses it. If the output goes to a language model, use `exclude` (see the
 security note under *Hidden Text and Optional Content*); no warning is not proof that all text is visible.
+
+`--annotations` adds the text of annotations, which is not part of the page content: the answers of a filled-in form,
+free text notes, and stamps. It takes a comma-separated list of `widgets` (form fields), `freetext`, `stamps`, `others`
+(every other annotation except popups), or `all`, and is off by default, so the output stays what it was. After the text
+of each page and a blank line, each annotation that has text gets one line: `[field Name] value` for a form field and
+`[FreeText] text` or `[Stamp] text` for the others; line breaks and other control characters in the text are shown as
+spaces, so a value cannot forge another line. The lines are never part of the reading order. A form field without a
+usable appearance, or whose form asks viewers to regenerate the appearances, is shown with its value; the value of a
+password field is never printed. With `--raw` the text of each annotation follows the page text as a plain line. The
+issues of the annotation pass are listed with `--show-issues`. Use `info` first to see whether a file has a form.
 
 `pdfkit structure <file>` prints the tag tree as an indented list: the structure type (`Type -> Standard` when a role
 map changes it), the language, alternate description, and actual text where present, and a snippet of the text of the
@@ -951,7 +965,8 @@ The text length limit (`MaxTextLength`) and the issue limit (`MaxIssues`) are sh
 annotations of a page are examined, after which the page is `IsTruncated` and a `LimitReached` issue names
 `MaxAnnotations`. An appearance that draws itself is reported and stopped. Appearance runs are bounded one by one by the
 interpreter's limits, so pass a `CancellationToken` when the time must be bounded. As for all text extraction, strings
-shown without spaces run together: use the layout analysis to group the letters into words.
+shown without spaces run together: use the layout analysis to group the letters into words, which also reports the
+annotation text as separate items (see *Annotation Text Items* under *Layout Analysis*).
 
 `PdfTextExtractor.ExtractAnnotationAppearances(page, options)` extracts only the annotations (the letters, the text, and
 the issues of the annotation pass), for a caller that handles the page's content itself, and
@@ -1878,7 +1893,9 @@ annotation back to its element, through the tree's references and then the paren
 does the latter alone). Content referenced several times belongs to the first reference in tree order. To reuse
 extraction results you already have, pass them to the overload
 `Link(tree, page, text, images, annotations)`. References into annotation appearance streams find no content, because
-the page extraction does not run them; they are listed in `EmptyReferences`.
+the page extraction does not run them (the opt-in annotation text of the extractor and of the layout analysis is read
+by a separate pass whose letters have a `SourceAnnotation` and no marked-content identifier, so it is not linked to the
+structure either, and never counts toward `Coverage`); they are listed in `EmptyReferences`.
 
 ### Artifacts
 
@@ -2123,6 +2140,49 @@ to the text and image extraction unless the extraction options set one. Images a
 carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
 Optional Content*; an empty count is not proof that all text is visible.
 
+### Annotation Text Items
+
+The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's appearance stream, not by
+the page content, so the layout of the page content alone does not contain it. By default the layout analysis does not
+read annotations and the result is exactly what it was. Set `PdfLayoutOptions.AnnotationAppearances` (the flags enum
+`PdfAnnotationAppearanceKinds` of the extraction: `Widgets`, `FreeText`, `Stamps`, `Others`, `All`) to have it report
+them:
+
+```csharp
+var options = new PdfLayoutOptions { AnnotationAppearances = PdfAnnotationAppearanceKinds.Widgets };
+var layout = PdfLayoutAnalyzer.Analyze(document, options);
+foreach (var page in layout.Pages)
+{
+    Console.WriteLine(page.GetText());          // the body only
+    foreach (var item in page.AnnotationTexts)  // the form answers, apart from the body
+    {
+        Console.WriteLine($"  {item.FieldName ?? item.Annotation.Subtype?.Value}: {item.Text} at {item.DisplayRectangle.X:0}, {item.DisplayRectangle.Y:0}");
+    }
+}
+```
+
+`PdfLayoutPage.AnnotationTexts` has one `PdfLayoutAnnotationText` for each annotation that gave text, in the order of
+the page's `/Annots` array: the `Annotation` and its `AnnotationIndex`, the `FieldName` of a widget, the `Source`
+(`Appearance`, or `FormValue` for a widget whose value is read from its form field because its appearance is missing or
+possibly stale), the `Text` (the lines of the appearance joined with line feeds), the `Words` (grouped by the same word
+and line grouping as the body; none for a form value), and the `Rectangle` and `DisplayRectangle` of the annotation.
+
+**Separate items, not reading order.** The items are not part of `Items`, `Blocks`, or `Decorations`, and have no
+reading index. Where a form answer belongs in the reading order depends on the form (its label may be elsewhere on the
+page), and mixing the answers into the body would change the structure coverage of a tagged page and could turn a page
+that reads from its tags into one read by geometry. The analysis therefore reads the annotations in a pass of its own:
+the body, `Coverage`, the decorations, and the glyph counts are the same with and without the option, on both analysis
+paths. To read the items with the body, merge them by `DisplayRectangle` and `PdfLayoutItem.DisplayBounds`. The issues
+of the annotation pass (skipped annotations, limits, a damaged appearance) are added to `PdfLayoutPage.Issues`, and a
+limit that cut it short sets `IsTruncated`.
+
+The option overrides `PdfTextExtractionOptions.AnnotationAppearances` of `PdfLayoutOptions.Text` when it selects any
+kind (otherwise the kinds of `Text` apply), and the hidden text handling, the optional content context, and the other
+text options apply to the annotations too. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
+body whatever the options say and reports them as items (it extracts nothing, so it has no form value items). An
+undefined flag throws `ArgumentOutOfRangeException` naming the option. What the annotation text can and cannot do is
+described under *Annotation Text* in *Extracting Text*.
+
 ### Options and Limits
 
 `PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
@@ -2138,6 +2198,7 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
 | `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
+| `AnnotationAppearances` | `None` | The kinds of annotation whose text is reported apart from the body |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
 
@@ -4836,7 +4897,8 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
 `bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `PdfHiddenTextHandling HiddenText` (`Include`),
-`PdfOptionalContentContext? OptionalContent` (null), `Words`, `Lines`, `Blocks`, `Figures`,
+`PdfOptionalContentContext? OptionalContent` (null), `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
+`Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
@@ -4848,10 +4910,16 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
-`Blocks`, `Figures`, `Decorations`, `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
+`Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
+text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
 `int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `string GetText(PdfBlockTextOptions? options = null)`.
+
+`public sealed class PdfLayoutAnnotationText`: `PdfAnnotation Annotation`, `int AnnotationIndex`, `string? FieldName`,
+`PdfAnnotationTextSource Source` (`Appearance` or `FormValue`), `string Text`, `IReadOnlyList<PdfLayoutWord> Words`
+(empty for a form value), `PdfRectangle Rectangle`, and `PdfDisplayRectangle DisplayRectangle` (see *Annotation Text
+Items* under *Layout Analysis*).
 
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 

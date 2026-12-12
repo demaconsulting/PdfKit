@@ -48,6 +48,8 @@ create them and fail instead when the run requires them (`FILESCOPE_REQUIRE_LINK
 - A failed command prints one `Error:` line and exits with code 1.
 - `text --hidden` keeps, marks, or excludes hidden text and warns per page for `mark` and `exclude`; `info` lists the
   layers of a file that has some.
+- `info` summarizes the interactive form of a file that has one, and `text --annotations` prints the answers of its
+  fields as labeled lines only when asked for.
 
 ## Test Scenarios
 
@@ -178,6 +180,13 @@ The default output has both lines and no warning; `mark` has `[hidden: Secret in
 default and on a file without layers; the first output has `Optional content: 2 groups (1 off by default)` and the line
 of the hidden layer with its print state, the second no optional content line. This scenario is tested by
 `PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary`.
+
+**PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText**: `info` is run on a filled form and on a
+plain file, and `text` on the form by default, with `--annotations widgets`, and with `--annotations drop`. The form's
+summary has `Form: 5 fields (4 filled, 0 signed), NeedAppearances no` and the plain file's none; the default text has no
+answer; the text with the option has `[field name] Ada Lovelace` and never the password field's value; the invalid
+value exits with code 1 and names the valid kinds. This scenario is tested by
+`PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText`.
 
 **PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by

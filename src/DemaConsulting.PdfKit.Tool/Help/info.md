@@ -37,6 +37,12 @@ examples:
   group (the first 50, then `... and K more`) as `Layer name (off by default; intent View; print ON)`: whether the
   layer is on in the default configuration for viewing, its intent, and whether it is on for printing. Text in a layer
   that is off is hidden text (see `text --hidden`). Nothing is printed for a file without layers.
+- **Form**: for a file with an interactive form (AcroForm),
+  `Form: N fields (M filled, K signed), NeedAppearances yes|no`: the number of fields that hold values, how many of them
+  are filled (text and choice fields with a value, buttons that are on), how many signature fields hold a signature, and
+  whether the form asks viewers to regenerate the appearances of its fields, so that the stored appearances may not show
+  the current values (`text --annotations` then reads the values of the fields). `, incomplete` is added when a limit
+  cut the reading of a very large form short. Nothing is printed for a file without a form.
 - **Signatures**: how many, and how many are intact. Use `verify` for the details.
 - **Document information**: title, author, subject, keywords, creator, producer, dates, and custom entries.
 

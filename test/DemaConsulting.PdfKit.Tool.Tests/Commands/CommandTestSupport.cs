@@ -384,6 +384,33 @@ internal static class CommandTestSupport
         return buffer.ToArray();
     }
     /// <summary>
+    ///     Creates a one-page document with an interactive form: a text field with an appearance, a text field without
+    ///     one, an unsigned signature field, a password field with a value, and a field whose name and value contain a
+    ///     line feed. Font <c>/F1</c> is Helvetica.
+    /// </summary>
+    /// <param name="needAppearances">Whether the form sets <c>/NeedAppearances</c>.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFormDocument(bool needAppearances = false)
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Application form) Tj ET";
+        const string Appearance = "BT /F1 12 Tf 2 5 Td (Ada Lovelace) Tj ET";
+        return BuildRawPdf(
+        [
+            $"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 8 0 R 9 0 R 10 0 R 11 0 R] /DA (/F1 12 Tf 0 g) {(needAppearances ? "/NeedAppearances true" : string.Empty)} >> >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 8 0 R 9 0 R 10 0 R 11 0 R] >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (Ada Lovelace) /Rect [72 600 272 620] /F 4 /P 3 0 R /AP << /N 7 0 R >> >>",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] /Resources << /Font << /F1 5 0 R >> >> /Length {Appearance.Length} >>\nstream\n{Appearance}\nendstream",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (city) /V (London) /Rect [72 560 272 580] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Sig /T (signature) /Rect [72 500 272 540] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /Ff 8192 /T (secret) /V (hunter2) /Rect [72 460 272 480] /F 4 /P 3 0 R >>",
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (note\\nname) /V (first\\nsecond) /Rect [72 420 272 440] /F 4 /P 3 0 R >>",
+        ]);
+    }
+
+    /// <summary>
     ///     Gets the text of the page numbers of a document's pages as the text extractor reads it.
     /// </summary>
     /// <param name="path">The path of the file.</param>

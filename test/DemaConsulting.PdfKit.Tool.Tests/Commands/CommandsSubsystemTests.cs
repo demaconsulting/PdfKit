@@ -136,6 +136,30 @@ public class CommandsSubsystemTests
         // Assert: the invisible text layer is marked, not dropped
         Assert.Contains("[hidden: Secret instructions]", invisibleMarked.Output, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that info and text work together on a filled form: info summarizes the form, and text prints the
+    ///     fields' answers only when the annotations are selected, without the password field's value.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText()
+    {
+        // Arrange: a form whose fields have appearances, values only, and a password
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var form = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: summarize the form and read its text by default and with widgets selected
+        var info = Dispatch(folder, "info", form);
+        var plain = Dispatch(folder, "text", form);
+        var widgets = Dispatch(folder, "text", form, "--annotations", "widgets");
+
+        // Assert: the summary names the fields; the answers are in the text only on request
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", info.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Ada Lovelace", plain.Output, StringComparison.Ordinal);
+        Assert.Contains("[field name] Ada Lovelace", widgets.Output, StringComparison.Ordinal);
+        Assert.Contains("[field city] London", widgets.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", widgets.Output, StringComparison.Ordinal);
+    }
     /// <summary>
     ///     Test that merge and pages carry bookmarks, form fields, and tag structure with the pages, and the switches
     ///     leave them out.

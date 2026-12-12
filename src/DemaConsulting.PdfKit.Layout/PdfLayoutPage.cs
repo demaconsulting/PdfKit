@@ -134,6 +134,32 @@ public sealed class PdfLayoutPage
     public IReadOnlyList<PdfLayoutDecoration> Decorations { get; internal init; } = [];
 
     /// <summary>
+    ///     Gets the text of the page's annotations (form field values, free text, stamps, and others), reported apart
+    ///     from the body when <see cref="PdfLayoutOptions.AnnotationAppearances"/> selects their kinds; empty by
+    ///     default. Never null.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         One item per annotation that gave text, in the order of the page's <c>/Annots</c> array (for
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>:
+    ///         in the order the annotations first appear in the letters). The items are in no block, are not part of
+    ///         <see cref="Items"/> or <see cref="Decorations"/> and have no reading index, so
+    ///         <see cref="GetText"/>, <see cref="Coverage"/>, and <see cref="BodyFontSize"/> are the same with and
+    ///         without them; to read them with the body, merge them by <see cref="PdfLayoutAnnotationText.DisplayRectangle"/>
+    ///         and <see cref="PdfLayoutItem.DisplayBounds"/>. Their issues are in <see cref="Issues"/>, and a limit
+    ///         that cut them short sets <see cref="IsTruncated"/>; their glyphs are not in
+    ///         <see cref="UnmappedGlyphCount"/> or <see cref="HiddenGlyphCount"/>.
+    ///     </para>
+    ///     <para>
+    ///         For <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>,
+    ///         letters that have a <see cref="PdfLetter.SourceAnnotation"/> are taken out of the body and reported here,
+    ///         whatever the options say, so a caller that extracted a page with annotations selected gets the same
+    ///         separation; nothing is extracted there, so there are no form value items.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts { get; internal init; } = [];
+
+    /// <summary>
     ///     Gets the columns of the page, numbered in its dominant text direction; empty when none were detected.
     /// </summary>
     public IReadOnlyList<PdfLayoutColumn> Columns { get; internal init; } = [];

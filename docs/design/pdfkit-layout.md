@@ -65,16 +65,20 @@ The system exposes the following public API to external consumers (namespace `De
   `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
   the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
-  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, and the step options `Words`, `Lines`, `Blocks`, `Figures`,
+  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, and the step options `Words`, `Lines`,
+  `Blocks`, `Figures`,
   `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`,
   `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions`
   (`LineBreaks`, `Dehyphenate`); the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
-  `PdfOptionalContentContext` belong to PdfKitCore
+  `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
+  belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
   `UnmappedGlyphCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`,
-  `Items`, `Blocks`, `Figures`, `Decorations`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
+  `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
   `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
-  `GetText`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`,
+  `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`,
+  `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
+  (`Structure`,
   `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `StructureType`,
   `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
   `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
@@ -135,6 +139,9 @@ throw. These are design measures within the library, not segregated items.
    pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
    With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
    `Mark` the word grouping splits at hidden/visible boundaries
+9. **Annotation text (opt-in)**: with `AnnotationAppearances` set, the page's annotations are extracted by a separate
+   PdfKitCore pass (`PdfTextExtractor.ExtractAnnotationAppearances`), grouped per annotation into words and lines by the
+   same units, and reported as `PdfLayoutPage.AnnotationTexts`, apart from the body (see *Annotation text* below)
 
 **Structure path (per page whose structure is usable, `StructureLayout`):**
 
@@ -172,7 +179,8 @@ method is polled between pages and stages and inside the bulk loops of every uni
   iteration depends on hash order, and nothing runs in parallel
 - **Scale independence**: Every distance threshold is a ratio of the local font size (of a glyph, line, or block, or the
   page's body size), never an absolute number of points
-- **Completeness**: Every analyzed letter is in exactly one block, figure, or decoration
+- **Completeness**: Every analyzed letter is in exactly one block, figure, or decoration (the letters of annotations,
+  which are opt-in, are in the items of `AnnotationTexts` instead)
 - **Compliance**: All functionality must be traceable to requirements
 - **Quality**: Zero warnings, full test coverage, complete documentation
 - **Portability**: Compatible across supported .NET platforms
@@ -225,6 +233,23 @@ footers, and page numbers (their score is close to 1).
 
 **De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
 (`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+
+**Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.AnnotationAppearances` the
+text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
+per annotation, instead of being placed in the reading order. Where a form answer belongs in the reading order depends
+on the form's semantics (a field's label may be a distant block, and the answer's position in the form says little
+about reading order); placing the letters in the body would also lower the structure coverage of a tagged page and
+could flip its usable verdict, because the letters of an appearance have no marked content on the page; and the
+consumer wants to label each answer with the field name anyway. The analyzer therefore calls PdfKitCore twice per page
+when asked: the page's own extraction (on both paths) always runs with no annotation selected
+(`PdfLayoutOptions.EffectiveText` strips the kinds, also in caller-supplied logical reading content options), and
+`PdfTextExtractor.ExtractAnnotationAppearances` runs the appearances alone. Each annotation's letters are projected,
+grouped into words and lines by the units of the body, and become the item's `Words` and `Text`; a form-value entry
+(a widget without a usable or current appearance) becomes an item without words. The page keeps its coverage, body,
+decorations, and glyph counts exactly as without the option; the pass's issues join the page's issues, and a limit
+that cut it short sets `IsTruncated`. `AnalyzeLetters` takes the letters that have a `SourceAnnotation` out of the
+body before the geometry path and reports them the same way. Placing the items in the reading order is a possible
+follow-up.
 
 ### Limits
 

@@ -40,7 +40,9 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     (invisible render mode, zero opacity, clipped away, outside the crop box, in a layer that is off, or of zero
 ///     size) is kept (<c>include</c>, the default), kept and marked (<c>mark</c>: layout text wraps hidden parts as
 ///     <c>[hidden: ...]</c>), or left out (<c>exclude</c>); for <c>mark</c> and <c>exclude</c> a page with hidden
-///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says.
+///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says. With <c>--annotations</c> the text of the
+///     selected kinds of annotation (form field values, free text, stamps) follows each page's text as labeled lines
+///     (<c>[field NAME] text</c>, <c>[FreeText] text</c>); with <c>--raw</c> it is one plain line per annotation.
 /// </remarks>
 internal static class TextCommand
 {
@@ -52,7 +54,7 @@ internal static class TextCommand
     /// <summary>
     ///     The options of the command that take a value.
     /// </summary>
-    private static readonly string[] ValueOptions = ["--pages", "--password", "--hidden"];
+    private static readonly string[] ValueOptions = ["--pages", "--password", "--hidden", "--annotations"];
 
     /// <summary>
     ///     The options of the command that take no value.
@@ -81,10 +83,12 @@ internal static class TextCommand
             : PageRangeParser.Parse(pagesSpec, document.PageCount).Distinct().ToList();
         var showIssues = reader.HasFlag("--show-issues");
         var hidden = ParseHidden(reader.GetValue("--hidden"));
+        var annotations = ParseAnnotations(reader.GetValue("--annotations"));
 
         if (reader.HasFlag("--raw"))
         {
-            var textOptions = new PdfTextExtractionOptions { HiddenText = hidden };
+            // The annotation text follows the page text, one line per annotation, as PdfTextExtractor appends it
+            var textOptions = new PdfTextExtractionOptions { HiddenText = hidden, AnnotationAppearances = annotations };
             foreach (var index in indexes)
             {
                 var text = PdfTextExtractor.Extract(document.Pages[index], textOptions);
@@ -100,7 +104,7 @@ internal static class TextCommand
         }
 
         var includeDecorations = reader.HasFlag("--include-decorations");
-        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden });
+        var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden, AnnotationAppearances = annotations });
 
         // The issues of the document itself (no page) come first, once
         if (showIssues)
@@ -111,7 +115,8 @@ internal static class TextCommand
         var mark = hidden == PdfHiddenTextHandling.Mark;
         foreach (var page in layout.Pages)
         {
-            WritePage(context, page.PageIndex, includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark));
+            var body = includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark);
+            WritePage(context, page.PageIndex, AppendAnnotations(body, page.AnnotationTexts));
             WriteHiddenWarning(context, hidden, page.PageIndex, page.HiddenGlyphCount, page.HiddenGlyphReasonCounts);
             if (showIssues)
             {
@@ -141,6 +146,77 @@ internal static class TextCommand
             _ => throw new ArgumentException($"Invalid --hidden value '{value}'; use include, mark, or exclude"),
         };
     }
+
+    /// <summary>
+    ///     Reads the value of <c>--annotations</c>.
+    /// </summary>
+    /// <param name="value">The value, or <see langword="null"/> when the option was not given.</param>
+    /// <returns>The kinds; <see cref="PdfAnnotationAppearanceKinds.None"/> when the option was not given.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the value is empty or has an entry that is not <c>widgets</c>, <c>freetext</c>, <c>stamps</c>,
+    ///     <c>others</c>, or <c>all</c>.
+    /// </exception>
+    private static PdfAnnotationAppearanceKinds ParseAnnotations(string? value)
+    {
+        if (value is null)
+        {
+            return PdfAnnotationAppearanceKinds.None;
+        }
+
+        var kinds = PdfAnnotationAppearanceKinds.None;
+        foreach (var entry in value.Split(','))
+        {
+            kinds |= entry.Trim().ToUpperInvariant() switch
+            {
+                "WIDGETS" => PdfAnnotationAppearanceKinds.Widgets,
+                "FREETEXT" => PdfAnnotationAppearanceKinds.FreeText,
+                "STAMPS" => PdfAnnotationAppearanceKinds.Stamps,
+                "OTHERS" => PdfAnnotationAppearanceKinds.Others,
+                "ALL" => PdfAnnotationAppearanceKinds.All,
+                _ => throw new ArgumentException($"Invalid --annotations value '{value}'; use a comma-separated list of widgets, freetext, stamps, others, or all"),
+            };
+        }
+
+        return kinds;
+    }
+
+    /// <summary>
+    ///     Appends the annotation texts of a page to its text, one labeled line each, after a blank line.
+    /// </summary>
+    /// <remarks>
+    ///     The line is <c>[field NAME] text</c> for a form field, and <c>[Subtype] text</c> for another annotation
+    ///     (<c>[Widget]</c> for a widget the form does not list). The text of the file is made safe to print: line
+    ///     breaks become spaces, so that one annotation is one line, and other control characters become spaces.
+    /// </remarks>
+    /// <param name="body">The text of the page.</param>
+    /// <param name="texts">The annotation texts of the page.</param>
+    /// <returns>The text of the page followed by the annotation lines; the text itself when there are none.</returns>
+    private static string AppendAnnotations(string body, IReadOnlyList<PdfLayoutAnnotationText> texts)
+    {
+        if (texts.Count == 0)
+        {
+            return body;
+        }
+
+        var lines = texts.Select(item =>
+            $"[{(item.FieldName is null ? Printable(item.Annotation.Subtype?.Value ?? "Annotation") : $"field {Printable(item.FieldName)}")}] {Printable(item.Text)}");
+        var annotations = string.Join('\n', lines);
+        return body.Length == 0 ? annotations : $"{body}\n\n{annotations}";
+    }
+
+    /// <summary>
+    ///     Replaces the control characters (line breaks included) of a text read from the file with spaces.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text with each control character replaced by a space.</returns>
+    private static string Printable(string text) =>
+        string.Create(text.Length, text, static (span, source) =>
+        {
+            for (var index = 0; index < source.Length; index++)
+            {
+                span[index] = char.IsControl(source[index]) ? ' ' : source[index];
+            }
+        });
 
     /// <summary>
     ///     Warns on stderr that a page has text a reader cannot see, when the text was marked or excluded.

@@ -61,3 +61,16 @@ sections:
                   - InfoCommand_Run_NoOptionalContent_PrintsNoOptionalContentLine
                   - InfoCommand_Run_OptionalContent_PrintsGroupSummaryWithViewAndPrintState
                   - InfoCommand_Run_ManyOptionalContentGroups_ListsFiftyAndSanitizesNames
+
+              - id: PdfKitTool-InfoCommand-Form
+                title: >-
+                  The InfoCommand class shall, for a document with an interactive form, print before the signature
+                  summary the number of fields, how many are filled, how many are signed, and whether the form sets
+                  NeedAppearances (adding "incomplete" when a limit cut the reading short), and print nothing for a
+                  document without a form.
+                justification: |
+                  Users and scripts check whether a file is a form and whether its stored appearances may show stale
+                  values before reading its text; the line is informational and never fails the command.
+                tests:
+                  - InfoCommand_Run_FormDocument_PrintsFormSummary
+                  - InfoCommand_Run_NoForm_PrintsNoFormLine

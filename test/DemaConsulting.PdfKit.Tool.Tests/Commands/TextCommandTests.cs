@@ -419,6 +419,119 @@ public class TextCommandTests
     }
 
     /// <summary>
+    ///     Test that an unknown annotations value, an empty entry, and an unknown entry are argument errors that list
+    ///     the valid kinds.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException()
+    {
+        // Arrange: a one-page document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("one.pdf", CreateDocument(1));
+
+        // Act / Assert: the value is not a list of the kinds
+        var exception = Assert.Throws<ArgumentException>(() => Run(folder, TextCommand.Run, path, "--annotations", "widgets,bogus"));
+        Assert.Contains("'widgets,bogus'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("widgets, freetext, stamps, others, or all", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => Run(folder, TextCommand.Run, path, "--annotations", "widgets,"));
+    }
+
+    /// <summary>
+    ///     Test that without the annotations option the output of a form document has no annotation text, in reading
+    ///     order and raw.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText()
+    {
+        // Arrange: a form document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: run the command in reading order and raw, without the option
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path);
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw");
+
+        // Assert: only the page text is printed
+        Assert.Equal((0, 0), (readingExit, rawExit));
+        Assert.Equal("--- Page 1 ---\nApplication form\n\n", reading.ReplaceLineEndings("\n"));
+        Assert.Contains("Application form", raw, StringComparison.Ordinal);
+        foreach (var output in new[] { reading, raw })
+        {
+            Assert.DoesNotContain("Ada Lovelace", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("London", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the widgets kind prints the fields after the page text as labeled lines: the value drawn by the
+    ///     appearance, the value of a field without one, a name and value with a line feed on one line, and never the
+    ///     value of a password field.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines()
+    {
+        // Arrange: a form document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: run the command with widgets (the value is not case sensitive)
+        var (output, exitCode) = Run(folder, TextCommand.Run, path, "--annotations", "Widgets");
+
+        // Assert: the page text, a blank line, then one line per field with a value
+        Assert.Equal(0, exitCode);
+        Assert.Equal(
+            "--- Page 1 ---\nApplication form\n\n[field name] Ada Lovelace\n[field city] London\n[field note name] first second\n\n",
+            output.ReplaceLineEndings("\n"));
+        Assert.DoesNotContain("hunter2", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that kinds that select nothing in the document add nothing, and that a list with spaces that names
+    ///     widgets and all select the same annotations.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsKinds_SelectByKind()
+    {
+        // Arrange: a form document, which has widgets only
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: run the command with other kinds, with a list, and with all
+        var (others, _) = Run(folder, TextCommand.Run, path, "--annotations", "freetext,stamps,others");
+        var (list, _) = Run(folder, TextCommand.Run, path, "--annotations", "stamps, widgets");
+        var (all, _) = Run(folder, TextCommand.Run, path, "--annotations", "all");
+
+        // Assert: no widget text without the widgets kind; the same output for a list with it and for all
+        Assert.DoesNotContain("[field", others, StringComparison.Ordinal);
+        Assert.Contains("[field name] Ada Lovelace", list, StringComparison.Ordinal);
+        Assert.Equal(list, all);
+    }
+
+    /// <summary>
+    ///     Test that with the raw option the annotation text is taken by the text extraction options: one plain line
+    ///     per annotation follows the page text, without a label.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsRaw_UsesTextOption()
+    {
+        // Arrange: a form document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("form.pdf", CreateFormDocument());
+
+        // Act: run the command raw, with widgets
+        var (output, exitCode) = Run(folder, TextCommand.Run, path, "--raw", "--annotations", "widgets");
+
+        // Assert: the plain lines follow the page text
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Application form", output, StringComparison.Ordinal);
+        Assert.Contains("Ada Lovelace", output, StringComparison.Ordinal);
+        Assert.Contains("London", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[field", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", output, StringComparison.Ordinal);
+        Assert.True(output.IndexOf("Application form", StringComparison.Ordinal) < output.IndexOf("Ada Lovelace", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     Returns the part of the output that belongs to one page.
     /// </summary>
     /// <param name="output">The output of the command.</param>

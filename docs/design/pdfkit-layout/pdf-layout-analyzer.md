@@ -10,8 +10,9 @@ and footers across the analyzed pages, chains the geometric units into one pipel
 path used, the structure coverage, and the limit flags. It also analyzes one page on its own and letters (and images)
 a caller has already extracted.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `LayoutIssues.cs`, `PdfLayoutOptions.cs`,
-`PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`, and `PdfLayoutPage.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `AnnotationLayout.cs`, `LayoutIssues.cs`,
+`PdfLayoutOptions.cs`, `PdfLayoutAnnotationText.cs`, `PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`,
+and `PdfLayoutPage.cs`.
 
 ### Data Model
 
@@ -28,9 +29,11 @@ Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `LayoutIs
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page in content order (at least 1) |
 | `HiddenText` | `Include` | `PdfHiddenTextHandling`: keep, mark, or exclude hidden letters (see *Hidden text*) |
 | `OptionalContent` | null | `PdfOptionalContentContext` forwarded to the text and image extraction |
+| `AnnotationAppearances` | `None` | `PdfAnnotationAppearanceKinds` whose text is reported apart |
 | `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters` | each `Default` | Step options |
 
-`Validate()` checks every step record (not null, valid), `Mode` and `HiddenText` (defined), and `MaxLettersPerPage`,
+`Validate()` checks every step record (not null, valid), `Mode`, `HiddenText`, and the flags of `AnnotationAppearances`
+(defined), and `MaxLettersPerPage`,
 naming the option, and returns the `LayoutSettings` of the StructureLayout unit. `Include` lays out every letter as in
 0.1.0-beta.1 (flags and counts only, no issue); `Mark` keeps the hidden letters, splits words at the hidden/visible
 boundary, and adds the hidden text issue; `Exclude` leaves hidden letters out and adds the issue. `OptionalContent` is
@@ -41,6 +44,9 @@ none, the layout's optional content context applied (the same instance when noth
 does the same for the image options; both are used by the geometry path, the structure path's `ReadingOptions` (for
 `Reading.Content` when the caller supplies it too, so a caller-supplied content record cannot bypass the handling), and
 `ExtractImages`. The layout handling therefore overrides `Text.HiddenText` and `Reading.Content.Text.HiddenText`.
+`EffectiveText` also forces `AnnotationAppearances` of the text options to `None`, so the page's own extraction (both
+paths, and caller-supplied content options) never contains annotations; the settings carry the *effective* annotation
+kinds: the layout's value when it is not `None`, else the text options' (`Text.AnnotationAppearances`).
 
 `PdfLayoutMode` (`Automatic`, `Geometry`) and `PdfLayoutSource` (`Structure`, `Geometry`) are public enums.
 
@@ -51,10 +57,13 @@ was read), `BodyFontSize` (letter-weighted mode of the block font sizes, 0 witho
 `IsReadingOrderApproximate`, `Issues` (`IReadOnlyList<PdfExtractionIssue>`, never null), `UnmappedGlyphCount`,
 `HiddenGlyphCount` and `HiddenGlyphReasonCounts` (the extraction's counts of the hidden glyphs, kept or excluded, and
 how many have each single `PdfHiddenReason`; on the structure path copied from `PdfLogicalPage`, for caller letters
-counted from the letters given; default 0 and empty),
-`GetText(options)` (block texts joined with blank lines; figures and decorations
+counted from the letters given; default 0 and empty), `AnnotationTexts` (`IReadOnlyList<PdfLayoutAnnotationText>`,
+empty by default; see *Annotation text*),
+`GetText(options)` (block texts joined with blank lines; figures, decorations, and annotation texts
 contribute none), `ToString()`. The page issues are, in order, PdfKitCore's extraction issues of the page, on the
-structure path the structure tree's issues attributed to the page, then the layout's own limits (see *Issues*).
+structure path the structure tree's issues attributed to the page, the issues of the annotation extraction, then the
+layout's own limits on the structure path (on the geometry path the annotation issues come after the letter limit
+issue and before the graph limit issue; see *Issues*).
 
 `PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
 (some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the
@@ -64,7 +73,24 @@ whatever order the pages were requested in), `UnmappedGlyphCount` and `HiddenGly
 
 `GeometryPage` (private nested record): a geometric page between block segmentation and header and footer detection —
 page, all glyphs (artifacts included, in content order), body blocks, artifact decorations, images, truncation,
-coverage, the issues so far, the unmapped glyph count, and the hidden glyph count with its per-reason counts.
+coverage, the issues so far (including the annotation extraction's), the unmapped glyph count, the hidden glyph count
+with its per-reason counts, and the annotation texts.
+
+`PdfLayoutAnnotationText` (public sealed class, immutable, internal constructor): `Annotation`, `AnnotationIndex`
+(`Annotation.Index`), `FieldName`, `Source` (`PdfAnnotationTextSource`: `Appearance` or `FormValue`), `Text` (never
+empty), `Words` (empty for a form value), `Rectangle` and `DisplayRectangle` (from the annotation), `ToString()`.
+
+`AnnotationLayout` (internal sealed class, immutable): the annotation texts of one page with the issues and truncation
+flag of the extraction that produced them; `None` is the shared empty instance (no items, no issues, not truncated) used
+whenever no kind is selected, so the default path adds no work and no allocation per page. `Extract(page, text,
+settings, token)` returns `None` without kinds; otherwise it calls `PdfTextExtractor.ExtractAnnotationAppearances`
+with the effective text options (the body's, so `HiddenText` and `OptionalContent` apply) and the effective kinds,
+keeps at most `MaxLetters` letters (adding the letter limit issue when it cut), and builds the items. `FromLetters`
+builds the items of caller letters (no issues). Items are built per annotation (key: `SourceAnnotation.Index`):
+`LayoutGlyph.Project`, `WordGrouper.Group` (with `splitHidden` for `Mark`), `LineGrouper.Group`, and the text is the
+non-empty line texts joined with line feeds; letters that are hidden are dropped first for `Exclude`. For each entry of
+the extraction the item takes the entry's annotation, field name, and source; an appearance entry whose letters give
+no text keeps the entry's own text, and a form value entry has no words.
 
 `LayoutIssues` also holds `CountHidden(letters)` (the number of hidden letters and the count per single reason, a
 letter counting once for each of its reasons) and `HiddenText(page, count, reasons, lettersSeen, excluded)`, which
@@ -107,18 +133,20 @@ occurrence, with the count, the font name, the first letter's location, and `Pdf
    element with content of its own (`StructureLayout.PagesOf`) on a page that is laid out from the same structure
    layout and has a usable verdict is mapped (`LayoutIssues.FromStructure`) with that page index and kept for the
    page; every other issue is mapped without a page and becomes a document issue.
-3. For each requested page (polling the token first): when its logical page `IsUsable`, lay it out with
-   `StructureLayout.Layout`, detect its columns, and build the page (`StructuredPage`) with the logical page's issues,
-   its attributed tree issues, the letter limit issue when the structure layout reports it, the graph limit issue when
-   the missed content was ordered approximately, the logical page's unmapped count, and its hidden counts. Otherwise
-   extract its letters (`PdfTextExtractor.Extract` with `options.EffectiveText(options.Text)` and the token) and, when
-   images are included, its drawn images (`ExtractImages`: a `PdfImageExtractor` run by a `PdfContentInterpreter` with
-   the token and the layout's optional content context, so that its `Issues` can be read), and prepare it
-   (`PrepareGeometry`): keep the first `MaxLettersPerPage` letters (adding the letter limit issue when letters were left
-   out), project them, turn artifacts into decorations (`HeaderFooterDetector.Artifacts`) and keep them out of the body
-   when honored, and segment the body into blocks (`WordGrouper` → `LineGrouper` → `BlockSegmenter.Segment`, with
-   `splitHidden` for `Mark`); the page's issues are the extraction's issues combined with the image pass's by
-   `LayoutIssues.CombineImageIssues`, and its unmapped count the extraction's.
+3. For each requested page (polling the token first): extract the page's annotation texts apart from its content
+   (`AnnotationLayout.Extract`: nothing, and no cost, unless a kind is selected). When its logical page `IsUsable`, lay
+   it out with `StructureLayout.Layout`, detect its columns, and build the page (`StructuredPage`) with the logical
+   page's issues, its attributed tree issues, the annotation extraction's issues, the letter limit issue when the
+   structure layout reports it, the graph limit issue when the missed content was ordered approximately, the logical
+   page's unmapped count, and its hidden counts. Otherwise extract its letters (`PdfTextExtractor.Extract` with
+   `options.EffectiveText(options.Text)` and the token) and, when images are included, its drawn images
+   (`ExtractImages`: a `PdfImageExtractor` run by a `PdfContentInterpreter` with the token and the layout's optional
+   content context, so that its `Issues` can be read), and prepare it (`PrepareGeometry`): keep the first
+   `MaxLettersPerPage` letters (adding the letter limit issue when letters were left out), project them, turn artifacts
+   into decorations (`HeaderFooterDetector.Artifacts`) and keep them out of the body when honored, and segment the body
+   into blocks (`WordGrouper` → `LineGrouper` → `BlockSegmenter.Segment`, with `splitHidden` for `Mark`); the page's
+   issues are the extraction's issues combined with the image pass's by `LayoutIssues.CombineImageIssues`, and its
+   unmapped count the extraction's.
 4. Run `HeaderFooterDetector.Detect` over the prepared geometric pages in requested order (fewer than two give no
    repetition).
 5. Finish each geometric page (`FinishGeometry`): columns of the body blocks (`BlockSegmenter.DetectColumns`), figures
@@ -132,12 +160,14 @@ occurrence, with the count, the font name, the first letter's location, and `Pdf
 `PageIndexes = [pageIndex]` (so no repetition across pages).
 
 **AnalyzeLetters(page, letters, images, options, cancellationToken)**: validates; throws when the token is already
-cancelled; counts the hidden letters (`LayoutIssues.CountHidden`) and, for `Exclude`, drops them (still counted); counts
-the unmapped letters of the letters that remain (`LayoutIssues.Unmapped`, with `options.Text.ApplyActualText`, default
-true); adds the `HiddenText` issue for `Mark` or `Exclude` when the page has hidden letters; runs `PrepareGeometry` on
-the caller's letters (and images when included) and `FinishGeometry` with no repeating decorations. Nothing is
-extracted, so the page has no content or font issues: its issues are the unmapped-glyph issues, the hidden text issue,
-and the letter limit. `Mode` and `PageIndexes` are ignored.
+cancelled; takes the letters that have a `SourceAnnotation` out of the body and lays them out as annotation texts
+(`AnnotationLayout.FromLetters`, whatever the options select; they are in no count); counts the hidden letters
+(`LayoutIssues.CountHidden`) and, for `Exclude`, drops them (still counted); counts the unmapped letters of the letters
+that remain (`LayoutIssues.Unmapped`, with `options.Text.ApplyActualText`, default true); adds the `HiddenText` issue
+for `Mark` or `Exclude` when the page has hidden letters; runs `PrepareGeometry` on the caller's letters (and images
+when included) and `FinishGeometry` with no repeating decorations. Nothing is extracted, so the page has no content or
+font issues: its issues are the unmapped-glyph issues, the hidden text issue, and the letter limit. `Mode` and
+`PageIndexes` are ignored.
 
 **Hidden text.** Hidden state is computed once, by PdfKitCore's extraction (`PdfLetter.HiddenReasons`), and copied to
 `LayoutGlyph.HiddenReasons`. `Include` changes nothing about grouping, so default results equal 0.1.0-beta.1's. `Mark`
@@ -149,6 +179,15 @@ extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both path
 letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`).
 Not detected, by design: text colored like its background, text covered by other content, soft-masked text, and tiny
 non-zero sizes.
+
+**Annotation text.** Reported apart from the body, never in reading order (the decision and its rationale are in the
+system design). Two extractions per page when a kind is selected, none otherwise: the page's own (always with no
+annotation selected) and `ExtractAnnotationAppearances`. Because the annotation letters never reach the structure path,
+`PdfLogicalPage.Coverage` and `IsUsable` are those of the page without annotations (a test pins a tagged page staying on
+the structure path). The page's glyph counts are the body's. The extraction's issues (the summary of skipped
+annotations, limits, defects of an appearance) are added to the page's issues, and its truncation sets `IsTruncated`;
+the letter limit applies to the annotation letters separately. Signing is not involved: `SignatureFieldReader` is not
+refactored onto the PdfKitCore form model (see the PdfForm design).
 
 **Cancellation.** The token is polled before the first work of every method, before each requested page, between the
 stages of a page, and inside the bulk loops of the units the analyzer calls (each unit's design states its
@@ -177,7 +216,9 @@ reports them as issues and the extraction limits as truncation, which the page r
 - **StructureLayout** — the structure path and `LayoutSettings`, `HasArea`.
 - **LayoutGeometry**, **WordGrouper**, **LineGrouper**, **BlockSegmenter**, **FigureDetector**,
   **ReadingOrderDetector**, **HeaderFooterDetector** — the geometry path.
-- **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor`, `PdfImageExtractor`
+- **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor` (including
+  `ExtractAnnotationAppearances`), `PdfAnnotation` and `PdfAnnotationText` (annotation, source, and field name of an
+  item), `PdfAnnotationAppearanceKinds`, `PdfImageExtractor`
   (with its `Issues`), `PdfContentInterpreter` (to run the image pass), `PdfExtractionIssue` and its kind and severity
   enumerations, `PdfDocumentFont.GetUnmappedReason`, `PdfStructureTree` (usability and issues), `PdfLogicalStructure`
   (logical pages, verdicts, and their issues), `PdfStructureContentOptions` and `PdfStructureCoverage`

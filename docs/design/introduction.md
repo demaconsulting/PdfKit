@@ -189,7 +189,8 @@ here.
   - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure
-  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, and the result model
+  - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, the result model, and the opt-in
+    annotation text items
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
   - **PdfSigningTypes (Unit)** — the shared signing exception, certification levels, and field lock
   - **PdfCertificateSigner (Unit)** — the signer contract and the local-certificate signer, with the algorithms
@@ -420,8 +421,9 @@ src/
 │   ├── HeaderFooterDetector.cs   — HeaderFooterDetector unit (also HeaderFooterPage.cs, HeaderFooterResult.cs,
 │   │                               PdfLayoutDecoration.cs, PdfLayoutDecorationKind.cs, PdfHeaderFooterOptions.cs)
 │   ├── StructureLayout.cs        — StructureLayout unit (also StructurePage.cs, LayoutSettings.cs)
-│   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also PdfLayoutOptions.cs, PdfLayoutMode.cs,
-│                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs)
+│   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also AnnotationLayout.cs, PdfLayoutAnnotationText.cs,
+│                                   PdfLayoutOptions.cs, PdfLayoutMode.cs, PdfLayoutSource.cs, PdfLayoutDocument.cs,
+│                                   PdfLayoutPage.cs)
 ├── DemaConsulting.PdfKit.Signing/ — PdfKitSigning library (one folder; units by file)
 │   ├── PdfSigningException.cs    — PdfSigningTypes unit (also PdfCertificationLevel.cs, PdfFieldLock.cs,
 │   │                               PdfFieldLockAction.cs)

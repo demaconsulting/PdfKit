@@ -30,7 +30,8 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// <remarks>
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
 ///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the
-///     optional content (layer) summary when the document has layers, the signature summary, and the document information.
+///     optional content (layer) summary when the document has layers, the form summary when the document has an
+///     interactive form, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
 internal static class InfoCommand
@@ -80,6 +81,7 @@ internal static class InfoCommand
         context.WriteLine($"Revisions: {document.Revisions.Count}");
         WriteTagged(context, document);
         WriteOptionalContent(context, document);
+        WriteForm(context, document);
         WriteSignatures(context, bytes, password);
 
         context.WriteLine("Document information:");
@@ -196,6 +198,31 @@ internal static class InfoCommand
         {
             context.WriteLine($"  ... and {groups.Count - MaxGroupLines} more");
         }
+    }
+
+    /// <summary>
+    ///     Writes the form (AcroForm) summary: the number of fields, how many hold a value, how many signature fields
+    ///     are signed, and whether the form asks a viewer to regenerate the appearances.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without an interactive form. The line is
+    ///     <c>Form: N fields (M filled, K signed), NeedAppearances yes|no</c>, with <c>, incomplete</c> added when a
+    ///     limit cut the reading of the form short. The count is of terminal fields (the ones that hold values).
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteForm(Context context, PdfDocument document)
+    {
+        if (document.Form is not { } form)
+        {
+            return;
+        }
+
+        var count = form.TerminalFields.Count;
+        var incomplete = form.IsTruncated ? ", incomplete" : string.Empty;
+        context.WriteLine(
+            $"Form: {count} {(count == 1 ? "field" : "fields")} ({form.FilledFieldCount} filled, {form.SignedFieldCount} signed), " +
+            $"NeedAppearances {(form.NeedAppearances ? "yes" : "no")}{incomplete}");
     }
 
     /// <summary>

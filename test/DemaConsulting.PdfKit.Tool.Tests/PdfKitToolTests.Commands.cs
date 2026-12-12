@@ -191,6 +191,40 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the info and text commands report a filled form through the built tool: the form summary, no
+    ///     annotation text by default, and the labeled answers with the annotations option.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText()
+    {
+        // Arrange: a filled form and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("form.pdf", CreateFormDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the commands
+        var infoExit = RunTool(folder, out var info, "info", "form.pdf");
+        var plainInfoExit = RunTool(folder, out var plainInfo, "info", "plain.pdf");
+        var defaultExit = RunTool(folder, out var defaultText, "text", "form.pdf");
+        var annotationsExit = RunTool(folder, out var annotations, "text", "form.pdf", "--annotations", "widgets");
+        var invalidExit = RunTool(folder, out var invalid, "text", "form.pdf", "--annotations", "drop");
+
+        // Assert: the summary is printed for the form only
+        Assert.Equal((0, 0, 0, 0), (infoExit, plainInfoExit, defaultExit, annotationsExit));
+        Assert.Contains("Form: 5 fields (4 filled, 0 signed), NeedAppearances no", info, StringComparison.Ordinal);
+        Assert.DoesNotContain("Form:", plainInfo, StringComparison.Ordinal);
+
+        // Assert: the answers are in the text only with the option, labeled with the field name
+        Assert.DoesNotContain("Ada Lovelace", defaultText, StringComparison.Ordinal);
+        Assert.Contains("[field name] Ada Lovelace", annotations, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", annotations, StringComparison.Ordinal);
+
+        // Assert: an invalid value is an argument error with exit code 1
+        Assert.Equal(1, invalidExit);
+        Assert.Contains("widgets, freetext, stamps, others, or all", invalid, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the structure command prints the tag tree of a tagged file.
     /// </summary>
     [Fact]

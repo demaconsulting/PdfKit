@@ -296,6 +296,34 @@ sections:
         tests:
           - PdfKitTool_InfoCommand_OptionalContent_PrintsLayerSummary
 
+      - id: PdfKitTool-InfoForm
+        title: >-
+          The tool shall summarize the interactive form of a PDF file (fields, filled fields, signed fields, and
+          whether the form asks viewers to regenerate the appearances) when run with the `info` command, and print
+          nothing about forms for a file without one.
+        tags: [system]
+        justification: |
+          A filled form keeps its answers in field values and annotation appearances; users need to know a file has a
+          form, and whether its stored appearances may be stale, before reading its text.
+        children:
+          - PdfKitTool-Commands-InfoForm
+        tests:
+          - PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText
+
+      - id: PdfKitTool-TextAnnotations
+        title: >-
+          The tool shall print the text of the selected kinds of annotation (form field values, free text, stamps,
+          others) as labeled lines after the text of each page when run with the `text` command and the
+          `--annotations` option, and leave the output unchanged without it.
+        tags: [system]
+        justification: |
+          The answers of a filled-in form are not part of the page content; users and AI agents that read the output
+          need them, labeled with their field, while scripts keep the output they get today.
+        children:
+          - PdfKitTool-Commands-TextAnnotations
+        tests:
+          - PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText
+
       - id: PdfKitTool-Structure
         title: The tool shall print the tag tree and the artifacts of a PDF file when run with the `structure` command.
         tags: [system]

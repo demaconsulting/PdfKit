@@ -28,6 +28,9 @@ N/A - standard test environment; the documents are built in memory.
   `OperationCanceledException`, before any work when it is already cancelled.
 - The hidden text option keeps, marks, or excludes hidden text on both paths and for caller letters, counts it, and
   reports it by an issue only when marking or excluding.
+- The annotation kinds option reports the selected annotations' text as separate items on both paths and for caller
+  letters, leaves the body, the structure verdict, and the results unchanged, merges its issues into the page's, and by
+  default reads no annotation.
 
 ### Test Scenarios
 
@@ -183,6 +186,54 @@ excluded" (`Exclude`). This scenario is tested by
 gives the message "page 1 contains 1 hidden character (invisible render mode: 1)" (no OCR wording, singular). This
 scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage`.
 
-**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include` and the default optional
-content context is null (with the other documented defaults). This scenario is tested by
-`PdfLayoutAnalyzer_Options_Defaults_Documented`.
+**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include`, the default optional
+content context is null, and the default `AnnotationAppearances` is `None` (with the other documented defaults). This
+scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged**: a page with a filled text field, analyzed with the
+default options and with `None` given, equals the same page content without the annotation in its text, item kinds and
+bounds, decoration count, issues, truncation, unmapped and hidden counts, source, body size, and coverage, and has no
+annotation text. This scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems**: with widgets selected the body of a
+geometric page is the heading alone, and one item reports the field name, the appearance source, the text "Ada
+Lovelace", the annotation index, the words, and the annotation's rectangles; no letter of the body has a source
+annotation, and there are no decorations, counts, issues, or truncation. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_GeometryPath_WidgetText_SeparateItems`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems**: a tagged page with a filled
+field stays on the structure path with the same text, coverage, and structure types with all kinds selected as without,
+has the item, and is neither truncated nor given an issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_StructurePath_TaggedPage_StaysUsableAndHasItems`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned**: the letters of a page extracted with all
+annotation kinds give a body of the heading only (its letter count equals the letters without a source annotation) and
+one item for the field with the default options; letters without annotations give no item. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_SourceAnnotationLetters_Partitioned`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance**: a filled field without an appearance is an
+item with the form value source and no words, a field with neither value nor appearance gives no item, and the items are
+in annotation order with their indexes. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_FormValueItem_WhenNoAppearance`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt**: a two-line field gives the text with a line feed
+and the words in order; each of the widgets, free text, and stamps kinds alone selects its own annotation, all selects
+the three in order, and the body is unchanged. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_Items_WordsAndTextBuilt`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem**: a field with the hidden flag gives no item and its
+text is not reported. This scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_HiddenAnnotation_NoItem`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues**: a widget with neither appearance nor value gives
+the one information issue of the skipped annotations on the page, on the geometry and the structure path, with the page
+index and no item; with no kind selected the page has no issue. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_IssuesMergedIntoPageIssues`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride**: the text options' widgets select the widgets,
+a layout free text selection overrides them, the body is the heading either way, and an undefined flag throws
+`ArgumentOutOfRangeException` naming `AnnotationAppearances` for the analysis and for the analysis of letters. This
+scenario is tested by `PdfLayoutAnalyzer_AnnotationAppearances_OptionsValidationAndOverride`.
+
+**PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws**: a cancelled token stops an analysis that extracts
+annotations with `OperationCanceledException`, and the document analyzes normally afterwards. This scenario is tested by
+`PdfLayoutAnalyzer_AnnotationAppearances_Cancellation_Throws`.

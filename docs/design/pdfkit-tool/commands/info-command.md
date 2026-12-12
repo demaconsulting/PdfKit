@@ -4,7 +4,8 @@
 
 `InfoCommand` implements the `info` command. Its responsibility is to print a read-only summary of one PDF file: the PDF
 version, the page count with the page sizes, the encryption status with its details for an encrypted file, the revision
-count, the tagged status, the optional content summary (for a file with layers), the signature summary, and the document
+count, the tagged status, the optional content summary (for a file with layers), the form summary (for a file with an
+interactive form), the signature summary, and the document
 information.
 
 #### Data Model
@@ -30,7 +31,8 @@ Steps: (1) parse the arguments with `ArgumentReader.Parse` and take the single i
 read the `--password` value; (3) read the bytes with `PdfFile.ReadAllBytes` and open the document with
 `PdfFile.Open`; (4) write `File:` and `PDF version:` lines, plus a `Repaired:` line when `PdfDocument.IsRepaired` is
 set; (5) write the pages and `Encrypted:` lines, then the encryption details with `WriteEncryption`, then the
-`Revisions:` line; (6) write the tagged line, the optional content summary (`WriteOptionalContent`), and the signature
+`Revisions:` line; (6) write the tagged line, the optional content summary (`WriteOptionalContent`), the form summary
+(`WriteForm`), and the signature
 line; (7) write the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by two
 spaces.
 
@@ -59,6 +61,17 @@ password|user password|empty user password`.
 character of a name or intent, read from the file, with a space, so a hostile name cannot start another line or move
 the cursor.
 
+**WriteForm**: Writes nothing when `PdfDocument.Form` is null (no `/AcroForm`), so the output for a document without a
+form is unchanged. Otherwise it writes `Form: N field(s) (M filled, K signed), NeedAppearances yes|no`, with
+`, incomplete` appended when `PdfForm.IsTruncated` says a limit cut the reading short: N is `TerminalFields.Count` (the
+fields that hold values, not the non-terminal nodes of the field tree), M is `FilledFieldCount` (text and choice fields
+with a value and buttons that are on; push buttons and signature fields are not counted), K is `SignedFieldCount`
+(signature fields holding a signature dictionary), and the last part is `NeedAppearances`. The line sits after the
+optional content summary and before the signature line. Reading the form never throws for damage (PdfKitCore reports it
+as form issues, which the summary does not list), so the line cannot fail the command; only a disposed document would
+throw, and the document is open. A command that prints the fields themselves (`pdfkit form`) is a follow-up, not part of
+this design.
+
 **WriteSignatures**: Calls `PdfSignatureVerifier.Verify` (PdfKitSigning) with the password and
 writes `Signatures: none` or `Signatures: N (intact: I, not intact: M)` from the
 `IsIntact` property of each signature. The verification only reads the bytes.
@@ -81,8 +94,9 @@ unreadable signature structure does not fail the command.
 - **PageRangeParser** — formats the page indexes of a group as a range list.
 - **Context** — receives every output line through `WriteLine`.
 - **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`, `Revisions`, `Info`,
-  `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, and `PdfDocument.OptionalContent` with
-  `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`.
+  `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, `PdfDocument.OptionalContent` with
+  `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`, and `PdfDocument.Form` with `PdfForm`
+  (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`).
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
 - **.NET BCL** — `System.Linq` and `CultureInfo`.
 

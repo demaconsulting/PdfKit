@@ -32,8 +32,33 @@ temporary folder and deletes it afterward.
   that mixes hidden and visible words) in the reading-order text, `exclude` leaves them out, `mark` and `exclude` warn
   on standard error once per page with hidden glyphs whether or not `--show-issues` is given, and any other value
   causes `ArgumentException` that lists the valid values.
+- With `--annotations` (a comma-separated list of kinds), the text of the selected annotations follows the text of each
+  page as labeled lines (`[field NAME] text`), with control characters of the file shown as spaces and the value of a
+  password field never printed; with `--raw` it follows as plain lines; without the option nothing is added; an invalid
+  value causes `ArgumentException` that lists the valid kinds.
 
 #### Test Scenarios
+
+**TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText**: A filled form is read in reading order and raw without
+the option; the reading-order output is exactly the separator, the page text, and an empty line, and neither output has
+a field value. This scenario is tested by `TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText`.
+
+**TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines**: The form is read with `--annotations Widgets`; the
+output is the page text, a blank line, then `[field name] Ada Lovelace`, `[field city] London`, and
+`[field note name] first second` (the line feeds of the name and the value shown as spaces), and never the value of the
+password field. This scenario is tested by `TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines`.
+
+**TextCommand_Run_AnnotationsKinds_SelectByKind**: The form is read with `freetext,stamps,others`, with `stamps,
+widgets`, and with `all`; the first has no field line, the second and the third have the same field lines. This scenario
+is tested by `TextCommand_Run_AnnotationsKinds_SelectByKind`.
+
+**TextCommand_Run_AnnotationsRaw_UsesTextOption**: The form is read with `--raw --annotations widgets`; the page text is
+followed by the field values as plain lines, without labels and without the password value. This scenario is tested by
+`TextCommand_Run_AnnotationsRaw_UsesTextOption`.
+
+**TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException**: `--annotations widgets,bogus` throws
+`ArgumentException` naming the value and listing `widgets, freetext, stamps, others, or all`, and so does a trailing
+comma. This scenario is tested by `TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException`.
 
 **TextCommand_Run_HiddenDefault_PrintsHiddenTextWithoutWarning**: A page with a visible line and an invisible line is
 read without the option, with `--hidden include`, and with `--raw`; the output has both lines, no `[hidden:`, and no
