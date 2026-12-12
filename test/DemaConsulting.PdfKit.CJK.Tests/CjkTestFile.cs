@@ -14,6 +14,25 @@ internal static class CjkTestFile
     static CjkTestFile() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
     /// <summary>
+    ///     Finds the folder of the imported data files by walking up from the test's output folder.
+    /// </summary>
+    /// <returns>The path of <c>src/DemaConsulting.PdfKit.CJK/thirdparty</c>.</returns>
+    /// <exception cref="DirectoryNotFoundException">Thrown when the folder is not found above the test output.</exception>
+    public static string FindThirdPartyFolder()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+        {
+            var candidate = Path.Combine(folder.FullName, "src", "DemaConsulting.PdfKit.CJK", "thirdparty");
+            if (Directory.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new DirectoryNotFoundException("The imported data folder src/DemaConsulting.PdfKit.CJK/thirdparty was not found above the test output.");
+    }
+
+    /// <summary>
     ///     Encodes text in an encoding by name.
     /// </summary>
     /// <param name="encoding">A code page number such as <c>932</c>, or <c>utf16be</c> for UTF-16 big-endian.</param>

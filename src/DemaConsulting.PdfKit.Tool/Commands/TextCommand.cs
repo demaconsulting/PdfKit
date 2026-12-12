@@ -87,6 +87,12 @@ internal static class TextCommand
 
         if (reader.HasFlag("--raw"))
         {
+            // The issues of the document itself (no page) come first, once, as in reading order
+            if (showIssues)
+            {
+                WriteIssues(context, "document", DocumentIssues(document, []), 0);
+            }
+
             // The annotation text follows the page text, one line per annotation, as PdfTextExtractor appends it
             var textOptions = new PdfTextExtractionOptions { HiddenText = hidden, AnnotationAppearances = annotations };
             foreach (var index in indexes)
@@ -106,10 +112,11 @@ internal static class TextCommand
         var includeDecorations = reader.HasFlag("--include-decorations");
         var layout = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { PageIndexes = indexes, HiddenText = hidden, AnnotationAppearances = annotations });
 
-        // The issues of the document itself (no page) come first, once
+        // The issues of the document itself (no page) come first, once: the damage of the document (page tree) and,
+        // in reading order, the problems of its structure
         if (showIssues)
         {
-            WriteIssues(context, "document", [.. layout.Issues.Where(issue => issue.PageIndex is null)], 0);
+            WriteIssues(context, "document", DocumentIssues(document, layout.Issues), 0);
         }
 
         var mark = hidden == PdfHiddenTextHandling.Mark;
@@ -123,6 +130,19 @@ internal static class TextCommand
                 WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.UnmappedGlyphCount);
             }
         }
+    }
+
+    /// <summary>
+    ///     Collects the issues that belong to the document and to no page, each once.
+    /// </summary>
+    /// <param name="document">The document, whose own issues (a damaged page tree) come first.</param>
+    /// <param name="analysisIssues">The issues of a layout analysis, of which those without a page are added.</param>
+    /// <returns>The document's issues followed by the analysis' issues that name no page and are not yet listed.</returns>
+    private static IReadOnlyList<PdfExtractionIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfExtractionIssue> analysisIssues)
+    {
+        var issues = new List<PdfExtractionIssue>(document.Issues);
+        issues.AddRange(analysisIssues.Where(issue => issue.PageIndex is null && !issues.Exists(known => known.Kind == issue.Kind && known.Message == issue.Message)));
+        return issues;
     }
 
     /// <summary>

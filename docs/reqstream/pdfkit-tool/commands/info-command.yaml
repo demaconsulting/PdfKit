@@ -84,6 +84,7 @@ sections:
                   opening the file.
                 tests:
                   - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete
                   - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
 
               - id: PdfKitTool-InfoCommand-PageLabels
@@ -110,6 +111,7 @@ sections:
                   sharing a file, without extracting anything.
                 tests:
                   - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete
                   - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
 
               - id: PdfKitTool-InfoCommand-Conformance

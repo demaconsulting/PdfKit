@@ -222,6 +222,33 @@ public class TextCommandTests
     }
 
     /// <summary>
+    ///     Test that the show-issues option reports the issues of the document itself once, before the pages, in
+    ///     content order as in reading order.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_ShowIssues_Raw_ReportsDocumentIssuesBeforePagesOnce()
+    {
+        // Arrange: a document whose page tree lists a kid that does not exist
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("damaged.pdf", CreateDamagedPageTreeDocument());
+
+        // Act: run the command with --show-issues in content order and in reading order
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw", "--show-issues");
+        var (reading, readingExit) = Run(folder, TextCommand.Run, path, "--show-issues");
+
+        // Assert: the surviving page is printed, and the document issue is reported once, before the page
+        Assert.Equal((0, 0), (rawExit, readingExit));
+        foreach (var output in new[] { raw, reading })
+        {
+            Assert.Contains("Surviving page", output, StringComparison.Ordinal);
+            var issue = output.IndexOf("document: [Warning] SkippedPageTreeNode:", StringComparison.Ordinal);
+            Assert.True(issue >= 0, $"{(ReferenceEquals(output, raw) ? "raw" : "reading")}: {output}");
+            Assert.Equal(issue, output.LastIndexOf("document: [Warning] SkippedPageTreeNode:", StringComparison.Ordinal));
+            Assert.True(issue < output.IndexOf("--- Page 1 ---", StringComparison.Ordinal), output);
+        }
+    }
+
+    /// <summary>
     ///     Test that without the show-issues option no issue is reported, in reading order and raw.
     /// </summary>
     [Fact]
@@ -529,6 +556,44 @@ public class TextCommandTests
         Assert.DoesNotContain("[field", output, StringComparison.Ordinal);
         Assert.DoesNotContain("hunter2", output, StringComparison.Ordinal);
         Assert.True(output.IndexOf("Application form", StringComparison.Ordinal) < output.IndexOf("Ada Lovelace", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that the free text, stamp, and other kinds print the labeled lines of real annotations of those
+    ///     kinds, selected one by one, with the line break of a two-line free text shown as a space, and that with the
+    ///     raw option the same annotations follow the page text as plain lines.
+    /// </summary>
+    [Fact]
+    public void TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind()
+    {
+        // Arrange: a document with a two-line free text annotation, a stamp, and a sticky note
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("annotations.pdf", CreateAnnotationDocument());
+
+        // Act: run the command with every kind, with each kind alone, and raw
+        var (all, allExit) = Run(folder, TextCommand.Run, path, "--annotations", "all");
+        var (freeText, _) = Run(folder, TextCommand.Run, path, "--annotations", "freetext");
+        var (stamps, _) = Run(folder, TextCommand.Run, path, "--annotations", "stamps");
+        var (others, _) = Run(folder, TextCommand.Run, path, "--annotations", "others");
+        var (raw, rawExit) = Run(folder, TextCommand.Run, path, "--raw", "--annotations", "all");
+
+        // Assert: one labeled line per annotation, the line break shown as a space
+        Assert.Equal(0, allExit);
+        Assert.Equal(
+            "--- Page 1 ---\nPage body\n\n[FreeText] first second\n[Stamp] APPROVED\n[Text] Sticky\n\n",
+            all.ReplaceLineEndings("\n"));
+
+        // Assert: each kind selects only its own annotation
+        Assert.Equal("--- Page 1 ---\nPage body\n\n[FreeText] first second\n\n", freeText.ReplaceLineEndings("\n"));
+        Assert.Equal("--- Page 1 ---\nPage body\n\n[Stamp] APPROVED\n\n", stamps.ReplaceLineEndings("\n"));
+        Assert.Equal("--- Page 1 ---\nPage body\n\n[Text] Sticky\n\n", others.ReplaceLineEndings("\n"));
+
+        // Assert: raw has the plain texts after the page text and no labels
+        Assert.Equal(0, rawExit);
+        Assert.Contains("APPROVED", raw, StringComparison.Ordinal);
+        Assert.Contains("Sticky", raw, StringComparison.Ordinal);
+        Assert.Contains("first", raw, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Stamp]", raw, StringComparison.Ordinal);
     }
 
     /// <summary>

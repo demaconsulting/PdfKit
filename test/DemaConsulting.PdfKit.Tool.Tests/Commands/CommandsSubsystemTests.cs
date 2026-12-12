@@ -275,23 +275,35 @@ public class CommandsSubsystemTests
     [Fact]
     public void CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures()
     {
-        // Arrange: a document with a language, page labels, attachments, and conformance, and a decrypted copy of it
+        // Arrange: a document with a language, page labels, attachments, and conformance, a decrypted copy of it, and a
+        // plain document with none of these
         using var folder = ScratchDirectory.Create("pdfkit_test_");
         var path = folder.Write("features.pdf", CreateFeaturesDocument());
+        var plain = folder.Write("plain.pdf", CreateDocument(1));
         var copy = folder.PathOf("copy.pdf");
 
-        // Act: inspect the original, decrypt it into a copy, and inspect the copy
+        // Act: inspect the original, decrypt it into a copy, inspect the copy, and inspect the plain document
         var original = Dispatch(folder, "info", path);
         Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy).ExitCode);
         var copied = Dispatch(folder, "info", copy);
+        var bare = Dispatch(folder, "info", plain);
 
-        // Assert: the original reports every feature and the copy still reads
+        // Assert: the original reports every feature, including PDF/UA, and the copy still reads
         Assert.Equal(0, original.ExitCode);
         Assert.Contains("Language: en-US", original.Output, StringComparison.Ordinal);
         Assert.Contains("Page labels: page 1 = \"i\"", original.Output, StringComparison.Ordinal);
         Assert.Contains("Embedded files: 2 ", original.Output, StringComparison.Ordinal);
         Assert.Contains("PDF/A: PDF/A-2b", original.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", original.Output, StringComparison.Ordinal);
         Assert.Equal(0, copied.ExitCode);
         Assert.Contains("Pages: 5", copied.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", copied.Output, StringComparison.Ordinal);
+
+        // Assert: a document without the features reports none of them, PDF/UA included
+        Assert.Equal(0, bare.ExitCode);
+        foreach (var prefix in new[] { "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:" })
+        {
+            Assert.DoesNotContain(prefix, bare.Output, StringComparison.Ordinal);
+        }
     }
 }

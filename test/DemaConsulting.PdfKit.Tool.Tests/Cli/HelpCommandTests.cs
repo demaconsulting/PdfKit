@@ -23,12 +23,14 @@ using DemaConsulting.HelpCards.Catalog;
 using DemaConsulting.HelpCards.Integration;
 using DemaConsulting.HelpCards.Testing;
 using DemaConsulting.PdfKit.Tool.Cli;
+using DemaConsulting.PdfKit.Tool.Tests.Commands;
 
 namespace DemaConsulting.PdfKit.Tool.Tests.Cli;
 
 /// <summary>
 ///     Unit tests for the HelpCommand class.
 /// </summary>
+[Collection("Sequential")]
 public class HelpCommandTests
 {
     /// <summary>
@@ -122,6 +124,51 @@ public class HelpCommandTests
 
         // Assert: no defect was found
         Assert.Null(exception);
+    }
+
+    /// <summary>
+    ///     Test that every command example in the shipped help cards, run in process through the tool's entry point,
+    ///     gives the exit code and output its card states.
+    /// </summary>
+    [Fact]
+    public void HelpCommand_RunExamples_ShippedCatalog_EveryCommandExampleGivesStatedResult()
+    {
+        // Arrange: the catalog the tool ships, and the console and folder that the examples change
+        var catalog = HelpCatalog.Create(HelpCommand.CreateOptions().GetCatalogConfiguration());
+        var originalOut = Console.Out;
+        var originalError = Console.Error;
+        var originalDirectory = Environment.CurrentDirectory;
+        try
+        {
+            // Act: run every command example through Program.Main in the runner's scratch folder, with a three-page
+            // sample.pdf written there for the examples that read it; the runner compares the exit codes and the
+            // 'expect' fragments
+            var report = HelpExampleRunner.Run(catalog, invocation =>
+            {
+                var sample = Path.Join(invocation.WorkingDirectory, "sample.pdf");
+                if (!File.Exists(sample))
+                {
+                    File.WriteAllBytes(sample, CommandTestSupport.CreateDocument(3));
+                }
+
+                using var output = new StringWriter();
+                Console.SetOut(output);
+                Console.SetError(output);
+                Environment.CurrentDirectory = invocation.WorkingDirectory;
+                var exitCode = Program.Main([.. invocation.Arguments]);
+                return new HelpExampleOutcome(exitCode, output.ToString());
+            });
+
+            // Assert: the cards hold command examples, and every one gave the result its card states
+            Assert.True(report.CommandsRun > 0, "The help cards contain no command examples.");
+            report.AssertSucceeded();
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalDirectory;
+            Console.SetOut(originalOut);
+            Console.SetError(originalError);
+        }
     }
 
     /// <summary>

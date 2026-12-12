@@ -53,6 +53,7 @@ sections:
                 tests:
                   - TextCommand_Run_ShowIssues_WritesIssuesToStderrNotStdout
                   - TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount
+                  - TextCommand_Run_ShowIssues_Raw_ReportsDocumentIssuesBeforePagesOnce
                   - TextCommand_Run_ShowIssuesAbsent_NoIssueOutput
 
               - id: PdfKitTool-TextCommand-Hidden
@@ -93,6 +94,7 @@ sections:
                   - TextCommand_Run_AnnotationsDefault_PrintsNoAnnotationText
                   - TextCommand_Run_AnnotationsWidgets_PrintsLabeledFieldLines
                   - TextCommand_Run_AnnotationsKinds_SelectByKind
+                  - TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind
                   - TextCommand_Run_AnnotationsRaw_UsesTextOption
                   - TextCommand_Run_AnnotationsInvalidValue_ThrowsArgumentException
 

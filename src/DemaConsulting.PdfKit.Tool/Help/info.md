@@ -1,6 +1,6 @@
 ---
 title: info
-summary: Print version, pages, encryption, tags, and signatures of a PDF file.
+summary: Print version, pages, tags, layers, forms, language, labels, files, signatures.
 tags:
   - reference
 order: 4
@@ -43,6 +43,17 @@ examples:
   whether the form asks viewers to regenerate the appearances of its fields, so that the stored appearances may not show
   the current values (`text --annotations` then reads the values of the fields). `, incomplete` is added when a limit
   cut the reading of a very large form short. Nothing is printed for a file without a form.
+- **Language**: `Language: en-US`, the document language the file declares, with control characters shown as spaces.
+  Nothing is printed for a file without a language.
+- **Page labels**: `Page labels: page 1 = "i", page 3 = "1"`, the printed label of the first page, of the first page of
+  each later label range, and of the last page (at most four examples, the last one the last page). Nothing is printed
+  for a file without page labels.
+- **Embedded files**: `Embedded files: N (A attachment annotations, B in the name tree, C associated), portfolio
+  yes|no`: the number of attached files and where they are reached (a file reached from several places counts in each;
+  a place without files is left out), whether the file is a portfolio, and `, incomplete` when a limit cut the reading
+  short. Nothing is printed for a file with neither files nor a portfolio description.
+- **PDF/A and PDF/UA**: `PDF/A: PDF/A-2b` and `PDF/UA: PDF/UA-1`, the identification the XMP metadata declares (each
+  only when declared). The tool reports the claim and does not validate it; use `check-ua` for accessibility checks.
 - **Signatures**: how many, and how many are intact. Use `verify` for the details.
 - **Document information**: title, author, subject, keywords, creator, producer, dates, and custom entries.
 

@@ -38,10 +38,12 @@ twice is printed once; (4) with `--raw`, write each selected page with the text 
 `PdfLayoutAnalyzer.Analyze` (PdfKitLayout) once with `PdfLayoutOptions.PageIndexes` set to the
 selected indexes and write each returned page with `GetText()`, or with `GetTextWithDecorations` when
 `--include-decorations` is given. The layout analyzer follows the
-tag tree when the document has a usable one and the page geometry otherwise. (6) With `--show-issues`, after the text
-of each page (and, in reading order, first the issues of the document that belong to no page, under the scope
-`document`) call `WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`,
-`PdfLayoutPage` otherwise).
+tag tree when the document has a usable one and the page geometry otherwise. (6) With `--show-issues`, before the text
+of the first page, in both modes, call `WriteIssues` once for the issues of the document that belong to no page, under
+the scope `document` (`DocumentIssues`: the `PdfDocument.Issues` of a damaged page tree, then, in reading order, the
+issues of the layout analysis that name no page and are not already listed), and after the text of each page call
+`WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`, `PdfLayoutPage`
+otherwise).
 
 **Hidden text.** `ParseHidden` reads `--hidden` (case-insensitive `include`, `mark`, or `exclude`; none means
 `include`) and throws `ArgumentException` "Invalid --hidden value 'x'; use include, mark, or exclude" otherwise. The

@@ -203,6 +203,42 @@ public class PdfKitCjkTests
     }
 
     /// <summary>
+    ///     Proves, through the public provider a consumer registers, that the data the package serves for every CMap it
+    ///     lists is byte for byte the imported Adobe file recorded with its SHA-256 checksum, and that the two license
+    ///     files, the provenance README, and the checksum list accompany the data.
+    /// </summary>
+    [Fact]
+    public void PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying()
+    {
+        // Arrange: the recorded checksums of the imported files
+        var folder = CjkTestFile.FindThirdPartyFolder();
+        var checksums = File.ReadAllLines(Path.Combine(folder, "SHA256SUMS"))
+            .Select(line => line.Split("  ", 2))
+            .ToDictionary(parts => parts[1], parts => parts[0], StringComparer.Ordinal);
+
+        // Act: ask the package's provider for every CMap it lists
+        var served = PdfKitCjk.CMapNames.ToDictionary(
+            name => name,
+            name => PdfKitCjk.Provider.TryGetCMap(name, out var data) ? data.ToArray() : null,
+            StringComparer.Ordinal);
+
+        // Assert: each is served, and its checksum is the recorded one of the file imported under that name
+        Assert.Equal(PdfKitCjk.CMapNames.Count, served.Count);
+        foreach (var (name, bytes) in served)
+        {
+            Assert.NotNull(bytes);
+            var key = Path.GetRelativePath(folder, Directory.GetFiles(folder, name, SearchOption.AllDirectories).Single()).Replace('\\', '/');
+            Assert.Equal(checksums[key], Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant());
+        }
+
+        // Assert: the license of each source, the provenance, and the checksums are there, and the checksums list the licenses
+        Assert.True(File.Exists(Path.Combine(folder, "README.md")));
+        Assert.Contains("adobe-cmap-resources/LICENSE.md", checksums.Keys);
+        Assert.Contains("adobe-mapping-resources-pdf/LICENSE.txt", checksums.Keys);
+        Assert.All(checksums.Keys, key => Assert.True(File.Exists(Path.Combine(folder, key)), key));
+    }
+
+    /// <summary>
     ///     Extracts the text of a document that shows text in an encoding and checks it is the original text.
     /// </summary>
     /// <param name="cmap">The predefined CMap's name.</param>

@@ -233,23 +233,74 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
-    ///     Creates a one-page document that shows Japanese text, in Shift-JIS, with a Type 0 font that names the
-    ///     predefined CMap <c>90ms-RKSJ-H</c> of Adobe-Japan1 and has no ToUnicode map: the text can only be read with
-    ///     the predefined CMaps of the CJK package.
+    ///     Creates a one-page document whose page tree lists a kid that does not exist, so that opening it tolerates
+    ///     damage that belongs to the document and not to a page (a skipped page tree node).
     /// </summary>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateCjkDocument()
+    public static byte[] CreateDamagedPageTreeDocument()
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Surviving page) Tj ET";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 99 0 R] /Count 2 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document with a free text annotation whose appearance shows two lines, a stamp, and a
+    ///     sticky note (an annotation of another kind), each with an appearance that shows its text. Font
+    ///     <c>/F1</c> is Helvetica.
+    /// </summary>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateAnnotationDocument()
+    {
+        const string Content = "BT /F1 12 Tf 72 700 Td (Page body) Tj ET";
+        const string FreeText = "BT /F1 12 Tf 2 25 Td (first) Tj 0 -20 Td (second) Tj ET";
+        const string Stamp = "BT /F1 12 Tf 2 5 Td (APPROVED) Tj ET";
+        const string Note = "BT /F1 12 Tf 2 5 Td (Sticky) Tj ET";
+        const string Resources = "/Resources << /Font << /F1 5 0 R >> >>";
+        return BuildRawPdf(
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+            "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R] >>",
+            $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Annot /Subtype /FreeText /Rect [72 600 272 640] /F 4 /DA (/F1 12 Tf 0 g) /AP << /N 9 0 R >> >>",
+            "<< /Type /Annot /Subtype /Stamp /Rect [72 540 272 560] /F 4 /AP << /N 10 0 R >> >>",
+            "<< /Type /Annot /Subtype /Text /Rect [72 480 272 500] /F 4 /AP << /N 11 0 R >> >>",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 40] {Resources} /Length {FreeText.Length} >>\nstream\n{FreeText}\nendstream",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] {Resources} /Length {Stamp.Length} >>\nstream\n{Stamp}\nendstream",
+            $"<< /Type /XObject /Subtype /Form /BBox [0 0 200 20] {Resources} /Length {Note.Length} >>\nstream\n{Note}\nendstream",
+        ]);
+    }
+
+    /// <summary>
+    ///     Creates a one-page document that shows CJK text with a Type 0 font that names a predefined CMap (or is
+    ///     <c>Identity-H</c> in an Adobe character collection) and has no ToUnicode map: the text can only be read with
+    ///     the predefined CMaps of the CJK package. By default it shows 日本語 in Shift-JIS through <c>90ms-RKSJ-H</c> of
+    ///     Adobe-Japan1.
+    /// </summary>
+    /// <param name="encoding">The font's encoding name.</param>
+    /// <param name="ordering">The ordering of the character collection (registry Adobe).</param>
+    /// <param name="hex">The shown string as hexadecimal digits, in the encoding.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateCjkDocument(string encoding = "90ms-RKSJ-H", string ordering = "Japan1", string hex = "93FA967B8CEA")
     {
         // 日本語 in Shift-JIS: 93FA 967B 8CEA
-        var content = "BT /F1 12 Tf 72 700 Td <93FA967B8CEA> Tj ET";
+        var content = $"BT /F1 12 Tf 72 700 Td <{hex}> Tj ET";
         return BuildRawPdf(
         [
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
             "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
             $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
-            "<< /Type /Font /Subtype /Type0 /BaseFont /TestMincho /Encoding /90ms-RKSJ-H /DescendantFonts [6 0 R] >>",
-            "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestMincho /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> >>",
+            $"<< /Type /Font /Subtype /Type0 /BaseFont /TestMincho /Encoding /{encoding} /DescendantFonts [6 0 R] >>",
+            $"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /TestMincho /CIDSystemInfo << /Registry (Adobe) /Ordering ({ordering}) /Supplement 2 >> >>",
         ]);
     }
 
@@ -441,10 +492,13 @@ internal static class CommandTestSupport
     /// the first two pages, decimal numbers from the third, and decimal numbers starting at 7 from the fifth.</param>
     /// <param name="pageCount">The number of pages.</param>
     /// <param name="xmp">The text of the XMP metadata stream; null for the identification of PDF/A-2b and PDF/UA-1.</param>
+    /// <param name="language">The text of the <c>/Lang</c> string in PDF literal string syntax; null for <c>en-US</c>.</param>
+    /// <param name="associatedEntries">The number of entries of the catalog's <c>/AF</c> array, each naming the second attachment.</param>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null)
+    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null, string? language = null, int associatedEntries = 0)
     {
         // The objects: catalog, page tree, the pages, then the metadata and the two attachments
+        language ??= "en-US";
         xmp ??= "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
             "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
             "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">" +
@@ -452,10 +506,11 @@ internal static class CommandTestSupport
             "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
         pageLabels ??= "0 << /S /r >> 2 << /S /D >> 4 << /S /D /St 7 >>";
         var metadata = 3 + pageCount;
+        var associated = associatedEntries == 0 ? string.Empty : $" /AF [{string.Join(' ', Enumerable.Repeat($"{metadata + 4} 0 R", associatedEntries))}]";
         var objects = new List<string>
         {
-            $"<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /PageLabels << /Nums [{pageLabels}] >> /Metadata {metadata} 0 R " +
-                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)} >>",
+            $"<< /Type /Catalog /Pages 2 0 R /Lang ({language}) /PageLabels << /Nums [{pageLabels}] >> /Metadata {metadata} 0 R " +
+                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{associated}{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)} >>",
             $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, pageCount).Select(number => $"{number} 0 R"))}] /Count {pageCount} /MediaBox [0 0 612 792] >>",
         };
         for (var page = 0; page < pageCount; page++)

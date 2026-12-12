@@ -74,7 +74,9 @@ text has no answer; the text with the option has `[field name] Ada Lovelace` and
 password value. This scenario is tested by `CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText`.
 
 **CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures**: a file with a language, page
-labels, two embedded files, and PDF/A metadata is summarized with `info` through the dispatcher, copied with `decrypt`,
-and the copy is summarized. The first summary has the language, the page label examples, `Embedded files: 2 `, and
-`PDF/A: PDF/A-2b`; the copy is read with exit code 0 and five pages. This scenario is tested by
+labels, two embedded files, and PDF/A and PDF/UA metadata is summarized with `info` through the dispatcher, copied with
+`decrypt`, and the copy is summarized; a plain document is summarized too. The first summary has the language, the page
+label examples, `Embedded files: 2 `, `PDF/A: PDF/A-2b`, and `PDF/UA: PDF/UA-1`; the copy is read with exit code 0, five
+pages, and `PDF/UA: PDF/UA-1`; the plain document's summary has no language, page labels, embedded files, PDF/A, or
+PDF/UA line. This scenario is tested by
 `CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures`.

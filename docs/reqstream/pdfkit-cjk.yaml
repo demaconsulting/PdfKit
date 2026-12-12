@@ -90,3 +90,4 @@ sections:
           - PdfKitCjk-CjkCMapData-Complete
         tests:
           - PdfKitCjk_ExtractText_PackageReferenced_ReportsNothingUnmapped
+          - PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying

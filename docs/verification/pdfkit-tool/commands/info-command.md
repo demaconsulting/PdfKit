@@ -47,6 +47,13 @@ has `Language: en-US`, `Page labels: page 1 = "i", page 3 = "1", page 5 = "7"`,
 `PDF/A: PDF/A-2b`, and `PDF/UA: PDF/UA-1`, in that order between `Tagged:` and `Signatures:`. This scenario is tested by
 `InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance`.
 
+**InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete** (boundary, error path): a
+language that holds a line feed and a bell is one line, `Language: en GB ` with the controls shown as spaces; a catalog
+that lists the second attachment once as an associated file gives
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no`; one that lists it 1,001
+times (one over the limit of the associated files array) gives the same line followed by `, incomplete`. This scenario
+is tested by `InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete`.
+
 **InfoCommand_Run_PlainDocument_PrintsNoFeatureLines**: a plain document is summarized; the output has no `Language:`,
 `Page labels:`, `Embedded files:`, `PDF/A:`, or `PDF/UA:` line. This scenario is tested by
 `InfoCommand_Run_PlainDocument_PrintsNoFeatureLines`.

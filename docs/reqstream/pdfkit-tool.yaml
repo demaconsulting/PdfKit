@@ -281,6 +281,7 @@ sections:
           would otherwise print placeholders with an unmapped-glyph warning, so the tool ships the CMap data.
         tests:
           - PdfKitTool_TextCommand_CjkPredefinedCMap_DecodesTextWithoutSetup
+          - PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup
 
       - id: PdfKitTool-TextHidden
         title: >-

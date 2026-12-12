@@ -193,6 +193,40 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that a language with control characters prints on one line with the controls shown as spaces, that
+    ///     associated files are counted in their own place, and that a limit that cuts the attachment reading short
+    ///     adds "incomplete".
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_AdversarialLanguageAndAssociatedFiles_SanitizedCountedAndIncomplete()
+    {
+        // Arrange: a language holding a line feed and a bell, a catalog that lists the second attachment as an associated
+        // file once, and one that lists it 1,001 times (one more than the limit)
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var language = folder.Write("language.pdf", CreateFeaturesDocument(language: "en\\nGB\\007"));
+        var associated = folder.Write("associated.pdf", CreateFeaturesDocument(associatedEntries: 1));
+        var many = folder.Write("many.pdf", CreateFeaturesDocument(associatedEntries: 1_001));
+
+        // Act: run the command on the three
+        var (languageOutput, languageExit) = Run(folder, InfoCommand.Run, language);
+        var (associatedOutput, associatedExit) = Run(folder, InfoCommand.Run, associated);
+        var (manyOutput, manyExit) = Run(folder, InfoCommand.Run, many);
+
+        // Assert: the language is one line with spaces in place of the controls
+        Assert.Equal((0, 0, 0), (languageExit, associatedExit, manyExit));
+        var languageLine = Assert.Single(languageOutput.ReplaceLineEndings("\n").Split('\n'), line => line.StartsWith("Language:", StringComparison.Ordinal));
+        Assert.Equal("Language: en GB ", languageLine);
+        Assert.DoesNotContain('\a', languageOutput);
+
+        // Assert: the associated file is counted in its own place, and the file reached from three places counts in each
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no", associatedOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("incomplete", associatedOutput, StringComparison.Ordinal);
+
+        // Assert: past the limit the summary says it is incomplete
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree, 1 associated), portfolio no, incomplete", manyOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that a document without these features prints none of their lines.
     /// </summary>
     [Fact]

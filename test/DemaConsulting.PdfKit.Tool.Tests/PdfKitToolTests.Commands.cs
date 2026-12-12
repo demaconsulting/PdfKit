@@ -131,6 +131,37 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command decodes Simplified Chinese and Korean text of fonts with predefined CMaps and no
+    ///     ToUnicode map, and the text of an Identity-H font of an Adobe collection, out of the box, with nothing
+    ///     reported as unmapped.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_CjkChineseKoreanAndCollection_DecodesTextWithoutSetup()
+    {
+        // Arrange: 中文 in GBK through GBK-EUC-H, 한국어 in UHC through KSCms-UHC-H, and the CIDs 843 and 845 of
+        // Adobe-Japan1 (the hiragana あ and い) through Identity-H
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("chinese.pdf", CreateCjkDocument("GBK-EUC-H", "GB1", "D6D0CEC4"));
+        folder.Write("korean.pdf", CreateCjkDocument("KSCms-UHC-H", "Korea1", "C7D1B1B9BEEE"));
+        folder.Write("collection.pdf", CreateCjkDocument("Identity-H", "Japan1", "034B034D"));
+
+        // Act: print the text of each with the issues
+        var chineseExit = RunTool(folder, out var chinese, "text", "chinese.pdf", "--show-issues");
+        var koreanExit = RunTool(folder, out var korean, "text", "korean.pdf", "--show-issues");
+        var collectionExit = RunTool(folder, out var collection, "text", "collection.pdf", "--show-issues");
+
+        // Assert: the text of each is decoded and nothing is reported as unmapped
+        Assert.Equal((0, 0, 0), (chineseExit, koreanExit, collectionExit));
+        Assert.Contains("中文", chinese, StringComparison.Ordinal);
+        Assert.Contains("한국어", korean, StringComparison.Ordinal);
+        Assert.Contains("あい", collection, StringComparison.Ordinal);
+        foreach (var output in new[] { chinese, korean, collection })
+        {
+            Assert.DoesNotContain("no Unicode mapping", output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     Test that the text command with --show-issues reports the issues of a damaged page and the glyphs without
     ///     Unicode text, still prints the text, and does not fail the run.
     /// </summary>

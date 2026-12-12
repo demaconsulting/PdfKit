@@ -36,6 +36,8 @@ and macOS.
 - Referencing the package suffices (discovery) and explicit registration works, in a registry in the state of a new
   process.
 - A predefined CMap the package does not carry is reported as not available without suggesting the package.
+- The data the package serves is byte for byte the imported Adobe files, as their recorded checksums say, with the
+  licenses and provenance beside them.
 
 ## Test Scenarios
 
@@ -82,6 +84,14 @@ extracted because Core discovers and registers the package by itself. This scena
 A font naming `UniJIS2004-UTF16-H`, which the package does not carry, has two unmapped glyphs, and the reason names the
 CMap and its collection as not available without suggesting the package. This scenario is tested by
 `PdfKitCjk_ExtractText_UnknownPredefinedCMap_ReportsNotAvailable`.
+
+### Adobe Data
+
+Every CMap the package lists is served by its public provider byte for byte as the imported Adobe file, whose SHA-256
+checksum is the one recorded in `SHA256SUMS`; the two license files of the sources, the provenance README, and the
+checksum list are in the folder the data is imported from, and the checksum list covers both licenses. This scenario is
+tested by `PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying`; the packed archive itself, which
+carries the licenses, the provenance, and the checksums through the project's pack items, is not opened by a test.
 
 ### Platform Support
 

@@ -52,6 +52,12 @@ password field. This scenario is tested by `TextCommand_Run_AnnotationsWidgets_P
 widgets`, and with `all`; the first has no field line, the second and the third have the same field lines. This scenario
 is tested by `TextCommand_Run_AnnotationsKinds_SelectByKind`.
 
+**TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind**: A document with a two-line free text
+annotation, a stamp, and a sticky note, each with an appearance that shows its text, is read with `all` (the lines
+`[FreeText] first second`, `[Stamp] APPROVED`, and `[Text] Sticky` after the page text, the line break shown as a
+space), with each of `freetext`, `stamps`, and `others` alone (only that line), and with `--raw --annotations all` (the
+plain texts, no labels). This scenario is tested by `TextCommand_Run_AnnotationsFreeTextStampsOthers_PrintsLabeledLinesByKind`.
+
 **TextCommand_Run_AnnotationsRaw_UsesTextOption**: The form is read with `--raw --annotations widgets`; the page text is
 followed by the field values as plain lines, without labels and without the password value. This scenario is tested by
 `TextCommand_Run_AnnotationsRaw_UsesTextOption`.
@@ -97,6 +103,11 @@ This scenario is tested by `TextCommand_Run_ShowIssues_WritesIssuesToStderrNotSt
 **TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount**: The same document is read with `--raw --show-issues`; the
 output has the text, the unmapped-glyph and content operation warnings, and the glyph count, and the exit code is 0.
 This scenario is tested by `TextCommand_Run_ShowIssues_Raw_ReportsUnmappedCount`.
+
+**TextCommand_Run_ShowIssues_Raw_ReportsDocumentIssuesBeforePagesOnce**: A document whose page tree lists a kid that
+does not exist is read with `--show-issues`, with and without `--raw`; the surviving page is printed and the line
+`document: [Warning] SkippedPageTreeNode: ...` is written once, before the first page, in both modes. This scenario is
+tested by `TextCommand_Run_ShowIssues_Raw_ReportsDocumentIssuesBeforePagesOnce`.
 
 **TextCommand_Run_ShowIssuesAbsent_NoIssueOutput**: The same document is read without the option, in reading order and
 raw; the output has the text and neither a warning nor a glyph count, and the exit code is 0. This scenario is tested by
