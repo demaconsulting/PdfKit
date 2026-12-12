@@ -286,7 +286,7 @@ public class HeaderFooterDetectorTests
             var glyphs = new List<LayoutGlyph>();
             for (var row = 0; row < 100; row++)
             {
-                glyphs.AddRange(TestGlyphs.Run(new string((char)('a' + (row % 26)), 300), 0, 40 * row, row * 300));
+                glyphs.AddRange(TestGlyphs.Run(new string((char)('a' + (row % 26)), 300), 0, 40.0 * row, row * 300));
             }
 
             pages.Add(new HeaderFooterPage(4000, LayoutTestDocuments.BlocksOf(glyphs)));

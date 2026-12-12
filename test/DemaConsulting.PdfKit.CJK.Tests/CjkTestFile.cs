@@ -22,7 +22,7 @@ internal static class CjkTestFile
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
         {
-            var candidate = Path.Combine(folder.FullName, "src", "DemaConsulting.PdfKit.CJK", "thirdparty");
+            var candidate = Path.Join(folder.FullName, "src", "DemaConsulting.PdfKit.CJK", "thirdparty");
             if (Directory.Exists(candidate))
             {
                 return candidate;

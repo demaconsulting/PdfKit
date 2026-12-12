@@ -117,7 +117,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal(0.5, automatic.Pages[1].Coverage!.Value.TextCoverage, 2);
         Assert.Equal([PdfLayoutSource.Structure, PdfLayoutSource.Structure], lenient.Pages.Select(page => page.Source));
         Assert.Equal(["Tagged half", "Loose half!"], lenient.Pages[1].Blocks.Select(block => block.Text));
-        Assert.All(geometry.Pages, page => Assert.Equal((PdfLayoutSource.Geometry, (PdfStructureCoverage?)null), (page.Source, page.Coverage)));
+        Assert.All(geometry.Pages, page => Assert.Equal((PdfLayoutSource.Geometry, null), (page.Source, page.Coverage)));
         Assert.True(geometry.IsTagged);
     }
 
@@ -374,7 +374,7 @@ public class PdfLayoutAnalyzerTests
         var options = PdfLayoutOptions.Default;
 
         // Assert: the documented defaults
-        Assert.Equal((PdfLayoutMode.Automatic, (IReadOnlyList<int>?)null, true, true, 250_000), (options.Mode, options.PageIndexes, options.IncludeImages, options.HonorArtifacts, options.MaxLettersPerPage));
+        Assert.Equal((PdfLayoutMode.Automatic, null, true, true, 250_000), (options.Mode, options.PageIndexes, options.IncludeImages, options.HonorArtifacts, options.MaxLettersPerPage));
         Assert.Null(options.Text);
         Assert.Null(options.Reading);
         Assert.Same(PdfWordOptions.Default, options.Words);
@@ -1132,7 +1132,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal("Registration form", layout.GetText());
         var item = Assert.Single(layout.AnnotationTexts);
         Assert.Equal(("name", PdfAnnotationTextSource.Appearance, "Ada Lovelace"), (item.FieldName, item.Source, item.Text));
-        Assert.Equal(extracted.Letters.Count(letter => letter.SourceAnnotation is null), layout.Blocks.Sum(block => block.Lines.Sum(line => line.Words.Sum(word => word.Letters.Count))));
+        Assert.Equal(extracted.Letters.Count(letter => letter.SourceAnnotation is null), layout.Blocks.Sum((PdfLayoutBlock block) => block.Lines.Sum((PdfLayoutLine line) => line.Words.Sum((PdfLayoutWord word) => word.Letters.Count))));
         Assert.Empty(layout.Issues);
 
         // Act / Assert: letters without annotations give no item
@@ -1202,7 +1202,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal("12 Main Street\nSpringfield", address.Text);
         Assert.Equal(["12", "Main", "Street", "Springfield"], address.Words.Select(word => word.Text));
         Assert.Equal("Check this", Assert.Single(freeText.AnnotationTexts).Text);
-        Assert.Equal(("APPROVED", (string?)null), (Assert.Single(stamps.AnnotationTexts).Text, stamps.AnnotationTexts[0].FieldName));
+        Assert.Equal(("APPROVED", null), (Assert.Single(stamps.AnnotationTexts).Text, stamps.AnnotationTexts[0].FieldName));
         Assert.Equal(["address", null, null], all.AnnotationTexts.Select(item => item.FieldName));
         Assert.Equal([0, 1, 2], all.AnnotationTexts.Select(item => item.AnnotationIndex));
         Assert.Equal("Registration form", all.GetText());

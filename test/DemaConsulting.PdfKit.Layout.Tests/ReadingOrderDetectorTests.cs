@@ -132,7 +132,7 @@ public class ReadingOrderDetectorTests
                 for (var column = 0; column < 3; column++)
                 {
                     var label = $"{(char)('A' + column)}{row + 1} ";
-                    content.Paragraph(PdfStandardFont.Helvetica, Size, 72 + (column * 164), 700 - (row * 120), 140, Leading, label + LayoutTestDocuments.Filler(40 + (row * 3) + column, 20));
+                    content.Paragraph(PdfStandardFont.Helvetica, Size, 72 + (column * 164.0), 700 - (row * 120.0), 140, Leading, label + LayoutTestDocuments.Filler(40 + (row * 3) + column, 20));
                 }
             }
         });

@@ -225,7 +225,7 @@ public class FigureDetectorTests
         var glyphs = new List<LayoutGlyph>();
         for (var index = 0; index < 100; index++)
         {
-            glyphs.AddRange(TestGlyphs.Run("ab", 100, 50 + (index * 40), index * 2));
+            glyphs.AddRange(TestGlyphs.Run("ab", 100, 50 + (index * 40.0), index * 2));
         }
 
         var blocks = LayoutTestDocuments.BlocksOf(glyphs);

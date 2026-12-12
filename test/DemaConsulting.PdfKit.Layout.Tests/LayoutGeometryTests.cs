@@ -24,10 +24,8 @@ public class LayoutGeometryTests
         // Arrange: frames of several angles and a display point
         double[] angles = [0, 30, 90, 180, 270, 333.3];
 
-        foreach (var angle in angles)
+        foreach (var frame in angles.Select(TextFrame.FromAngle))
         {
-            var frame = TextFrame.FromAngle(angle);
-
             // Act: convert into the frame and back
             var (u, v) = frame.ToFrame(100, 50);
             var (x, y) = frame.ToDisplay(u, v);
@@ -240,7 +238,7 @@ public class LayoutGeometryTests
         Assert.False(glyphs[0].IsArtifact);
         Assert.Equal((0, "Footer"), (glyphs[1].ArtifactSequence, glyphs[1].ArtifactSubtype));
         Assert.Equal((0, "Footer"), (glyphs[2].ArtifactSequence, glyphs[2].ArtifactSubtype));
-        Assert.Equal((1, (string?)null), (glyphs[3].ArtifactSequence, glyphs[3].ArtifactSubtype));
+        Assert.Equal((1, null), (glyphs[3].ArtifactSequence, glyphs[3].ArtifactSubtype));
         Assert.True(glyphs[3].IsArtifact);
     }
 

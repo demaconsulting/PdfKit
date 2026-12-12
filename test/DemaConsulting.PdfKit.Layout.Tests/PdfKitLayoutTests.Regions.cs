@@ -106,7 +106,7 @@ public partial class PdfKitLayoutTests
         Assert.Equal(("20", 1), (twenty.Text, twenty.Column));
         var total = Assert.Single(table1.Rows[3].Cells);
         Assert.Equal(("Total", 0, 1, 2), (total.Text, total.Column, total.RowSpan, total.ColSpan));
-        Assert.Equal(new[] { 72.0, 200.0 }, table1.Rows[1].Cells.Select(cell => Math.Round(cell.DisplayBounds!.Value.X)));
+        Assert.Equal([72.0, 200.0], table1.Rows[1].Cells.Select(cell => Math.Round(cell.DisplayBounds!.Value.X)));
         Assert.Equal("table 4 rows of 4 (2 columns)", table1.ToString());
         Assert.Equal("Total", total.ToString());
         Assert.Equal("row 3 (1 cells)", table1.Rows[3].ToString());

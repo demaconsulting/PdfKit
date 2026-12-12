@@ -55,7 +55,7 @@ public class CjkCMapDataTests
     {
         // Arrange: the imported files and their recorded checksums
         var folder = FindThirdPartyFolder();
-        var checksums = File.ReadAllLines(Path.Combine(folder, "SHA256SUMS"))
+        var checksums = File.ReadAllLines(Path.Join(folder, "SHA256SUMS"))
             .Select(line => line.Split("  ", 2))
             .ToDictionary(parts => parts[1], parts => parts[0], StringComparer.Ordinal);
 
@@ -88,14 +88,14 @@ public class CjkCMapDataTests
             .ToArray();
 
         // Act: read the recorded checksums
-        var recorded = File.ReadAllLines(Path.Combine(folder, "SHA256SUMS")).Select(line => line.Split("  ", 2)).ToArray();
+        var recorded = File.ReadAllLines(Path.Join(folder, "SHA256SUMS")).Select(line => line.Split("  ", 2)).ToArray();
 
         // Assert: the same files, each with its checksum, and the two licenses beside the data
         Assert.Equal(files, recorded.Select(parts => parts[1]).Order(StringComparer.Ordinal));
         Assert.Equal(CjkCMapData.GetNames().Length + 2, files.Length);
         foreach (var parts in recorded)
         {
-            var actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, parts[1])))).ToLowerInvariant();
+            var actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Join(folder, parts[1])))).ToLowerInvariant();
             Assert.Equal(parts[0], actual);
         }
     }

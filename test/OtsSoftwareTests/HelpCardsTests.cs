@@ -149,7 +149,7 @@ public partial class HelpCardsTests
         // Assert: answered with exit code 2 and a message that names the topic
         Assert.True(answered);
         Assert.Equal(2, exitCode);
-        Assert.Contains("no-such-topic", output.ToString() + error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("no-such-topic", $"{output}{error}", StringComparison.Ordinal);
     }
 
     /// <summary>
