@@ -37,7 +37,7 @@ The diagram below shows how an application calls the libraries and how a user or
 - ♿ **Tagged PDF Reading**: Structure tree, roles, artifacts, and logical reading order
 - 🏷️ **Tagged PDF Writing**: Write tags and artifacts, mark PDF/UA, and check common problems
 - 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first, with tagged tables and lists
-  as regions
+  as regions, superscript and subscript words, and monospace (code) text
 - 🔎 **Text Under Regions**: The letters and words under a highlight, underline, or link (or any region, rotated or
   not), with a documented overlap rule, to quote highlights and label links
 - 🕵️ **Hidden Text and Layers**: Optional content (layers), clip tracking, and detection of invisible, clipped, and
@@ -53,7 +53,8 @@ The diagram below shows how an application calls the libraries and how a user or
   without parsing RDF, tolerant of damaged metadata, and read the decode array, component count, and intent of images
 - 🔏 **Signing**: PAdES signatures, timestamps, certification, and external key stores
 - ✔️ **Verification**: Check each signature, its certificate chain, and later changes
-- 🧰 **Command-Line Tool**: `pdfkit` inspects, merges, edits, decrypts, and verifies PDFs
+- 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, and PDF/A and PDF/UA
+  identification), merges, edits, decrypts, and verifies PDFs
 - 📖 **API Reference Included**: Each library package ships a Markdown reference in `api/`
 - 🖥️ **Cross-Platform**: Libraries target .NET 8 to 11 on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]

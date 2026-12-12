@@ -23,6 +23,8 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Every glyph lands in exactly one word, also on hostile input, and shuffled input gives the same words.
 - Invalid options are rejected naming the option.
 - With the split request, a hidden letter never joins a visible word and word hidden state is reported.
+- A word of Courier letters reports `IsMonospace` and a monospace ratio of 1, a word of Helvetica letters does not, and
+  no word has a baseline shift before it is placed in a line.
 
 ### Test Scenarios
 
@@ -85,6 +87,10 @@ give "Zc", and "ABc" with replacement off. This scenario is tested by `WordGroup
 Times-Italic word report their fonts, sizes, styles, content indexes 0 and 4, display bounds around display baseline 92
 with the measured width, and direction 0. This scenario is tested by
 `WordGrouper_Group_WordProperties_BoundsFontAndContentIndex`.
+
+**WordGrouper_Group_CourierWord_IsMonospace**: a Courier word, a Helvetica word, and a Courier-Bold word report
+`IsMonospace` true, false, and true with ratios 1, 0, and 1, and every word has the baseline shift `None`. This scenario
+is tested by `WordGrouper_Group_CourierWord_IsMonospace`.
 
 **WordGrouper_Group_LeadingSpacesAndBlankRow_KeptInWords**: a row starting with a space gives "ab" holding the space
 first; a row of two spaces gives one blank word of two glyphs. This scenario is tested by

@@ -411,6 +411,48 @@ internal static class CommandTestSupport
     }
 
     /// <summary>
+    ///     Creates a document that uses the features the <c>info</c> command summarizes beyond the basics: a language,
+    ///     page labels, an embedded file in the name tree, a file attachment annotation on the first page, and XMP
+    ///     metadata that identifies PDF/A-2b and PDF/UA-1. The pages are empty.
+    /// </summary>
+    /// <param name="portfolio">Whether the catalog has a <c>/Collection</c> entry (a portfolio).</param>
+    /// <param name="pageLabels">The entries of the <c>/Nums</c> array of the page labels; null for roman numerals on
+    /// the first two pages, decimal numbers from the third, and decimal numbers starting at 7 from the fifth.</param>
+    /// <param name="pageCount">The number of pages.</param>
+    /// <param name="xmp">The text of the XMP metadata stream; null for the identification of PDF/A-2b and PDF/UA-1.</param>
+    /// <returns>The bytes of the document.</returns>
+    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null)
+    {
+        // The objects: catalog, page tree, the pages, then the metadata and the two attachments
+        xmp ??= "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\">" +
+            "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">" +
+            "<pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><pdfuaid:part>1</pdfuaid:part>" +
+            "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+        pageLabels ??= "0 << /S /r >> 2 << /S /D >> 4 << /S /D /St 7 >>";
+        var metadata = 3 + pageCount;
+        var objects = new List<string>
+        {
+            $"<< /Type /Catalog /Pages 2 0 R /Lang (en-US) /PageLabels << /Nums [{pageLabels}] >> /Metadata {metadata} 0 R " +
+                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)} >>",
+            $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, pageCount).Select(number => $"{number} 0 R"))}] /Count {pageCount} /MediaBox [0 0 612 792] >>",
+        };
+        for (var page = 0; page < pageCount; page++)
+        {
+            objects.Add($"<< /Type /Page /Parent 2 0 R{(page == 0 ? $" /Annots [{metadata + 3} 0 R]" : string.Empty)} >>");
+        }
+
+        const string Data = "a,b";
+        objects.Add($"<< /Type /Metadata /Subtype /XML /Length {xmp.Length} >>\nstream\n{xmp}\nendstream");
+        objects.Add($"<< /Type /Filespec /F (data.csv) /UF (data.csv) /EF << /F {metadata + 2} 0 R >> >>");
+        objects.Add($"<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}\nendstream");
+        objects.Add($"<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 30 30] /FS {metadata + 4} 0 R /Name /PushPin >>");
+        objects.Add($"<< /Type /Filespec /F (notes.txt) /UF (notes.txt) /EF << /F {metadata + 5} 0 R >> >>");
+        objects.Add($"<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}\nendstream");
+        return BuildRawPdf([.. objects]);
+    }
+
+    /// <summary>
     ///     Gets the text of the page numbers of a document's pages as the text extractor reads it.
     /// </summary>
     /// <param name="path">The path of the file.</param>

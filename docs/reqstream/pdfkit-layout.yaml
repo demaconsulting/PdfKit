@@ -455,6 +455,37 @@ sections:
         tests:
           - PdfKitLayout_TextUnderRegion_HighlightAndLink_QuotedFromLayout
 
+      - id: PdfKitLayout-Scripts
+        title: >-
+          The library shall classify, for every word of a line on the tagged-structure and the geometry paths and for
+          caller-extracted letters, whether it is a superscript or a subscript — a word at most 0.85 times the line's
+          dominant size and at least 0.15 times that size above or below the baseline of the line's reference words —
+          with both thresholds and a switch as options, leaving the text of the words, lines, and blocks unchanged.
+        tags: [system]
+        justification: |
+          Footnote markers, exponents, and chemical indexes carry meaning that the text alone loses; reporting them as
+          a word property lets a converter mark them up without changing the results of existing consumers.
+        children:
+          - PdfKitLayout-LineGrouper-Scripts
+        tests:
+          - PdfKitLayout_Scripts_FootnoteMarker_Superscript
+
+      - id: PdfKitLayout-Monospace
+        title: >-
+          The library shall report for every glyph whether its font is monospace — by the fixed-pitch flag of the font
+          descriptor, a Courier standard font, a monospace mark in the font name, or, for other fonts, letter widths
+          that agree within 2 percent over enough varied letters — and the fraction of monospace letters of every word,
+          line, and block, on the tagged-structure and the geometry paths and for caller-extracted letters.
+        tags: [system]
+        justification: |
+          Code and preformatted text must be told from prose to be converted faithfully, and many producers neither
+          flag nor name their monospace fonts.
+        children:
+          - PdfKitLayout-LayoutGeometry-Monospace
+          - PdfKitLayout-WordGrouper-Monospace
+        tests:
+          - PdfKitLayout_Monospace_CourierBlock_FractionOne
+
       - id: PdfKitLayout-Options
         title: >-
           The library shall work with documented default options and reject unusable option values and arguments,

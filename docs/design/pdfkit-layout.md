@@ -69,7 +69,8 @@ The system exposes the following public API to external consumers (namespace `De
   `Blocks`, `Figures`,
   `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`,
   `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions`
-  (`LineBreaks`, `Dehyphenate`); the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
+  (`LineBreaks`, `Dehyphenate`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and
+  `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
   `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
   belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
@@ -84,7 +85,9 @@ The system exposes the following public API to external consumers (namespace `De
   `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
   `IsEntirelyHidden`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`,
   `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`,
-  `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsHidden`, `HiddenReasons`), `PdfFontStatistics`,
+  `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`,
+  `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`), `PdfFontStatistics` (with
+  `MonospaceRatio`, `IsMonospace`),
   `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`),
   and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
 
@@ -273,6 +276,21 @@ letters are for `Center` and `HalfArea` (a highlight that mostly covers a word q
 does not), when one is for `Any`, and when all are for `Contained`. The body is searched first and the decorations
 after, because links and highlights also lie on running headers and footers, and hidden words are included because the
 caller decides about them with `IsHidden` (or excludes them with the hidden text option).
+
+**Scripts and monospace text (decision).** A word's `BaselineShift` (superscript, subscript, or none) and its
+`IsMonospace` are properties of the existing words, not new items or text markup: `PdfLayoutLine.Text`, `GetText`, and
+every result of 0.1.0-beta.1 stay unchanged, and a converter marks the text up from the word properties. Scripts are
+classified by `LineGrouper` because a script is defined against the other words of its line (smaller than the line's
+dominant size, and clearly above or below its reference baseline: at most 0.85 and at least 0.15 of that size by
+default, adjustable in `PdfLineOptions`), and both analysis paths end in `LineGrouper`, so the tagged-structure path,
+the geometry path, and caller-extracted letters are covered by one rule. There is no text-rise property: the rise
+already moves the letter's origin and so the glyph baseline, and a rise alone cannot tell a script from a same-size
+raised word. Monospace is decided per glyph from the font (descriptor FixedPitch flag, Courier standard fonts, name
+marks, and, for other fonts, the uniformity of the letter widths on the page, which needs at least 16 letters of at
+least 5 distinct characters, a narrow and a wide sample, and a spread of at most 2 percent), and word, line, and block
+report the fraction (`PdfFontStatistics.MonospaceRatio`, an init property so the published constructor is unchanged).
+Both are additive: no existing member changes its value or signature. Details and limits are in the LineGrouper and
+LayoutGeometry designs.
 
 ### Limits
 

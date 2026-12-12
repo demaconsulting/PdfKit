@@ -161,6 +161,107 @@ public class InfoCommandTests
     }
 
     /// <summary>
+    ///     Test that the language, page label examples, embedded file summary, and PDF/A and PDF/UA identification are
+    ///     printed between the form and signature lines, and that a portfolio is reported.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance()
+    {
+        // Arrange: a document with a language, page labels, two attachments, and PDF/A and PDF/UA identification, and a portfolio
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("features.pdf", CreateFeaturesDocument());
+        var portfolio = folder.Write("portfolio.pdf", CreateFeaturesDocument(portfolio: true));
+
+        // Act: run the command on both
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+        var (portfolioOutput, portfolioExit) = Run(folder, InfoCommand.Run, portfolio);
+
+        // Assert: every feature line, with the labels of the first page, the start of each later range, and the last page
+        Assert.Equal((0, 0), (exitCode, portfolioExit));
+        Assert.Contains("Language: en-US", output, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\", page 3 = \"1\", page 5 = \"7\"", output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no", output, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", output, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio yes", portfolioOutput, StringComparison.Ordinal);
+
+        // Assert: the lines follow the tagged line and precede the signature line, in this order
+        string[] order = ["Tagged:", "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:", "Signatures:"];
+        var positions = order.Select(prefix => output.IndexOf(prefix, StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(-1, positions);
+        Assert.Equal(positions.Order(), positions);
+    }
+
+    /// <summary>
+    ///     Test that a document without these features prints none of their lines.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_PlainDocument_PrintsNoFeatureLines()
+    {
+        // Arrange: a plain document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: nothing about language, labels, attachments, or conformance
+        Assert.Equal(0, exitCode);
+        foreach (var prefix in new[] { "Language:", "Page labels:", "Embedded files:", "PDF/A:", "PDF/UA:" })
+        {
+            Assert.DoesNotContain(prefix, output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the page label line gives at most four examples and ends with the last page.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage()
+    {
+        // Arrange: eight pages with six label ranges
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write(
+            "labels.pdf",
+            CreateFeaturesDocument(pageLabels: "0 << /S /r >> 1 << /S /D >> 2 << /S /A >> 3 << /S /a >> 4 << /P (X-) /S /D >> 5 << /S /R >>", pageCount: 8));
+
+        // Act: run the command
+        var (output, exitCode) = Run(folder, InfoCommand.Run, path);
+
+        // Assert: the first three examples and the last page
+        Assert.Equal(0, exitCode);
+        Assert.Contains("Page labels: page 1 = \"i\", page 2 = \"1\", page 3 = \"A\", page 8 = \"III\"", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that metadata that cannot be read, or that declares nothing, prints no conformance line and does not
+    ///     fail the command.
+    /// </summary>
+    [Fact]
+    public void InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds()
+    {
+        // Arrange: a document whose metadata is not XML, and one whose metadata declares only PDF/UA
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var broken = folder.Write("broken.pdf", CreateFeaturesDocument(xmp: "<not xml"));
+        var onlyUa = folder.Write(
+            "ua.pdf",
+            CreateFeaturesDocument(xmp: "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
+                "<rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\"><pdfuaid:part>2</pdfuaid:part></rdf:Description></rdf:RDF></x:xmpmeta>"));
+
+        // Act: run the command on both
+        var (brokenOutput, brokenExit) = Run(folder, InfoCommand.Run, broken);
+        var (uaOutput, uaExit) = Run(folder, InfoCommand.Run, onlyUa);
+
+        // Assert: the broken metadata prints no conformance, the other only PDF/UA, and the rest of the summary is intact
+        Assert.Equal((0, 0), (brokenExit, uaExit));
+        Assert.DoesNotContain("PDF/A:", brokenOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/UA:", brokenOutput, StringComparison.Ordinal);
+        Assert.Contains("Signatures: none", brokenOutput, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/A:", uaOutput, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-2", uaOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that pages of different sizes and rotations get one line per size.
     /// </summary>
     [Fact]

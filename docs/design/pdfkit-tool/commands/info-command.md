@@ -5,7 +5,8 @@
 `InfoCommand` implements the `info` command. Its responsibility is to print a read-only summary of one PDF file: the PDF
 version, the page count with the page sizes, the encryption status with its details for an encrypted file, the revision
 count, the tagged status, the optional content summary (for a file with layers), the form summary (for a file with an
-interactive form), the signature summary, and the document
+interactive form), the language, page label examples, embedded file summary, and PDF/A and PDF/UA identification (each
+only for a file that has the feature), the signature summary, and the document
 information.
 
 #### Data Model
@@ -15,6 +16,7 @@ information.
 - `Name` — the public constant `"info"`, the command name as the user types it.
 - `ValueOptions` — the private array `["--password"]`, the only option the command accepts. The
   command has no flag options.
+- `MaxLabelExamples` — the private constant 4, the most page label examples printed.
 
 #### Key Methods
 
@@ -32,7 +34,8 @@ read the `--password` value; (3) read the bytes with `PdfFile.ReadAllBytes` and 
 `PdfFile.Open`; (4) write `File:` and `PDF version:` lines, plus a `Repaired:` line when `PdfDocument.IsRepaired` is
 set; (5) write the pages and `Encrypted:` lines, then the encryption details with `WriteEncryption`, then the
 `Revisions:` line; (6) write the tagged line, the optional content summary (`WriteOptionalContent`), the form summary
-(`WriteForm`), and the signature
+(`WriteForm`), the language (`WriteLanguage`), the page label examples (`WritePageLabels`), the embedded files
+(`WriteEmbeddedFiles`), the PDF/A and PDF/UA identification (`WriteConformance`), and the signature
 line; (7) write the `Document information:` heading followed by each line of `PdfFile.DescribeInfo`, indented by two
 spaces.
 
@@ -72,6 +75,29 @@ as form issues, which the summary does not list), so the line cannot fail the co
 throw, and the document is open. A command that prints the fields themselves (`pdfkit form`) is a follow-up, not part of
 this design.
 
+**WriteLanguage**: Writes `Language: {value}` when `PdfDocument.Language` (the catalog `/Lang`) is not null, and nothing
+otherwise.
+
+**WritePageLabels**: Writes nothing when `PdfDocument.PageLabels` is null. Otherwise it picks the example pages — page
+1, the first page of each later label range, and the last page, in page order without repeats, at most
+`MaxLabelExamples` (when there are more, the first three and the last page) — and writes
+`Page labels: page 1 = "i", page 4 = "1", page 10 = "7"` with the one-based page positions and the labels from
+`PdfPageLabels.GetLabel` (through `Printable`). A `PdfException` while reading the labels is caught and the line is
+skipped, so the summary never fails on them.
+
+**WriteEmbeddedFiles**: Reads `PdfDocument.EmbeddedFiles` (PdfKitCore's snapshot, which does not throw for damage) and
+writes nothing when it has no file and no portfolio description. Otherwise it writes
+`Embedded files: N (A attachment annotation(s), B in the name tree, C associated), portfolio yes|no`, where each
+place counts the files whose `Source` has that flag (a file reached from several places counts in each; a place with no
+file is left out) and `, incomplete` is appended when `IsTruncated` says a limit cut the reading short. Only counts are
+printed; names and sizes are not, and nothing is extracted. (A command that extracts attachments, `pdfkit attachments`,
+is a follow-up and not part of this design.)
+
+**WriteConformance**: Reads `PdfDocument.GetXmpInfo()` (which does not throw for unreadable metadata) and writes
+`PDF/A: {identification}` (for example `PDF/A-2b`, from `PdfAIdentification.ToString`) when `PdfA` is declared and
+`PDF/UA: PDF/UA-{part}` when `PdfUaPart` is declared, each through `Printable`. The lines report the claim in the
+metadata; they do not validate it.
+
 **WriteSignatures**: Calls `PdfSignatureVerifier.Verify` (PdfKitSigning) with the password and
 writes `Signatures: none` or `Signatures: N (intact: I, not intact: M)` from the
 `IsIntact` property of each signature. The verification only reads the bytes.
@@ -95,8 +121,10 @@ unreadable signature structure does not fail the command.
 - **Context** — receives every output line through `WriteLine`.
 - **PdfKitCore** — `PdfDocument` (`Version`, `IsRepaired`, `PageCount`, `Pages`, `IsEncrypted`, `Revisions`, `Info`,
   `Encryption` with `PdfEncryptionInfo`), `PdfStructureTree.Read`, `PdfDocument.OptionalContent` with
-  `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`, and `PdfDocument.Form` with `PdfForm`
-  (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`).
+  `PdfOptionalContent.Groups`, `IsOn`, and `PdfOptionalContentContext`, `PdfDocument.Form` with `PdfForm`
+  (`TerminalFields`, `FilledFieldCount`, `SignedFieldCount`, `NeedAppearances`, `IsTruncated`), and the
+  `Language`, `PageLabels` (`PdfPageLabels`), `EmbeddedFiles` (`PdfEmbeddedFiles`, `PdfEmbeddedFileSource`), and
+  `GetXmpInfo()` (`PdfXmpInfo`, `PdfAIdentification`) members of `PdfDocument`.
 - **PdfKitSigning** — `PdfSignatureVerifier.Verify` and `PdfVerificationOptions`.
 - **.NET BCL** — `System.Linq` and `CultureInfo`.
 

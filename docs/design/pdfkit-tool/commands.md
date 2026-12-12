@@ -40,7 +40,7 @@ reads a file also accepts `--password <text>` for an encrypted file.
 
 | Command | Arguments | Report |
 | --- | --- | --- |
-| `info` | `<file>` | Version, pages, encryption, revisions, tags, optional content, form, signatures, information |
+| `info` | `<file>` | Pages, encryption, tags, layers, form, language, labels, attachments, PDF/A, PDF/UA, signatures |
 | `text` | `<file> [--pages r] [--raw] [--include-decorations] [--hidden h] [--annotations k]` | Text of each page |
 | `structure` | `<file>` | Indented tag tree and artifacts summary |
 | `merge` | `-o <out> <file>[:ranges]... [--no-*]` | `Wrote {out}: N pages from M files` |
@@ -94,7 +94,8 @@ were not copied are not adjusted.
 **Exit codes.** Failures and failed checks share exit code 1; the report on the standard output tells a check that
 failed (`Verification failed: ...`, `PDF/UA check failed: ...`) from an error (`Error: ...` on the standard error).
 
-**Library use.** `info` reads pages, boxes, rotation, revisions, and the structure tree with PdfKitCore and the
+**Library use.** `info` reads pages, boxes, rotation, revisions, the structure tree, the language, the page labels, the
+embedded files, and the XMP identification with PdfKitCore and the
 signature summary with `PdfSignatureVerifier`; `text` uses `PdfLayoutAnalyzer` and `PdfTextExtractor`; `structure` uses
 `PdfLogicalStructure`; `merge` and `pages` use `PdfDocument.ImportPages` with `PdfImportOptions`, `RemovePage`, and
 `PdfPage.Rotation`; `metadata` uses `PdfDocumentInfo` and the XMP methods of `PdfDocument`; `decrypt` saves with

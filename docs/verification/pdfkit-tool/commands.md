@@ -72,3 +72,9 @@ one of them a password field, and an unsigned signature field) is summarized wit
 and with `--annotations widgets`. The summary has `Form: 5 fields (4 filled, 0 signed), NeedAppearances no`; the default
 text has no answer; the text with the option has `[field name] Ada Lovelace` and `[field city] London` and never the
 password value. This scenario is tested by `CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText`.
+
+**CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures**: a file with a language, page
+labels, two embedded files, and PDF/A metadata is summarized with `info` through the dispatcher, copied with `decrypt`,
+and the copy is summarized. The first summary has the language, the page label examples, `Embedded files: 2 `, and
+`PDF/A: PDF/A-2b`; the copy is read with exit code 0 and five pages. This scenario is tested by
+`CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures`.

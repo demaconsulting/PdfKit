@@ -119,6 +119,22 @@ sections:
             tests:
               - PdfFontStatistics_From_MixedGlyphs_DominantValues
 
+          - id: PdfKitLayout-LayoutGeometry-Monospace
+            title: >-
+              The LayoutGeometry unit shall mark a glyph as monospace when its font descriptor sets the fixed-pitch
+              flag, when its font is a Courier standard font, when its font name (without subset tag and spaces, and
+              without a Monotype foundry name) contains a monospace mark, or, for a font none of these recognizes, when
+              its letters on the page number at least 16 with at least 5 distinct characters, include a narrow and a
+              wide character, and advance by one width within 2 percent of the median, and shall give a group's
+              fraction of monospace letters, counting explicit spaces only when the group has no other letter.
+            justification: |
+              Many producers neither flag nor name their monospace fonts; the width test finds them without guessing
+              for fonts that lack evidence (a run of digits or of full-width text is never promoted).
+            tests:
+              - PdfFontStatistics_From_MonospaceGlyphs_RatioAndFlag
+              - LayoutGlyph_IsMonospaceFont_DescriptorStandardAndName_DecidesMonospace
+              - LayoutGlyph_Project_UniformWidthFont_PromotedOnlyWithEvidence
+
           - id: PdfKitLayout-LayoutGeometry-Cancellation
             title: >-
               The LayoutGeometry unit shall poll a cancellation token while it projects letters (before the first letter

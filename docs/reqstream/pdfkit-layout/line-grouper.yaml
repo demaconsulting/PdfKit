@@ -82,11 +82,33 @@ sections:
           - id: PdfKitLayout-LineGrouper-Options
             title: >-
               The LineGrouper unit shall take its thresholds as ratios of the font size from its options and reject a
-              vertical overlap outside (0, 1] and a word gap that is not finite and positive, naming the option.
+              vertical overlap outside (0, 1], a word gap that is not finite and positive, and a script size or shift
+              ratio that is not finite and in (0, 1), naming the option.
             justification: |
               Size-relative thresholds work at every font size, and unusable options must fail clearly.
             tests:
               - LineGrouper_Group_InvalidOptions_Throws
+              - LineGrouper_Group_ScriptOptions_ChangeClassification
+
+          - id: PdfKitLayout-LineGrouper-Scripts
+            title: >-
+              The LineGrouper unit shall classify each word with visible text of a line as a superscript when it is at
+              most the script size ratio (default 0.85) times the line's dominant glyph size and its baseline is at
+              least the script shift ratio (default 0.15) times that size above the median baseline of the line's
+              words of at least 0.9 times the dominant size, as a subscript when below it, and as neither otherwise
+              (same-size words, small shifts, lines of small text only), in any text direction, and skip the
+              classification when the switch is off.
+            justification: |
+              Superscripts and subscripts are words that are both smaller and shifted; requiring both keeps layout
+              noise such as raised table cells and small capitals out, and the ratios make the rule work at every size
+              and direction.
+            tests:
+              - LineGrouper_Group_RaisedAndLoweredSmallWords_SuperscriptAndSubscript
+              - LineGrouper_Group_SameSizeOrSlightlySmallerRaisedWord_NoShift
+              - LineGrouper_Group_SmallTextLineAndSmallShift_NoShift
+              - LineGrouper_Group_ScriptOptions_ChangeClassification
+              - LineGrouper_Group_RotatedLine_ScriptClassified
+              - PdfLayoutAnalyzer_AnalyzeLetters_ScriptsAndMonospace_ClassifiedFromLetters
 
           - id: PdfKitLayout-LineGrouper-Cancellation
             title: >-

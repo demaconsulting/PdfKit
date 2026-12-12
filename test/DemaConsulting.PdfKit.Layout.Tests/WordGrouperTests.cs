@@ -365,6 +365,26 @@ public class WordGrouperTests
     }
 
     /// <summary>
+    ///     Proves that a word of Courier letters is monospace, that a word of Helvetica or mixed letters is not (a
+    ///     word is monospace when more than half of its letters are), and that a word is not shifted before it is
+    ///     placed in a line.
+    /// </summary>
+    [Fact]
+    public void WordGrouper_Group_CourierWord_IsMonospace()
+    {
+        // Arrange / Act: a Courier word, a Helvetica word, and a Courier-Bold word below them
+        var words = LayoutTestDocuments.Words(content => content
+            .TextLines(PdfStandardFont.Courier, 10, 72, 700, 14, "code")
+            .TextLines(PdfStandardFont.Helvetica, 10, 72, 650, 14, "prose")
+            .TextLines(PdfStandardFont.CourierBold, 10, 72, 600, 14, "bold"));
+
+        // Assert: monospace for the Courier fonts only, with a ratio of 1 or 0, and no shift outside a line
+        Assert.Equal([true, false, true], words.Select(word => word.IsMonospace));
+        Assert.Equal([1.0, 0.0, 1.0], words.Select(word => word.Font.MonospaceRatio));
+        Assert.All(words, word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
     ///     Proves that explicit spaces before the first word of a row lead that word, and that a row of spaces only is
     ///     one word without text.
     /// </summary>

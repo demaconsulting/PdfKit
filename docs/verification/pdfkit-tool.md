@@ -188,6 +188,14 @@ answer; the text with the option has `[field name] Ada Lovelace` and never the p
 value exits with code 1 and names the valid kinds. This scenario is tested by
 `PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText`.
 
+**PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance**: `info` is run on a file with
+a language, page labels, an embedded file in the name tree, an attachment annotation, and PDF/A-2b and PDF/UA-1
+metadata, and on a plain file; the first output has `Language: en-US`,
+`Page labels: page 1 = "i", page 3 = "1", page 5 = "7"`,
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no`, `PDF/A: PDF/A-2b`, and
+`PDF/UA: PDF/UA-1`; the second has none of these lines. This scenario is tested by
+`PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance`.
+
 **PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree**: `structure tagged.pdf` is run on a tagged file; the output
 shows the `H1` element with its text and the exit code is 0. This scenario is tested by
 `PdfKitTool_StructureCommand_TaggedFile_PrintsTagTree`.

@@ -9,7 +9,8 @@ producers separate words with space letters, with positioning gaps and no space 
 kern, and overprint letters. The unit finds the words a reader sees and gives each its text, bounds, direction, and
 font, placing every letter in exactly one word.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, and `PdfWordOptions.cs`.
+Source files: `src/DemaConsulting.PdfKit.Layout/WordGrouper.cs`, `PdfLayoutWord.cs`, `PdfBaselineShift.cs`, and
+`PdfWordOptions.cs`.
 
 ### Data Model
 
@@ -21,7 +22,10 @@ larger for duplicates and combining marks).
 
 `PdfLayoutWord` (public sealed class, immutable): `Letters` (in the order the text is written: each letter followed by
 its combining marks and duplicates, row-leading spaces first and trailing spaces last), `Text`, `DisplayBounds`,
-`Rotation` (the frame angle), `FontName`, `FontSize`, `IsBold`, `IsItalic` (from its `PdfFontStatistics`), and
+`Rotation` (the frame angle), `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace` (from its
+`PdfFontStatistics`; monospace when more than half of its visible letters are in monospace fonts, see
+LayoutGeometry), `BaselineShift` (a `PdfBaselineShift`; `None` until `LineGrouper` places the word in a line and
+classifies it, see LineGrouper; an internal setter, so callers see it as read-only), and
 `ContentIndex` (the smallest letter index), `IsHidden` (some non-space letter is hidden; a blank word looks at its
 spaces), and `HiddenReasons` (the union of those letters' `PdfHiddenReason`). Internal members carry the glyphs, the
 frame, the frame box `U0`, `U1`, `V0`, `V1`, the median `Baseline`, the `Size` used for thresholds (the dominant font

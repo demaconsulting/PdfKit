@@ -6,7 +6,7 @@ package PdfKitTool_InfoCommand {
     private import PdfKitTool_Context::*;
 
     part def InfoCommand {
-        doc /* Implements the info command: a read-only summary of a PDF file, including the optional content (layers) and the interactive form (fields, filled and signed fields, NeedAppearances) of a file that has them. */
+        doc /* Implements the info command: a read-only summary of a PDF file, including the optional content (layers) and the interactive form (fields, filled and signed fields, NeedAppearances) of a file that has them, and the language, page label examples, embedded files, and PDF/A and PDF/UA identification a file declares. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.PdfKit.Tool/Commands/InfoCommand.cs");

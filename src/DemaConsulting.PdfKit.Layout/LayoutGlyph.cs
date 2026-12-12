@@ -62,6 +62,37 @@ internal sealed class LayoutGlyph
     private const int SubsetTagLength = 6;
 
     /// <summary>
+    ///     The font name fragment that cancels the <c>Mono</c> mark (a Monotype face is not a monospace face).
+    /// </summary>
+    private const string MonotypeName = "Monotype";
+
+    /// <summary>
+    ///     The fewest letters of one font on a page from which the width test can recognize a monospace font.
+    /// </summary>
+    private const int MonospaceMinLetters = 16;
+
+    /// <summary>
+    ///     The fewest distinct characters of one font on a page from which the width test can recognize a monospace font.
+    /// </summary>
+    private const int MonospaceMinDistinct = 5;
+
+    /// <summary>
+    ///     The largest spread of the advances of a font, as a ratio of their median, that the width test accepts as
+    ///     one width.
+    /// </summary>
+    private const double MonospaceMaxSpread = 0.02;
+
+    /// <summary>
+    ///     The characters that are narrow in a proportional font; the width test needs one of them.
+    /// </summary>
+    private const string NarrowCharacters = "iljI1.,:;'|!";
+
+    /// <summary>
+    ///     The characters that are wide in a proportional font; the width test needs one of them.
+    /// </summary>
+    private const string WideCharacters = "mwMW@";
+
+    /// <summary>
     ///     Font name fragments that mark a bold font when the descriptor does not say so.
     /// </summary>
     private static readonly string[] BoldNameMarks = ["Bold", "Black", "Heavy", "Demi"];
@@ -70,6 +101,15 @@ internal sealed class LayoutGlyph
     ///     Font name fragments that mark an italic font when the descriptor does not say so.
     /// </summary>
     private static readonly string[] ItalicNameMarks = ["Italic", "Oblique"];
+
+    /// <summary>
+    ///     Font name fragments that mark a monospace font when neither the descriptor nor the standard font says so.
+    /// </summary>
+    private static readonly string[] MonospaceNameMarks =
+    [
+        "Courier", "Mono", "Consolas", "Menlo", "Typewriter", "Inconsolata", "LucidaConsole", "SourceCode", "FiraCode",
+        "Cousine", "Andale", "LetterGothic",
+    ];
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="LayoutGlyph"/> class; use <see cref="Create"/> or
@@ -163,6 +203,13 @@ internal sealed class LayoutGlyph
     public bool IsItalic { get; private init; }
 
     /// <summary>
+    ///     Gets a value indicating whether the font is monospace (fixed pitch), by the rules of
+    ///     <see cref="IsMonospaceFont"/> and, for a font those rules do not recognize, the width test of
+    ///     <see cref="Project"/>.
+    /// </summary>
+    public bool IsMonospace { get; private init; }
+
+    /// <summary>
     ///     Gets the number of the outermost <c>/Artifact</c> marked-content sequence the letter lies in, counted in
     ///     content order from 0, or null when the letter is not an artifact.
     /// </summary>
@@ -244,6 +291,7 @@ internal sealed class LayoutGlyph
         // Number artifact sequences by the identity of their outermost /Artifact marked content
         var sequences = new Dictionary<PdfMarkedContent, int>(ReferenceEqualityComparer.Instance);
         var display = page.DisplayTransform;
+        var monospaceFonts = FindMonospaceByWidth(letters, cancellationToken);
         var glyphs = new LayoutGlyph[letters.Count];
         for (var index = 0; index < letters.Count; index++)
         {
@@ -265,7 +313,7 @@ internal sealed class LayoutGlyph
                 sequence = number;
             }
 
-            glyphs[index] = From(letter, index, display, directionTolerance, sequence);
+            glyphs[index] = From(letter, index, display, directionTolerance, sequence, monospaceFonts.Contains(letter.Font));
         }
 
         return glyphs;
@@ -293,10 +341,17 @@ internal sealed class LayoutGlyph
     /// <param name="display">The display transformation of the letter's page.</param>
     /// <param name="directionTolerance">The width of a direction bucket in degrees; must be finite and greater than 0.</param>
     /// <param name="artifactSequence">The number of the letter's artifact sequence, or null when it is not an artifact.</param>
+    /// <param name="monospaceByWidth">Whether the width test (see <see cref="FindMonospaceByWidth"/>) found the letter's font monospace; the descriptor, standard font, and name rules apply either way.</param>
     /// <returns>The glyph.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="letter"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="directionTolerance"/> is not finite and positive.</exception>
-    public static LayoutGlyph From(PdfLetter letter, int contentIndex, PdfMatrix display, double directionTolerance, int? artifactSequence)
+    public static LayoutGlyph From(
+        PdfLetter letter,
+        int contentIndex,
+        PdfMatrix display,
+        double directionTolerance,
+        int? artifactSequence,
+        bool monospaceByWidth = false)
     {
         ArgumentNullException.ThrowIfNull(letter);
 
@@ -338,6 +393,7 @@ internal sealed class LayoutGlyph
             fontName: fontName,
             isBold: IsBoldFont(descriptor, fontName),
             isItalic: IsItalicFont(descriptor, fontName),
+            isMonospace: monospaceByWidth || IsMonospaceFont(letter.Font),
             actualText: letter.ActualText,
             actualTextSpan: letter.ActualTextSpan,
             artifactSequence: artifactSequence,
@@ -377,6 +433,7 @@ internal sealed class LayoutGlyph
     /// <param name="letter">The source letter, or null.</param>
     /// <param name="displayBounds">The display bounds, bounded to ±<see cref="MaxCoordinate"/>, or null to derive them from the frame box.</param>
     /// <param name="hiddenReasons">The reasons the glyph is hidden from a reader.</param>
+    /// <param name="isMonospace">Whether the glyph's font is monospace.</param>
     /// <returns>The glyph.</returns>
     public static LayoutGlyph Create(
         string? text,
@@ -398,7 +455,8 @@ internal sealed class LayoutGlyph
         string? artifactSubtype = null,
         PdfLetter? letter = null,
         PdfDisplayRectangle? displayBounds = null,
-        PdfHiddenReason hiddenReasons = PdfHiddenReason.None)
+        PdfHiddenReason hiddenReasons = PdfHiddenReason.None,
+        bool isMonospace = false)
     {
         // Sanitize the box and keep it ordered
         var startU = Clamp(u0);
@@ -430,6 +488,7 @@ internal sealed class LayoutGlyph
             FontName = fontName ?? string.Empty,
             IsBold = isBold,
             IsItalic = isItalic,
+            IsMonospace = isMonospace,
             ArtifactSequence = artifactSequence,
             ArtifactSubtype = artifactSubtype,
             DisplayBounds = displayBounds is { } given ? SanitizeBounds(given) : frame.ToDisplayRectangle(startU, top, endU, bottom),
@@ -511,6 +570,98 @@ internal sealed class LayoutGlyph
         ContainsAny(fontName, ItalicNameMarks);
 
     /// <summary>
+    ///     Decides whether a font is monospace (fixed pitch) from its descriptor, its standard font, and its name.
+    /// </summary>
+    /// <remarks>
+    ///     Monospace, in this order, when the descriptor's fixed-pitch flag is set, when the font is one of the four
+    ///     Courier standard fonts, or when the name (subset tag removed) contains <c>Courier</c>, <c>Mono</c>,
+    ///     <c>Consolas</c>, <c>Menlo</c>, <c>Typewriter</c>, <c>Inconsolata</c>, <c>LucidaConsole</c>,
+    ///     <c>SourceCode</c>, <c>FiraCode</c>, <c>Cousine</c>, <c>Andale</c>, or <c>LetterGothic</c> (ignoring case and
+    ///     spaces;
+    ///     <c>Monotype</c> alone does not count as <c>Mono</c>). The width test of <see cref="FindMonospaceByWidth"/>
+    ///     adds fonts these rules do not recognize.
+    /// </remarks>
+    /// <param name="font">The font of a letter; must not be null.</param>
+    /// <returns>True when the font is monospace by these rules.</returns>
+    public static bool IsMonospaceFont(PdfDocumentFont font)
+    {
+        ArgumentNullException.ThrowIfNull(font);
+        if (font.Descriptor?.IsFixedPitch == true ||
+            font.StandardFont is PdfStandardFontName.Courier or PdfStandardFontName.CourierBold
+                or PdfStandardFontName.CourierOblique or PdfStandardFontName.CourierBoldOblique)
+        {
+            return true;
+        }
+
+        // Check the name marks on the name without a subset tag and spaces, ignoring a Monotype foundry name
+        var name = StripSubsetTag(font.BaseFontName)
+            .Replace(MonotypeName, string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace(" ", string.Empty, StringComparison.Ordinal);
+        return ContainsAny(name, MonospaceNameMarks);
+    }
+
+    /// <summary>
+    ///     Finds the fonts of a page's letters that are monospace only by the widths of their letters.
+    /// </summary>
+    /// <remarks>
+    ///     A font that <see cref="IsMonospaceFont"/> does not recognize is promoted when its letters with a single
+    ///     visible character and a positive advance (the distance from origin to end point divided by the point size,
+    ///     which cancels scaling, character spacing, and horizontal scaling) number at least 16 and have at least 5
+    ///     distinct characters, include at least one narrow character (<c>i l j I 1 . , : ; ' | !</c>) and at least one wide
+    ///     character (<c>m w M W @</c>), and their advances differ by at most 2 percent of their median
+    ///     ((max − min) / median). A font without both a narrow and a wide sample is never promoted.
+    /// </remarks>
+    /// <param name="letters">The letters of a page; a null letter is skipped.</param>
+    /// <param name="cancellationToken">The token that cancels the scan; polled every 1,024 letters.</param>
+    /// <returns>The fonts, compared by reference, that the width test found monospace.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static HashSet<PdfDocumentFont> FindMonospaceByWidth(IReadOnlyList<PdfLetter> letters, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(letters);
+
+        // Collect the advances and characters of the letters of each font that the other rules do not recognize
+        var samples = new Dictionary<PdfDocumentFont, WidthSample>(ReferenceEqualityComparer.Instance);
+        var known = new Dictionary<PdfDocumentFont, bool>(ReferenceEqualityComparer.Instance);
+        for (var index = 0; index < letters.Count; index++)
+        {
+            if ((index & 0x3FF) == 0x3FF)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (letters[index] is not { } letter || letter.Text is not { Length: 1 } text || char.IsWhiteSpace(text[0]))
+            {
+                continue;
+            }
+
+            // Skip the fonts the descriptor, standard font, and name rules already decide, and the unusable advances
+            if (!known.TryGetValue(letter.Font, out var isKnown))
+            {
+                isKnown = IsMonospaceFont(letter.Font);
+                known[letter.Font] = isKnown;
+            }
+
+            var advance = Math.Sqrt(Math.Pow(letter.EndPoint.X - letter.Origin.X, 2) + Math.Pow(letter.EndPoint.Y - letter.Origin.Y, 2)) / letter.PointSize;
+            if (isKnown || !double.IsFinite(advance) || advance <= 0.0)
+            {
+                continue;
+            }
+
+            if (!samples.TryGetValue(letter.Font, out var sample))
+            {
+                sample = new WidthSample();
+                samples[letter.Font] = sample;
+            }
+
+            sample.Add(text[0], advance);
+        }
+
+        return new HashSet<PdfDocumentFont>(
+            samples.Where(entry => entry.Value.IsMonospace()).Select(entry => entry.Key),
+            ReferenceEqualityComparer.Instance);
+    }
+
+    /// <summary>
     ///     Finds the outermost <c>/Artifact</c> marked-content sequence around a letter's innermost sequence.
     /// </summary>
     /// <param name="markedContent">The innermost marked-content sequence of the letter, or null.</param>
@@ -588,4 +739,50 @@ internal sealed class LayoutGlyph
     /// <returns>True when a fragment occurs in the name.</returns>
     private static bool ContainsAny(string? name, string[] fragments) =>
         !string.IsNullOrEmpty(name) && fragments.Any(fragment => name.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    ///     The advances and characters of the letters of one font, for the width test of <see cref="FindMonospaceByWidth"/>.
+    /// </summary>
+    private sealed class WidthSample
+    {
+        /// <summary>
+        ///     The advances of the letters, as ratios of their size.
+        /// </summary>
+        private readonly List<double> _advances = [];
+
+        /// <summary>
+        ///     The distinct characters of the letters.
+        /// </summary>
+        private readonly HashSet<char> _characters = [];
+
+        /// <summary>
+        ///     Adds a letter.
+        /// </summary>
+        /// <param name="character">The character of the letter.</param>
+        /// <param name="advance">The advance of the letter, as a ratio of its size; finite and positive.</param>
+        public void Add(char character, double advance)
+        {
+            _advances.Add(advance);
+            _characters.Add(character);
+        }
+
+        /// <summary>
+        ///     Decides whether the letters all have one width (see <see cref="FindMonospaceByWidth"/> for the rule).
+        /// </summary>
+        /// <returns>True when the font is monospace by its letter widths.</returns>
+        public bool IsMonospace()
+        {
+            // Need enough letters and characters, and both a narrow and a wide character to tell a fixed width apart
+            if (_advances.Count < MonospaceMinLetters ||
+                _characters.Count < MonospaceMinDistinct ||
+                !_characters.Any(character => NarrowCharacters.Contains(character)) ||
+                !_characters.Any(character => WideCharacters.Contains(character)))
+            {
+                return false;
+            }
+
+            // Accept a spread of at most 2 percent of the median advance
+            return (_advances.Max() - _advances.Min()) <= MonospaceMaxSpread * LayoutGeometry.Median(_advances);
+        }
+    }
 }

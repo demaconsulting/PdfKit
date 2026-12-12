@@ -539,6 +539,147 @@ public class LayoutGeometryTests
     }
 
     /// <summary>
+    ///     Proves that the monospace ratio of font statistics is the fraction of counted glyphs in a monospace font,
+    ///     that more than half makes the group monospace, and that statistics built without the ratio have none.
+    /// </summary>
+    [Fact]
+    public void PdfFontStatistics_From_MonospaceGlyphs_RatioAndFlag()
+    {
+        // Arrange: three monospace glyphs and one proportional glyph, and a monospace space that is not counted
+        var mono = (string text, double u0, int index) => LayoutGlyph.Create(text, TextFrame.Horizontal, u0, -8, u0 + 5, 2, 0, 10, index, fontName: "Courier", isMonospace: true);
+        LayoutGlyph[] glyphs =
+        [
+            mono("a", 0, 0),
+            mono("b", 5, 1),
+            mono("c", 10, 2),
+            TestGlyphs.At("d", 15, 0, 3, 10),
+            mono(" ", 20, 4),
+        ];
+
+        // Act: compute the statistics of the group, of the proportional glyph, and of a positional record without the ratio
+        var statistics = PdfFontStatistics.From(glyphs);
+        var proportional = PdfFontStatistics.From([glyphs[3]]);
+        var positional = new PdfFontStatistics("Helvetica", 10, 10, 0, 0, 4);
+
+        // Assert: three of four counted glyphs are monospace
+        Assert.Equal(0.75, statistics.MonospaceRatio);
+        Assert.True(statistics.IsMonospace);
+        Assert.Equal(0.0, proportional.MonospaceRatio);
+        Assert.False(proportional.IsMonospace);
+        Assert.Equal((0.0, false), (positional.MonospaceRatio, positional.IsMonospace));
+        Assert.Equal(positional with { MonospaceRatio = 0.0 }, positional);
+        Assert.NotEqual(positional with { MonospaceRatio = 1.0 }, positional);
+    }
+
+    /// <summary>
+    ///     Proves that a font is monospace when its descriptor has the fixed-pitch flag, when it is a Courier standard
+    ///     font, or when its name has a monospace mark (without subset tag and spaces, and not for a Monotype name),
+    ///     and that Helvetica and a plain unflagged name are not.
+    /// </summary>
+    [Fact]
+    public void LayoutGlyph_IsMonospaceFont_DescriptorStandardAndName_DecidesMonospace()
+    {
+        // Arrange: a font with a fixed-pitch descriptor under a plain name, and the same descriptor without the flag
+        var flagged = RawFontGlyphs(PlainFont, "code", (6, Descriptor(33)));
+        var unflagged = RawFontGlyphs(PlainFont, "code", (6, Descriptor(32)));
+
+        // Act / Assert: the fixed-pitch flag decides
+        Assert.True(flagged[0].IsMonospace);
+        Assert.False(unflagged[0].IsMonospace);
+
+        // Act / Assert: the Courier standard fonts and the name marks decide, a subset tag does not matter, Monotype does not count as Mono
+        Assert.True(RawFontGlyphs(NamedFont("Courier-BoldOblique"), "code")[0].IsMonospace);
+        Assert.True(RawFontGlyphs(NamedFont("ABCDEF+Consolas-Bold"), "code")[0].IsMonospace);
+        Assert.True(RawFontGlyphs(NamedFont("Lucida Console"), "code")[0].IsMonospace);
+        Assert.True(RawFontGlyphs(NamedFont("DejaVuSansMono"), "code")[0].IsMonospace);
+        Assert.False(RawFontGlyphs(NamedFont("MonotypeSorts"), "code")[0].IsMonospace);
+        Assert.False(RawFontGlyphs(NamedFont("Helvetica"), "code")[0].IsMonospace);
+        Assert.False(RawFontGlyphs(NamedFont("Plain"), "code")[0].IsMonospace);
+        Assert.Throws<ArgumentNullException>(() => LayoutGlyph.IsMonospaceFont(null!));
+    }
+
+    /// <summary>
+    ///     Proves that the width test promotes a font that nothing else marks as monospace only when its letters on
+    ///     the page number at least 16, have at least 5 distinct characters, include narrow and wide characters, and
+    ///     all advance by the same width within 2 percent.
+    /// </summary>
+    [Fact]
+    public void LayoutGlyph_Project_UniformWidthFont_PromotedOnlyWithEvidence()
+    {
+        // Arrange: a font with 600-unit advances for every character, and one whose "m" is 8 percent wider
+        var uniform = UniformFont(null);
+        var uneven = UniformFont(650);
+        const string Evidence = "Hello, I will mix wide items here";
+
+        // Act: project the evidence text and the texts that lack one piece of the evidence
+        var promoted = RawFontGlyphs(uniform, Evidence);
+        var proportional = RawFontGlyphs(NamedFont("Helvetica"), Evidence);
+        var unevenWidths = RawFontGlyphs(uneven, Evidence);
+        var tooFewLetters = RawFontGlyphs(uniform, "Hi, mix");
+        var noNarrow = RawFontGlyphs(uniform, "mow wow mom now ewe wom");
+        var noWide = RawFontGlyphs(uniform, "illicit tilt lift lint");
+
+        // Assert: only the uniform font with the evidence is monospace, its letters all and its spaces too
+        Assert.All(promoted, glyph => Assert.True(glyph.IsMonospace));
+        Assert.All(proportional, glyph => Assert.False(glyph.IsMonospace));
+        Assert.All(unevenWidths, glyph => Assert.False(glyph.IsMonospace));
+        Assert.All(tooFewLetters, glyph => Assert.False(glyph.IsMonospace));
+        Assert.All(noNarrow, glyph => Assert.False(glyph.IsMonospace));
+        Assert.All(noWide, glyph => Assert.False(glyph.IsMonospace));
+    }
+
+    /// <summary>
+    ///     The font object of a font with an unknown name (<c>/Plain</c>) that refers to a font descriptor (object 6).
+    /// </summary>
+    private const string PlainFont =
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Plain /Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>";
+
+    /// <summary>
+    ///     Builds the font descriptor object of the plain font with the given flags.
+    /// </summary>
+    /// <param name="flags">The descriptor flags (32 is a nonsymbolic font, 33 adds the fixed-pitch bit).</param>
+    /// <returns>The descriptor object.</returns>
+    private static string Descriptor(int flags) =>
+        $"<< /Type /FontDescriptor /FontName /Plain /Flags {flags} /FontBBox [0 -200 600 800] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 >>";
+
+    /// <summary>
+    ///     Builds a Type 1 font object with a name and no descriptor.
+    /// </summary>
+    /// <param name="name">The base font name.</param>
+    /// <returns>The font object.</returns>
+    private static string NamedFont(string name) =>
+        $"<< /Type /Font /Subtype /Type1 /BaseFont /{name.Replace(" ", "#20", StringComparison.Ordinal)} /Encoding /WinAnsiEncoding >>";
+
+    /// <summary>
+    ///     Builds a Type 1 font object whose characters 32 to 126 advance 600 units, except the letter <c>m</c>
+    ///     when a width is given.
+    /// </summary>
+    /// <param name="widthOfM">The width of <c>m</c> in units, or null for 600.</param>
+    /// <returns>The font object.</returns>
+    private static string UniformFont(int? widthOfM) =>
+        "<< /Type /Font /Subtype /Type1 /BaseFont /UniformFace /Encoding /WinAnsiEncoding /FirstChar 32 /LastChar 126 /Widths [" +
+        string.Join(' ', Enumerable.Range(32, 95).Select(code => code == 'm' ? (widthOfM ?? 600) : 600)) + "] >>";
+
+    /// <summary>
+    ///     Builds a one-line page with a font as <c>/F1</c> and returns its glyphs.
+    /// </summary>
+    /// <param name="font">The font object (object 5).</param>
+    /// <param name="text">The text to show; plain characters only.</param>
+    /// <param name="extra">Further objects by number.</param>
+    /// <returns>The glyphs in content order.</returns>
+    private static IReadOnlyList<LayoutGlyph> RawFontGlyphs(string font, string text, params (int Number, string Body)[] extra)
+    {
+        var objects = new Dictionary<int, string> { [5] = font };
+        foreach (var (number, body) in extra)
+        {
+            objects[number] = body;
+        }
+
+        using var document = RawPdfFile.Open($"BT /F1 10 Tf 72 700 Td ({text}) Tj ET", RawPdfFile.HelveticaResources, objects);
+        return LayoutTestDocuments.Glyphs(document);
+    }
+
+    /// <summary>
     ///     Proves that a cancelled token stops the projection of letters: a token that is already cancelled throws
     ///     before any work, a token cancelled while the letters are read throws at the next check (every 1,024
     ///     letters) long before the last letter is read, and a token that is not cancelled projects every letter.

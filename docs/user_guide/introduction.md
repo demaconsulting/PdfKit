@@ -189,8 +189,17 @@ number of layers and how many are off by default, then one line per layer (at mo
 and print state, as `Hidden layer (off by default; intent View; print ON)`; for a file with an interactive form
 (AcroForm), `Form: N fields (M filled, K signed), NeedAppearances yes|no` (the fields that hold values, how many have a
 value, how many signature fields are signed, and whether the form asks viewers to regenerate the appearances of its
-fields, so that the stored appearances may be out of date); the number of signatures and how many are
-intact; and the document information, including custom entries.
+fields, so that the stored appearances may be out of date); the document language when the file declares one
+(`Language: en-US`); for a file with page labels, a few examples of how the pages are numbered (the first page, the
+first page of each later label range, and the last page, at most four, as `Page labels: page 1 = "i", page 4 = "1",
+page 10 = "7"`); for a file with embedded files (attachments) or a portfolio description, how many files and where they
+are, as `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several
+places counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
+library, see *Reading Embedded Files*, to read the data); the PDF/A and PDF/UA identification the XMP metadata declares
+(`PDF/A: PDF/A-2b`, `PDF/UA: PDF/UA-1`), which is the file's claim and not a check (use `pdfkit check-ua` for
+accessibility problems); the number of signatures and how many are
+intact; and the document information, including custom entries. A line for a feature appears only when the file has the
+feature, and metadata that cannot be read never fails the command.
 
 `pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
 [--annotations <kinds>] [--show-issues]`
@@ -2243,9 +2252,10 @@ Words are split at spaces and at gaps that are large compared with the font size
 characters are found too, while loosely spaced letters, ligatures, accents drawn as separate marks, and letters drawn
 twice for a bold effect stay in their words. Lines never cross a column gutter, and blocks never join text of different
 sizes or directions, so a heading is its own block. A block's `Font` (`PdfFontStatistics`) gives the dominant
-`FontName`, `FontSize`, `IsBold`, and `IsItalic` of its letters, and `LineSpacing` the distance between its baselines;
-compare `Font.FontSize` with `PdfLayoutPage.BodyFontSize` or `PdfLayoutDocument.BodyFontSize` to tell headings from body
-text. Rotated and vertical text is grouped by its own direction (`Rotation`, in display degrees clockwise).
+`FontName`, `FontSize`, `IsBold`, `IsItalic`, and `IsMonospace` of its letters, and `LineSpacing` the distance between
+its baselines; compare `Font.FontSize` with `PdfLayoutPage.BodyFontSize` or `PdfLayoutDocument.BodyFontSize` to tell
+headings from body text. Rotated and vertical text is grouped by its own direction (`Rotation`, in display degrees
+clockwise).
 
 ### Columns and Reading Order
 
@@ -2423,6 +2433,65 @@ text options apply to the annotations too. `AnalyzeLetters` takes the letters th
 body whatever the options say and reports them as items (it extracts nothing, so it has no form value items). An
 undefined flag throws `ArgumentOutOfRangeException` naming the option. What the annotation text can and cannot do is
 described under *Annotation Text* in *Extracting Text*.
+
+### Scripts and Monospace Text
+
+Two word properties describe how text is set, so a converter can mark it up. They add information only: `Text`,
+`GetText`, and every other result are the same as before.
+
+**Superscripts and subscripts.** `PdfLayoutWord.BaselineShift` is `PdfBaselineShift.Superscript` for a footnote
+marker, an exponent, or an ordinal suffix, `Subscript` for a chemical index, and `None` for every other word. A word is
+a script when it is both **smaller** than the dominant text of its line (at most `PdfLineOptions.ScriptMaxSizeRatio`,
+default 0.85, times the line's dominant font size) and **clearly raised or lowered** from the baseline of the line's
+main text (at least `PdfLineOptions.ScriptMinShiftRatio`, default 0.15, times that size). Same-size text that is only
+raised (a table cell), small capitals, and a whole line of small text (a footnote line) are not scripts.
+`PdfLineOptions.DetectBaselineShift` (default `true`) turns the classification off. The result is the same on tagged
+and untagged pages, for rotated text, and for letters you extracted yourself.
+
+```csharp
+foreach (var line in page.Blocks.SelectMany(block => block.Lines))
+{
+    foreach (var word in line.Words)
+    {
+        var text = word.BaselineShift switch
+        {
+            PdfBaselineShift.Superscript => $"<sup>{word.Text}</sup>",
+            PdfBaselineShift.Subscript => $"<sub>{word.Text}</sub>",
+            _ => word.Text,
+        };
+        Console.Write(text + " ");
+    }
+}
+```
+
+The text of a line already joins a script that touches its base without a space ("E = mc2"), so the markup above is
+yours to add. Limitations: a script that is shifted by less than the word grouping tolerance (about 0.2 of the font
+size by default) stays inside the word of its base text, and that word reports `None`; and a line whose smaller glyphs
+outnumber its larger ones takes the smaller size as its dominant size.
+
+**Monospace text.** `PdfLayoutWord.IsMonospace` is true when most of the word's letters are in a monospace font, and
+`Font.MonospaceRatio` of a word, line, or block (`PdfFontStatistics`) is the fraction of its letters that are
+(`Font.IsMonospace` means more than half), so a block with a ratio near 1 is code or preformatted text and an inline
+code word in a paragraph is a monospace word. A font is monospace, tested in this order, when its font descriptor has
+the fixed-pitch flag; when it is one of the Courier standard fonts; when its name (without the subset tag, and ignoring
+spaces) contains `Courier`, `Mono` (not as part of `Monotype`), `Consolas`, `Menlo`, `Typewriter`, `Inconsolata`,
+`LucidaConsole`, `SourceCode`, `FiraCode`, `Cousine`, `Andale`, or `LetterGothic`; or, for a font that has none of these
+marks (many producers leave the flag unset and use a generic name), when its letters on the page all advance by the same
+width. That last test is deliberately cautious: the font must have at least 16 letters with at least 5 different
+characters on the page, include a narrow character (`i l j I 1 . , : ; ' |` or `!`) and a wide one (`m w M W @`), and
+its advances must differ by at most 2 percent. A font without that evidence is never guessed to be monospace (a run of
+digits in a proportional font, or full-width text, stays unmarked).
+
+```csharp
+foreach (var block in page.Blocks.Where(block => block.Font.IsMonospace))
+{
+    // Print the block as an indented Markdown code block
+    foreach (var line in block.Lines)
+    {
+        Console.WriteLine("    " + line.Text);
+    }
+}
+```
 
 ### Tables and Lists
 
@@ -5360,10 +5429,15 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 `public sealed class PdfLayoutLine`: `Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, and `Font`.
 
 `public sealed class PdfLayoutWord`: `Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
-`IsBold`, `IsItalic`, `ContentIndex`, `bool IsHidden`, and `PdfHiddenReason HiddenReasons`.
+`IsBold`, `IsItalic`, `bool IsMonospace`, `PdfBaselineShift BaselineShift` (read-only for callers), `ContentIndex`,
+`bool IsHidden`, and `PdfHiddenReason HiddenReasons`.
+
+`public enum PdfBaselineShift`: `None`, `Superscript`, and `Subscript`.
 
 `public sealed record PdfFontStatistics(string FontName, double FontSize, double AverageFontSize, double BoldRatio,
-double ItalicRatio, int LetterCount)`: `static Empty`, `IsBold`, and `IsItalic` (more than half of the letters).
+double ItalicRatio, int LetterCount)`: `static Empty`, `IsBold`, and `IsItalic` (more than half of the letters), and the
+properties `double MonospaceRatio { get; init; }` (the fraction of monospace letters, default 0) and `IsMonospace` (more
+than half).
 
 ### PdfLayoutDecoration and PdfLayoutColumn
 
@@ -5379,7 +5453,8 @@ Each is a `public sealed record` with `static Default`; ratios are of the font s
 - `PdfWordOptions`: `DirectionTolerance` (1 degree), `BaselineTolerance` (0.3), `WordGapRatio` (0.2),
   `AdaptiveMinGaps` (4), `MinWordGapRatio` (0.1), `MaxWordGapRatio` (0.6), `RemoveDuplicates` (`true`),
   `DuplicateTolerance` (0.1), `UnmappedCharacter` (U+FFFD), and `ApplyActualText` (`true`).
-- `PdfLineOptions`: `VerticalOverlap` (0.5) and `MaxWordGap` (1.0).
+- `PdfLineOptions`: `VerticalOverlap` (0.5), `MaxWordGap` (1.0), `DetectBaselineShift` (`true`), `ScriptMaxSizeRatio`
+  (0.85), and `ScriptMinShiftRatio` (0.15); the last two are in (0, 1).
 - `PdfBlockOptions`: `MaxLineGap` (1.0), `MinHorizontalOverlap` (0.3), `FontSizeTolerance` (0.2), `ParagraphSpacing`
   (0.5), `SplitAtIndent` (`true`), `IndentRatio` (1.0), `MinColumnGap` (1.0), and `MaxColumnBlocks` (400).
 - `PdfFigureOptions`: `MinSizeRatio` (2.0), `MaxPageAreaRatio` (0.8), and `MaxTextCoverage` (0.5).

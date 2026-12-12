@@ -15,7 +15,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     </para>
 ///     <para>
 ///         Bounds and font values are computed from the visible letters, so a trailing space does not widen the word.
-///         Instances are immutable and safe to share between threads.
+///         Instances are immutable to callers and safe to share between threads; only layout analysis sets
+///         <see cref="BaselineShift"/>, once, while it builds the lines of a page.
 ///     </para>
 /// </remarks>
 public sealed class PdfLayoutWord
@@ -96,6 +97,24 @@ public sealed class PdfLayoutWord
     ///     Gets a value indicating whether most of the word's visible letters are italic.
     /// </summary>
     public bool IsItalic => Font.IsItalic;
+
+    /// <summary>
+    ///     Gets a value indicating whether most of the word's visible letters (more than half) are in a monospace font
+    ///     (see <see cref="PdfFontStatistics.MonospaceRatio"/> for how a font is recognized as monospace).
+    /// </summary>
+    public bool IsMonospace => Font.IsMonospace;
+
+    /// <summary>
+    ///     Gets whether the word is a superscript or subscript of its line: smaller than the line's dominant size and
+    ///     raised or lowered from its baseline (see <see cref="PdfLineOptions.ScriptMaxSizeRatio"/> and
+    ///     <see cref="PdfLineOptions.ScriptMinShiftRatio"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Set when the word is placed in a line, so it is <see cref="PdfBaselineShift.None"/> for a word that is not in
+    ///     a line yet and when <see cref="PdfLineOptions.DetectBaselineShift"/> is off. The text of the word and of
+    ///     its line are not changed by the classification.
+    /// </remarks>
+    public PdfBaselineShift BaselineShift { get; internal set; }
 
     /// <summary>
     ///     Gets the content-order position of the word's first letter (the smallest letter index), which orders words

@@ -91,6 +91,20 @@ sections:
             tests:
               - CommandsSubsystem_InfoAndText_FormFile_SummarizeFormAndPrintFieldText
 
+          - id: PdfKitTool-Commands-InfoDocumentFeatures
+            title: >-
+              The Commands subsystem shall report the language, page label examples, embedded files, and PDF/A and
+              PDF/UA identification of a PDF file with the info command.
+            justification: |
+              Users see what a file declares and carries with the rest of the summary.
+            children:
+              - PdfKitTool-InfoCommand-Language
+              - PdfKitTool-InfoCommand-PageLabels
+              - PdfKitTool-InfoCommand-EmbeddedFiles
+              - PdfKitTool-InfoCommand-Conformance
+            tests:
+              - CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures
+
           - id: PdfKitTool-Commands-TextAnnotations
             title: >-
               The Commands subsystem shall let the text command print the text of annotations such as form field

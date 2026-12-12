@@ -274,6 +274,17 @@ quotes "brown fox", the link gives the Markdown link `[jumps](https://example.co
 over the whole page gives the whole sentence. This scenario is tested by
 `PdfKitLayout_TextUnderRegion_HighlightAndLink_QuotedFromLayout`.
 
+### Scripts and Monospace Text
+
+A line with a footnote marker (a raised 6-point digit) and a chemical formula (a lowered 6-point digit) on 10-point text
+is analyzed untagged and inside a tagged paragraph: both paths report the marker as `Superscript` and the index as
+`Subscript` and no other shifted word, the page text reads "See note1 about H2O" either way, and with
+`DetectBaselineShift` off every word is `None` and the text is the same. A page with a Courier code block, a
+Helvetica paragraph, and a Helvetica line with an inline Courier word has blocks with monospace ratios 1 and 0, the
+code block's lines and words monospace, the inline word monospace and the rest of its line not, the line's ratio 0.5,
+and the tagged page agrees on its words. These scenarios are tested by
+`PdfKitLayout_Scripts_FootnoteMarker_Superscript` and `PdfKitLayout_Monospace_CourierBlock_FractionOne`.
+
 ### Cancellation: Analyze Honored
 
 A token that is already cancelled stops the analysis of a three-page document and of one page with

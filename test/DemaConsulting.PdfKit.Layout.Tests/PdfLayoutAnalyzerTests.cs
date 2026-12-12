@@ -335,6 +335,36 @@ public class PdfLayoutAnalyzerTests
     }
 
     /// <summary>
+    ///     Proves that caller-extracted letters get the baseline shift and monospace classification too, and that the
+    ///     line options of the layout options set the script thresholds.
+    /// </summary>
+    [Fact]
+    public void PdfLayoutAnalyzer_AnalyzeLetters_ScriptsAndMonospace_ClassifiedFromLetters()
+    {
+        // Arrange: a line with a raised digit, and a Courier line below it, extracted by the caller
+        using var document = LayoutTestDocuments.Build(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, 10).MoveText(72, 700)
+            .ShowText("x")
+            .SetFont(PdfStandardFont.Helvetica, 6).SetTextRise(4).ShowText("2")
+            .EndText()
+            .TextLines(PdfStandardFont.Courier, 10, 72, 600, 12, "int x = 2;"));
+        var page = document.Pages[0];
+        var letters = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters;
+
+        // Act: analyze the letters with the defaults and with the detection off
+        var layout = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, null, TestContext.Current.CancellationToken);
+        var off = PdfLayoutAnalyzer.AnalyzeLetters(
+            page, letters, null, new PdfLayoutOptions { Lines = new PdfLineOptions { DetectBaselineShift = false } }, TestContext.Current.CancellationToken);
+
+        // Assert: the digit is a superscript and the Courier block is monospace; the switch removes the shift only
+        var words = layout.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).ToList();
+        Assert.Equal(PdfBaselineShift.Superscript, Assert.Single(words, word => word.Text == "2").BaselineShift);
+        Assert.Equal([false, true], layout.Blocks.Select(block => block.Font.IsMonospace));
+        Assert.Equal(1.0, layout.Blocks[1].Font.MonospaceRatio);
+        Assert.All(off.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words), word => Assert.Equal(PdfBaselineShift.None, word.BaselineShift));
+    }
+
+    /// <summary>
     ///     Proves that the default options are the documented ones.
     /// </summary>
     [Fact]

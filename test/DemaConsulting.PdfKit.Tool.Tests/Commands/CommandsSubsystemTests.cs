@@ -267,4 +267,31 @@ public class CommandsSubsystemTests
         Assert.Contains("Pages: 2", info.Output, StringComparison.Ordinal);
         Assert.Contains("Title: Copy me", info.Output, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that the info command, dispatched on a document with a language, page labels, attachments, and
+    ///     conformance, reports each of them, and that a copy made by the decrypt command can still be inspected.
+    /// </summary>
+    [Fact]
+    public void CommandsSubsystem_InfoFeatures_DispatchedOnFeaturesDocumentAndItsCopy_ReportsFeatures()
+    {
+        // Arrange: a document with a language, page labels, attachments, and conformance, and a decrypted copy of it
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("features.pdf", CreateFeaturesDocument());
+        var copy = folder.PathOf("copy.pdf");
+
+        // Act: inspect the original, decrypt it into a copy, and inspect the copy
+        var original = Dispatch(folder, "info", path);
+        Assert.Equal(0, Dispatch(folder, "decrypt", path, "-o", copy).ExitCode);
+        var copied = Dispatch(folder, "info", copy);
+
+        // Assert: the original reports every feature and the copy still reads
+        Assert.Equal(0, original.ExitCode);
+        Assert.Contains("Language: en-US", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\"", original.Output, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 ", original.Output, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", original.Output, StringComparison.Ordinal);
+        Assert.Equal(0, copied.ExitCode);
+        Assert.Contains("Pages: 5", copied.Output, StringComparison.Ordinal);
+    }
 }

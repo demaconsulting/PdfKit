@@ -7,12 +7,14 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     <para>
 ///         Distances are ratios of the font size, so the same options work at any size. The defaults join the words of
 ///         one typeset line, keep superscripts and subscripts in their line, and split a row of words at a gap wider
-///         than the font size, which separates columns and table cells that happen to share a baseline.
+///         than the font size, which separates columns and table cells that happen to share a baseline. Superscript
+///         and subscript words are classified too (<see cref="DetectBaselineShift"/>).
 ///     </para>
 ///     <para>
 ///         An immutable record; use a <c>with</c> expression to change a value. Values are checked when the options
-///         are used: <see cref="VerticalOverlap"/> must be in (0, 1] and <see cref="MaxWordGap"/> finite and greater
-///         than 0. Safe to share between threads.
+///         are used: <see cref="VerticalOverlap"/> must be in (0, 1], <see cref="MaxWordGap"/> finite and greater
+///         than 0, and <see cref="ScriptMaxSizeRatio"/> and <see cref="ScriptMinShiftRatio"/> finite and in (0, 1).
+///         Safe to share between threads.
 ///     </para>
 /// </remarks>
 public sealed record PdfLineOptions
@@ -36,6 +38,26 @@ public sealed record PdfLineOptions
     public double MaxWordGap { get; init; } = 1.0;
 
     /// <summary>
+    ///     Gets a value indicating whether lines classify their superscript and subscript words (see
+    ///     <see cref="PdfLayoutWord.BaselineShift"/>). Default true; when false every word reports
+    ///     <see cref="PdfBaselineShift.None"/>.
+    /// </summary>
+    public bool DetectBaselineShift { get; init; } = true;
+
+    /// <summary>
+    ///     Gets the largest size of a superscript or subscript word, as a ratio of the line's dominant font size.
+    ///     Default 0.85, which admits the usual script sizes (about 58 to 75 percent of the base size) and excludes
+    ///     words that are only slightly smaller; must be in (0, 1).
+    /// </summary>
+    public double ScriptMaxSizeRatio { get; init; } = 0.85;
+
+    /// <summary>
+    ///     Gets the smallest distance of a superscript or subscript word's baseline from the line's reference
+    ///     baseline, as a ratio of the line's dominant font size. Default 0.15; must be in (0, 1).
+    /// </summary>
+    public double ScriptMinShiftRatio { get; init; } = 0.15;
+
+    /// <summary>
     ///     Checks that every value is usable.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a value is out of its documented range.</exception>
@@ -44,5 +66,15 @@ public sealed record PdfLineOptions
         LayoutGeometry.RequirePositive(VerticalOverlap, nameof(VerticalOverlap));
         LayoutGeometry.RequirePositive(MaxWordGap, nameof(MaxWordGap));
         LayoutGeometry.RequireOption(VerticalOverlap <= 1.0, VerticalOverlap, nameof(VerticalOverlap), "The vertical overlap must be at most 1.");
+        LayoutGeometry.RequireOption(
+            double.IsFinite(ScriptMaxSizeRatio) && ScriptMaxSizeRatio is > 0.0 and < 1.0,
+            ScriptMaxSizeRatio,
+            nameof(ScriptMaxSizeRatio),
+            "The script size ratio must be finite and in (0, 1).");
+        LayoutGeometry.RequireOption(
+            double.IsFinite(ScriptMinShiftRatio) && ScriptMinShiftRatio is > 0.0 and < 1.0,
+            ScriptMinShiftRatio,
+            nameof(ScriptMinShiftRatio),
+            "The script shift ratio must be finite and in (0, 1).");
     }
 }

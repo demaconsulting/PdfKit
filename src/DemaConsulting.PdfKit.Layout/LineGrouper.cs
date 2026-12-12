@@ -27,11 +27,15 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         </description></item>
 ///     </list>
 ///     <para>
+///         Each line also classifies its superscript and subscript words (see <c>LineGrouper.Scripts.cs</c> and
+///         <see cref="PdfLayoutWord.BaselineShift"/>).
+///     </para>
+///     <para>
 ///         Every word lands in exactly one line. Every sort ends with the content index, so the result depends only on
 ///         the words and the options, not on the order of the input list. Stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
-internal static class LineGrouper
+internal static partial class LineGrouper
 {
     /// <summary>
     ///     The smallest band height of a word, as a ratio of its size, so a word with a degenerate (zero-height) box
@@ -161,7 +165,7 @@ internal static class LineGrouper
         {
             if (line.Count > 0 && word.U0 - end > maxGap)
             {
-                yield return new PdfLayoutLine(line);
+                yield return BuildLine(line, options);
                 line = [];
             }
 
@@ -171,7 +175,7 @@ internal static class LineGrouper
 
         if (line.Count > 0)
         {
-            yield return new PdfLayoutLine(line);
+            yield return BuildLine(line, options);
         }
     }
 

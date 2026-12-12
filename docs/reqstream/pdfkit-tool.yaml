@@ -310,6 +310,20 @@ sections:
         tests:
           - PdfKitTool_Commands_InfoAndTextOnFilledForm_ReportFieldsAndAnnotationText
 
+      - id: PdfKitTool-InfoDocumentFeatures
+        title: >-
+          The tool shall report the language, examples of the page labels, the embedded files (with their places and
+          whether the document is a portfolio), and the PDF/A and PDF/UA identification of a PDF file when run with the
+          `info` command, and print nothing about a feature a file does not have.
+        tags: [system]
+        justification: |
+          Users and scripts decide how to read, convert, or share a file from what it declares and carries (its
+          language, its numbering, its attachments, and what it claims to conform to) without extracting anything.
+        children:
+          - PdfKitTool-Commands-InfoDocumentFeatures
+        tests:
+          - PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance
+
       - id: PdfKitTool-TextAnnotations
         title: >-
           The tool shall print the text of the selected kinds of annotation (form field values, free text, stamps,

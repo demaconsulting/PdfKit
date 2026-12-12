@@ -168,6 +168,33 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the info command reports the language, page labels, embedded files, and PDF/A and PDF/UA
+    ///     identification of a file through the built tool, and prints none of them for a plain file.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_InfoCommand_DocumentFeatures_PrintsLanguageLabelsAttachmentsAndConformance()
+    {
+        // Arrange: a file with the features, and a plain file
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write("features.pdf", CreateFeaturesDocument());
+        folder.Write("plain.pdf", CreateDocument(1));
+
+        // Act: run the info command on both
+        var featuresExit = RunTool(folder, out var features, "info", "features.pdf");
+        var plainExit = RunTool(folder, out var plain, "info", "plain.pdf");
+
+        // Assert: the features are reported for the first file only
+        Assert.Equal((0, 0), (featuresExit, plainExit));
+        Assert.Contains("Language: en-US", features, StringComparison.Ordinal);
+        Assert.Contains("Page labels: page 1 = \"i\", page 3 = \"1\", page 5 = \"7\"", features, StringComparison.Ordinal);
+        Assert.Contains("Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no", features, StringComparison.Ordinal);
+        Assert.Contains("PDF/A: PDF/A-2b", features, StringComparison.Ordinal);
+        Assert.Contains("PDF/UA: PDF/UA-1", features, StringComparison.Ordinal);
+        Assert.DoesNotContain("Embedded files:", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("PDF/A:", plain, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the info command summarizes the optional content (layers) of a file, through the built tool, and
     ///     prints nothing about layers for a file without any.
     /// </summary>

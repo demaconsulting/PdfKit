@@ -1930,6 +1930,7 @@ reviews:
       - "docs/verification/pdfkit-layout/word-grouper.md"                   # unit verification
       - "src/DemaConsulting.PdfKit.Layout/WordGrouper.cs"                   # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutWord.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfBaselineShift.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfWordOptions.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/WordGrouperTests.cs"       # unit tests
 
@@ -1944,6 +1945,7 @@ reviews:
       - "docs/design/pdfkit-layout/line-grouper.md"                         # unit design
       - "docs/verification/pdfkit-layout/line-grouper.md"                   # unit verification
       - "src/DemaConsulting.PdfKit.Layout/LineGrouper.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/LineGrouper.Scripts.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutLine.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLineOptions.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/LineGrouperTests.cs"       # unit tests

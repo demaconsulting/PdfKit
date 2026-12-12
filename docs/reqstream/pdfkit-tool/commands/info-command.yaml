@@ -74,3 +74,53 @@ sections:
                 tests:
                   - InfoCommand_Run_FormDocument_PrintsFormSummary
                   - InfoCommand_Run_NoForm_PrintsNoFormLine
+
+              - id: PdfKitTool-InfoCommand-Language
+                title: >-
+                  The InfoCommand class shall print the document language after the form summary when the document
+                  declares one, replacing control characters, and print nothing for a document without a language.
+                justification: |
+                  The language decides how text is read aloud and hyphenated; users and scripts check it without
+                  opening the file.
+                tests:
+                  - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
+
+              - id: PdfKitTool-InfoCommand-PageLabels
+                title: >-
+                  The InfoCommand class shall, for a document with page labels, print the labels of the first page, of
+                  the first page of each later label range, and of the last page, at most four examples that end with
+                  the last page, and print nothing for a document without page labels or when they cannot be read.
+                justification: |
+                  Printed page numbers differ from page positions (a roman-numbered preface, a restarted count); a few
+                  examples show the numbering without listing every page.
+                tests:
+                  - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_ManyLabelRanges_ListsFourExamplesEndingWithLastPage
+                  - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
+
+              - id: PdfKitTool-InfoCommand-EmbeddedFiles
+                title: >-
+                  The InfoCommand class shall, for a document with embedded files or a portfolio description, print the
+                  number of files, the number reached through attachment annotations, the name tree, and associated
+                  files, whether the document is a portfolio, and "incomplete" when a limit cut the reading short, and
+                  print nothing for a document with neither.
+                justification: |
+                  Attachments can carry data the pages do not show; users and scripts check for them before reading or
+                  sharing a file, without extracting anything.
+                tests:
+                  - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines
+
+              - id: PdfKitTool-InfoCommand-Conformance
+                title: >-
+                  The InfoCommand class shall print the PDF/A identification (for example PDF/A-2b) and the PDF/UA part
+                  that the document's XMP metadata declares, each only when declared, and shall not fail when the
+                  metadata cannot be read.
+                justification: |
+                  Users and scripts check what a file claims to conform to; the command reports the claim and does not
+                  validate it, and unreadable metadata must not hide the rest of the summary.
+                tests:
+                  - InfoCommand_Run_FeaturesDocument_PrintsLanguageLabelsEmbeddedFilesAndConformance
+                  - InfoCommand_Run_UnreadableOrSilentMetadata_PrintsNoConformanceAndSucceeds
+                  - InfoCommand_Run_PlainDocument_PrintsNoFeatureLines

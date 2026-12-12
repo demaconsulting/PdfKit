@@ -31,7 +31,8 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     The summary has the PDF version, the page count and page sizes (identical pages are collapsed into one line),
 ///     the encryption status with its details for an encrypted document, the revision count, the tagged status, the
 ///     optional content (layer) summary when the document has layers, the form summary when the document has an
-///     interactive form, the signature summary, and the document information.
+///     interactive form, the document language, page label examples, the embedded file summary, the PDF/A and PDF/UA
+///     identification declared in the XMP metadata, the signature summary, and the document information.
 ///     The command only reads the file and reports through <see cref="Context.WriteLine"/>.
 /// </remarks>
 internal static class InfoCommand
@@ -45,6 +46,11 @@ internal static class InfoCommand
     ///     The largest number of optional content groups that are listed one per line.
     /// </summary>
     private const int MaxGroupLines = 50;
+
+    /// <summary>
+    ///     The largest number of page label examples on the <c>Page labels</c> line.
+    /// </summary>
+    private const int MaxLabelExamples = 4;
 
     /// <summary>
     ///     The options of the command that take a value.
@@ -82,6 +88,10 @@ internal static class InfoCommand
         WriteTagged(context, document);
         WriteOptionalContent(context, document);
         WriteForm(context, document);
+        WriteLanguage(context, document);
+        WritePageLabels(context, document);
+        WriteEmbeddedFiles(context, document);
+        WriteConformance(context, document);
         WriteSignatures(context, bytes, password);
 
         context.WriteLine("Document information:");
@@ -223,6 +233,141 @@ internal static class InfoCommand
         context.WriteLine(
             $"Form: {count} {(count == 1 ? "field" : "fields")} ({form.FilledFieldCount} filled, {form.SignedFieldCount} signed), " +
             $"NeedAppearances {(form.NeedAppearances ? "yes" : "no")}{incomplete}");
+    }
+
+    /// <summary>
+    ///     Writes the natural language of the document (the catalog's <c>/Lang</c> entry).
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without a language. The line is <c>Language: en-US</c>.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteLanguage(Context context, PdfDocument document)
+    {
+        if (document.Language is { } language)
+        {
+            context.WriteLine($"Language: {Printable(language)}");
+        }
+    }
+
+    /// <summary>
+    ///     Writes examples of the page labels: the first page, the first page of each later label range, and the last
+    ///     page, at most <see cref="MaxLabelExamples"/> of them.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document without page labels. The line is
+    ///     <c>Page labels: page 1 = "i", page 4 = "1", page 10 = "7"</c>, where the page numbers are one-based page
+    ///     positions and the quoted text is the label a viewer shows. When there are more examples than the limit, the
+    ///     last example is the last page and the others are the first ones. A label list that cannot be read is
+    ///     skipped.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WritePageLabels(Context context, PdfDocument document)
+    {
+        try
+        {
+            if (document.PageLabels is not { } labels || document.PageCount == 0)
+            {
+                return;
+            }
+
+            // The first page, the start of every later range, and the last page, in page order without repeats
+            var last = document.PageCount - 1;
+            var indexes = new List<int> { 0 };
+            indexes.AddRange(labels.Select(range => range.StartPageIndex).Where(index => index > 0 && index <= last));
+            indexes.Add(last);
+            var examples = indexes.Distinct().Order().ToList();
+            if (examples.Count > MaxLabelExamples)
+            {
+                examples = [.. examples.Take(MaxLabelExamples - 1), last];
+            }
+
+            var text = string.Join(
+                ", ",
+                examples.Select(index => string.Create(CultureInfo.InvariantCulture, $"page {index + 1} = \"{Printable(labels.GetLabel(index))}\"")));
+            context.WriteLine($"Page labels: {text}");
+        }
+        catch (PdfException)
+        {
+            // The summary is informational; labels that cannot be read do not fail the command
+        }
+    }
+
+    /// <summary>
+    ///     Writes the embedded file (attachment) summary: how many files, where they come from, and whether the
+    ///     document is a portfolio.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a document with no embedded file and no portfolio description. The line is
+    ///     <c>Embedded files: N (A attachment annotations, B in the name tree, C associated), portfolio yes|no</c>,
+    ///     where a place with no file is left out (a file reached from several places counts in each), with
+    ///     <c>, incomplete</c> added when a limit cut the reading short.
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteEmbeddedFiles(Context context, PdfDocument document)
+    {
+        try
+        {
+            var files = document.EmbeddedFiles;
+            if (files.Count == 0 && files.Portfolio is null)
+            {
+                return;
+            }
+
+            var places = new List<string>();
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.Annotation)), "attachment annotation", "attachment annotations");
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.NameTree)), "in the name tree", "in the name tree");
+            AddPlace(places, files.Count(file => file.Source.HasFlag(PdfEmbeddedFileSource.Associated)), "associated", "associated");
+            var detail = places.Count == 0 ? string.Empty : $" ({string.Join(", ", places)})";
+            var incomplete = files.IsTruncated ? ", incomplete" : string.Empty;
+            context.WriteLine($"Embedded files: {files.Count}{detail}, portfolio {(files.Portfolio is null ? "no" : "yes")}{incomplete}");
+        }
+        catch (PdfException)
+        {
+            // The summary is informational; attachments that cannot be read do not fail the command
+        }
+    }
+
+    /// <summary>
+    ///     Adds the count of one place to the list of places when it is not zero.
+    /// </summary>
+    /// <param name="places">The list of places.</param>
+    /// <param name="count">The number of files in the place.</param>
+    /// <param name="singular">The text for one file.</param>
+    /// <param name="plural">The text for another number of files.</param>
+    private static void AddPlace(List<string> places, int count, string singular, string plural)
+    {
+        if (count > 0)
+        {
+            places.Add(string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? singular : plural)}"));
+        }
+    }
+
+    /// <summary>
+    ///     Writes the PDF/A and PDF/UA identification declared in the document's XMP metadata.
+    /// </summary>
+    /// <remarks>
+    ///     Nothing is written for a part that is not declared. The lines are <c>PDF/A: PDF/A-2b</c> and
+    ///     <c>PDF/UA: PDF/UA-1</c>. The command reports what the file claims; it does not validate the claim (use the
+    ///     <c>check-ua</c> command for accessibility checks).
+    /// </remarks>
+    /// <param name="context">The context for output.</param>
+    /// <param name="document">The document.</param>
+    private static void WriteConformance(Context context, PdfDocument document)
+    {
+        var xmp = document.GetXmpInfo();
+        if (xmp?.PdfA is { } pdfA)
+        {
+            context.WriteLine($"PDF/A: {Printable(pdfA.ToString())}");
+        }
+
+        if (xmp?.PdfUaPart is { } part)
+        {
+            context.WriteLine(string.Create(CultureInfo.InvariantCulture, $"PDF/UA: PDF/UA-{part}"));
+        }
     }
 
     /// <summary>
