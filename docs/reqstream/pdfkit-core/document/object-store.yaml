@@ -169,14 +169,19 @@ sections:
               - id: PdfKitCore-ObjectStore-ObjectFallback
                 title: >-
                   The ObjectStore unit shall load an object whose cross-reference entry points at the wrong offset
-                  from where a scan of the file finds it, record that the document was repaired, and report an object
-                  that cannot be parsed anywhere as malformed input.
+                  from where a scan of the file finds it, record that the document was repaired, report an object
+                  that cannot be parsed anywhere as malformed input, and, when such a fallback was needed while the
+                  store was opened, prefer the table of the scan over the file's own when a later trailer for the same
+                  root has no Encrypt entry while the file's trailer has one.
                 justification: |
                   Files edited by faulty tools often have a few wrong offsets while the rest of the table is correct;
-                  recovering the single object is cheaper and more faithful than rebuilding the whole table.
+                  recovering the single object is cheaper and more faithful than rebuilding the whole table. A stale
+                  Encrypt entry in the table's trailer must not turn plain data into garbage when a later trailer
+                  shows the file is not encrypted.
                 tests:
                   - ObjectStore_GetObject_WrongOffset_FallsBackToScan
                   - ObjectStore_GetObject_DamagedObject_ThrowsPdfFormatException
+                  - ObjectStore_Open_WrongOffsetsAndLaterTrailerWithoutEncrypt_UsesScanWithoutEncryption
 
               - id: PdfKitCore-ObjectStore-Decryption
                 title: >-

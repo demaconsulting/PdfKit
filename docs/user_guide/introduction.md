@@ -736,6 +736,9 @@ The kinds, all in `PdfExtractionIssueKind` (which is not exhaustive: handle kind
   `ValidatePages`. Typed members: `PageIndex` and `ObjectId`; context `entry`.
 - `ReplacedObject`: a repaired file defines an object more than once, and the later definition replaces the earlier.
   Typed members: `ObjectId`; context `earlierOffset` and `laterOffset`; `Count` on the summary issue.
+- `ConflictingTrailers`: the trailers of a repaired file that name the same root disagree on `/Encrypt` (for example a
+  later trailer without it after a table whose trailer has it); the trailer that decides is the newest one naming the
+  root, so the document is read as plain or encrypted accordingly. Context `encrypt` is `applied` or `ignored`.
 - `IssueLimitReached`: the issues of a kind were capped (100 for the page tree, 1000 for page content). Typed members:
   `LimitName` `PageTreeIssues` or `PageContentIssues`.
 
@@ -952,6 +955,7 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `EmbeddedFileDefect` | A defect of the embedded files, reported in `PdfEmbeddedFiles.Issues` |
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
+| `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
 | `Other` | Anything not covered above |
 
 `PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong

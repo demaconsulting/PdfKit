@@ -305,6 +305,35 @@ internal sealed class ObjectStore : IPdfObjectResolver
     public bool IsRepaired => _table.IsRepaired || _usedFallback;
 
     /// <summary>
+    ///     Gets the table of the scan made for the per-object fallback when it shows that the file's own trailer
+    ///     applies an encryption that the trailer deciding for the same root does not.
+    /// </summary>
+    /// <remarks>
+    ///     A file whose cross-reference table reads but gives wrong offsets is repaired object by object, and the
+    ///     trailer of that table (with its <c>/Encrypt</c>) stays in force, although a later trailer for the same
+    ///     root may have dropped the encryption, which would decrypt plain data into garbage. Only a fallback that
+    ///     has already been used, as the catalog and the encryption dictionary are loaded, is noticed here: the
+    ///     scan exists then at no extra cost.
+    /// </remarks>
+    /// <returns>The scanned table, or <see langword="null"/> when the table of the file stays in use.</returns>
+    private CrossReferenceTable? GetScanWithoutEncryption() =>
+        IsEncrypted &&
+        _usedFallback &&
+        _scan is not null &&
+        !_scan.Trailer.ContainsKey(PdfName.Encrypt) &&
+        _scan.Trailer.Get(PdfName.Root) is PdfReference scanRoot &&
+        Trailer.Get(PdfName.Root) is PdfReference root &&
+        scanRoot.Id == root.Id
+            ? _scan
+            : null;
+
+    /// <summary>
+    ///     Gets a value indicating whether the repair scan found trailers for the same root that disagree on
+    ///     <c>/Encrypt</c>; the trailer that decided is reported by <see cref="IsEncrypted"/>.
+    /// </summary>
+    internal bool HasConflictingEncrypt => _table.HasConflictingEncrypt;
+
+    /// <summary>
     ///     Gets the notes the repair scan made about tolerated damage, such as an object defined more than once
     ///     (the later definition replaces the earlier one); empty when the table was read from the file.
     /// </summary>
@@ -420,7 +449,12 @@ internal sealed class ObjectStore : IPdfObjectResolver
                 var store = new ObjectStore(data, table, password, maxObjectStreamCacheBytes, decodes, maxParsedValues);
                 if (store.TryFindCatalog())
                 {
-                    return store;
+                    // Per-object repair was needed while opening: a scan may show that the file's trailer names an
+                    // encryption that a later trailer for the same root does not
+                    var plain = store.GetScanWithoutEncryption() is { } scan
+                        ? new ObjectStore(data, scan, password, maxObjectStreamCacheBytes, decodes, maxParsedValues)
+                        : null;
+                    return plain is not null && plain.TryFindCatalog() ? plain : store;
                 }
             }
             catch (PdfFormatException)

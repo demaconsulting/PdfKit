@@ -36,7 +36,8 @@ Exposed: `Trailer`, `Catalog`, `Sections`, `IsEncrypted`, `Encryption` (the hand
 not encrypted), `IsRepaired` (the table was rebuilt or the fallback was
 used), `CachedObjectStreamBytes`, `DecodedObjectStreamBytes`, and `ParsedValues` (the units charged to the value
 budget). `RepairNotes` (internal) forwards the notes of the repair scan, such as an object defined more than once, and
-`RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes;
+`RepairReplacements` and `UnrecordedReplacements` (internal) forward the structured form of the replacement notes, and
+`HasConflictingEncrypt` (internal) forwards the repair scan's finding that trailers for one root disagree on `/Encrypt`;
 `PdfDocument.Issues` reports them as issues.
 
 Limits:
@@ -88,7 +89,12 @@ a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory
 
 1. Read the table with `CrossReferenceReader.Read`; any `PdfException` or unexpected exception means no table.
 2. With a table, construct the store and look for the catalog: the trailer's `/Root` must resolve to a dictionary.
-   A `PdfFormatException` while doing so, or no catalog, abandons the table.
+   A `PdfFormatException` while doing so, or no catalog, abandons the table. When the store is encrypted, the
+   per-object fallback was used while it was opened (so the scan table exists), and the scan's trailer names the same
+   `/Root` but has no `/Encrypt` (a later trailer without it decided), a second store is constructed from the scan
+   table instead, so that plain data is not decrypted into garbage; the scan reports the disagreement as
+   `HasConflictingEncrypt`. A fallback first needed after opening is not noticed: the scan is not made for every
+   encrypted document.
 3. Otherwise construct the store from `CrossReferenceRepair.Scan` and look for the catalog again; without one, throw
    `PdfFormatException`.
 

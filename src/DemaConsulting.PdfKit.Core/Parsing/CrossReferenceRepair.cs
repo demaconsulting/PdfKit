@@ -9,7 +9,7 @@ namespace DemaConsulting.PdfKit.Parsing;
 ///     <para>
 ///         Repair is the fallback when <see cref="CrossReferenceReader"/> fails: the <c>startxref</c> offset is
 ///         missing or wrong, a table is damaged, or (for a single object) an entry does not point at the expected
-///         header. <see cref="Scan"/> walks the file once from start to end, parsing every <c>n g obj</c> header
+///         header. <see cref="Scan(ReadOnlyMemory{byte})"/> walks the file once from start to end, parsing every <c>n g obj</c> header
 ///         it finds and skipping over each parsed object, so markers inside strings and stream data are not
 ///         mistaken for objects. Between objects the scan reads the file as tokens: comments, names, and
 ///         balanced strings are skipped whole, and a header must begin at a token of its own and is read
@@ -53,6 +53,16 @@ internal static class CrossReferenceRepair
     private const int MaxGapStringBytes = 4096;
 
     /// <summary>
+    ///     The number of bytes of failed string look-ahead a scan may spend regardless of the file size: 1 MiB.
+    /// </summary>
+    private const long MinLookaheadBudget = 1024 * 1024;
+
+    /// <summary>
+    ///     The number of bytes of failed string look-ahead a scan may spend for each byte of the file: 2.
+    /// </summary>
+    private const int LookaheadBudgetPerByte = 2;
+
+    /// <summary>
     ///     The maximum number of replaced-object repair notes kept before the rest are summarized: 100.
     /// </summary>
     private const int MaxRepairNotes = 100;
@@ -93,21 +103,47 @@ internal static class CrossReferenceRepair
     ///     A repaired table with the direct objects, the merged trailer, no sections, and the object streams found.
     /// </returns>
     /// <exception cref="PdfFormatException">Thrown when the file contains no object at all.</exception>
-    public static CrossReferenceTable Scan(ReadOnlyMemory<byte> data)
+    public static CrossReferenceTable Scan(ReadOnlyMemory<byte> data) => Scan(data, out _);
+
+    /// <summary>
+    ///     Scans a file for objects and trailers as <see cref="Scan(ReadOnlyMemory{byte})"/> does, and reports the
+    ///     bytes read by string look-aheads that did not find a string.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         An opening parenthesis whose partner is not found within <see cref="MaxGapStringBytes"/> bytes is
+    ///         read as a plain byte, but finding that out costs a look-ahead of up to that many bytes, and a run of
+    ///         such parentheses (<c>((((…</c> or <c>(a(a(a…</c>) would multiply the cost by the length of the run.
+    ///         The bytes of look-aheads that fail are therefore charged to a budget of
+    ///         <see cref="MinLookaheadBudget"/> plus <see cref="LookaheadBudgetPerByte"/> bytes per byte of the
+    ///         file; once it is spent, a parenthesis is a plain byte at once. A string that closes costs nothing
+    ///         against the budget, because its bytes are skipped. The scan work is thus bounded by a constant
+    ///         multiple of the file size.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The complete file data.</param>
+    /// <param name="failedLookaheadBytes">Receives the bytes read by look-aheads that did not find a string.</param>
+    /// <returns>The repaired table.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the file contains no object at all.</exception>
+    internal static CrossReferenceTable Scan(ReadOnlyMemory<byte> data, out long failedLookaheadBytes)
     {
-        var state = new ScanState();
+        var state = new ScanState
+        {
+            LookaheadBudget = MinLookaheadBudget + ((long)data.Length * LookaheadBudgetPerByte),
+        };
         var position = 0;
         while (position < data.Length)
         {
             position = ScanGap(data, position, state);
         }
 
+        failedLookaheadBytes = state.FailedLookaheadBytes;
         if (state.Entries.Count == 0)
         {
             throw new PdfFormatException("The file contains no objects.");
         }
 
-        var trailer = BuildTrailer(state);
+        var trailer = BuildTrailer(state, out var encryptConflict);
         var catalogIds = state.Catalogs.Select(number => new PdfObjectId(number, state.Entries[number].Generation)).ToList();
         return new CrossReferenceTable(
             state.Entries,
@@ -115,11 +151,15 @@ internal static class CrossReferenceRepair
             [],
             state.ObjectStreams,
             catalogIds: catalogIds,
-            repair: new CrossReferenceTable.RepairDetails(state.GetNotes(), state.GetReplacements(), state.UnrecordedReplacements));
+            repair: new CrossReferenceTable.RepairDetails(
+                state.GetNotes(),
+                state.GetReplacements(),
+                state.UnrecordedReplacements,
+                encryptConflict));
     }
 
     /// <summary>
-    ///     Adds the objects inside the object streams found by <see cref="Scan"/>.
+    ///     Adds the objects inside the object streams found by <see cref="Scan(ReadOnlyMemory{byte})"/>.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -137,7 +177,7 @@ internal static class CrossReferenceRepair
     ///         last catalog found in the object streams becomes the root.
     ///     </para>
     /// </remarks>
-    /// <param name="table">The table produced by <see cref="Scan"/>; must not be null.</param>
+    /// <param name="table">The table produced by <see cref="Scan(ReadOnlyMemory{byte})"/>; must not be null.</param>
     /// <param name="openObjectStream">Opens the object stream with a given identity, or returns <see langword="null"/>.</param>
     /// <returns>A new repaired table that also locates the compressed objects.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
@@ -174,7 +214,11 @@ internal static class CrossReferenceRepair
             [],
             table.ObjectStreamIds,
             catalogIds: table.CatalogIds,
-            repair: new CrossReferenceTable.RepairDetails(table.RepairNotes, table.RepairReplacements, table.UnrecordedReplacements));
+            repair: new CrossReferenceTable.RepairDetails(
+                table.RepairNotes,
+                table.RepairReplacements,
+                table.UnrecordedReplacements,
+                table.HasConflictingEncrypt));
     }
 
     /// <summary>
@@ -208,7 +252,7 @@ internal static class CrossReferenceRepair
     ///     Chooses the trailer for the repaired table, replacing the root with the last compressed catalog when the
     ///     current root is not a verified catalog.
     /// </summary>
-    /// <param name="table">The table produced by <see cref="Scan"/>.</param>
+    /// <param name="table">The table produced by <see cref="Scan(ReadOnlyMemory{byte})"/>.</param>
     /// <param name="entries">The entries including the compressed objects.</param>
     /// <param name="opened">The identities of the object streams that could be opened, in file order.</param>
     /// <param name="openObjectStream">Opens the object stream with a given identity, or returns <see langword="null"/>.</param>
@@ -285,7 +329,7 @@ internal static class CrossReferenceRepair
             case (byte)'/':
                 return SkipRegular(span, position + 1);
             case (byte)'(':
-                return SkipLiteralString(span, position);
+                return SkipLiteralString(span, position, state);
             case (byte)'<':
                 return position + 1 < span.Length && span[position + 1] == (byte)'<'
                     ? position + 2
@@ -393,12 +437,21 @@ internal static class CrossReferenceRepair
     ///     bounded, and a string holding a control byte other than tab, line feed, form feed, or carriage return is
     ///     not text: stray noise (an opening parenthesis whose partner is missing, lies beyond the bound, or is
     ///     separated from it by binary bytes) is treated as a plain byte, so the objects after it stay visible.
+    ///     The bytes read by a look-ahead that fails are charged to the scan's budget (see
+    ///     <see cref="Scan(ReadOnlyMemory{byte}, out long)"/>), so that a long run of unclosed parentheses costs time
+    ///     linear in the file size.
     /// </remarks>
     /// <param name="span">The data.</param>
     /// <param name="start">The position of the opening parenthesis.</param>
+    /// <param name="state">The scan state holding the look-ahead budget.</param>
     /// <returns>The position after the closing parenthesis, or after the opening one when the string does not close.</returns>
-    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start)
+    private static int SkipLiteralString(ReadOnlySpan<byte> span, int start, ScanState state)
     {
+        if (state.LookaheadBudget <= 0)
+        {
+            return start + 1;
+        }
+
         var limit = (int)Math.Min(span.Length, (long)start + MaxGapStringBytes);
         var depth = 0;
         var i = start;
@@ -423,6 +476,7 @@ internal static class CrossReferenceRepair
             }
         }
 
+        state.ChargeLookahead(i - start);
         return start + 1;
     }
 
@@ -579,17 +633,22 @@ internal static class CrossReferenceRepair
     ///     Builds the repaired trailer from the scanned trailers and catalogs.
     /// </summary>
     /// <remarks>
-    ///     The root is chosen, and the anchor trailer determined, as documented on <see cref="Scan"/>; the anchor
-    ///     decides where <c>/Encrypt</c>, <c>/ID</c>, and <c>/Info</c> come from.
+    ///     The root is chosen, and the anchor trailer determined, as documented on <see cref="Scan(ReadOnlyMemory{byte})"/>;
+    ///     the anchor decides where <c>/Encrypt</c>, <c>/ID</c>, and <c>/Info</c> come from.
     /// </remarks>
     /// <param name="state">The scan state.</param>
+    /// <param name="encryptConflict">
+    ///     Receives <see langword="true"/> when another trailer naming the same root disagrees with the anchor on
+    ///     <c>/Encrypt</c>.
+    /// </param>
     /// <returns>A new trailer dictionary.</returns>
-    private static PdfDictionary BuildTrailer(ScanState state)
+    private static PdfDictionary BuildTrailer(ScanState state, out bool encryptConflict)
     {
         // Choose the root as documented on Scan, remembering the trailer that supplied it
         var newestFirst = Enumerable.Reverse(state.Trailers).ToList();
         var (root, anchor) = ChooseRoot(state, newestFirst);
         anchor ??= newestFirst.FirstOrDefault();
+        encryptConflict = HasEncryptConflict(newestFirst, anchor, root);
 
         var result = new PdfDictionary();
         if (root is not null)
@@ -664,6 +723,43 @@ internal static class CrossReferenceRepair
 
         return (null, null);
     }
+
+    /// <summary>
+    ///     Determines whether another trailer that names the same root disagrees with the anchor trailer on
+    ///     <c>/Encrypt</c>: it has one and the anchor has none, the reverse, or both name different objects.
+    /// </summary>
+    /// <param name="newestFirst">The trailers, newest first.</param>
+    /// <param name="anchor">The anchor trailer, or <see langword="null"/> when there is no trailer.</param>
+    /// <param name="root">The chosen root.</param>
+    /// <returns><see langword="true"/> when the trailers disagree.</returns>
+    private static bool HasEncryptConflict(List<PdfDictionary> newestFirst, PdfDictionary? anchor, PdfObject? root)
+    {
+        if (anchor is null || root is not PdfReference rootReference)
+        {
+            return false;
+        }
+
+        var encrypt = anchor.Get(PdfName.Encrypt);
+        return newestFirst.Any(trailer =>
+            !ReferenceEquals(trailer, anchor) &&
+            trailer.Get(PdfName.Root) is PdfReference other &&
+            other.Id == rootReference.Id &&
+            !SameEncrypt(encrypt, trailer.Get(PdfName.Encrypt)));
+    }
+
+    /// <summary>
+    ///     Determines whether two <c>/Encrypt</c> values (each possibly absent) amount to the same setting.
+    /// </summary>
+    /// <param name="left">The first value, or <see langword="null"/>.</param>
+    /// <param name="right">The second value, or <see langword="null"/>.</param>
+    /// <returns>
+    ///     <see langword="true"/> when both are absent, or both are present and, if both are references, name the
+    ///     same object.
+    /// </returns>
+    private static bool SameEncrypt(PdfObject? left, PdfObject? right) =>
+        left is null || right is null
+            ? left is null && right is null
+            : left is not PdfReference a || right is not PdfReference b || a.Id == b.Id;
 
     /// <summary>
     ///     Gets the value of a key from the newest trailer that has it.
@@ -776,7 +872,7 @@ internal static class CrossReferenceRepair
     ///     The facts collected while scanning a file.
     /// </summary>
     /// <remarks>
-    ///     Owned by a single <see cref="Scan"/> call; not shared between threads.
+    ///     Owned by a single <see cref="Scan(ReadOnlyMemory{byte})"/> call; not shared between threads.
     /// </remarks>
     private sealed class ScanState
     {
@@ -795,6 +891,26 @@ internal static class CrossReferenceRepair
         ///     The number of replacements seen, including those beyond the note cap.
         /// </summary>
         private int _replacements;
+
+        /// <summary>
+        ///     Gets or sets the bytes of failed string look-ahead that may still be spent.
+        /// </summary>
+        public long LookaheadBudget { get; set; }
+
+        /// <summary>
+        ///     Gets the bytes read so far by string look-aheads that did not find a string.
+        /// </summary>
+        public long FailedLookaheadBytes { get; private set; }
+
+        /// <summary>
+        ///     Charges the bytes read by a failed string look-ahead to the budget.
+        /// </summary>
+        /// <param name="bytes">The number of bytes read.</param>
+        public void ChargeLookahead(long bytes)
+        {
+            LookaheadBudget -= bytes;
+            FailedLookaheadBytes += bytes;
+        }
 
         /// <summary>
         ///     Gets the newest location of each object number.

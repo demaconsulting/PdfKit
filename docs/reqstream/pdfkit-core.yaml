@@ -214,8 +214,10 @@ sections:
         title: >-
           The library shall open files whose cross-reference data is missing, damaged, or wrong by scanning the file
           for objects, and shall report that the document was repaired; a repaired plain file shall never be
-          decrypted with the encryption settings of an older trailer, and decoy object text shall not replace
-          genuine objects.
+          decrypted with the encryption settings of an older trailer (nor a file whose cross-reference table reads
+          but gives wrong offsets with the settings of a stale trailer), decoy object text shall not replace
+          genuine objects, a stream whose length cannot be used shall keep a false endstream and decoy object inside
+          its data, and a long run of unclosed parentheses shall not make opening the file slow.
         tags: [system]
         justification: |
           Damaged and truncated files are common and other readers recover them; the application may warn that a
@@ -227,6 +229,9 @@ sections:
         tests:
           - PdfKitCore_Repair_DamagedFiles_OpensAsRepaired
           - PdfKitCore_Repair_OlderTrailerEncrypt_ReadsPlainContent
+          - PdfKitCore_Repair_WrongOffsetsAndLaterTrailerWithoutEncrypt_ReadsPlainContent
+          - PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent
+          - PdfKitCore_Repair_LongUnterminatedStringRun_OpensWithPage
           - PdfKitCore_Repair_DecoyObjectText_KeepsPageContent
 
       - id: PdfKitCore-StreamDecoding

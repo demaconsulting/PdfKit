@@ -497,6 +497,47 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that a false <c>endstream</c> followed by a decoy object inside the payload does not end a stream
+    ///     whose length cannot be used, whether it is indirect or direct.
+    /// </summary>
+    /// <param name="length">The length entry text.</param>
+    [Theory]
+    [InlineData("/Length 6 0 R")]
+    [InlineData("/Length 9999")]
+    public void ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyObject_TakesEndstreamBeforeEndobj(string length)
+    {
+        // Arrange: a payload with a false endstream and a decoy object definition, then the real endstream
+        const string data = "X\nendstream\n3 0 obj\n<< /Bogus (decoy) >>\nendobj\nY";
+        var parser = CreateParser($"4 0 obj\n<< {length} >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");
+
+        // Act: parse the object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the whole payload, flagged as repaired, and the next object is untouched
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.True(parsed.IsStreamLengthRepaired);
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that a stream whose own <c>endobj</c> is missing keeps its first <c>endstream</c> when a plain
+    ///     object, not a stream, follows and no <c>endstream</c> is followed by <c>endobj</c>.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainObject_KeepsFirstEndstream()
+    {
+        // Arrange: no usable length, no endobj, and a plain object after the stream
+        var parser = CreateParser("4 0 obj\n<< /Length 1 >>\nstream\nfirst\nendstream\n5 0 obj\n(x)\nendobj\n");
+
+        // Act: parse the first object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: only the first stream's data, and the next header is next
+        Assert.Equal("first", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
     ///     Proves that an indirect length that cannot be resolved falls back to searching for endstream.
     /// </summary>
     [Fact]

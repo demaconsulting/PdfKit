@@ -1992,6 +1992,35 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that trailers naming the same root but disagreeing on <c>/Encrypt</c> are reported, with the
+    ///     setting of the deciding trailer.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers()
+    {
+        // Arrange: no cross-reference data; the first trailer names /Encrypt and the newest does not
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20> " +
+            "/U <b9317c04dee95da5dad9f8e94606bdb3bc98edca8855406d46702300303a3cee> /P -4 >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R >>\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+        using var document = PdfDocument.Open(data);
+
+        // Act: read the issues
+        var issues = document.Issues;
+
+        // Assert: one warning that says the encryption setting was ignored
+        var issue = Assert.Single(issues);
+        Assert.Equal(PdfExtractionIssueKind.ConflictingTrailers, issue.Kind);
+        Assert.Equal(PdfExtractionIssueSeverity.Warning, issue.Severity);
+        Assert.Equal("ignored", issue.Context["encrypt"]);
+        Assert.False(document.IsEncrypted);
+    }
+
+    /// <summary>
     ///     Proves that replacements beyond the number recorded individually are summarized with a count.
     /// </summary>
     [Fact]
@@ -2284,6 +2313,7 @@ public class PdfDocumentTests
         Assert.Equal(13, (int)PdfExtractionIssueKind.InvalidPageContents);
         Assert.Equal(14, (int)PdfExtractionIssueKind.ReplacedObject);
         Assert.Equal(15, (int)PdfExtractionIssueKind.PageAccessFailure);
+        Assert.Equal(23, (int)PdfExtractionIssueKind.ConflictingTrailers);
     }
 
     /// <summary>

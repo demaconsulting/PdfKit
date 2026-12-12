@@ -91,6 +91,10 @@ supplies the root, are carried together. This scenario is tested by
 a missing root, the older trailer that supplies the root also supplies `/Encrypt` and `/ID`. This scenario is tested by
 `CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer`.
 
+**CrossReferenceRepair_Scan_TrailersDisagreeOnEncrypt_FlagsConflict** (error path): two trailers naming the same root,
+one with `/Encrypt` and one without, set `HasConflictingEncrypt` on the table, and two trailers with the same
+`/Encrypt` do not. This scenario is tested by `CrossReferenceRepair_Scan_TrailersDisagreeOnEncrypt_FlagsConflict`.
+
 **CrossReferenceRepair_Scan_StreamNoiseFixture_LocatesObjects** (error path): a stream of bytes that are not valid
 tokens does not stop the scan. This scenario is tested by `CrossReferenceRepair_Scan_StreamNoiseFixture_LocatesObjects`.
 
@@ -139,3 +143,14 @@ reported. This scenario is tested by `CrossReferenceRepair_Scan_NoObjects_Throws
 **CrossReferenceRepair_Scan_RandomNoiseAroundObjects_LocatesObjects** (error path): 256 KiB of seeded random bytes
 around two objects are scanned to the end within a timeout, and both objects are found. This scenario is tested by
 `CrossReferenceRepair_Scan_RandomNoiseAroundObjects_LocatesObjects`.
+
+**CrossReferenceRepair_Scan_LongUnterminatedStringRun_LookaheadIsLinear** (boundary): the four objects of the issue
+followed by 200,000 `(` and by 200,000 `(a` pairs, with no cross-reference data, are scanned with at most three bytes
+of failed string look-ahead per byte of the file plus 2 MiB (the unbounded look-ahead costs about 4,096 bytes per
+opener, 800 MB in all), and all four objects are found. The test checks the work counted by the internal
+`Scan(data, out failedLookaheadBytes)` overload rather than the time. This scenario is tested by
+`CrossReferenceRepair_Scan_LongUnterminatedStringRun_LookaheadIsLinear`.
+
+**CrossReferenceRepair_Scan_ManyClosedStrings_NoFailedLookahead**: 50,000 balanced strings after the objects are skipped
+with no failed look-ahead, and the trailer's root is kept. This scenario is tested by
+`CrossReferenceRepair_Scan_ManyClosedStrings_NoFailedLookahead`.

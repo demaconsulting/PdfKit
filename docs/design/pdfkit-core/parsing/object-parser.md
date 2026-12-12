@@ -62,13 +62,17 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
   4. Use `/Length` when it is a non-negative integer, read directly or through the resolver, and the data it gives
      ends just before `endstream`; whitespace and `%` comments may lie between the data and the keyword.
   5. Otherwise the data ends at the `endstream` keyword chosen by the search below, less one end-of-line marker. An
-     unresolvable reference, a missing object, or a cycle all fall back this way. The search takes the first
-     `endstream` that starts a token (the byte before it is whitespace, a delimiter, or the start of the data, so
-     the tail of a longer word is not taken) and is followed (after whitespace and comments, within 4,096 bytes) by
-     `endobj`; failing that, by the end of the data, `xref`, `trailer`, `startxref`, or an `n g obj` header (so a
-     stream whose own `endobj` is missing does not swallow the next object); failing that, the first such candidate
-     glued to the data (a malformed stream with no end-of-line before the keyword); failing that, the first
-     `endstream`.
+     unresolvable reference, a missing object, a cycle, and a direct length that does not end at `endstream` all fall
+     back this way, by the same rule. The search takes the first `endstream` that starts a token (the byte before it
+     is whitespace, a delimiter, or the start of the data, so the tail of a longer word is not taken) and is followed
+     (after whitespace and comments, within 4,096 bytes) by `endobj` or the end of the data. An earlier `endstream`
+     followed by `xref`, `trailer`, `startxref`, or an `n g obj` header is preferred only when a `stream` keyword
+     stands between it and the chosen one, which means that the next object has a stream of its own and the earlier
+     stream lacks its `endobj`; otherwise the header after the earlier `endstream` is object text inside the data and
+     does not start an object. When no `endstream` is followed by `endobj`, the first one followed by those other
+     ends is taken (so a stream whose own `endobj` is missing does not swallow the next object); failing that, the
+     first such candidate glued to the data (a malformed stream with no end-of-line before the keyword); failing
+     that, the first `endstream`.
   6. Consume `endobj` when present.
 - *Postconditions*: stream data is a slice of the lexer memory; nothing is decrypted.
 
@@ -90,9 +94,10 @@ failures other than `PdfFormatException` propagate. A `PdfFormatException` from 
 caught and the `endstream` search runs after the handler has finished.
 
 The search for `endstream` prefers a keyword that ends the object (see step 5), so stream data that happens to contain
-the keyword is kept whole when its length is also wrong. The residual ambiguity (the data itself contains `endstream`
-directly followed by `endobj`, `xref`, `trailer`, `startxref`, or an object header) is inherent in PDF, and other
-readers share it. Each candidate is judged by a bounded look-ahead, so the search stays linear.
+the keyword, even followed by text that looks like an object, is kept whole when its length is also wrong. The residual
+ambiguity (the data itself contains `endstream` directly followed by `endobj`, or by an object header and later a
+`stream` keyword) is inherent in PDF, and other readers share it. Each candidate
+is judged by a bounded look-ahead, so the search stays linear.
 
 #### Dependencies
 

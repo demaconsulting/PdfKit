@@ -239,6 +239,37 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that when a readable but wrong cross-reference table needs per-object repair while the store is
+    ///     opened, a later trailer for the same root without <c>/Encrypt</c> is preferred over the table's trailer.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_WrongOffsetsAndLaterTrailerWithoutEncrypt_UsesScanWithoutEncryption()
+    {
+        // Arrange: the issue's file: the table's trailer names /Encrypt, a bare trailer for the same root follows
+        const string objects =
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n" +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <2055C756C72E1AD702608E8196ACAD447AD32D17CFF583235F6DD15FED7DAB67> " +
+            "/U <ADDF9B12364980BC9F7B53B24C9C804C6078666D88B05B9F78C94907DCF0AEBD> /P -3904 >>\nendobj\n";
+        var data = PdfTestFileBuilder.Latin1(
+            objects +
+            "xref\n0 6\n0000000000 65535 f \n0000000058 00000 n \n0000000058 00000 n \n0000000058 00000 n \n" +
+            "0000000058 00000 n \n0000000058 00000 n \n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>] >>\n" +
+            $"startxref\n{objects.Length}\n%%EOF\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+        // Act: open the store
+        var store = ObjectStore.Open(data, null);
+
+        // Assert: repaired and plain, with the disagreement recorded
+        Assert.True(store.IsRepaired);
+        Assert.False(store.IsEncrypted);
+        Assert.True(store.HasConflictingEncrypt);
+        Assert.False(store.Trailer.ContainsKey(PdfName.Encrypt));
+    }
+
+    /// <summary>
     ///     Proves that an object that cannot be parsed at its entry or anywhere else is reported.
     /// </summary>
     [Fact]

@@ -394,6 +394,102 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a file whose cross-reference table is readable but wrong, and whose later bare trailer names
+    ///     the same root without <c>/Encrypt</c>, is read as plain and reports the disagreement (the verbatim
+    ///     774-byte repro of the issue).
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Repair_WrongOffsetsAndLaterTrailerWithoutEncrypt_ReadsPlainContent()
+    {
+        // Arrange: a parseable xref whose offsets are wrong (only per-object repair applies), a trailer with
+        // /Encrypt, and a bare trailer after %%EOF
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+            "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            "5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <2055C756C72E1AD702608E8196ACAD447AD32D17CFF583235F6DD15FED7DAB67> " +
+            "/U <ADDF9B12364980BC9F7B53B24C9C804C6078666D88B05B9F78C94907DCF0AEBD> /P -3904 >>\nendobj\n" +
+            "xref\n0 6\n0000000000 65535 f \n0000000058 00000 n \n0000000058 00000 n \n0000000139 00000 n \n" +
+            "0000000202 00000 n \n0000000268 00000 n \n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R /ID [<C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF> <C0C1C2C3C4C5C6C7C8C9CACBCCCDCECF>] >>\n" +
+            "startxref\n466\n%%EOF\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: open the file and read the page content and the issues
+        using var document = PdfDocument.Open(data);
+        var issues = document.Issues;
+
+        // Assert: repaired and plain, the content intact, and one issue about the trailers
+        Assert.Equal(774, data.Length);
+        Assert.True(document.IsRepaired);
+        Assert.False(document.IsEncrypted);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Contains(issues, issue => issue.Kind == PdfExtractionIssueKind.ConflictingTrailers);
+    }
+
+    /// <summary>
+    ///     Proves that a stream whose length cannot be used is delimited by the first <c>endstream</c> followed by
+    ///     <c>endobj</c>, so a decoy object inside the payload does not replace the page (the verbatim 396-byte
+    ///     repro of the issue).
+    /// </summary>
+    /// <param name="length">The <c>/Length</c> entry of the stream: an indirect and a direct unusable length.</param>
+    [Theory]
+    [InlineData("6 0 R")]
+    [InlineData("9999")]
+    public void PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent(string length)
+    {
+        // Arrange: object 4 holds a false endstream, a decoy page definition, and the real endstream
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>\nendobj\n" +
+            $"4 0 obj\n<< /Length {length} >>\nstream\nX\nendstream\n3 0 obj\n<< /Bogus (decoy) >>\nendobj\nY\nendstream\nendobj\n" +
+            "5 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            "6 0 obj\n9999\nendobj\n" +
+            "%%EOF\n");
+
+        // Act: open the file and read the page content and the issues
+        using var document = PdfDocument.Open(data);
+
+        // Assert: one page with its content, and no replaced object
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+    }
+
+    /// <summary>
+    ///     Proves that a file with a long run of unclosed parentheses after its objects opens with its page (the
+    ///     repro of the issue, whose cost was proportional to the run length times the look-ahead window).
+    /// </summary>
+    /// <param name="unit">The text repeated 200,000 times after the objects.</param>
+    [Theory]
+    [InlineData("(")]
+    [InlineData("(a")]
+    public void PdfKitCore_Repair_LongUnterminatedStringRun_OpensWithPage(string unit)
+    {
+        // Arrange: a valid head, a run of unclosed parentheses, and no xref
+        var head =
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>\nendobj\n" +
+            "4 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n";
+        var data = PdfTestFileBuilder.Latin1(head + string.Concat(Enumerable.Repeat(unit, 200_000)) + "\n%%EOF\n");
+
+        // Act: open the file and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: repaired, with the page and its content
+        Assert.True(document.IsRepaired);
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+    }
+
+    /// <summary>
     ///     Proves that decoy object text and a comment before <c>obj</c> do not lose the page content on repair.
     /// </summary>
     /// <param name="appended">The text added before the trailer.</param>

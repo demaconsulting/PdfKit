@@ -60,6 +60,7 @@ internal sealed class CrossReferenceTable
         RepairNotes = repair?.Notes ?? [];
         RepairReplacements = repair?.Replacements ?? [];
         UnrecordedReplacements = repair?.UnrecordedReplacements ?? 0;
+        HasConflictingEncrypt = repair?.EncryptConflict ?? false;
     }
 
     /// <summary>
@@ -68,10 +69,20 @@ internal sealed class CrossReferenceTable
     /// <param name="Notes">The notes, such as an object defined more than once.</param>
     /// <param name="Replacements">The structured form of the replacement notes (at most the notes' cap).</param>
     /// <param name="UnrecordedReplacements">The number of replacements beyond those in <paramref name="Replacements"/>.</param>
+    /// <param name="EncryptConflict">
+    ///     <see langword="true"/> when trailers naming the same root disagree on <c>/Encrypt</c>.
+    /// </param>
     public readonly record struct RepairDetails(
         IReadOnlyList<string> Notes,
         IReadOnlyList<RepairReplacement> Replacements,
-        int UnrecordedReplacements);
+        int UnrecordedReplacements,
+        bool EncryptConflict = false);
+
+    /// <summary>
+    ///     Gets a value indicating whether a repair scan found trailers that name the same root but disagree on
+    ///     <c>/Encrypt</c>; <see langword="false"/> for a table read from cross-reference sections.
+    /// </summary>
+    public bool HasConflictingEncrypt { get; }
 
     /// <summary>
     ///     Gets the notes a repair scan made about tolerated damage, such as an object defined more than once

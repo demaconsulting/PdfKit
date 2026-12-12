@@ -160,12 +160,13 @@ instances, and the positions reported by saves are already shaped for them.
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
   `IReadOnlyList<PdfExtractionIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfExtractionIssue>)`, and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
-  `InvalidPageContents`, `ReplacedObject`, and `PageAccessFailure`, and `LimitReached` with the limit names
-  `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
+  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
+  limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
 - *Role*: Provider, consumed by applications and by the extraction and tool layers.
 - *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
   branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run)
-  and one `ReplacedObject` issue per object a repaired file defines twice. A clean document has none.
+  one `ConflictingTrailers` issue when the trailers of a repaired file disagree on `/Encrypt`, and one `ReplacedObject`
+  issue per object a repaired file defines twice. A clean document has none.
 - *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
   issues, 100 recorded replacements) and a final issue says so.
 
