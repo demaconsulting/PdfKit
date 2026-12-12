@@ -52,7 +52,7 @@ internal static partial class LineGrouper
     /// <summary>
     ///     Groups words into lines.
     /// </summary>
-    /// <param name="words">The words of a page (normally from <see cref="WordGrouper.Group"/>); must not be null or hold null.</param>
+    /// <param name="words">The words of a page (normally from <see cref="WordGrouper.Group(IReadOnlyList{LayoutGlyph}, PdfWordOptions, CancellationToken)"/>); must not be null or hold null.</param>
     /// <param name="options">The line options; must not be null and must be valid.</param>
     /// <param name="cancellationToken">The token that cancels the grouping; polled before each row of words.</param>
     /// <returns>The lines, ordered by direction, then by baseline, then along the baseline, then by content index.</returns>

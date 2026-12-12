@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using DemaConsulting.PdfKit.Objects;
 
@@ -435,6 +436,8 @@ internal sealed class LayoutGlyph
     /// <param name="hiddenReasons">The reasons the glyph is hidden from a reader.</param>
     /// <param name="isMonospace">Whether the glyph's font is monospace.</param>
     /// <returns>The glyph.</returns>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "An internal factory that builds a glyph from the independent values of its frame box and font; the optional values keep tests and callers short, and a parameter object would only repeat the glyph's own properties.")]
     public static LayoutGlyph Create(
         string? text,
         TextFrame frame,

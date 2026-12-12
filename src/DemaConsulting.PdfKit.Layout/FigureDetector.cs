@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
@@ -52,6 +54,8 @@ internal static class FigureDetector
     /// <exception cref="ArgumentNullException">Thrown when an argument or an image is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a page dimension or an option is out of its documented range.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "An internal entry point whose parameters are the independent inputs of figure detection (images, glyphs, blocks, page size, artifact handling, options); a parameter object would only wrap them.")]
     public static IReadOnlyList<PdfLayoutFigure> Detect(
         IReadOnlyList<PdfPageImage> images,
         IReadOnlyList<LayoutGlyph> glyphs,
