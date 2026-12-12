@@ -723,7 +723,7 @@ public class PdfTextExtractorTests
 
     /// <summary>
     ///     Proves that a token cancelled from inside the run, by a device after a number of operations, ends a long run
-    ///     within the polling interval, without end-of-content events, and that a run that is not cancelled still completes.
+    ///     within the polling interval, with its end-of-content event, and that a run that is not cancelled still completes.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled()
@@ -738,17 +738,17 @@ public class PdfTextExtractorTests
         // Act: run the page with the token
         Assert.Throws<OperationCanceledException>(() => interpreter.Run(page, PdfMatrix.Identity, source.Token));
 
-        // Assert: the run went on after the cancellation for at most one polling interval of operations, and ended
-        // without its end-of-content event
+        // Assert: the run went on after the cancellation for at most one polling interval of operations, and the
+        // page's scope was ended before the cancellation left the run
         Assert.InRange(device.OperationCount, 100, 100 + PdfContentInterpreter.CancellationCheckInterval);
-        Assert.Equal(0, device.ContentEnded);
+        Assert.Equal(1, device.ContentEnded);
 
         // Act: run the same interpreter again without cancellation
         interpreter.Run(page, PdfMatrix.Identity, CancellationToken.None);
 
         // Assert: the interpreter was not left running, and the second run completed (its end-of-content event came)
         Assert.True(device.OperationCount > 50_000);
-        Assert.Equal(1, device.ContentEnded);
+        Assert.Equal(2, device.ContentEnded);
     }
 
     /// <summary>

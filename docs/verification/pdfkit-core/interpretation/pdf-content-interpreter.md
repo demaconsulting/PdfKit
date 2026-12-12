@@ -75,8 +75,9 @@ N/A - standard test environment; all inputs are created in memory.
   carry neither.
 - A cancelled token stops every run method with `OperationCanceledException`: before any event when it is cancelled
   before the call, and within `CancellationCheckInterval` (64) operations, glyphs, or array elements after it is
-  cancelled during the run, also inside nested forms and a long `TJ` array; the runs that were open are not ended, and
-  the interpreter is left idle and runs again normally.
+  cancelled during the run, also inside nested forms and a long `TJ` array; the runs that were open are ended,
+  innermost first, with the marked content and saved states each left open closed as for a requested stop, before the
+  exception leaves, and the interpreter is left idle and runs again normally.
 
 #### Test Scenarios
 
@@ -500,10 +501,26 @@ runs the content with a token that is not cancelled and shows its glyph. This sc
 
 **PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable** (boundary): four levels of forms, each
 drawing the next ten times (10,000 paths), run with a device that cancels the token after 100 operations throw
-`OperationCanceledException` after between 100 and 100 plus the polling interval of operations, with more content runs
-begun than ended (the open runs are not ended); a simple content run afterwards completes with its two operations and
+`OperationCanceledException` after between 100 and 100 plus the polling interval of operations, with as many content
+runs ended as begun (the open runs are ended); a simple content run afterwards completes with its two operations and
 its end-of-content event. This scenario is tested by
 `PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable`.
+
+**PdfContentInterpreter_Run_CancelledAfterPaths_EndsContentScope** (error path): the repro of the issue, 20,000
+filled rectangles run with a device that cancels the token at the 100th path, throws `OperationCanceledException` after
+between 100 and 100 plus the polling interval of paths, and the device was shown `begin Operations` and `end
+Operations`. This scenario is tested by `PdfContentInterpreter_Run_CancelledAfterPaths_EndsContentScope`.
+
+**PdfContentInterpreter_Run_CancelledInsideNestedForms_EndsEveryScopeInnermostFirst** (error path): a page that saves
+state and opens marked content and draws a form that does the same and draws a form of 20,000 rectangles, cancelled at
+the 100th path, shows the scopes begin Operations, Form, Form and then end Form, Form, Operations in that order, the two
+saved states restored, and the two marked content sequences ended; a complete run of the same content shows the same
+balanced scopes and all 20,000 paths. This scenario is tested by
+`PdfContentInterpreter_Run_CancelledInsideNestedForms_EndsEveryScopeInnermostFirst`.
+
+**PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope** (error path): a form run on its own that
+draws a form of 20,000 rectangles, cancelled at the 100th path, ends both form scopes, innermost first, before
+`RunForm` throws. This scenario is tested by `PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope`.
 
 **PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws** (boundary): a `TJ` array of 10,000 one-glyph strings run
 with a device that cancels the token after the tenth glyph throws `OperationCanceledException` after between 10 and 10

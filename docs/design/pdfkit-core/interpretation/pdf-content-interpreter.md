@@ -73,8 +73,9 @@ many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and
-`BeginMarkedContent` has its end event, even when the run stops at a run limit (but not when it is cancelled: the
-`OperationCanceledException` propagates before the end events of the open runs are delivered); the run counters only
+`BeginMarkedContent` has its end event, even when the run stops at a run limit or is cancelled (a cancelled run catches
+the `OperationCanceledException` in `RunFrame`, `RunNested`, and `RunRoot`, in turn from the innermost, closes what the
+frame left open as a stop does, raises `EndContent` with the state restored, and rethrows); the run counters only
 grow during a run and are reset when a run begins; at most one `OperationLimitReached` and one `IssueLimitReached` are
 reported per run.
 
@@ -115,28 +116,32 @@ then stores the token and clears the work counter. The token is polled again at 
 A single filter decode and a single font parse cannot be interrupted; the polls bound the work between them. A
 cancelled run throws `OperationCanceledException` (never an issue and never swallowed: the interpreter catches only
 `PdfException` failures, and `ObjectStore.IsUnexpectedFailure` does not match it). Events already delivered stay
-delivered, and the end-of-content events of the runs still open are not delivered. `EndRun` runs in a `finally` and
+delivered. Before the exception leaves the run it passes through `RunFrame`, `RunNested`, and `RunRoot`, each of which
+catches `OperationCanceledException` when the token of the run is cancelled, does what a requested stop does in the
+normal flow (`RunFrame` closes the marked content and the saved states its stream left open through `CloseFrame`,
+reporting each; `RunNested` and `RunRoot` restore the invoking state and report `EndContent`), and rethrows, so the end
+of every open run is delivered innermost first and the device's begin and end events stay paired. A token that is
+cancelled before the run starts delivers no event at all. `EndRun` runs in a `finally` and
 resets the token to `CancellationToken.None` and the running flag, so the interpreter can be used again afterwards.
 Tokens are thread-safe, but the interpreter is not (see *Error Handling*).
 
 **RunRoot / RunFrame / Step / Execute**: `RunRoot` sets the initial state (`Transform` = the initial transformation),
-reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` reports the parser's issues with their
-location on the content's first execution in the run, executes the operations until the end or the stop, ends marked
-content left open (reporting it unless the run stopped), and restores the frame's leftover saves one by one, innermost
-first, reporting each as a `RestoreState` event of cause `FrameEnd` (`RaiseStateEvent`). `Step` counts the
-operation with `TryCountOperation`, reports it to `Operation`, reports unknown operators outside compatibility sections,
-applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose used name operand is longer than
-`MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation` and `TryCountWork` (the elements
-of a dash array and the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`,
-`TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond
-`MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached`
-(naming the limit, and carrying it as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends
-every loop of the run, and returns false; once stopped, or when the
-device has asked to stop (`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns
-false without reporting. Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit
-it reports one `IssueLimitReached` (with the location of the first issue dropped, and `LimitName` `MaxIssues` with the
-limit as `LimitValue`) and drops the rest, except the stop
-of the run, which is always reported.
+reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` (through `ExecuteFrame` and `CloseFrame`)
+reports the parser's issues with their location on the content's first execution in the run, executes the operations
+until the end or the stop, ends marked content left open (reporting it unless the run stopped), and restores the frame's
+leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
+(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
+operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
+used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation`
+and `TryCountWork` (the elements of a dash array and the entries of inline image parameters when first read),
+`TryCountGlyph`, `TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit
+through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports
+`OperationLimitReached` (naming the limit, and carrying it as `LimitName` with the configured `LimitValue`), sets the
+stopped flag that ends every loop of the run, and returns false; once stopped, or when the device has asked to stop
+(`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns false without reporting.
+Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit it reports one
+`IssueLimitReached` (with the location of the first issue dropped, and `LimitName` `MaxIssues` with the limit as
+`LimitValue`) and drops the rest, except the stop of the run, which is always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
 could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with

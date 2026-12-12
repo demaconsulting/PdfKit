@@ -53,12 +53,12 @@ identity, the page's default user space (y up, crop box and rotation not applied
   image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and `IsClipEmpty` of the clip.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
   `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
-  `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document
-  (`ObjectDisposedException`), exceptions of the device, and `OperationCanceledException` when the token of the run is
-  cancelled (never an issue, and no end events are delivered for the runs still open); malformed and hostile content,
-  fonts included, is reported as issues. A token is thread-safe, the interpreter is not. Decoded fonts and the font
-  streams they read are cached per interpreter, or per `PdfInterpreterCache` when interpreters share one, so one
-  interpreter (or one cache) should run the pages of one document.
+  `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document (`ObjectDisposedException`),
+  exceptions of the device, and `OperationCanceledException` when the token of the run is cancelled (never an issue; the
+  runs still open are ended first, innermost first, as for a requested stop); malformed and hostile content, fonts
+  included, is reported as issues. A token is thread-safe, the interpreter is not. Decoded fonts and the font streams
+  they read are cached per interpreter, or per `PdfInterpreterCache` when interpreters share one, so one interpreter (or
+  one cache) should run the pages of one document.
 
 **PdfInterpreterCache**: the public cache of decoded fonts that interpreters share.
 

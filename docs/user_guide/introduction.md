@@ -1190,8 +1190,13 @@ cancelled during the call ends it with `OperationCanceledException` at the next 
 at the start of every run, form, and Type 3 glyph, every 64 counted operations (a `TJ` array counts each element, so a
 long array is covered), and before it loads a font; the structure reader polls every 256 nodes. A single stream decode
 or font parse cannot be interrupted, so cancellation takes effect after it. The exception is never converted into an
-issue or swallowed, no partial result is returned, and an interpreter that was cancelled can be run again. A device does
-not receive the end-of-content events of a cancelled run.
+issue or swallowed, no partial result is returned, and an interpreter that was cancelled can be run again. A device
+that pairs `BeginContent` and `EndContent` (and the marked-content and state events) sees them balanced: before the
+exception leaves `Run` or `RunForm`, the interpreter ends every content run that is open (the page, the forms and glyph
+procedures being drawn, nested ones included), innermost first, closing the marked content and the saved graphics
+states each left open exactly as it does when the device calls `RequestStop()`, so the device can unwind its scope
+state; only a token that is already cancelled when the call starts delivers no event at all. In 0.1.0-beta.2 and
+earlier the end-of-content events of a cancelled run were not delivered.
 
 Tokens are thread-safe, so any thread can cancel. The documents, interpreters, and extractors are not (see *Disposal and
 Thread Safety*): cancel from another thread, but do not use the document from two threads at once. The layout analysis

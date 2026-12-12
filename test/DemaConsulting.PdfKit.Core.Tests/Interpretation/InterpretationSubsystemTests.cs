@@ -253,8 +253,8 @@ public class InterpretationSubsystemTests
 
     /// <summary>
     ///     Proves that canceling a token from the device inside forms that draw forms ends the run within the polling
-    ///     interval, leaves the open content runs unended, and leaves the interpreter ready to run the same page to the
-    ///     end.
+    ///     interval, ends every open content run before the exception leaves, and leaves the interpreter ready to run
+    ///     the same page to the end.
     /// </summary>
     [Fact]
     public void InterpretationSubsystem_Cancellation_AcrossForms()
@@ -277,9 +277,10 @@ public class InterpretationSubsystemTests
         // Act: run the page with the token
         Assert.Throws<OperationCanceledException>(() => interpreter.Run(page, PdfMatrix.Identity, source.Token));
 
-        // Assert: the run ended soon after the cancellation, with the page and a form still open
+        // Assert: the run ended soon after the cancellation, with the page and the forms that were open all ended
         Assert.InRange(device.OperationCount, 50, 50 + PdfContentInterpreter.CancellationCheckInterval);
-        Assert.True(device.ContentBegun > device.ContentEnded);
+        Assert.True(device.ContentBegun >= 3);
+        Assert.Equal(device.ContentBegun, device.ContentEnded);
 
         // Act: run the page again without cancellation
         var before = device.OperationCount;

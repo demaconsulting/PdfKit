@@ -268,20 +268,31 @@ public sealed partial class PdfContentInterpreter
         _device.BeginContent(in scopeEvent);
 
         // A form is clipped to its bounding box, mapped to page space by the new transformation
-        if (content.ClipToBoundingBox && content.BoundingBox is { } box)
+        try
         {
-            var clip = new PathBuilder();
-            if (clip.Rectangle(box.Left, box.Bottom, box.Width, box.Height, content.Transform))
+            if (content.ClipToBoundingBox && content.BoundingBox is { } box)
             {
-                ReportClip(clip.Build(close: false), PdfFillRule.NonZeroWinding, PdfClipKind.FormBoundingBox);
+                var clip = new PathBuilder();
+                if (clip.Rectangle(box.Left, box.Bottom, box.Width, box.Height, content.Transform))
+                {
+                    ReportClip(clip.Build(close: false), PdfFillRule.NonZeroWinding, PdfClipKind.FormBoundingBox);
+                }
             }
-        }
 
-        var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Scope.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent)
+            var frame = new ExecutionFrame(content.Scope, parsed.Operations, content.Scope.Resources, outer.Resolver, _savedStates.Count, outer.MarkedContent)
+            {
+                ColorsLocked = content.ColorsLocked,
+            };
+            RunFrame(frame, parsed);
+        }
+        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
         {
-            ColorsLocked = content.ColorsLocked,
-        };
-        RunFrame(frame, parsed);
+            // End the scope with the invoking state restored, as a stop does, before the cancellation passes on to
+            // the scope that encloses this one
+            _state = outerState;
+            _device.EndContent(scopeEvent with { State = _state });
+            throw;
+        }
 
         // Restore the invoking state; the nested content cannot change it
         _state = outerState;

@@ -339,11 +339,13 @@ sections:
               The Interpretation subsystem shall let a caller cancel a run of a page, an operation list, or a form
               XObject with a cancellation token: a token that is already cancelled stops the run before any event is
               delivered, and a token cancelled during the run ends it within a bounded amount of further work, also
-              inside forms and long text arrays, with the standard cancellation exception, leaving the interpreter
+              inside forms and long text arrays, with the standard cancellation exception after ending the content
+              runs that were open, innermost first, leaving the interpreter
               ready for the next run.
             justification: |
               Hostile content can keep a run busy for a long time within its limits; a caller that must stay
-              responsive has to be able to abandon it, and an interpreter that serves many pages must survive a
+              responsive has to be able to abandon it, a device that pairs its begin and end events must be able to
+              unwind, and an interpreter that serves many pages must survive a
               cancelled run.
             children:
               - PdfKitCore-PdfContentInterpreter-Cancellation
