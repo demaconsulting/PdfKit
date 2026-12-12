@@ -42,7 +42,8 @@ to the `PdfAnnotation` unit.
   `Event` (null for an unknown event name), `Groups`, `Categories`. **PdfOptionalContentEvent**: `View`, `Print`,
   `Export`. **PdfOptionalContentBaseState**: `On`, `Off`, `Unchanged`.
 - Bounds (internal constants): 100,000 groups and group list entries, 10,000 configurations, a display order depth of 32
-  and 100,000 entries, a visibility expression depth of 16 and 1,024 nodes, and 100 issues.
+  and 100,000 entries, a visibility expression depth of 16 and 1,024 nodes, 1,024 groups in a membership dictionary's
+  `/OCGs` array, and 100 issues.
 
 Invariants: a group appears once; every group in a list of a configuration is one of `Groups`; `IsOnByDefault` equals
 the state of the group in `DefaultConfiguration` without automatic states.
@@ -80,6 +81,8 @@ neither the context's intent nor `All` (it is ignored), or when it is on.
 `EvaluateExpression`; otherwise the states of the listed groups (one group or an array; elements that are not
 dictionaries are skipped; a group the document does not list, or whose intent does not apply, counts as on) are
 combined by `/P`: `AllOn`, `AnyOff`, `AllOff`, or, by default and for an unknown name, `AnyOn`. No groups means visible.
+An `/OCGs` array of more than 1,024 elements (`MaxMembershipGroups`) is not evaluated: the content is visible and one
+issue names the limit, so a hostile array cannot cost more than the bound on every evaluation.
 
 **EvaluateExpression(node, depth, walk, context)**: a group operand is its visibility state (a dictionary that is not a
 listed group is accepted only when it says `/Type /OCG`, which counts as on); an array whose first element is a name is

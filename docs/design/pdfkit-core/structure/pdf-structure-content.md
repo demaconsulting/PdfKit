@@ -46,15 +46,19 @@ artifact + unreferenced; images (drawn) likewise.
 #### Key Methods
 
 **Link(tree, page, options)**: runs `Link(tree, page, options, CancellationToken.None)`. **Link(tree, page,
-cancellationToken)**: the same with null options. **Link(tree, page, options, cancellationToken)**: checks that the page
+cancellationToken)**: the same with null options. **Link(tree, page, options, cancellationToken)**: polls the token
+before it touches the page, checks that the page
 is a page of the tree's document (`FindPageIndex` of its
 dictionary, and the same document), polls the token, extracts the text with the options and the token (the text pass:
 `PdfTextExtractor.Extract(page, options.Text, cancellationToken)`) and the images with an own `PdfImageExtractor` run
 by a `PdfContentInterpreter` with the token (the image pass, so that the extractor's `Issues` can be read, and with the
-optional content context of `options.Images` when it sets one, as `PdfImageExtractor.Extract` does), reads the
-annotations, and links; cancellation throws `OperationCanceledException` before anything is linked.
+optional content context of `options.Images` when it sets one, as `PdfImageExtractor.Extract` does), polls the token
+again, reads the annotations, and links; the constructor keeps the token while it runs and every loop that groups the
+content and matches the references polls it, so cancellation throws `OperationCanceledException` at any of these
+points and no partial link is returned.
 **Link(tree, page, text, images, annotations)**: links the caller's results with the default text rules; its `Issues`
-are those of the given text (no image pass ran).
+are those of the given text (no image pass ran). The internal **LinkExtracted(..., cancellationToken)** is the same
+with a token for the grouping and matching.
 
 **CombineIssues(textIssues, imageIssues)** (internal static): the `Issues` of a link. The text pass and the image pass
 run the same content, so the text pass's issues already describe every content defect; the result is the text issues

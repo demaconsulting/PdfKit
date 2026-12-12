@@ -229,7 +229,10 @@ public sealed partial class PdfDocument
     /// </remarks>
     /// <param name="document">The XML document; must not be null.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when the document cannot be written as well-formed XML.</exception>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when the document cannot be written as well-formed XML, or has a document type definition (which
+    ///     <see cref="SetXmpMetadata(string)"/> refuses too).
+    /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when no object number is left for the new stream.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
@@ -237,6 +240,12 @@ public sealed partial class PdfDocument
     {
         ArgumentNullException.ThrowIfNull(document);
         ThrowIfDisposed();
+
+        // The same safety rule as the text overload: no XMP reader accepts a document type definition
+        if (document.DocumentType is not null)
+        {
+            throw new ArgumentException("The XMP metadata must not have a document type definition.", nameof(document));
+        }
 
         // Serialize without a declaration (XMP packets have none) and without reformatting
         var settings = new XmlWriterSettings

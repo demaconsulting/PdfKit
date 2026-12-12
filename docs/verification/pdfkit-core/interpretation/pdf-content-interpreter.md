@@ -260,6 +260,11 @@ index -1 of the form) between the form's last operation and its end, and the res
 (depths 1 and 0) before the end of the page; the mirror ends empty. This scenario is tested by
 `PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce`.
 
+**PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState** (boundary): root content that
+translates by 4, saves, translates by 3 more, and never restores gives an end-of-content event whose state has the
+translation 4, the state of the save, the same as the frame-end restore reported. This scenario is tested by
+`PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState`.
+
 **PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff**: with `ReportOperations` false, `q Q`
 still gives the save and the restore. This scenario is tested by
 `PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff`.

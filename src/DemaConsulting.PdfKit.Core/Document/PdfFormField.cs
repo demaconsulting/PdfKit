@@ -307,6 +307,27 @@ public sealed class PdfFormField
     }
 
     /// <summary>
+    ///     Gets a value that tells whether the full name is longer than the limit, so that <see cref="FullName"/> is cut.
+    /// </summary>
+    internal bool IsFullNameTruncated
+    {
+        get
+        {
+            // The joined length, without building the string: the partial names and one period between each two
+            long length = -1;
+            for (var current = this; current is not null; current = current.Parent)
+            {
+                if (current.PartialName is { } name)
+                {
+                    length += name.Length + 1;
+                }
+            }
+
+            return length > PdfForm.MaxFullNameLength;
+        }
+    }
+
+    /// <summary>
     ///     Builds the full name from the partial names of the field and its ancestors.
     /// </summary>
     /// <returns>The names joined with periods, cut to the limit.</returns>

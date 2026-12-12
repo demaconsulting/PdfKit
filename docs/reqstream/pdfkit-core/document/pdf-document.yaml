@@ -401,7 +401,7 @@ sections:
               - id: PdfKitCore-PdfDocument-XmpWrite
                 title: >-
                   The PdfDocument unit shall set the metadata from XML text, checked to be well-formed without a
-                  document type definition, or from an XML document written without a declaration, as a new unfiltered
+                  document type definition, or from an XML document without a document type written without a declaration, as a new unfiltered
                   /Type /Metadata /Subtype /XML stream in UTF-8 without a byte order mark named by the catalog, which
                   saves write uncompressed (full saves dropping the replaced stream, incremental saves adding the new
                   one), remove the catalog's metadata entry, and refuse invalid arguments and a disposed document
@@ -446,7 +446,6 @@ sections:
                   Tagged output is written through one builder per document, which content builders and forms reach
                   through the document; creating it lazily keeps documents that are not tagged unchanged.
                 tests:
-                  - PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries
                   - PdfDocument_StructureBuilder_FirstAccessAndSave_AddsNothingUntilElementBegun
 
               - id: PdfKitCore-PdfDocument-CompleteStructureOnSave
@@ -459,10 +458,10 @@ sections:
                   they are written by the save; a structure with an open element is incomplete, and repeated saves
                   must stay repeatable.
                 tests:
-                  - PdfStructureBuilder_Complete_OpenElement_SaveRefused
-                  - PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects
                   - PdfDocument_Save_StructureElementOpen_RefusedThenIncrementalSaveCompletesStructure
                   - PdfDocument_Save_StructureSavedTwice_DoesNotGrowFile
+                  - PdfDocument_Save_TaggedPage_WritesBookkeepingEntries
+                  - PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects
 
               - id: PdfKitCore-PdfDocument-Issues
                 title: >-

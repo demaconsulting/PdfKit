@@ -190,9 +190,9 @@ the first unmapped glyph.
 
 **ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
 part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it reports
-the font's warnings (`ReportFontWarnings`), charges
-the letter's text (or the unmapped-character text) to `TryCountText`, finds the glyph's span (returning if opening it
-truncated the text),
+the font's warnings (`ReportFontWarnings`), finds the glyph's span and charges its replacement text once to
+`ChargeSpan` (returning when that truncated the text), charges
+the letter's text (or the unmapped-character text) to `TryCountText`,
 builds the letter (`PointSize = hypot(TRM.c, TRM.d)`; `EndPoint = Origin + Advance`; `DisplayBounds` with
 `PdfDisplayRectangle.TryCreate(display, Quad)`; `Rotation` from the baseline `(TRM.a, TRM.b)` mapped by the linear part
 of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, counts it with
@@ -205,11 +205,13 @@ when it has a string `/ActualText`), so no event walks the stack of open sequenc
 inside a Type 3 glyph procedure (whose marked content belongs to the glyph's drawing and would otherwise add its
 replacement each time the glyph is drawn), no span is open, and the sequence is its own outermost one, opens a span
 (`OpenSpan`) with the next number; nothing once truncated. **EndMarkedContent(e)**: forgets the sequence; when it is the
-open span's, writes the replacement if replacement text is applied, no letter wrote it, and the text is not truncated,
-and closes the span.
+open span's, writes the replacement if replacement text is applied, no letter wrote it, the span's letters were not
+excluded as hidden, and the text is not truncated (charging it to `ChargeSpan` first), and closes the span.
 
-**OpenSpan(node)** reads the replacement with `ReadActualText` and charges its length to `TryCountText`; null when it
-cannot be read or does not fit. **TryCountText(length, location)**: adds the length to the text kept when the total
+**OpenSpan(node)** reads the replacement with `ReadActualText`; null when it cannot be read. It charges nothing:
+**ChargeSpan(span, location)** charges the replacement's length to `TryCountText` once, when a kept letter of the span
+or the end of the span brings the replacement into the text, so a span whose letters are all excluded as hidden costs
+nothing against the limit. **TryCountText(length, location)**: adds the length to the text kept when the total
 stays within `MaxTextLength`; otherwise, the first time, it adds one `LimitReached` error issue (`LimitName`
 `MaxTextLength`, `LimitValue` the option, the page index, and the location of the text that did not fit, always kept),
 sets the truncated flag, asks the interpreter to stop the run (`RequestStop`), and returns false.

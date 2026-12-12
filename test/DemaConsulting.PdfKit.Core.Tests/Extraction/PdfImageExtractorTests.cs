@@ -560,6 +560,31 @@ public class PdfImageExtractorTests
     }
 
     /// <summary>
+    ///     Proves that a font the content selects but cannot be loaded is not an issue of the image pass, which
+    ///     decodes no text, while the interpreter does report it.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Issues_FontError_NotReported()
+    {
+        // Arrange: a page whose font resource is damaged (a dictionary without a usable font type), selecting it and
+        // showing text
+        using var document = ExtractionTestFile.Open(
+            "BT /F9 12 Tf (a) Tj ET",
+            "/Font << /F9 6 0 R >>",
+            objects: builder => builder.Object(6, "<< /Type /Font /Subtype /Bogus >>"));
+        var recorder = new RecordingContentDevice();
+
+        // Act: run the page into the recorder and into an image extractor
+        new PdfContentInterpreter(recorder).Run(document.Pages[0]);
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+
+        // Assert: the interpreter reports the font defect; the image pass does not
+        Assert.Contains(recorder.Issues, issue => issue.Kind == PdfContentIssueKind.FontError);
+        Assert.Empty(extractor.Issues);
+    }
+
+    /// <summary>
     ///     Proves that a token that is already cancelled stops listing before any image is found.
     /// </summary>
     [Fact]

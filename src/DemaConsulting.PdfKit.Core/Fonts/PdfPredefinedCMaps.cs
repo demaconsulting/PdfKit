@@ -55,14 +55,11 @@ public static class PdfPredefinedCMaps
     private static readonly object Gate = new();
 
     /// <summary>
-    ///     The parsed predefined CMaps by name; cleared whenever the registration changes.
+    ///     The registered providers and the CMaps parsed from them, as one immutable-by-replacement snapshot: every
+    ///     change of the registration publishes a new snapshot with an empty cache, so a CMap parsed from an older
+    ///     provider list can never be served after the change.
     /// </summary>
-    private static readonly ConcurrentDictionary<string, CMap> Parsed = new(StringComparer.Ordinal);
-
-    /// <summary>
-    ///     The registered providers; replaced as a whole, so readers need no lock.
-    /// </summary>
-    private static IPdfPredefinedCMapProvider[] _providers = [];
+    private static Registry _registry = new([]);
 
     /// <summary>
     ///     Whether the one-time discovery of the CJK package has run.
@@ -84,13 +81,13 @@ public static class PdfPredefinedCMaps
 
         lock (Gate)
         {
-            if (Array.IndexOf(_providers, provider) >= 0)
+            var providers = _registry.Providers;
+            if (Array.IndexOf(providers, provider) >= 0)
             {
                 return;
             }
 
-            _providers = [.. _providers, provider];
-            Parsed.Clear();
+            Volatile.Write(ref _registry, new Registry([.. providers, provider]));
         }
     }
 
@@ -106,14 +103,14 @@ public static class PdfPredefinedCMaps
 
         lock (Gate)
         {
-            var index = Array.IndexOf(_providers, provider);
+            var providers = _registry.Providers;
+            var index = Array.IndexOf(providers, provider);
             if (index < 0)
             {
                 return false;
             }
 
-            _providers = [.. _providers[..index], .. _providers[(index + 1)..]];
-            Parsed.Clear();
+            Volatile.Write(ref _registry, new Registry([.. providers[..index], .. providers[(index + 1)..]]));
             return true;
         }
     }
@@ -156,7 +153,7 @@ public static class PdfPredefinedCMaps
     internal static bool HasProvider()
     {
         EnsureDiscovered();
-        return Volatile.Read(ref _providers).Length > 0;
+        return Volatile.Read(ref _registry).Providers.Length > 0;
     }
 
     /// <summary>
@@ -167,9 +164,8 @@ public static class PdfPredefinedCMaps
     {
         lock (Gate)
         {
-            _providers = [];
+            Volatile.Write(ref _registry, new Registry([]));
             _discoveryDone = false;
-            Parsed.Clear();
         }
     }
 
@@ -193,53 +189,84 @@ public static class PdfPredefinedCMaps
                 return true;
         }
 
-        if (Parsed.TryGetValue(name, out cmap))
+        // One snapshot serves the whole lookup, so the providers asked and the cache written are those of one
+        // registration
+        var registry = Volatile.Read(ref _registry);
+        if (registry.Parsed.TryGetValue(name, out cmap))
         {
             return true;
         }
 
-        if (depth > MaxUseCMapDepth || !TryGetData(name, out var data))
+        if (depth > MaxUseCMapDepth)
         {
             cmap = null;
             return false;
         }
 
-        // Parse the resource and attach the CMap it uses; a missing parent makes the whole CMap unavailable, because
-        // a vertical CMap without its horizontal one would map almost nothing
-        var parsed = CMapParser.Parse(data);
-        parsed.Name ??= name;
-        if (parsed.UseCMapName is { } parentName)
+        if (TryParse(registry, name, depth, out cmap))
         {
-            if (!TryGetCMap(parentName, depth + 1, out var parent))
+            return true;
+        }
+
+        // Only the first miss runs discovery; later misses cannot be helped by it. When discovery registered the
+        // package, the snapshot changed and the name is asked for again from the new one
+        if (Volatile.Read(ref _discoveryDone))
+        {
+            return false;
+        }
+
+        EnsureDiscovered();
+        var discovered = Volatile.Read(ref _registry);
+        return !ReferenceEquals(discovered, registry) && TryParse(discovered, name, depth, out cmap);
+    }
+
+    /// <summary>
+    ///     Asks the providers of a snapshot for a CMap and its used CMaps, parsing and caching it once.
+    /// </summary>
+    /// <remarks>
+    ///     Parsing is serialized per snapshot and re-checks the cache under the lock, so concurrent first uses of a name
+    ///     ask the providers and parse it once, and a CMap is only ever cached in the snapshot of the providers that
+    ///     supplied it. The lock is reentrant, so parents are parsed under it too.
+    /// </remarks>
+    /// <param name="registry">The snapshot.</param>
+    /// <param name="name">The CMap's name.</param>
+    /// <param name="depth">The number of CMaps above this one.</param>
+    /// <param name="cmap">The CMap when available; otherwise null.</param>
+    /// <returns><see langword="true"/> when a provider has the CMap and its used CMap is available.</returns>
+    private static bool TryParse(Registry registry, string name, int depth, [NotNullWhen(true)] out CMap? cmap)
+    {
+        lock (registry.ParseLock)
+        {
+            if (registry.Parsed.TryGetValue(name, out cmap))
+            {
+                return true;
+            }
+
+            if (!Ask(registry.Providers, name, out var data))
             {
                 cmap = null;
                 return false;
             }
 
-            parsed.AttachParent(parent);
-        }
+            // Parse the resource and attach the CMap it uses; a missing parent makes the whole CMap unavailable,
+            // because a vertical CMap without its horizontal one would map almost nothing
+            var parsed = CMapParser.Parse(data);
+            parsed.Name ??= name;
+            if (parsed.UseCMapName is { } parentName)
+            {
+                if (!TryGetCMap(parentName, depth + 1, out var parent))
+                {
+                    cmap = null;
+                    return false;
+                }
 
-        cmap = Parsed.GetOrAdd(name, parsed);
-        return true;
-    }
+                parsed.AttachParent(parent);
+            }
 
-    /// <summary>
-    ///     Asks the registered providers for the resource, trying discovery of the CJK package once when none has it.
-    /// </summary>
-    /// <param name="name">The CMap's name.</param>
-    /// <param name="data">The resource bytes when found.</param>
-    /// <returns><see langword="true"/> when a provider has the resource.</returns>
-    private static bool TryGetData(string name, out ReadOnlyMemory<byte> data)
-    {
-        if (Ask(Volatile.Read(ref _providers), name, out data))
-        {
+            registry.Parsed[name] = parsed;
+            cmap = parsed;
             return true;
         }
-
-        // Only the first need runs discovery; later misses cannot be helped by it
-        var discovered = Volatile.Read(ref _discoveryDone);
-        EnsureDiscovered();
-        return !discovered && Ask(Volatile.Read(ref _providers), name, out data);
     }
 
     /// <summary>
@@ -300,5 +327,27 @@ public static class PdfPredefinedCMaps
 
             Volatile.Write(ref _discoveryDone, true);
         }
+    }
+
+    /// <summary>
+    ///     One registration of providers and the CMaps parsed from them.
+    /// </summary>
+    /// <param name="providers">The providers, in registration order.</param>
+    private sealed class Registry(IPdfPredefinedCMapProvider[] providers)
+    {
+        /// <summary>
+        ///     Gets the providers, in registration order.
+        /// </summary>
+        public IPdfPredefinedCMapProvider[] Providers { get; } = providers;
+
+        /// <summary>
+        ///     Gets the CMaps parsed from <see cref="Providers"/> by name.
+        /// </summary>
+        public ConcurrentDictionary<string, CMap> Parsed { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        ///     Gets the lock that serializes parsing, so each CMap is requested and parsed once.
+        /// </summary>
+        public object ParseLock { get; } = new();
     }
 }

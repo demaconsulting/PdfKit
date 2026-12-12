@@ -1008,6 +1008,109 @@ public class PdfFormTests
     }
 
     /// <summary>
+    ///     Proves that a name value (a text field value or a button state) longer than the limit is cut and reported,
+    ///     like a string value.
+    /// </summary>
+    [Fact]
+    public void PdfForm_HugeNameValue_CutAndReported()
+    {
+        // Arrange: a text field whose value is a name one character too long, and a check box state of the same kind
+        var huge = new string('a', PdfForm.MaxValueLength + 1);
+        using var document = FormTestFile.OpenRoots(
+        [
+            $"<< /T (text) /FT /Tx /V /{huge} >>",
+            $"<< /T (check) /FT /Btn /V /{huge} >>",
+        ]);
+
+        // Act: read the form
+        var form = document.Form!;
+
+        // Assert: both are cut to the limit and the limit is reported once
+        Assert.Equal(PdfForm.MaxValueLength, form.Fields[0].Value!.Length);
+        Assert.Equal(PdfForm.MaxValueLength, form.Fields[1].ButtonState!.Length);
+        Assert.True(form.IsTruncated);
+        var issue = Assert.Single(form.Issues);
+        Assert.Equal(("FormValueLength", (long)PdfForm.MaxValueLength), (issue.LimitName, issue.LimitValue));
+    }
+
+    /// <summary>
+    ///     Proves that a partial name longer than the limit and a full name longer than its limit are cut and reported.
+    /// </summary>
+    [Fact]
+    public void PdfForm_LongNames_CutAndReported()
+    {
+        // Arrange: a root field with a partial name one character too long, and a chain of five fields whose full
+        // name (5 x 1,000 characters and 4 periods) is over 4,096 characters
+        var tooLong = new string('p', PdfForm.MaxPartialNameLength + 1);
+        var part = new string('n', 1_000);
+        using var document = FormTestFile.Open(
+            "<< /Fields [10 0 R 11 0 R] >>",
+            [
+                $"<< /T ({tooLong}) /FT /Tx >>",
+                $"<< /T ({part}) /Kids [12 0 R] >>",
+                $"<< /T ({part}) /Kids [13 0 R] >>",
+                $"<< /T ({part}) /Kids [14 0 R] >>",
+                $"<< /T ({part}) /Kids [15 0 R] >>",
+                $"<< /T ({part}) /FT /Tx >>",
+            ]);
+
+        // Act: read the form
+        var form = document.Form!;
+
+        // Assert: the partial name is cut, the full name is cut, and each limit is reported by name
+        Assert.Equal(PdfForm.MaxPartialNameLength, form.Fields[0].PartialName!.Length);
+        Assert.Equal(PdfForm.MaxFullNameLength, form.Fields[^1].FullName.Length);
+        Assert.True(form.IsTruncated);
+        Assert.Equal(
+            ["FormFullNameLength", "FormNameLength"],
+            form.Issues.Select(issue => issue.LimitName).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that no more widgets than the limit are read for one field and that the limit is reported.
+    /// </summary>
+    [Fact]
+    public void PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue()
+    {
+        // Arrange: a field whose kids are one more widget than the limit
+        var widgets = string.Join(' ', Enumerable.Repeat($"<< {WidgetEntries} >>", PdfForm.MaxWidgetsPerField + 1));
+        using var document = FormTestFile.OpenRoots([$"<< /T (many) /FT /Tx /Kids [{widgets}] >>"]);
+
+        // Act: read the form
+        var form = document.Form!;
+
+        // Assert: the limit of widgets were read, and the limit is reported
+        Assert.Equal(PdfForm.MaxWidgetsPerField, Assert.Single(form.Fields).Widgets.Count);
+        Assert.True(form.IsTruncated);
+        var issue = Assert.Single(form.Issues);
+        Assert.Equal(("FormWidgets", (long)PdfForm.MaxWidgetsPerField), (issue.LimitName, issue.LimitValue));
+    }
+
+    /// <summary>
+    ///     Proves that the search of page annotations for the page of a widget stops at the limit and reports it.
+    /// </summary>
+    [Fact]
+    public void PdfForm_AnnotationScanBeyondLimit_StoppedAndReported()
+    {
+        // Arrange: a widget without a page entry, and a page that lists one more junk annotation than the limit
+        // before the widget
+        var junk = string.Join(' ', Enumerable.Repeat("null", PdfForm.MaxAnnotationScanEntries));
+        using var document = FormTestFile.OpenRoots(
+            [$"<< /T (late) /FT /Tx {WidgetEntries} >>"],
+            pageAnnotations: $"{junk} 10 0 R");
+        var widget = Assert.Single(document.Form!.Fields[0].Widgets);
+
+        // Act: ask for the page of the widget, which starts the search
+        var pageIndex = widget.PageIndex;
+
+        // Assert: the widget was not reached, so it has no page, and the limit is reported
+        Assert.Null(pageIndex);
+        Assert.True(document.Form.IsTruncated);
+        var issue = Assert.Single(document.Form.Issues);
+        Assert.Equal(("FormAnnotationScan", (long)PdfForm.MaxAnnotationScanEntries), (issue.LimitName, issue.LimitValue));
+    }
+
+    /// <summary>
     ///     Proves that entries of the wrong type and dangling references are skipped and reported, and that damaged
     ///     attributes read as absent.
     /// </summary>

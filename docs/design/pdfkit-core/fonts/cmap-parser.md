@@ -31,9 +31,9 @@ Source files (in `src/DemaConsulting.PdfKit.Core/Fonts/`): `CMapParser.cs`, `CMa
 - **IPdfPredefinedCMapProvider** (public interface): `TryGetCMap(name, out ReadOnlyMemory<byte> data)`, the bytes of a
   predefined CMap resource in Adobe's CMap syntax; thread-safe, no exception for unknown names, same bytes for the same
   name.
-- **PdfPredefinedCMaps** (public static class): the process-wide registry. State: the registered providers (an array
-  replaced as a whole on change, read without a lock), whether discovery ran, and the parsed CMaps by name
-  (`ConcurrentDictionary`, cleared when the registration changes). Public members `Register`, `Unregister`, and
+- **PdfPredefinedCMaps** (public static class): the process-wide registry. State: one snapshot (`Registry`) of the
+  registered providers (an array) and the parsed CMaps by name (`ConcurrentDictionary`), replaced as a whole whenever the
+  registration changes and read without a lock; whether discovery ran. Public members `Register`, `Unregister`, and
   `IsAvailable`; internal `TryGetCMap`, `HasProvider`, and `Reset` (for tests).
 
 Constants: `CMap.MaxMappings` = 1,048,576 (each code of a range counted, codespace ranges included),
@@ -94,9 +94,12 @@ so that concurrent first uses wait for it) and the providers are asked again. Di
 `DemaConsulting.PdfKit.CJK.PdfKitCjk` by reflection; a missing, unreadable, or failing package is ignored (the flag is
 set either way). The data is parsed with `CMapParser.Parse`, the name is set when the data states none, and a
 `usecmap` name is resolved recursively (at most eight levels) through the same lookup, attached with `AttachParent`;
-when the used CMap is not available the CMap is not available either. The parsed CMap is added to the cache
-(`GetOrAdd`, so concurrent parses share one instance). `Register` and `Unregister` replace the provider array and clear
-the cache under the lock; registering an instance already registered does nothing. `HasProvider` runs discovery and
+when the used CMap is not available the CMap is not available either. A lookup takes one snapshot and uses its
+providers and its cache throughout; parsing is serialized by a lock of the snapshot that re-checks the cache, so
+concurrent first uses of a name ask the providers and parse it once and share the one instance. `Register` and
+`Unregister` publish a new snapshot with an empty cache under the lock, so a CMap that was parsed from an older provider
+list while the registration changed is cached only in the older snapshot and is never served afterwards; registering
+an instance already registered does nothing. `HasProvider` runs discovery and
 reports whether any provider is registered, which decides whether diagnostics suggest the CJK package. The registry is
 not trimming-safe by itself: a trimmed application calls `PdfKitCjk.Register()` explicitly.
 

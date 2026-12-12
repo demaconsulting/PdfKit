@@ -114,6 +114,11 @@ public sealed partial class PdfOptionalContent
     internal const int MaxExpressionNodes = 1_024;
 
     /// <summary>
+    ///     The largest number of groups of a membership dictionary's <c>/OCGs</c> array that is evaluated.
+    /// </summary>
+    internal const int MaxMembershipGroups = 1_024;
+
+    /// <summary>
     ///     The largest number of issues kept; later ones are replaced by one issue that says so.
     /// </summary>
     internal const int MaxIssues = 100;
@@ -435,6 +440,16 @@ public sealed partial class PdfOptionalContent
                 break;
 
             case PdfArray array:
+                // A hostile array must not cost more than the bound on every evaluation: over it the content is visible
+                if (array.Count > MaxMembershipGroups)
+                {
+                    AddIssue(
+                        $"A membership dictionary's /OCGs array lists more than {MaxMembershipGroups} groups; the content is treated as visible.",
+                        nameof(MaxMembershipGroups),
+                        MaxMembershipGroups);
+                    break;
+                }
+
                 // Elements that are not groups are skipped
                 foreach (var element in array)
                 {

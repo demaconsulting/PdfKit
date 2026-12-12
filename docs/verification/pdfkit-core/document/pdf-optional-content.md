@@ -122,5 +122,10 @@ tested by `PdfOptionalContent_Reading_DamagedProperties_ReportedNotThrown`.
 **PdfOptionalContent_Reading_ManyIssues_BoundedList** (boundary): 150 defects give 100 issues and one that says later
 ones are not recorded. This scenario is tested by `PdfOptionalContent_Reading_ManyIssues_BoundedList`.
 
-The bound of 100,000 groups is not exercised by a test (the file would hold 100,001 objects); it is a constant of the
-reader checked by review.
+**PdfOptionalContent_IsVisible_MembershipBounds_VisibleAndReported** (boundary): an `AllOn` membership over 1,024
+off groups is evaluated and hides the content; one over 1,025 is visible and gives one issue that names
+`MaxMembershipGroups`. This scenario is tested by `PdfOptionalContent_IsVisible_MembershipBounds_VisibleAndReported`.
+
+**PdfOptionalContent_Reading_GroupBound_CutAndReported** (boundary): a document that lists 100,001 groups has the first
+100,000 read and one issue that names `MaxGroups`. This scenario is tested by
+`PdfOptionalContent_Reading_GroupBound_CutAndReported`.

@@ -124,7 +124,14 @@ nobody has is not available. This scenario is tested by
 `PredefinedCMaps_TryGetCMap_ProviderOrderEmptyDataAndMissingParent`.
 
 **PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance** (boundary): 64 concurrent first requests for one name all
-get the same CMap. This scenario is tested by `PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance`.
+get the same CMap, and the provider is asked for the name once. This scenario is tested by
+`PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance`.
+
+**PredefinedCMaps_TryGetCMap_RegistrationChangedWhileParsing_StaleCMapNotServed** (boundary): a lookup waits inside its
+provider while the test replaces the provider with one that has a different CMap of the same name; the waiting lookup
+finishes with the CMap of the provider it asked, and the next lookup has the new provider's CMap, not a cached one from
+the removed provider. This scenario is tested by
+`PredefinedCMaps_TryGetCMap_RegistrationChangedWhileParsing_StaleCMapNotServed`.
 
 **CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays** (boundary): 200 disjoint CID and Unicode
 ranges written in descending order give the expected CID and text for every code and none for the gaps and for codes

@@ -78,7 +78,8 @@ box otherwise; `Tx` is text; `Ch` is a combo box with the combo flag, a list box
 other or missing type is `Unknown`, with the raw name kept.
 
 **Values**: a text value is a string (`PdfString.ToText`, PDFDocEncoding or UTF-16), a name, or a stream decoded within
-1 MiB (rich text); anything else is reported and ignored. The decoded text is cut to 1 MiB of characters. Results are
+1 MiB (rich text); anything else is reported and ignored. The decoded text, and the text of a name (also a button state),
+is cut to 1 MiB of characters. Results are
 cached by the instance of the raw value, so 10,000 fields that inherit one large value decode it once. A choice
 field's value is a string or an array of strings (`SelectedValues`, in order; at most 10,000 elements);
 `SelectedDisplayValues` maps each export value through the options and keeps a value the options do not list.
@@ -110,7 +111,9 @@ Malformed data never throws: entries that cannot be used are skipped and reporte
 kind `FormDefect` (a missing or non-array `/Fields`, an entry that is not a dictionary or cannot be loaded, a node
 listed twice, a `/Kids` or `/Opt` entry that is not an array, an option or value of the wrong type, a value stream that
 cannot be decoded), and every limit that cuts the read short is reported as `LimitReached` with the `LimitName`
-`FormFieldDepth`, `FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`, or
+`FormFieldDepth`, `FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`,
+`FormFullNameLength` (a full name longer than 4,096 characters is cut, and fields that share the cut name are found as the
+first of them), or
 `FormAnnotationScan`, with `IsTruncated` set. `NameTreeReader.TryResolve` turns `PdfException` into absence;
 `ObjectDisposedException` propagates (`PdfDocument.Form`, `PageIndex`, `DisplayRectangle`, and `GetAnnotation` throw it
 once the document is disposed). Each distinct message is recorded once; at most 100 defects are kept, followed by one

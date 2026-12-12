@@ -105,7 +105,8 @@ business).
 (each entry other than `/Type` is a field dictionary keyed by its key: `/N` the name, `/Subtype` the type, `/O` the
 order, `/V` visible unless false, `/E` editable only when true; a value that is not a dictionary is an
 `EmbeddedFileDefect`), ordered with the fields that have an order first, stable; the sort keys from `/Sort /S` (a name
-or an array of names). More than 1,000 schema fields is a `LimitReached` issue named `PortfolioSchemaFields`.
+or an array of names). More than 1,000 schema fields is a `LimitReached` issue named `PortfolioSchemaFields`. A schema
+field key and a sort key are cut at 4,096 characters like other names and keys, with one `EmbeddedFileDefect`.
 
 **Find(name)**: ordinal comparison against `Name` or `TreeName`, the first in list order.
 

@@ -246,7 +246,8 @@ public sealed partial class PdfForm
     ///     Gets the defects found while reading the form, in the order found: those of kind
     ///     <see cref="PdfExtractionIssueKind.FormDefect"/>, and <see cref="PdfExtractionIssueKind.LimitReached"/> for a
     ///     limit with <see cref="PdfExtractionIssue.LimitName"/> <c>FormFieldDepth</c>, <c>FormFields</c>,
-    ///     <c>FormEntries</c>, <c>FormWidgets</c>, <c>FormOptions</c>, <c>FormValueLength</c>, <c>FormNameLength</c>, or
+    ///     <c>FormEntries</c>, <c>FormWidgets</c>, <c>FormOptions</c>, <c>FormValueLength</c>, <c>FormNameLength</c>,
+    ///     <c>FormFullNameLength</c>, or
     ///     <c>FormAnnotationScan</c>; empty when there are none.
     /// </summary>
     /// <remarks>

@@ -106,6 +106,10 @@ and operation 2; the same page run without the limit lists three images and has 
 does not define lists no image and has one `MissingResource` warning for page 0 at operation 0. This scenario is tested
 by `PdfImageExtractor_Issues_MissingResource_ReportedWithLocation`.
 
+**PdfImageExtractor_Issues_FontError_NotReported** (error path): a page that selects a font whose dictionary is damaged
+and shows text gives a font error to a recording device but no issue to the image extractor, which reports no font
+issues. This scenario is tested by `PdfImageExtractor_Issues_FontError_NotReported`.
+
 **PdfImageExtractor_Extract_PreCancelledToken_Throws** (error path): with a token that is already cancelled, `Extract`
 throws `OperationCanceledException`, and with a token that is not cancelled it lists the one image. This scenario is
 tested by `PdfImageExtractor_Extract_PreCancelledToken_Throws`.

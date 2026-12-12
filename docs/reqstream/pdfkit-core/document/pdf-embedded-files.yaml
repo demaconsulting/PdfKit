@@ -117,6 +117,9 @@ sections:
                   - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
                   - PdfEmbeddedFiles_TooManyFiles_ListedUpToLimit
                   - PdfEmbeddedFiles_DuplicateKeysAndLongNames_ReportedAndCut
+                  - PdfEmbeddedFiles_AnnotationScanBeyondLimit_StoppedAndReported
+                  - PdfEmbeddedFiles_PortfolioBounds_FieldsAndKeysCutAndReported
+                  - PdfEmbeddedFiles_CollectionItemBeyondLimit_CutAndReported
 
               - id: PdfKitCore-PdfEmbeddedFiles-Issues
                 title: >-

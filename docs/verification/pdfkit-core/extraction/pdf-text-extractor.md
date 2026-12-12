@@ -269,6 +269,11 @@ letters and the text, counted (3), and the issue ends with "; they were excluded
 with a text limit of 5 truncate the page when included and not when excluded. This scenario is tested by
 `PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit`.
 
+**PdfTextExtractor_Extract_ExcludeWithHiddenActualText_NotChargedToTextLimit** (boundary): an invisible span and an
+off-layer span whose replacement texts are 50 characters each, followed by two visible letters, with a text limit of 5,
+truncate the page when included and not when excluded, which keeps "ab" and counts two hidden glyphs. This scenario is
+tested by `PdfTextExtractor_Extract_ExcludeWithHiddenActualText_NotChargedToTextLimit`.
+
 **PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting**: glyphs dropped by `IncludeInvisibleText`
 are neither counted nor reported. This scenario is tested by
 `PdfTextExtractor_Extract_IncludeInvisibleTextFalse_DroppedBeforeCounting`.

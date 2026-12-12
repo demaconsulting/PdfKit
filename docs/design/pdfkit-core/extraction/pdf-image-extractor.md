@@ -42,8 +42,9 @@ values are null for undrawn images.
 `PdfImageExtractor` also holds the list of issues found while the content ran, read through `Issues`
 (`IReadOnlyList<PdfExtractionIssue>`, in the order found). It holds the content defects the interpreter reports,
 mapped with the table of the *PdfTextExtractor* unit (`ExtractionIssueMapper.FromContent`, page index of the page),
-limits such as `MaxImages` as `LimitReached` issues included; the interpreter's font summaries are dropped, since the
-image pass does not read text. The list is bounded by the interpreter's `MaxIssues` (10,000 by default); the image
+limits such as `MaxImages` as `LimitReached` issues included; every font error of the interpreter is dropped (the
+summary and a font that cannot be found or loaded alike), since the image pass does not read text. The list is bounded
+by the interpreter's `MaxIssues` (10,000 by default); the image
 extractor has no issue budget of its own. Image data is never decoded, so an undecodable image is not an issue
 (`PdfPageImage.Decode` throws when asked): that is the documented boundary of the list. An image dictionary whose
 `/Decode` array is not usable adds one `ImageDefect` warning (with the page index and the image object) when its

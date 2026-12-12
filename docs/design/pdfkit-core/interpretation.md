@@ -135,8 +135,9 @@ dictionary, read once per dictionary in a run, and keeps the dictionary.
 `RestoreState` with a `PdfStateEvent` (also when `ReportOperations` is off), after the interpreter acted, so the event
 tells what it did. `Depth` is the size of the stored stack after the event (shared by all frames, so a form's depth
 includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
-a state, the restored one; for a frame-end restore, the saved state popped, whatever the interpreter then does with the
-current state; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when a
+a state, the restored one; for a frame-end restore, the saved state popped, which the interpreter also makes the current
+state, so after the unwinding of a run's root content the state of its `EndContent` is the state before the first
+unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `Stored`, pop when a
 restore is `Applied`, ignore the rest.
 
 | Case | Event | `Stored` | `Applied` | `Depth` |

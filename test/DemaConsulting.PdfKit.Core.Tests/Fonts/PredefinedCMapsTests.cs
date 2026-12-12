@@ -137,15 +137,16 @@ public class PredefinedCMapsTests
     }
 
     /// <summary>
-    ///     Proves that concurrent first use of a CMap by several threads is safe and gives every thread the same
-    ///     shared instance.
+    ///     Proves that concurrent first use of a CMap by several threads is safe, gives every thread the same shared
+    ///     instance, and asks the providers for the CMap once.
     /// </summary>
     [Fact]
     public void PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance()
     {
-        // Arrange: a provider with the CMap
+        // Arrange: a provider with the CMap that records what it is asked for
         PdfPredefinedCMaps.Reset();
-        PdfPredefinedCMaps.Register(new TestCMapProvider { ["Test-H"] = HorizontalCMap });
+        var provider = new TestCMapProvider { ["Test-H"] = HorizontalCMap };
+        PdfPredefinedCMaps.Register(provider);
 
         // Act: ask from many threads at once
         var results = new object?[64];
@@ -154,9 +155,44 @@ public class PredefinedCMapsTests
             results[index] = PdfPredefinedCMaps.TryGetCMap("Test-H", out var cmap) ? cmap : null;
         });
 
-        // Assert: every thread got the same CMap
+        // Assert: every thread got the same CMap, which was requested and parsed once
         Assert.NotNull(results[0]);
         Assert.All(results, result => Assert.Same(results[0], result));
+        Assert.Equal(["Test-H"], provider.Requests);
+
+        // Cleanup
+        PdfPredefinedCMaps.Reset();
+    }
+
+    /// <summary>
+    ///     Proves that a CMap parsed from a provider while the registration changes is not served after the change:
+    ///     the next lookup asks the providers of the new registration.
+    /// </summary>
+    [Fact]
+    public async Task PredefinedCMaps_TryGetCMap_RegistrationChangedWhileParsing_StaleCMapNotServed()
+    {
+        // Arrange: a provider that waits inside its first request, and the CMap it would give (CIDs from 100)
+        PdfPredefinedCMaps.Reset();
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var slow = new BlockingProvider(HorizontalCMap, entered, release);
+        var fresh = new TestCMapProvider { ["Test-H"] = HorizontalCMap.Replace("100 endcidrange", "200 endcidrange", StringComparison.Ordinal) };
+        PdfPredefinedCMaps.Register(slow);
+        var inFlight = Task.Run(() => PdfPredefinedCMaps.TryGetCMap("Test-H", out var cmap) ? cmap : null, TestContext.Current.CancellationToken);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        // Act: replace the provider while the first lookup is inside it, then let the first lookup finish
+        Assert.True(PdfPredefinedCMaps.Unregister(slow));
+        PdfPredefinedCMaps.Register(fresh);
+        release.Set();
+        var stale = await inFlight;
+        var found = PdfPredefinedCMaps.TryGetCMap("Test-H", out var current);
+
+        // Assert: the in-flight lookup used the provider it asked, and the next lookup has the new provider's CMap
+        Assert.Equal(100, stale!.GetCid(0x41));
+        Assert.True(found);
+        Assert.Equal(200, current!.GetCid(0x41));
+        Assert.NotSame(stale, current);
 
         // Cleanup
         PdfPredefinedCMaps.Reset();
@@ -293,4 +329,23 @@ public class PredefinedCMapsTests
             },
         ]),
     };
+
+    /// <summary>
+    ///     A provider that serves one CMap named <c>Test-H</c> but waits inside its request until it is released, so
+    ///     that a test can change the registration while a lookup is in flight.
+    /// </summary>
+    /// <param name="text">The CMap text it serves.</param>
+    /// <param name="entered">Set when a request has entered the provider.</param>
+    /// <param name="release">Set by the test to let the request finish.</param>
+    private sealed class BlockingProvider(string text, ManualResetEventSlim entered, ManualResetEventSlim release) : IPdfPredefinedCMapProvider
+    {
+        /// <inheritdoc />
+        public bool TryGetCMap(string name, out ReadOnlyMemory<byte> data)
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            data = name == "Test-H" ? Encoding.Latin1.GetBytes(text) : default;
+            return name == "Test-H";
+        }
+    }
 }

@@ -112,6 +112,7 @@ sections:
                   it.
                 tests:
                   - PdfLogicalStructure_Read_PreCancelledToken_Throws
+                  - PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws
 
               - id: PdfKitCore-PdfLogicalStructure-HiddenGlyphCounts
                 title: >-

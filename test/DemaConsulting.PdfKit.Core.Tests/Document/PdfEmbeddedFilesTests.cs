@@ -498,6 +498,86 @@ public class PdfEmbeddedFilesTests
     }
 
     /// <summary>
+    ///     Proves that the search of page annotations for file attachments stops at the limit and reports it.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_AnnotationScanBeyondLimit_StoppedAndReported()
+    {
+        // Arrange: a page that lists one more junk annotation entry than the limit before a file attachment
+        var junk = string.Join(' ', Enumerable.Repeat("null", PdfEmbeddedFiles.MaxAnnotationScanEntries));
+        using var document = EmbeddedFileTestFile.Open(
+            string.Empty,
+            [
+                "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 11 0 R >>",
+                EmbeddedFileTestFile.Spec("(late.txt)", 20),
+            ],
+            [$"/Annots [{junk} 10 0 R]"],
+            builder => AddStreams(builder, 20, "A"));
+
+        // Act: read the files
+        var files = document.EmbeddedFiles;
+
+        // Assert: the attachment was not reached, and the limit is reported
+        Assert.Empty(files);
+        Assert.True(files.IsTruncated);
+        var issue = Assert.Single(files.Issues);
+        Assert.Equal(("EmbeddedFileAnnotationScan", (long)PdfEmbeddedFiles.MaxAnnotationScanEntries), (issue.LimitName, issue.LimitValue));
+    }
+
+    /// <summary>
+    ///     Proves that a portfolio schema of more fields than the limit is cut and reported as a limit, and that a
+    ///     schema field key and a sort key longer than the name limit are cut and reported.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_PortfolioBounds_FieldsAndKeysCutAndReported()
+    {
+        // Arrange: a schema of 1,001 fields; and a schema field key and a sort key of 5,000 characters
+        var fields = string.Join(' ', Enumerable.Range(0, PdfPortfolio.MaxSchemaFields + 1).Select(index => $"/f{index} << /Subtype /S >>"));
+        var longKey = new string('k', 5_000);
+        using var many = EmbeddedFileTestFile.Open($"/Collection << /Schema << {fields} >> >>", []);
+        using var lengthy = EmbeddedFileTestFile.Open($"/Collection << /Schema << /{longKey} << /Subtype /S >> >> /Sort << /S /{longKey} >> >>", []);
+
+        // Act: read the portfolios
+        var manyPortfolio = many.EmbeddedFiles.Portfolio!;
+        var longPortfolio = lengthy.EmbeddedFiles.Portfolio!;
+
+        // Assert: the fields are cut at the limit with the limit named
+        Assert.Equal(PdfPortfolio.MaxSchemaFields, manyPortfolio.Schema.Count);
+        Assert.True(many.EmbeddedFiles.IsTruncated);
+        var issue = Assert.Single(many.EmbeddedFiles.Issues);
+        Assert.Equal(("PortfolioSchemaFields", (long)PdfPortfolio.MaxSchemaFields), (issue.LimitName, issue.LimitValue));
+
+        // Assert: the keys are cut to the name limit, and the cut is reported
+        Assert.Equal(PdfEmbeddedFiles.MaxNameLength, Assert.Single(longPortfolio.Schema).Key.Length);
+        Assert.Equal(PdfEmbeddedFiles.MaxNameLength, Assert.Single(longPortfolio.SortKeys).Length);
+        Assert.Contains(lengthy.EmbeddedFiles.Issues, item => item.Message.Contains("is longer than", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that a collection item of more entries than the limit is cut and reported.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFiles_CollectionItemBeyondLimit_CutAndReported()
+    {
+        // Arrange: a file whose collection item has one more entry than the limit
+        var entries = string.Join(' ', Enumerable.Range(0, PdfEmbeddedFiles.MaxCollectionItemEntries + 1).Select(index => $"/c{index} (v{index})"));
+        using var document = EmbeddedFileTestFile.Open(
+            "/AF [10 0 R]",
+            [EmbeddedFileTestFile.Spec("(a.txt)", 20, $"/CI << {entries} >>")],
+            more: builder => AddStreams(builder, 20, "A"));
+
+        // Act: read the file
+        var files = document.EmbeddedFiles;
+        var file = Assert.Single(files);
+
+        // Assert: the entries are cut at the limit, and the cut is reported once
+        Assert.Equal(PdfEmbeddedFiles.MaxCollectionItemEntries, file.CollectionItem.Count);
+        var issue = Assert.Single(files.Issues);
+        Assert.Equal(PdfExtractionIssueKind.EmbeddedFileDefect, issue.Kind);
+        Assert.Contains("more than 100 entries", issue.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that a document without embedded files has an empty list, no portfolio, and no issues.
     /// </summary>
     [Fact]

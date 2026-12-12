@@ -1645,6 +1645,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentNullException>(() => document.SetXmpMetadata((XDocument)null!));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<open>"));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<!DOCTYPE x><x/>"));
+        Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XDocumentType("x", null, null, "<!ENTITY e 'v'>"), new XElement("x"))));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XElement("x", "\u0001"))));
         Assert.False(document.Catalog.ContainsKey(PdfName.Metadata));
     }
@@ -1782,6 +1783,86 @@ public class PdfDocumentTests
 
         // Assert: the size is stable
         Assert.Equal(second, third);
+    }
+
+    /// <summary>
+    ///     Proves that a full save completes the structure it was given with the bookkeeping entries: the parent tree,
+    ///     the next key, the page's structure parents and tab order, and the catalog's language.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_TaggedPage_WritesBookkeepingEntries()
+    {
+        // Arrange: a document with the language de-DE and one tagged page with an identified paragraph
+        using var document = PdfDocument.Create();
+        document.StructureBuilder.Language = "de-DE";
+        var page = document.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        element.Id = "p1";
+        using (content.Tag(element))
+        {
+            content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+        }
+
+        content.Finish();
+        element.End();
+
+        // Act: save and open the result
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the saved file has the parent tree with the paragraph, the next key, the identifier tree, the page
+        // entries, and the language
+        var root = Assert.IsType<PdfDictionary>(saved.Resolve(saved.Catalog["StructTreeRoot"]));
+        var parentTree = Assert.IsType<PdfDictionary>(saved.Resolve(root["ParentTree"]));
+        var numbers = Assert.IsType<PdfArray>(parentTree["Nums"]);
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(numbers[0]).Value);
+        Assert.Single(Assert.IsType<PdfArray>(numbers[1]));
+        Assert.Equal(1L, Assert.IsType<PdfInteger>(root["ParentTreeNextKey"]).Value);
+        Assert.True(root.ContainsKey("IDTree"));
+        var savedPage = saved.Pages[0].Dictionary;
+        Assert.Equal(0L, Assert.IsType<PdfInteger>(savedPage["StructParents"]).Value);
+        Assert.Equal("S", Assert.IsType<PdfName>(savedPage["Tabs"]).Value);
+        Assert.Equal("de-DE", ((PdfString)saved.Catalog["Lang"]).ToText());
+    }
+
+    /// <summary>
+    ///     Proves that saving a document with a larger structure repeatedly keeps the same parent tree and identifier
+    ///     tree objects and the same file size.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects()
+    {
+        // Arrange: 40 identified tagged pages, so both trees have several nodes
+        using var document = PdfDocument.Create();
+        using var root = document.StructureBuilder.BeginElement(PdfStandardStructureType.Document);
+        for (var index = 0; index < 40; index++)
+        {
+            var content = document.AddPage(PdfPageSize.A4).BeginContent();
+            using var element = root.BeginChild(PdfStandardStructureType.P);
+            element.Id = "id-" + index;
+            using (content.Tag(element))
+            {
+                content.BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Text").EndText();
+            }
+
+            content.Finish();
+        }
+
+        root.End();
+        PdfObject TreeRoot(string key) =>
+            Assert.IsType<PdfDictionary>(document.Resolve(document.Catalog["StructTreeRoot"]))[key];
+
+        // Act: save twice and once more
+        _ = document.ToArray();
+        var parentTree = TreeRoot("ParentTree");
+        var idTree = TreeRoot("IDTree");
+        var size = document.ToArray().Length;
+        _ = document.ToArray();
+
+        // Assert: the roots are the same objects, and the file does not grow
+        Assert.Equal(parentTree, TreeRoot("ParentTree"));
+        Assert.Equal(idTree, TreeRoot("IDTree"));
+        Assert.Equal(size, document.ToArray().Length);
     }
 
     /// <summary>

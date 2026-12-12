@@ -412,6 +412,52 @@ public class PdfOptionalContentTests
     }
 
     /// <summary>
+    ///     Proves that a membership dictionary over more than 1,024 groups is visible and reported, while one at the
+    ///     bound is evaluated.
+    /// </summary>
+    [Fact]
+    public void PdfOptionalContent_IsVisible_MembershipBounds_VisibleAndReported()
+    {
+        // Arrange: an AllOn membership over 1,024 references to the off group (false) and one over 1,025 (too many)
+        using var document = OptionalContentTestFile.OpenModel(OptionalContentTestFile.StandardProperties, OptionalContentTestFile.StandardObjects);
+        var optionalContent = document.OptionalContent!;
+        PdfObject Membership(int count) =>
+            ContentTestWorld.Parse($"<< /Type /OCMD /P /AllOn /OCGs [{string.Concat(Enumerable.Repeat("11 0 R ", count))}] >>");
+
+        // Act / Assert: the bound is evaluated (the off group hides the content), over it the content is visible and reported
+        Assert.False(optionalContent.IsVisible(Membership(PdfOptionalContent.MaxMembershipGroups)));
+        Assert.Empty(optionalContent.Issues);
+        Assert.True(optionalContent.IsVisible(Membership(PdfOptionalContent.MaxMembershipGroups + 1)));
+        var issue = Assert.Single(optionalContent.Issues);
+        Assert.Equal(PdfExtractionIssueKind.OptionalContent, issue.Kind);
+        Assert.Equal(nameof(PdfOptionalContent.MaxMembershipGroups), issue.LimitName);
+        Assert.Equal(PdfOptionalContent.MaxMembershipGroups, issue.LimitValue);
+    }
+
+    /// <summary>
+    ///     Proves that a document with more than 100,000 groups has the first 100,000 read and one issue that names
+    ///     the limit.
+    /// </summary>
+    [Fact]
+    public void PdfOptionalContent_Reading_GroupBound_CutAndReported()
+    {
+        // Arrange: 100,001 distinct groups listed in /OCGs
+        var count = PdfOptionalContent.MaxGroups + 1;
+        var references = string.Join(' ', Enumerable.Range(10, count).Select(number => $"{number} 0 R"));
+        var objects = Enumerable.Repeat("<< /Type /OCG >>", count).ToArray();
+        using var document = OptionalContentTestFile.OpenModel($"<< /OCGs [{references}] >>", objects);
+
+        // Act: read the groups and issues
+        var optionalContent = document.OptionalContent!;
+
+        // Assert: the bound cuts the read with one issue that names it
+        Assert.Equal(PdfOptionalContent.MaxGroups, optionalContent.Groups.Count);
+        var issue = Assert.Single(optionalContent.Issues);
+        Assert.Equal(nameof(PdfOptionalContent.MaxGroups), issue.LimitName);
+        Assert.Equal(PdfOptionalContent.MaxGroups, issue.LimitValue);
+    }
+
+    /// <summary>
     ///     Proves that the automatic states of a configuration apply for their event: a group that says it does not
     ///     print is off when printing, and nothing changes when viewing or when automatic states are not applied.
     /// </summary>

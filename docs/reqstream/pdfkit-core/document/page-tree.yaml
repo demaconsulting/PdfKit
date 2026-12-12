@@ -99,7 +99,8 @@ sections:
                 title: >-
                   The PageTree unit shall offer a tolerant walk that never throws for a damaged tree and records, as
                   extraction issues, nodes reached a second time, kids that are skipped (once per parent, with their
-                  count), branches pruned at the depth or stack limit, and a missing root or one that cannot be loaded,
+                  count), branches pruned at the depth or stack limit, a missing root or one that cannot be loaded, and
+                  an inheritable attribute that cannot be loaded (the page keeps the inherited or default value),
                   recording at most 100 issues and then one that says so, and that reads an intact tree exactly as the
                   strict walk does.
                 justification: |
@@ -110,7 +111,7 @@ sections:
                   - PageTree_BuildTolerant_Cycle_RecordsPageTreeCycle
                   - PageTree_BuildTolerant_NonDictionaryKid_RecordsSkippedNode
                   - PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode
-                  - PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit
+                  - PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue                  - PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit
                   - PageTree_BuildTolerant_StackNearlyExhausted_PrunesAndRecordsLimit
                   - PageTree_BuildTolerant_MissingRoot_RecordsPageAccessFailure
                   - PageTree_BuildTolerant_ManyIssues_CappedWithLimitIssue

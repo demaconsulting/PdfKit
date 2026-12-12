@@ -315,6 +315,7 @@ sections:
                   - PdfTextExtractor_Extract_Exclude_HiddenLettersDroppedButCounted
                   - PdfTextExtractor_Extract_ExcludedText_NotChargedToTextLimit
                   - PdfTextExtractor_Extract_ExcludeWithActualText_ReplacementOfHiddenSpanNotWritten
+                  - PdfTextExtractor_Extract_ExcludeWithHiddenActualText_NotChargedToTextLimit
 
               - id: PdfKitCore-PdfTextExtractor-HiddenTextArguments
                 title: >-

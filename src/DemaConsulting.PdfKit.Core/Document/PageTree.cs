@@ -17,7 +17,8 @@ namespace DemaConsulting.PdfKit;
 ///         when it has a <c>/Kids</c> array and a page otherwise; kids that are not dictionaries are skipped; a
 ///         node reached a second time (a cycle, or a node listed twice) is skipped, so the walk ends and no page
 ///         appears twice; <c>/Count</c> is not trusted. Invalid inheritable values are ignored in favor of the
-///         inherited ones. Only a tree deeper than <see cref="MaxDepth"/>, or deeper than the stack space left on the
+///         inherited ones, and so is one that cannot be loaded when the walk is tolerant (with an issue). Only a tree
+///         deeper than <see cref="MaxDepth"/>, or deeper than the stack space left on the
 ///         calling thread allows, is reported, because it cannot be walked safely. The overload that takes an issue
 ///         list does not even throw for that: it prunes the branch and records what it skipped (see
 ///         <see cref="Build(PdfDictionary, IPdfObjectResolver, ICollection{PdfExtractionIssue})"/>).
@@ -306,7 +307,7 @@ internal static class PageTree
             }
 
             // Apply the node's own inheritable attributes over the inherited ones
-            var current = ApplyAttributes(node, parent);
+            var current = ApplyAttributes(node, id, parent);
 
             // A /Pages node (or an untyped node with /Kids) has kids; anything else is a page
             var type = resolver.Resolve(node.Get(PdfName.Type)) as PdfName;
@@ -408,19 +409,57 @@ internal static class PageTree
         ///     Combines a node's inheritable attributes with those of its parent.
         /// </summary>
         /// <param name="node">The node dictionary.</param>
+        /// <param name="id">The node's object identifier, or <see langword="null"/> when it is direct.</param>
         /// <param name="parent">The attributes inherited from the parent.</param>
         /// <returns>The attributes in effect at the node.</returns>
-        private Inherited ApplyAttributes(PdfDictionary node, Inherited parent)
+        private Inherited ApplyAttributes(PdfDictionary node, PdfObjectId? id, Inherited parent)
         {
-            var resources = resolver.Resolve(node.Get(PdfName.Resources)) as PdfDictionary ?? parent.Resources;
-            var mediaBox = PdfRectangle.TryRead(node.Get(PdfName.MediaBox), resolver, out var media)
-                ? media
-                : parent.MediaBox;
-            var cropBox = PdfRectangle.TryRead(node.Get(PdfName.CropBox), resolver, out var crop)
-                ? crop
-                : parent.CropBox;
-            var rotation = ReadRotation(node.Get(PdfName.Rotate), parent.Rotation);
+            // A tolerant walk keeps the page when one attribute cannot be loaded: the inherited value stands
+            var resources = Tolerate(() => resolver.Resolve(node.Get(PdfName.Resources)) as PdfDictionary ?? parent.Resources, parent.Resources, "/Resources", id);
+            var mediaBox = Tolerate(
+                () => PdfRectangle.TryRead(node.Get(PdfName.MediaBox), resolver, out var media) ? media : parent.MediaBox,
+                parent.MediaBox,
+                "/MediaBox",
+                id);
+            var cropBox = Tolerate(
+                () => PdfRectangle.TryRead(node.Get(PdfName.CropBox), resolver, out var crop) ? crop : parent.CropBox,
+                parent.CropBox,
+                "/CropBox",
+                id);
+            var rotation = Tolerate(() => ReadRotation(node.Get(PdfName.Rotate), parent.Rotation), parent.Rotation, "/Rotate", id);
             return new Inherited(resources, mediaBox, cropBox, rotation);
+        }
+
+        /// <summary>
+        ///     Reads an inheritable attribute; the tolerant walk falls back to the inherited value, with an issue, when
+        ///     loading fails, and the strict walk lets the exception propagate.
+        /// </summary>
+        /// <typeparam name="T">The type of the attribute.</typeparam>
+        /// <param name="read">Reads the attribute.</param>
+        /// <param name="inherited">The value inherited from the parent.</param>
+        /// <param name="name">The name of the entry, for the issue.</param>
+        /// <param name="id">The node's object identifier, or <see langword="null"/> when it is direct.</param>
+        /// <returns>The attribute, or <paramref name="inherited"/> when it cannot be loaded.</returns>
+        private T Tolerate<T>(Func<T> read, T inherited, string name, PdfObjectId? id)
+        {
+            if (issues is null)
+            {
+                return read();
+            }
+
+            try
+            {
+                return read();
+            }
+            catch (PdfException exception)
+            {
+                Report(
+                    PdfExtractionIssueKind.PageAccessFailure,
+                    PdfExtractionIssueSeverity.Warning,
+                    $"The {name} entry of the page tree node ({Describe(id)}) cannot be loaded ({exception.Message}); the inherited or default value is used.",
+                    id);
+                return inherited;
+            }
         }
 
         /// <summary>

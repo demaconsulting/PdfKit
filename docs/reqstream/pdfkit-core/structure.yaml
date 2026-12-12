@@ -211,6 +211,7 @@ sections:
               - PdfKitCore-PdfStructureContent-Issues
               - PdfKitCore-PdfLogicalStructure-Issues
             tests:
+              - StructureSubsystem_ExtractionIssues_ImagePassOnlyDefectsKeptOnceAndUnmappedCounted
               - StructureSubsystem_Cancellation_ReadAndLink
 
           - id: PdfKitCore-Structure-Cancellation
@@ -228,6 +229,7 @@ sections:
               - PdfKitCore-PdfLogicalStructure-Cancellation
             tests:
               - StructureSubsystem_Cancellation_ReadAndLink
+              - StructureSubsystem_Cancellation_DuringExtraction_Throws
 
           - id: PdfKitCore-Structure-HiddenGlyphCounts
             title: >-

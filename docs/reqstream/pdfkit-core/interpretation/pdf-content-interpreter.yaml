@@ -203,6 +203,7 @@ sections:
                   - PdfContentInterpreter_Run_SaveRestore_UnbalancedRestore_AppliedFalse
                   - PdfContentInterpreter_Run_SaveRestore_ExcessSavesBeyondLimit_StoredFalseAndExcessRestoresNotApplied
                   - PdfContentInterpreter_Run_SaveRestore_FrameEnd_UnwindsEachSavedStateOnce
+                  - PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState
                   - PdfContentInterpreter_Run_SaveRestore_StateEventsRaisedWithReportOperationsOff
 
               - id: PdfKitCore-PdfContentInterpreter-SharedCache

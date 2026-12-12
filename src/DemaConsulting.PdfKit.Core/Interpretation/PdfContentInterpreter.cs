@@ -706,6 +706,7 @@ public sealed partial class PdfContentInterpreter
         while (_savedStates.Count > frame.StateBaseDepth)
         {
             var restored = _savedStates.Pop();
+            _state = restored;
             RaiseStateEvent(restored, restore: true, stored: false, applied: true, PdfStateEventCause.FrameEnd);
         }
 

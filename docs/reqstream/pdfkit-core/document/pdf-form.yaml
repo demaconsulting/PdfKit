@@ -166,7 +166,10 @@ sections:
                   - PdfForm_FieldCountBeyondLimit_TruncatedWithLimitIssue
                   - PdfForm_HugeKidsArray_NotQueuedWhole
                   - PdfForm_HugeOptAndValue_BoundedAndReported
-
+                  - PdfForm_HugeNameValue_CutAndReported
+                  - PdfForm_LongNames_CutAndReported
+                  - PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue
+                  - PdfForm_AnnotationScanBeyondLimit_StoppedAndReported
               - id: PdfKitCore-PdfForm-Issues
                 title: >-
                   The PdfForm unit shall never throw for malformed data and shall report each defect it tolerates — a

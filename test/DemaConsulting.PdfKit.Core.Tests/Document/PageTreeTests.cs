@@ -442,6 +442,49 @@ public class PageTreeTests
     }
 
     /// <summary>
+    ///     Proves that the tolerant walk keeps a page whose own inheritable attribute cannot be loaded, inheriting the
+    ///     parent's value and reporting it, while the strict walk still throws.
+    /// </summary>
+    [Fact]
+    public void PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue()
+    {
+        // Arrange: a page whose /MediaBox, /CropBox, /Rotate, and /Resources refer into a reference cycle (loading
+        // them fails) under a root that defines the first three, and a second page that is intact
+        var resolver = new TestObjectResolver();
+        var resources = new PdfDictionary();
+        var page = resolver.Add(10, new PdfDictionary
+        {
+            [PdfName.Type] = PdfName.Page,
+            [PdfName.MediaBox] = new PdfReference(30, 0),
+            [PdfName.CropBox] = new PdfReference(30, 0),
+            [PdfName.Rotate] = new PdfReference(30, 0),
+            [PdfName.Resources] = new PdfReference(30, 0),
+        });
+        resolver.Add(30, new PdfReference(31, 0));
+        resolver.Add(31, new PdfReference(30, 0));
+        var root = Node(page, Page(resolver, 11));
+        root[PdfName.MediaBox] = Box(0, 0, 200, 300);
+        root[PdfName.CropBox] = Box(0, 0, 100, 100);
+        root[PdfName.Rotate] = new PdfInteger(270);
+        root[PdfName.Resources] = resources;
+        var catalog = Catalog(resolver, root);
+        var issues = new List<PdfExtractionIssue>();
+
+        // Act: walk the tree tolerantly
+        var pages = PageTree.Build(catalog, resolver, issues);
+
+        // Assert: both pages are kept, the first with the root's attributes, and each unreadable attribute is reported
+        Assert.Equal([10, 11], pages.Select(item => item.ObjectId!.Value.Number).ToArray());
+        Assert.Equal(new PdfRectangle(0, 0, 200, 300), pages[0].MediaBox);
+        Assert.Equal(new PdfRectangle(0, 0, 100, 100), pages[0].CropBox);
+        Assert.Equal(270, pages[0].Rotation);
+        Assert.Same(resources, pages[0].Resources);
+        Assert.Equal(4, issues.Count);
+        Assert.All(issues, issue => Assert.Equal(PdfExtractionIssueKind.PageAccessFailure, issue.Kind));
+        Assert.ThrowsAny<PdfException>(() => PageTree.Build(catalog, resolver));
+    }
+
+    /// <summary>
     ///     Proves that the tolerant walk prunes a branch deeper than the limit and records the limit.
     /// </summary>
     [Fact]

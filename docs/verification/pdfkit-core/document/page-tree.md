@@ -93,6 +93,11 @@ name is not an issue. This scenario is tested by `PageTree_BuildTolerant_NonDict
 counted as failing to load and the next page is still found. This scenario is tested by
 `PageTree_BuildTolerant_LoadFailureKid_RecordsSkippedNode`.
 
+**PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue** (error path): a page whose `/MediaBox`,
+`/CropBox`, `/Rotate`, and `/Resources` lead into a reference cycle is kept with the root's values and gives four
+`PageAccessFailure` issues, while the strict walk still throws. This scenario is tested by
+`PageTree_BuildTolerant_UnreadableAttribute_KeepsPageWithInheritedValue`.
+
 **PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit** (boundary): a page 65 levels below the root is not
 listed and one `LimitReached` issue names `PageTreeDepth` and 64. This scenario is tested by
 `PageTree_BuildTolerant_DepthBeyondLimit_PrunesAndRecordsLimit`.

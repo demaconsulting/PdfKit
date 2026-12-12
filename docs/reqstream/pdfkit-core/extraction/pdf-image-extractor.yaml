@@ -158,6 +158,7 @@ sections:
                 tests:
                   - PdfImageExtractor_Issues_ImageLimit_ReportedAsLimitReached
                   - PdfImageExtractor_Issues_MissingResource_ReportedWithLocation
+                  - PdfImageExtractor_Issues_FontError_NotReported
 
               - id: PdfKitCore-PdfImageExtractor-Cancellation
                 title: >-

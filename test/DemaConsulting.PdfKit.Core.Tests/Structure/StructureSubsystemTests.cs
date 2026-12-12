@@ -13,8 +13,102 @@ namespace DemaConsulting.PdfKit.Core.Tests.Structure;
 ///     subsystem), or written by hand with <see cref="TaggedTestFile"/>. These are the subsystem's documented
 ///     dependencies; nothing is mocked.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class StructureSubsystemTests
 {
+    /// <summary>
+    ///     Proves that cancellation in the middle of the work stops it: a token cancelled while the content of a page is
+    ///     being extracted stops the linking of that page, the reading of the logical structure of a page, and the
+    ///     reading of a whole document, each with the standard cancellation exception and no result.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_Cancellation_DuringExtraction_Throws()
+    {
+        // Arrange: a page that draws a form with a CJK font whose predefined CMap is requested from a provider that
+        // cancels the token when it is asked
+        PdfPredefinedCMaps.Reset();
+        try
+        {
+            using var document = TaggedTestFile.Open(
+                $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
+                [TaggedTestFile.Tagged("P", 0, "Hello") + "/Fm1 Do\n"],
+                builder => builder.Stream(
+                    110,
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancellingCMapProvider.CjkFontResource} >> >>",
+                    PdfTestFileBuilder.Latin1("BT /Cjk 12 Tf 72 600 Td <00410042> Tj ET")),
+                resources: "/XObject << /Fm1 110 0 R >>");
+            var tree = PdfStructureTree.Read(document, null, TestContext.Current.CancellationToken);
+            var page = document.Pages[0];
+
+            // Act / Assert: each operation is cancelled by the provider while it extracts the page
+            foreach (var operation in new Action<CancellationToken>[]
+            {
+                token => PdfStructureContent.Link(tree, page, null, token),
+                token => PdfLogicalStructure.ReadPage(page, null, token),
+                token => PdfLogicalStructure.Read(document, null, token),
+            })
+            {
+                PdfPredefinedCMaps.Reset();
+                using var source = new CancellationTokenSource();
+                var provider = new CancellingCMapProvider(source);
+                PdfPredefinedCMaps.Register(provider);
+                Assert.Throws<OperationCanceledException>(() => operation(source.Token));
+                Assert.Equal(1, provider.Requests);
+            }
+        }
+        finally
+        {
+            PdfPredefinedCMaps.Reset();
+        }
+    }
+
+    /// <summary>
+    ///     Proves that the issues of a linked page include what only the image pass found without repeating what both
+    ///     passes found, and that a logical page counts its glyphs without Unicode text: the text pass stops at its text
+    ///     limit before an unknown operator that the image pass still meets, and both passes meet an earlier one.
+    /// </summary>
+    [Fact]
+    public void StructureSubsystem_ExtractionIssues_ImagePassOnlyDefectsKeptOnceAndUnmappedCounted()
+    {
+        // Arrange: an unknown operator, tagged text longer than the text limit, and another unknown operator
+        using var document = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
+            [$"bar\n{TaggedTestFile.Tagged("P", 0, "Hello")}foo\n"]);
+        var tree = PdfStructureTree.Read(document, null, TestContext.Current.CancellationToken);
+        var options = new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = 2 } };
+
+        // Act: link the page with the small text limit
+        var content = PdfStructureContent.Link(tree, document.Pages[0], options, TestContext.Current.CancellationToken);
+
+        // Assert: the text limit is reported once; the operator before the text is reported once, although both passes
+        // met it; the operator after the text limit is only the image pass's
+        var operators = content.Issues.Where(issue => issue.Kind == PdfExtractionIssueKind.ContentOperation).Select(issue => issue.Message).ToArray();
+        Assert.Single(content.Issues, issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == "MaxTextLength");
+        Assert.Single(operators, message => message.Contains("bar", StringComparison.Ordinal));
+        Assert.Single(operators, message => message.Contains("foo", StringComparison.Ordinal));
+        Assert.Equal(2, operators.Length);
+
+        // Arrange: a page that draws a form with two glyphs of a CID font without ToUnicode
+        const string CidFont =
+            "<< /Type /Font /Subtype /Type0 /BaseFont /CidFont /Encoding /Identity-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 " +
+            "/BaseFont /CidFont /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> >>] >>";
+        using var unmappedDocument = TaggedTestFile.Open(
+            $"/StructTreeRoot << /K << /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> >>",
+            [TaggedTestFile.Tagged("P", 0, "A") + "/Fm1 Do\n"],
+            builder => builder.Stream(
+                110,
+                $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F2 {CidFont} >> >>",
+                PdfTestFileBuilder.Latin1("BT /F2 12 Tf 72 600 Td <00070008> Tj ET")),
+            resources: "/XObject << /Fm1 110 0 R >>");
+
+        // Act: read the logical structure
+        var logical = PdfLogicalStructure.Read(unmappedDocument, null, TestContext.Current.CancellationToken);
+
+        // Assert: the unmapped glyphs are counted and reported once for the font
+        Assert.Equal(2, logical.Pages[0].UnmappedGlyphCount);
+        Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfExtractionIssueKind.UnmappedGlyphs).Count);
+    }
+
     /// <summary>
     ///     Proves that a logical page of a tagged document reports the hidden glyphs of its page through the
     ///     subsystem's whole read — tree, linked content, and logical reading — and that a page without hidden text

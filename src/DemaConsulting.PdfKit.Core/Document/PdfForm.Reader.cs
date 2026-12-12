@@ -128,6 +128,10 @@ public sealed partial class PdfForm
 
             var field = CreateField(frame.Field, dictionary, id, frame.Attributes, out var attributes);
             all.Add(field);
+            if (field.IsFullNameTruncated)
+            {
+                AddLimitIssue($"A full field name is longer than {MaxFullNameLength} characters; it is cut, and fields that share the cut name are found as the first of them.", "FormFullNameLength", MaxFullNameLength);
+            }
             if (frame.Field is null)
             {
                 roots.Add(field);
@@ -262,8 +266,8 @@ public sealed partial class PdfForm
             case PdfFormFieldType.CheckBox or PdfFormFieldType.RadioButton:
                 buttonState = value switch
                 {
-                    PdfName name => name.Value,
-                    PdfString state => state.ToText(),
+                    PdfName name => Truncate(name.Value),
+                    PdfString state => Truncate(state.ToText()),
                     _ => null,
                 };
                 break;
@@ -384,7 +388,7 @@ public sealed partial class PdfForm
                 return null;
 
             case PdfName name:
-                return name.Value;
+                return Truncate(name.Value);
 
             case PdfString or PdfStream:
                 if (_textCache.TryGetValue(value, out var cached))
@@ -573,7 +577,7 @@ public sealed partial class PdfForm
             return text;
         }
 
-        AddLimitIssue($"A field option is longer than {MaxValueLength} characters; it is cut.", "FormValueLength", MaxValueLength);
+        AddLimitIssue($"A field value or option is longer than {MaxValueLength} characters; it is cut.", "FormValueLength", MaxValueLength);
         return text[..MaxValueLength];
     }
 

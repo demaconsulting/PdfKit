@@ -63,6 +63,9 @@ stay as they are, because page editing must not rewrite a tree it cannot walk. T
    `PageAccessFailure` issue.
 5. At most `MaxIssues` (100) issues are recorded, then one `IssueLimitReached` issue with the limit name
    `PageTreeIssues`; later ones are dropped.
+6. An inheritable attribute (`/Resources`, `/MediaBox`, `/CropBox`, `/Rotate`) of a node that cannot be loaded
+   (`PdfException`) is read as absent, so the page keeps the inherited or default value instead of being dropped by
+   the per-kid handling of rule 2; one `PageAccessFailure` warning per attribute names the entry and the node.
 
 **Rotation**: a number that is a whole multiple of 90 is normalized into 0 to 270 (so -90 becomes 270 and 450 becomes
 90); any other number reads as 0, as other readers do; a non-number keeps the inherited value.

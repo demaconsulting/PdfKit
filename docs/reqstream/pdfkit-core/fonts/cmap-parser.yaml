@@ -122,6 +122,7 @@ sections:
                   - PredefinedCMaps_Register_Provider_SuppliesCMapsAndParents
                   - PredefinedCMaps_TryGetCMap_ProviderOrderEmptyDataAndMissingParent
                   - PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance
+                  - PredefinedCMaps_TryGetCMap_RegistrationChangedWhileParsing_StaleCMapNotServed
 
               - id: PdfKitCore-CMapParser-ProviderDiscovery
                 title: >-

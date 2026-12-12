@@ -134,7 +134,7 @@ public sealed class PdfPortfolio
             }
 
             fields.Add(new PdfPortfolioField(
-                key.Value,
+                PdfEmbeddedFiles.Truncate(key.Value, PdfEmbeddedFiles.MaxNameLength, "a portfolio schema field key", log),
                 PdfForm.ReadEntry(field, "N", resolver) is PdfString fieldName ? PdfEmbeddedFiles.Truncate(fieldName.ToText(), PdfEmbeddedFiles.MaxNameLength, "portfolio field name", log) : null,
                 PdfForm.ReadEntry(field, "Subtype", resolver) is PdfName type ? type.Value : null,
                 PdfForm.ReadEntry(field, "O", resolver) is PdfInteger { Value: >= 0 and <= int.MaxValue } order ? (int)order.Value : null,
@@ -172,14 +172,14 @@ public sealed class PdfPortfolio
         switch (PdfForm.ReadEntry(sort, "S", resolver))
         {
             case PdfName single:
-                keys.Add(single.Value);
+                keys.Add(PdfEmbeddedFiles.Truncate(single.Value, PdfEmbeddedFiles.MaxNameLength, "a portfolio sort key", log));
                 break;
             case PdfArray many:
                 for (var index = 0; index < many.Count && keys.Count < MaxSortKeys; index++)
                 {
                     if (NameTreeReader.TryResolve(many[index], resolver) is PdfName name)
                     {
-                        keys.Add(name.Value);
+                        keys.Add(PdfEmbeddedFiles.Truncate(name.Value, PdfEmbeddedFiles.MaxNameLength, "a portfolio sort key", log));
                     }
                 }
 

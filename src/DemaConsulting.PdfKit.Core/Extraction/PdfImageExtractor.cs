@@ -176,6 +176,14 @@ public sealed class PdfImageExtractor : PdfContentDevice
     public override void ReportIssue(PdfContentIssue issue)
     {
         ArgumentNullException.ThrowIfNull(issue);
+
+        // Fonts are not reported by the image pass, which decodes no text: neither the interpreter's summary nor a
+        // font that cannot be found or loaded (the text pass reports those)
+        if (issue.Kind == PdfContentIssueKind.FontError)
+        {
+            return;
+        }
+
         if (ExtractionIssueMapper.FromContent(issue, _page.Index) is { } mapped)
         {
             _issues.Add(mapped);

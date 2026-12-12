@@ -80,15 +80,17 @@ sections:
                 title: >-
                   The PdfOptionalContent unit shall evaluate a membership dictionary (OCMD) over its /OCGs, one group or
                   an array, with the policy /P AllOn, AnyOn (the default), AnyOff, or AllOff, counting a group the
-                  document does not list or whose intent does not apply as on, and treating a membership dictionary
-                  without groups as visible; a dictionary without a type that has an /OCGs or /VE entry is a membership
+                  document does not list or whose intent does not apply as on, treating a membership dictionary
+                  without groups as visible, and treating an /OCGs array of more than 1,024 elements as visible and
+                  reporting it; a dictionary without a type that has an /OCGs or /VE entry is a membership
                   dictionary.
                 justification: |
                   Membership dictionaries combine layers (a note visible when any of several layers is on); the policies
-                  are the standard's.
+                  are the standard's, and a hostile array must not cost unbounded work on every evaluation.
                 tests:
                   - PdfOptionalContent_IsVisible_MembershipPolicy_TruthTable
                   - PdfOptionalContent_IsVisible_MembershipWithoutListedGroups_Visible
+                  - PdfOptionalContent_IsVisible_MembershipBounds_VisibleAndReported
 
               - id: PdfKitCore-PdfOptionalContent-VisibilityExpressions
                 title: >-
@@ -118,4 +120,5 @@ sections:
                 tests:
                   - PdfOptionalContent_Reading_DamagedProperties_ReportedNotThrown
                   - PdfOptionalContent_Reading_ManyIssues_BoundedList
+                  - PdfOptionalContent_Reading_GroupBound_CutAndReported
                   - PdfOptionalContent_Configuration_DeepOrder_BoundedAndReported

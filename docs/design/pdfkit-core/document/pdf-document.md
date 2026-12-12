@@ -241,7 +241,8 @@ its mark, otherwise UTF-8 (invalid sequences become U+FFFD); the mark is dropped
 loading the `XDocument` with whitespace preserved; an `XmlException` becomes `PdfFormatException`.
 
 **SetXmpMetadata(xml)**: parses the text the same way to check it (`XmlException` becomes `ArgumentException`), then
-encodes it as UTF-8 without a byte order mark. **SetXmpMetadata(XDocument)** writes the document with an `XmlWriter`
+encodes it as UTF-8 without a byte order mark. **SetXmpMetadata(XDocument)** refuses a document that has a document
+type (`ArgumentException`, the same rule as the text), then writes the document with an `XmlWriter`
 that omits the declaration and keeps whitespace (writer failures become `ArgumentException`). Both create a stream with
 `PdfStream.Create` (no filters) and a dictionary `/Type /Metadata /Subtype /XML`, add it with `AddObject`, and set the
 catalog's `/Metadata` to the reference. Saving never compresses streams of type `/Metadata` (`ObjectSerializer`), so

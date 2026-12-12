@@ -2520,7 +2520,16 @@ public class PdfContentInterpreterTests
         public override void BeginContent(in PdfContentScopeEvent e) => Log.Add($"begin {e.Scope.Kind}");
 
         /// <inheritdoc />
-        public override void EndContent(in PdfContentScopeEvent e) => Log.Add($"end {e.Scope.Kind}");
+        public override void EndContent(in PdfContentScopeEvent e)
+        {
+            Log.Add($"end {e.Scope.Kind}");
+            EndTranslations.Add(e.State.Transform.E);
+        }
+
+        /// <summary>
+        ///     Gets the translation of the state each end-of-content event carried, in order.
+        /// </summary>
+        public List<double> EndTranslations { get; } = [];
 
         /// <inheritdoc />
         public override void Operation(in PdfOperationEvent e)
@@ -2745,6 +2754,25 @@ public class PdfContentInterpreterTests
         Assert.Equal((PdfContentScopeKind.Form, -1), (innermost.Location.Scope.Kind, innermost.Location.OperationIndex));
         Assert.Equal(0, device.DepthMismatches);
         Assert.Equal(0, device.EventMirrorDepth);
+    }
+
+    /// <summary>
+    ///     Proves that the state a root run's end-of-content event carries is the restored state after the frame-end
+    ///     restores of an unbalanced <c>q</c>, not the state the content left mutated.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SaveRestore_FrameEnd_EndEventCarriesRestoredState()
+    {
+        // Arrange: root content that translates, saves, translates again, and never restores
+        var world = new ContentTestWorld();
+        var device = new StateMirrorDevice();
+
+        // Act: run the content
+        new PdfContentInterpreter(device).Run(PdfContentParser.Parse("1 0 0 1 4 0 cm q 1 0 0 1 3 0 cm"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+
+        // Assert: the end event has the state of the save (translation 4), as the frame-end restore reported it
+        Assert.Equal([4.0], device.EndTranslations);
+        Assert.Equal(4.0, device.Events[^1].State.Transform.E);
     }
 
     /// <summary>

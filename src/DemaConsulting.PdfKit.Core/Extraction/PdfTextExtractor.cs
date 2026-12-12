@@ -47,7 +47,8 @@ namespace DemaConsulting.PdfKit;
 ///         by <see cref="PdfTextExtractionOptions.MaxTextLength"/>: when the next letter or replacement would exceed
 ///         it, no further letters or text are recorded, <see cref="PdfPageText.IsTruncated"/> is set, and the
 ///         extractor asks the interpreter to stop the run (<see cref="PdfContentDevice.RequestStop"/>), since nothing
-///         more would be recorded. The number of
+///         more would be recorded. A replacement is counted when a kept letter of its span or the end of the span
+///         brings it into the text, so one whose letters are all excluded as hidden costs nothing. The number of
 ///         letters is bounded by the interpreter's <see cref="PdfInterpreterOptions.MaxGlyphs"/>; a run stopped by an
 ///         interpreter limit also sets <see cref="PdfPageText.IsTruncated"/>. Every truncation is explained by an
 ///         issue of kind <see cref="PdfExtractionIssueKind.LimitReached"/> that names the limit.
@@ -553,7 +554,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         // Marked content inside a Type 3 glyph procedure belongs to the glyph's drawing, whose glyphs are not
         // extracted; only the outermost sequence with replacement text opens a span: nested ones are covered by it
         // Once the text limit is reached nothing more is read; optional content that is off is not read when hidden
-        // text is excluded, so its replacement text does not appear
+        // text is excluded, so its replacement text does not appear. The replacement is read here but counted against
+        // the limit only when a kept letter of the span or the end of the span uses it
         var excludedHidden = _options.HiddenText == PdfHiddenTextHandling.Exclude && node.IsOptionalContentHidden;
         if (_truncated || _span is not null || excludedHidden || !ReferenceEquals(outermost, node) || IsInsideType3Glyph(e.Location.Scope))
         {
@@ -580,9 +582,9 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             return;
         }
 
-        // The replacement was counted when the span opened; after a limit nothing more is written, and a span whose
-        // letters were excluded as hidden does not bring its replacement text back
-        if (_options.ApplyActualText && !_span.Written && !_span.HiddenExcluded && !_truncated)
+        // The replacement is counted when the first kept letter or this end writes it; after a limit nothing more is
+        // written, and a span whose letters were excluded as hidden does not bring its replacement text back
+        if (_options.ApplyActualText && !_span.Written && !_span.HiddenExcluded && !_truncated && ChargeSpan(_span, e.Location))
         {
             _text.Append(_span.Text);
         }
@@ -624,13 +626,19 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         // interpreter loaded it on an earlier page
         ReportFontWarnings(e.Font, e.State.FontResourceName, e.Location);
 
-        // Count the letter's text against the limit, then find its replacement-text span (which counts its own)
+        // Find the glyph's replacement-text span and count its replacement text (once, now that a letter of the span is
+        // kept), then count the letter's text against the limit
+        var span = FindSpan(e.MarkedContent);
+        if (span is not null && !ChargeSpan(span, e.Location))
+        {
+            return;
+        }
+
         if (!TryCountText((e.Unicode ?? _options.UnmappedCharacter).Length, e.Location))
         {
             return;
         }
 
-        var span = FindSpan(e.MarkedContent);
         if (_truncated)
         {
             return;
@@ -768,12 +776,36 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     Opens a replacement-text span, reading its replacement text and counting it against the text limit.
+    ///     Opens a replacement-text span, reading its replacement text; the text is counted against the text limit when
+    ///     the span first contributes (see <see cref="ChargeSpan"/>), not here.
     /// </summary>
     /// <param name="node">The sequence with the <c>/ActualText</c> entry.</param>
-    /// <returns>The span, or null when the replacement cannot be read or exceeds the text limit.</returns>
+    /// <returns>The span, or null when the replacement cannot be read.</returns>
     private ActualTextSpan? OpenSpan(PdfMarkedContent node) =>
-        ReadActualText(node) is { } text && TryCountText(text.Length) ? new ActualTextSpan(node, text, _spanCount++) : null;
+        ReadActualText(node) is { } text ? new ActualTextSpan(node, text, _spanCount++) : null;
+
+    /// <summary>
+    ///     Counts the replacement text of a span against the text limit, once, when the span first contributes a kept
+    ///     letter or writes its replacement.
+    /// </summary>
+    /// <param name="span">The span.</param>
+    /// <param name="location">Where the text is shown, for the issue of the limit, or null when unknown.</param>
+    /// <returns><see langword="true"/> when the replacement is counted; <see langword="false"/> after the limit.</returns>
+    private bool ChargeSpan(ActualTextSpan span, PdfContentLocation? location = null)
+    {
+        if (span.Counted)
+        {
+            return true;
+        }
+
+        if (!TryCountText(span.Text.Length, location))
+        {
+            return false;
+        }
+
+        span.Counted = true;
+        return true;
+    }
 
     /// <summary>
     ///     Counts text about to be kept against the text limit, marking the result truncated when it would exceed it.
@@ -944,6 +976,13 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         ///     Gets or sets a value indicating whether the replacement has been written to the plain text.
         /// </summary>
         public bool Written { get; set; }
+
+        /// <summary>
+        ///     Gets or sets a value indicating whether the replacement text has been counted against the text limit,
+        ///     which happens when the span first contributes a kept letter or its replacement is written, not when it
+        ///     opens (a span whose letters are all hidden and excluded costs nothing).
+        /// </summary>
+        public bool Counted { get; set; }
 
         /// <summary>
         ///     Gets a value indicating whether a hidden letter of the span was excluded, so that the replacement text

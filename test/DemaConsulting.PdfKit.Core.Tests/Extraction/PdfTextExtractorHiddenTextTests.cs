@@ -333,6 +333,32 @@ public class PdfTextExtractorHiddenTextTests
     }
 
     /// <summary>
+    ///     Proves that the replacement text of a span whose letters are all excluded as hidden is not charged to the
+    ///     text length limit, so a large hidden replacement does not truncate the visible text after it.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ExcludeWithHiddenActualText_NotChargedToTextLimit()
+    {
+        // Arrange: an invisible span whose replacement text is 50 characters, an off-layer one, and two visible
+        // letters, with a limit of 5 code units
+        var huge = new string('h', 50);
+        using var document = Open(
+            $"BT /F1 10 Tf 72 700 Td /Span <</ActualText ({huge})>> BDC 3 Tr (x) Tj 0 Tr EMC " +
+            $"/OC /Off BDC /Span <</ActualText ({huge})>> BDC (y) Tj EMC EMC (ab) Tj ET");
+        var limit = new PdfTextExtractionOptions { MaxTextLength = 5 };
+
+        // Act: extract with the hidden text included and excluded
+        var included = PdfTextExtractor.Extract(document.Pages[0], limit, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(document.Pages[0], limit with { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: included runs into the limit; excluded keeps the visible text whole
+        Assert.True(included.IsTruncated);
+        Assert.False(excluded.IsTruncated);
+        Assert.Equal("ab", excluded.Text);
+        Assert.Equal(2, excluded.HiddenGlyphCount);
+    }
+
+    /// <summary>
     ///     Proves that the extractor refuses a hidden text handling that is not a defined value.
     /// </summary>
     [Fact]

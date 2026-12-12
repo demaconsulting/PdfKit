@@ -9,12 +9,12 @@ of files whose section offsets the builder records. Saved output is opened again
 reading is verified by the reading scenarios of this unit, and the *Writing* subsystem that performs the saves is a
 documented dependency, used as is.
 
-The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) have no
-test file of their own: they are verified by the tests named below, which live in the unit tests of the
-*StructureWriting* subsystem (`StructureWriting/PdfStructureBuilderTests.cs`), because the scenarios belong to the
-structure builder that the document creates and completes. They drive a created document through its public
-members and read the saved result back, the structure writing subsystem and the Content subsystem being documented
-dependencies used as they are.
+The structure members of `PdfDocument` (the `StructureBuilder` property and the completion every save runs) are
+verified by the tests named below in the unit tests of this unit (`Document/PdfDocumentTests.cs`); the *StructureWriting*
+subsystem verifies the structure builder itself, and its tests (`StructureWriting/PdfStructureBuilderTests.cs`) cover the
+same saves in more detail but are not the evidence for the requirements of this unit. The tests drive a created or
+opened document through its public members and read the saved result back, the structure writing subsystem and the
+Content subsystem being documented dependencies used as they are.
 
 Likewise the import options of the page import and the features that leave with a removed page have no test of their
 own here: the `PageFeatureEditor` tests (`Document/PageFeatureEditorTests.cs`) drive them through the public members of
@@ -335,7 +335,8 @@ its packet instruction, and parses back to the same root. This scenario is teste
 `PdfDocument_SetXmpMetadata_XDocument_Written`.
 
 **PdfDocument_SetXmpMetadata_InvalidArguments_Refused** (error path): null text and documents, an unclosed element, a
-DTD, and a document with a control character are refused and leave no `/Metadata`. This scenario is tested by
+DTD in text, a document with a document type, and a document with a control character are refused and leave no
+`/Metadata`. This scenario is tested by
 `PdfDocument_SetXmpMetadata_InvalidArguments_Refused`.
 
 **PdfDocument_RemoveXmpMetadata_SaveAndReopen_Absent**: removing twice leaves no metadata in memory or after saving.
@@ -428,20 +429,17 @@ disposal. This scenario is tested by `PdfDocument_Issues_Disposed_ThrowsObjectDi
 **PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues**: the five kinds added for document-level issues have the
 values 11 to 15. This scenario is tested by `PdfExtractionIssueKind_DocumentKinds_HaveExplicitValues`.
 
-**PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
-tagged page with an identified paragraph, saved, has a parent tree whose key 0 holds the paragraph's reference, the next
-key 1, an identifier tree, the page's `/StructParents` 0 and `/Tabs /S`, the catalog's `/Lang`, and the title preference
-`DisplayDocTitle` true. This scenario is tested by `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`, a test
-of the *StructureWriting* subsystem that drives the document's structure builder and save.
+**PdfDocument_Save_TaggedPage_WritesBookkeepingEntries**: a created document with the language `de-DE` and one
+tagged page with an identified paragraph, saved and opened again, has a parent tree whose key 0 holds one element, the
+next key 1, an identifier tree, the page's `/StructParents` 0 and `/Tabs /S`, and the catalog's `/Lang`. This scenario
+is tested by `PdfDocument_Save_TaggedPage_WritesBookkeepingEntries`; the builder's own scenarios (a test of the
+*StructureWriting* subsystem, `PdfStructureBuilder_Complete_Save_WritesBookkeepingEntries`) verify the entries in more
+detail.
 
-**PdfStructureBuilder_Complete_OpenElement_SaveRefused** (error path): saving a document with an element still open
-throws `InvalidOperationException`, and saving works once the element has ended. This scenario is tested by
-`PdfStructureBuilder_Complete_OpenElement_SaveRefused`, a test of the *StructureWriting* subsystem.
-
-**PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects** (boundary): a document of 40 tagged pages with
+**PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects** (boundary): a document of 40 tagged pages with
 identified paragraphs, so that both trees have several nodes, keeps the same parent tree and identifier tree root
 references after a second and a third save, and the saved size does not change. This scenario is tested by
-`PdfStructureBuilder_Complete_SavedTwice_ReusesTreeObjects`, a test of the *StructureWriting* subsystem.
+`PdfDocument_Save_TaggedPagesSavedTwice_ReusesTreeObjects`.
 
 **PdfOptionalContent_Document_NoProperties_IsNull** and
 **PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a

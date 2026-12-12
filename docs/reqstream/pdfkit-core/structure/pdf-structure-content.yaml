@@ -142,8 +142,10 @@ sections:
                 title: >-
                   The PdfStructureContent unit shall, when given a cancellation token, throw the standard cancellation
                   exception for a token that is already cancelled, before extracting the page, and honor a token
-                  cancelled during the extraction.
+                  cancelled during the extraction or during the grouping and matching that follow it.
                 justification: |
-                  Linking runs two interpreter passes over a page; callers with deadlines must be able to abandon it.
+                  Linking runs two interpreter passes over a page and then groups and matches its content; callers with
+                  deadlines must be able to abandon it.
                 tests:
                   - PdfStructureContent_Issues_PageIssuesAndCancellation
+                  - PdfStructureContent_LinkExtracted_CancelledToken_ThrowsInLinkingPhases

@@ -11,8 +11,43 @@ namespace DemaConsulting.PdfKit.Core.Tests.Structure;
 ///     unit reads them through <see cref="PdfStructureTree"/> and <see cref="PdfStructureContent"/>, its documented
 ///     dependencies, which in turn use the Extraction subsystem.
 /// </remarks>
+[Collection(PredefinedCMapRegistry.CollectionName)]
 public class PdfLogicalStructureTests
 {
+    /// <summary>
+    ///     Proves that a token cancelled while a later page is being read stops the read of the document with the
+    ///     standard cancellation exception, so that no result is returned.
+    /// </summary>
+    [Fact]
+    public void PdfLogicalStructure_Read_CancelledDuringLaterPage_Throws()
+    {
+        // Arrange: page 1 is plain; page 2 draws a form that uses a CJK font, whose predefined CMap is requested from
+        // a provider that cancels the token when it is asked
+        PdfPredefinedCMaps.Reset();
+        using var source = new CancellationTokenSource();
+        var provider = new CancellingCMapProvider(source);
+        PdfPredefinedCMaps.Register(provider);
+        try
+        {
+            using var document = TaggedTestFile.Open(
+                $"/StructTreeRoot << /K << /S /Document /K [<< /S /P /Pg {TaggedTestFile.PageRef(0)} /K 0 >> << /S /P /Pg {TaggedTestFile.PageRef(1)} /K 0 >>] >> >>",
+                [TaggedTestFile.Tagged("P", 0, "A"), TaggedTestFile.Tagged("P", 0, "B") + "/Fm1 Do\n"],
+                builder => builder.Stream(
+                    110,
+                    $"/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << {CancellingCMapProvider.CjkFontResource} >> >>",
+                    PdfTestFileBuilder.Latin1("BT /Cjk 12 Tf 72 600 Td <00410042> Tj ET")),
+                resources: "/XObject << /Fm1 110 0 R >>");
+
+            // Act / Assert: the read stops with the cancellation, after the first page was read
+            Assert.Throws<OperationCanceledException>(() => PdfLogicalStructure.Read(document, null, source.Token));
+            Assert.Equal(1, provider.Requests);
+        }
+        finally
+        {
+            PdfPredefinedCMaps.Reset();
+        }
+    }
+
     /// <summary>
     ///     Proves that a token that is already cancelled stops reading the logical structure of a document and of a
     ///     page, and that a live token reads them.

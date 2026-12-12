@@ -123,6 +123,17 @@ edit. These scenarios are tested by the tests of the same names.
 **PdfDocument_Form_Lazy_NullWithoutAcroForm** (boundary): a created document has no form, a file with a form gives its
 field, and the member throws after disposal. This scenario is tested by `PdfDocument_Form_Lazy_NullWithoutAcroForm`.
 
-The bounds of 1,000 widgets per field, 1,024 characters per partial name, and 1,000,000 annotation entries searched are
-not exercised by a test (they would need very large generated files); they are constants of the reader checked by
-review.
+**PdfForm_HugeNameValue_CutAndReported** (boundary): a text field value and a check box state that are names one
+character over 1 MiB are cut to it with one limit issue. This scenario is tested by
+`PdfForm_HugeNameValue_CutAndReported`.
+
+**PdfForm_LongNames_CutAndReported** (boundary): a partial name of 1,025 characters is cut to 1,024, and a chain of five
+fields whose full name is over 4,096 characters has it cut to 4,096; the limits `FormNameLength` and `FormFullNameLength`
+are reported. This scenario is tested by `PdfForm_LongNames_CutAndReported`.
+
+**PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue** (boundary): a field with 1,001 widget kids keeps 1,000 and
+reports `FormWidgets`. This scenario is tested by `PdfForm_WidgetCountBeyondLimit_TruncatedWithLimitIssue`.
+
+**PdfForm_AnnotationScanBeyondLimit_StoppedAndReported** (boundary): a page that lists 1,000,000 junk annotations
+before a widget stops the search for the page of the widget, which has none, and reports `FormAnnotationScan`. This
+scenario is tested by `PdfForm_AnnotationScanBeyondLimit_StoppedAndReported`.
