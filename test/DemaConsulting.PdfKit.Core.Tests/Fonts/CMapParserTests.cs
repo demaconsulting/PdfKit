@@ -425,4 +425,70 @@ public class CMapParserTests
         Assert.True(range.ContainsFirstByte(0x81));
         Assert.False(range.ContainsFirstByte(0x80));
     }
+
+    /// <summary>
+    ///     Proves that a CMap with many ranges finds the same CID, notdef CID, and Unicode text as scanning the ranges in
+    ///     order would, including when ranges overlap (the first range read wins), and that a CMap's numeric array such
+    ///     as <c>/XUID</c> is not reported as a defect while a <c>bfrange</c> destination array of numbers still is.
+    /// </summary>
+    [Fact]
+    public void CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays()
+    {
+        // Arrange: 200 disjoint ranges of ten codes with a gap of ten, written in descending order, as CID ranges and as
+        // Unicode ranges, plus an XUID array
+        var program = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n/XUID [1 10 25329] def\n");
+        program.Append("1 begincodespacerange <0000> <FFFF> endcodespacerange\n200 begincidrange\n");
+        for (var block = 199; block >= 0; block--)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {1000 + (block * 10)}\n");
+        }
+
+        program.Append("endcidrange\n200 beginbfrange\n");
+        for (var block = 199; block >= 0; block--)
+        {
+            program.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> <{0x4E00 + (block * 10):X4}>\n");
+        }
+
+        program.Append("endbfrange\nendcmap CMapName currentdict /CMap defineresource pop end end");
+        var cmap = CMapParser.Parse(Encoding.Latin1.GetBytes(program.ToString()));
+
+        // Act / Assert: every code of every block, and the first code of each gap, a code below and above all ranges
+        Assert.Empty(cmap.Warnings);
+        for (var block = 0; block < 200; block++)
+        {
+            for (var offset = 0; offset < 10; offset++)
+            {
+                var code = (block * 20) + offset;
+                Assert.Equal(1000 + (block * 10) + offset, cmap.GetCid(code));
+                Assert.Equal(char.ConvertFromUtf32(0x4E00 + (block * 10) + offset), cmap.GetUnicode(code));
+            }
+
+            Assert.Null(cmap.GetCid((block * 20) + 10));
+            Assert.Null(cmap.GetUnicode((block * 20) + 19));
+        }
+
+        Assert.Null(cmap.GetCid(0x1000));
+
+        // Arrange: 40 disjoint ranges and a last range that overlaps all of them
+        var overlapping = new StringBuilder("begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n41 begincidrange\n");
+        for (var block = 0; block < 40; block++)
+        {
+            overlapping.Append(CultureInfo.InvariantCulture, $"<{block * 20:X4}> <{(block * 20) + 9:X4}> {block * 100}\n");
+        }
+
+        overlapping.Append("<0000> <0200> 9000\nendcidrange\nendcmap");
+        var overlapped = CMapParser.Parse(Encoding.Latin1.GetBytes(overlapping.ToString()));
+
+        // Act / Assert: the earlier range wins where ranges overlap, the later one covers the rest
+        Assert.Equal(5, overlapped.GetCid(5));
+        Assert.Equal(305, overlapped.GetCid((3 * 20) + 5));
+        Assert.Equal(9000 + 15, overlapped.GetCid(15));
+        Assert.Equal(9000 + 0x1FF, overlapped.GetCid(0x1FF));
+
+        // Arrange: a bfrange whose destination array holds numbers
+        var badDestination = CMapParser.Parse(Encoding.Latin1.GetBytes("begincmap\n1 begincodespacerange <00> <FF> endcodespacerange\n1 beginbfrange <01> <02> [1 2] endbfrange\nendcmap"));
+
+        // Assert: that use of an array is reported
+        Assert.Contains(badDestination.Warnings, warning => warning.Contains("destination array", StringComparison.Ordinal));
+    }
 }

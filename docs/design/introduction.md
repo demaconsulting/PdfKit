@@ -21,31 +21,31 @@ This document is intended for:
 ## Scope
 
 This document covers the detailed design of the four PdfKit systems and their constituent software items. PdfKitCore
-reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the
-outline items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides
-the 14 standard fonts
-and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text, shows shaped
-glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel data, and builds
-page and form XObject content with checked operators and shared resources, parses existing content into editable content
-operations that it writes back, decodes the fonts of existing documents, interprets content, reporting the glyphs,
-paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts the text of
-a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP metadata, and
-reads the annotations of pages with their links, and reads the logical structure of tagged documents (the structure tree
-linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF (the structure
-elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a valid Tagged PDF,
-with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure). PdfKitLayout, built on the
-public API of PdfKitCore, groups the letters of a page into words, lines, and
-blocks, detects columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together
-for reading, laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry
-elsewhere. PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline
-and adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
+reads, creates, edits, merges, and saves PDF documents, including incremental updates and merging pages with the outline
+items, form fields, and tagged structure that belong to them (removing pages takes them away again), provides the 14
+standard fonts and embedded TrueType and OpenType fonts (subset to the glyphs shown) for encoding and measuring text,
+shows shaped glyph runs that callers produce with their own shaping engine, creates images from JPEG, PNG, and pixel
+data, and builds page and form XObject content with checked operators and shared resources, parses existing content into
+editable content operations that it writes back, decodes the fonts of existing documents, interprets content, reporting
+the glyphs, paths, clips, images, shadings, and marked content it draws to an application-provided device, and extracts
+the text of a page (positioned letters and plain text in content order) and the images it draws, reads and writes XMP
+metadata, and reads the annotations of pages with their links, and reads the logical structure of tagged documents (the
+structure tree linked to the pages' content, in logical reading order, with a usability verdict), and writes tagged PDF
+(the structure elements a caller describes, tagged page and form content, artifacts, links, and the bookkeeping of a
+valid Tagged PDF, with PDF/UA identification and a checker; PdfKit lays nothing out and infers no structure).
+PdfKitLayout, built on the public API of PdfKitCore, groups the letters of a page into words, lines, and blocks, detects
+columns, figures, and running headers, footers, and page numbers, and orders blocks and figures together for reading,
+laying out each page from the tagged structure where PdfKitCore reports it usable and by geometry elsewhere.
+PdfKitSigning, built on the public API of PdfKitCore, signs documents by incremental update (PAdES baseline and
+adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
 certificates or external asynchronous signers, and RFC 3161 signature and document timestamps) and verifies the
 signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
 changes made after each signature); long-term validation data is planned. PdfKit does not shape text (no OpenType
 `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
-pages, and does not include the predefined CJK character maps. PdfKitTool provides the PDF commands `info`, `text`,
-`structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and `check-ua`, its standard options, built-in help, and
-self-validation; signing and image extraction with the tool are planned.
+pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
+PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
+`check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
+planned.
 
 Test projects and test fixtures are outside the scope of this document: they are not software items and have no design
 here.

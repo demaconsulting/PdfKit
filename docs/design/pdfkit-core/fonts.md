@@ -65,10 +65,11 @@ The subsystem does not draw text: the content building code writes the codes it 
 registers the font dictionaries in page resources. Fonts of existing documents are decoded from their dictionaries,
 CMaps, and the code-mapping parts of their embedded programs: the cleartext of Type 1 programs (never decrypted), the
 Top DICT, charset, and encoding of CFF programs, and the character map of TrueType and OpenType programs; glyph
-outlines, charstrings, the predefined CFF Expert charsets and encoding, the `post` table glyph names, and the predefined
-CJK CMaps are not read. Embedded fonts are worked on at the byte level only: the subsystem does not shape text (no
-`GSUB` or `GPOS` processing), discover system fonts, or interpret or rasterize glyph outlines; applications pass font
-data and, for complex scripts, glyphs shaped elsewhere.
+outlines, charstrings, the predefined CFF Expert charsets and encoding, the `post` table glyph names, and the data of
+the predefined CJK CMaps (supplied by the optional PdfKitCjk package through registered providers) are not read.
+Embedded fonts are worked on at the byte level only: the subsystem does not shape text (no `GSUB` or `GPOS` processing),
+discover system fonts, or interpret or rasterize glyph outlines; applications pass font data and, for complex scripts,
+glyphs shaped elsewhere.
 
 ### Interfaces
 
@@ -347,9 +348,11 @@ defect becomes a warning instead of an exception:
    entry; a `/UseCMap` stream (or the `usecmap` operand) becomes its parent, at most 4 levels deep and never a stream
    already on the chain. A map without mappings is dropped.
 3. **Composite fonts.** `/Encoding` is Identity-H or Identity-V, an embedded CMap stream (with its own parents), or
-   another predefined name, which becomes a stand-in that splits two-byte codes and maps no CIDs (the predefined CJK
-   CMaps are outside PdfKit's scope). The descendant CIDFont gives the kind, the descriptor and program,
-   `/CIDToGIDMap` (CIDFontType2 only), and `/DW`, `/W`, `/DW2`, `/W2`.
+   another predefined name, which comes from the registered providers of predefined CMaps (the CJK CMaps of the optional
+   PdfKitCjk package, found automatically or registered explicitly) or else becomes a stand-in that splits two-byte
+   codes and maps no CIDs. A composite font without ToUnicode in an Adobe CJK collection also loads the collection's CID
+   to Unicode map from the providers. The descendant CIDFont gives the kind, the descriptor and program, `/CIDToGIDMap`
+   (CIDFontType2 only), and `/DW`, `/W`, `/DW2`, `/W2`.
 4. **Embedded program.** The descriptor's program stream is decoded and read by kind: `Type1FontReader` for
    `/FontFile` (cleartext up to `/Length1` or `eexec`), `CffFontReader` for `/FontFile3` `Type1C` and
    `CIDFontType0C`, and `SfntReader.TryReadTableDirectory` for `/FontFile2` and `/FontFile3` `OpenType`, whose `CFF `

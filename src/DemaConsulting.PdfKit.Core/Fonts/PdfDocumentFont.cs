@@ -19,8 +19,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Codes.</b> Simple fonts use one byte per code. Composite fonts split strings with their CMap's
 ///         codespace ranges: Identity-H and Identity-V use two bytes; an embedded CMap stream states its own ranges
-///         (with <c>usecmap</c> parents); a predefined CMap PdfKit does not have (such as the CJK CMaps) falls back
-///         to two-byte codes with no CIDs.
+///         (with <c>usecmap</c> parents); a predefined CJK CMap (<c>UniJIS-UCS2-H</c>, <c>90ms-RKSJ-V</c>, and the like)
+///         comes from a registered <see cref="IPdfPredefinedCMapProvider"/> (the optional
+///         <c>DemaConsulting.PdfKit.CJK</c> package), and without one falls back to two-byte codes with no CIDs.
 ///     </para>
 ///     <para>
 ///         <b>Unicode.</b> The <c>/ToUnicode</c> CMap comes first (single codes, ranges, destination arrays,
@@ -32,8 +33,9 @@ namespace DemaConsulting.PdfKit;
 ///         Adobe Glyph List and its naming conventions. When the font embeds a Type 1 or CFF program, that
 ///         program's built-in encoding replaces PdfKit's default as the base. A symbolic TrueType code whose glyph
 ///         the program's Unicode character map also maps has that character as its text. Composite fonts have no
-///         Unicode text without a ToUnicode CMap, because CIDs are not text, except through the glyph names of a
-///         name-keyed CFF program.
+///         Unicode text without a ToUnicode CMap, because CIDs are not text, except through the CID to Unicode map of
+///         an Adobe CJK character collection (<c>Adobe-Japan1-UCS2</c> and the like, from a registered
+///         <see cref="IPdfPredefinedCMapProvider"/>) and through the glyph names of a name-keyed CFF program.
 ///     </para>
 ///     <para>
 ///         <b>Glyphs.</b> The embedded program is read as far as needed to select glyphs, never its outlines:
@@ -280,8 +282,9 @@ public sealed partial class PdfDocumentFont
     /// <remarks>
     ///     The ToUnicode CMap first; then, for simple fonts, the text of the code's glyph name in the font's encoding,
     ///     else the Unicode value the embedded TrueType program's Unicode character map gives the code's glyph; for
-    ///     composite fonts with a name-keyed CFF program, the text of the glyph's charset name. The text may be several
-    ///     characters (a ligature) or a surrogate pair.
+    ///     composite fonts, the text the CID gives in the CID to Unicode map of an Adobe CJK character collection when a
+    ///     provider has it, else for a name-keyed CFF program the text of the glyph's charset name. The text may be
+    ///     several characters (a ligature) or a surrogate pair.
     /// </remarks>
     /// <param name="code">The code.</param>
     /// <returns>The text, never empty; or null when it is unknown.</returns>
@@ -294,7 +297,7 @@ public sealed partial class PdfDocumentFont
 
         if (IsComposite)
         {
-            return GetCompositeProgramUnicode(code);
+            return GetCollectionUnicode(code) ?? GetCompositeProgramUnicode(code);
         }
 
         return _simpleEncoding?.GetUnicode(code) ?? GetSimpleProgramUnicode(code);
@@ -304,8 +307,8 @@ public sealed partial class PdfDocumentFont
     ///     Gets the CID of a code of a composite font.
     /// </summary>
     /// <remarks>
-    ///     The CMap's mappings first, then its notdef mappings, else CID 0. Codes of a predefined CMap PdfKit does
-    ///     not have map to no CID.
+    ///     The CMap's mappings first, then its notdef mappings, else CID 0. Codes of a predefined CMap no registered
+    ///     provider has map to no CID.
     /// </remarks>
     /// <param name="code">The code.</param>
     /// <returns>The CID; null for simple fonts and for codes of unsupported predefined CMaps.</returns>
@@ -398,11 +401,27 @@ public sealed partial class PdfDocumentFont
         {
             var collection = DescribeCharacterCollection();
             var detail = collection is null ? string.Empty : $" (character collection {collection})";
-            return $"CID font without ToUnicode; predefined CMap {encoding.Name}{detail} is not available";
+            return $"CID font without ToUnicode; predefined CMap {encoding.Name}{detail} is not available{PackageHint()}";
+        }
+
+        // An Adobe CJK collection gives text to its CIDs when the CID to Unicode map is there
+        if (_unavailableCollectionMap is { } collectionMap)
+        {
+            return $"CID font without ToUnicode; the CID to Unicode map {collectionMap} is not available{PackageHint()}";
         }
 
         return "CID font without ToUnicode";
     }
+
+    /// <summary>
+    ///     Gets the suggestion appended to the reasons that a predefined CMap is not available.
+    /// </summary>
+    /// <returns>
+    ///     <c>; reference DemaConsulting.PdfKit.CJK</c> when no provider of predefined CMaps is registered, which
+    ///     is when the optional package is the remedy; otherwise empty.
+    /// </returns>
+    private static string PackageHint() =>
+        PdfPredefinedCMaps.HasProvider() ? string.Empty : $"; reference {PdfPredefinedCMaps.CjkAssemblyName}";
 
     /// <summary>
     ///     Returns the font's kind and name, for diagnostics.
@@ -585,24 +604,27 @@ public sealed partial class PdfDocumentFont
     }
 
     /// <summary>
-    ///     Creates a predefined CMap by name: Identity-H and Identity-V, or the stand-in for any other name.
+    ///     Creates a predefined CMap by name: Identity-H and Identity-V, a CMap a registered provider has (the CJK
+    ///     CMaps of the optional CJK package), or the stand-in for any other name.
     /// </summary>
     /// <param name="name">The predefined CMap's name.</param>
     /// <param name="warnings">Receives a stand-in's warning.</param>
     /// <returns>The CMap.</returns>
     private static CMap CreatePredefinedCMap(string name, List<string> warnings)
     {
-        switch (name)
+        if (PdfPredefinedCMaps.TryGetCMap(name, out var predefined))
         {
-            case "Identity-H":
-                return CMap.CreateIdentity(vertical: false);
-            case "Identity-V":
-                return CMap.CreateIdentity(vertical: true);
-            default:
-                var cmap = CMap.CreateUnknownPredefined(name);
-                warnings.AddRange(cmap.Warnings);
-                return cmap;
+            foreach (var warning in predefined.Warnings)
+            {
+                warnings.Add($"CMap: {warning}");
+            }
+
+            return predefined;
         }
+
+        var cmap = CMap.CreateUnknownPredefined(name);
+        warnings.AddRange(cmap.Warnings);
+        return cmap;
     }
 
     /// <summary>

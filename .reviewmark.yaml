@@ -1254,7 +1254,10 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/CMapParser.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/CMap.cs"                      # unit source
       - "src/DemaConsulting.PdfKit.Core/Fonts/CodespaceRange.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/PdfPredefinedCMaps.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/IPdfPredefinedCMapProvider.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CMapParserTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/PredefinedCMapsTests.cs"  # unit tests
 
   # PdfKitCore-Fonts-SimpleFontEncoding Review (one per unit)
   - id: PdfKitCore-Fonts-SimpleFontEncoding

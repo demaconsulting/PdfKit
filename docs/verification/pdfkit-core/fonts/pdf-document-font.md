@@ -38,7 +38,11 @@ N/A - standard test environment; all inputs are created in memory.
   map CIDs to glyphs; symbolic TrueType codes take their text from the program's Unicode subtable; malformed programs
   are warnings, never exceptions.
 - The reason a code has no Unicode text is a stable sentence fragment for every font variant, naming the predefined CMap
-  and its character collection when the CMap is not available.
+  and its character collection, or the CID to Unicode map, when it is not available, and suggesting the CJK package
+  only while no provider is registered.
+- A composite font that names a predefined CMap a provider has gets CIDs and the writing mode from it, and a font of an
+  Adobe CJK collection without ToUnicode gets text from the collection map, also with Identity-H, never reading the
+  map when a ToUnicode map exists.
 
 #### Test Scenarios
 
@@ -175,5 +179,22 @@ it and 0 for 0x42. This scenario is tested by `PdfDocumentFont_GetWidth_TrueType
 simple font without a ToUnicode map says that the encoding and glyph names give no text, one with a ToUnicode map says
 that the map has no entry, an Identity-H font says "CID font without ToUnicode", a font with an unavailable predefined
 CMap adds that the CMap is not available and names it with its character collection (`UniJIS-UCS2-H`, Adobe-Japan1) or
-without one (`UniKS-UCS2-H`), and the fallback font has a non-empty reason. This scenario is tested by
+without one (`UniKS-UCS2-H`), both followed by the suggestion to reference `DemaConsulting.PdfKit.CJK` because no
+provider is registered, and the fallback font has a non-empty reason. This scenario is tested by
 `PdfDocumentFont_GetUnmappedReason_Variants`.
+
+**PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders**: without a provider, an unavailable encoding
+CMap (`GBK-EUC-H` of Adobe-GB1) and an unavailable collection map (`Adobe-Korea1-UCS2` for an Identity-H font) are named
+with the suggestion, their codes have no CID or text; once a provider that has neither is registered the same reasons
+carry no suggestion. This scenario is tested by `PredefinedCMaps_GetUnmappedReason_SuggestsPackageOnlyWithoutProviders`.
+
+**PredefinedCMaps_FontDecoding_PredefinedCMapAndCollection_MapsCidsAndText**: a provider with a horizontal and a
+vertical predefined CMap and an `Adobe-Japan1-UCS2` map gives fonts that name them CIDs 100 and 101 for the codes A and
+B, the hiragana text of those CIDs, the vertical writing mode, and no text for a code without CID or for a CID the map
+lacks. This scenario is tested by `PredefinedCMaps_FontDecoding_PredefinedCMapAndCollection_MapsCidsAndText`.
+
+**PredefinedCMaps_FontDecoding_IdentityEncodingInCollection_UsesCollectionMapOnlyWithoutToUnicode**: an Identity-H font
+of Adobe-GB1 takes the text of CID 100 from the collection map; a font with a ToUnicode map keeps its own text and the
+provider is never asked for the collection map; a font of another collection (Identity) has no text and asks for
+nothing. This scenario is tested by
+`PredefinedCMaps_FontDecoding_IdentityEncodingInCollection_UsesCollectionMapOnlyWithoutToUnicode`.

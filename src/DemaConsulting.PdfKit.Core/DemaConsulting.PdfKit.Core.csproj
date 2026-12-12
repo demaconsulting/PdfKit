@@ -73,6 +73,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="DemaConsulting.PdfKit.Core.Tests" />
+    <InternalsVisibleTo Include="DemaConsulting.PdfKit.CJK.Tests" />
   </ItemGroup>
 
   <ItemGroup>

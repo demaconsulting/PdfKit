@@ -25,6 +25,18 @@ public sealed partial class PdfDocumentFont
     private ushort[]? _cidToGid;
 
     /// <summary>
+    ///     The CID to Unicode map of the font's Adobe CJK character collection, or null when the font has a ToUnicode
+    ///     CMap, is not of such a collection, or the map is not available.
+    /// </summary>
+    private CMap? _collectionUnicode;
+
+    /// <summary>
+    ///     The name of the CID to Unicode map the font's Adobe CJK character collection needs but that is not
+    ///     available, or null.
+    /// </summary>
+    private string? _unavailableCollectionMap;
+
+    /// <summary>
     ///     Reads the entries of a composite font: encoding CMap, descendant CIDFont, descriptor, glyph map, widths.
     /// </summary>
     private void LoadComposite()
@@ -49,7 +61,57 @@ public sealed partial class PdfDocumentFont
         }
 
         Guard("widths", () => LoadCidWidths(descendant));
+        Guard("CID to Unicode map", LoadCollectionUnicode);
     }
+
+    /// <summary>
+    ///     Finds the CID to Unicode map of the font's Adobe CJK character collection (<c>Adobe-Japan1-UCS2</c> for
+    ///     <c>/CIDSystemInfo</c> Adobe-Japan1, and so on), which gives text to CIDs when the font has no ToUnicode
+    ///     CMap.
+    /// </summary>
+    /// <remarks>
+    ///     The map comes from the registered providers of predefined CMaps (the optional CJK package); when none has
+    ///     it, <see cref="GetUnmappedReason"/> says so. Fonts of other collections, fonts with a ToUnicode CMap, and
+    ///     fonts whose encoding CMap is unavailable (their codes have no CIDs) need no map.
+    /// </remarks>
+    private void LoadCollectionUnicode()
+    {
+        if (_toUnicode is not null || _encoding is null or { IsUnknownPredefined: true })
+        {
+            return;
+        }
+
+        var name = DescribeCharacterCollection() switch
+        {
+            "Adobe-Japan1" => "Adobe-Japan1-UCS2",
+            "Adobe-GB1" => "Adobe-GB1-UCS2",
+            "Adobe-CNS1" => "Adobe-CNS1-UCS2",
+            "Adobe-Korea1" => "Adobe-Korea1-UCS2",
+            "Adobe-KR" => "Adobe-KR-UCS2",
+            _ => null,
+        };
+        if (name is null)
+        {
+            return;
+        }
+
+        if (PdfPredefinedCMaps.TryGetCMap(name, out var map) && map.HasUnicodeMappings)
+        {
+            _collectionUnicode = map;
+        }
+        else
+        {
+            _unavailableCollectionMap = name;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the Unicode text of a code of a composite font from its character collection's CID to Unicode map.
+    /// </summary>
+    /// <param name="code">The code.</param>
+    /// <returns>The text; null when the font has no such map, the code maps to no CID or CID 0, or the map lacks the CID.</returns>
+    private string? GetCollectionUnicode(int code) =>
+        _collectionUnicode is { } map && GetCid(code) is { } cid and not 0 ? map.GetUnicode(cid) : null;
 
     /// <summary>
     ///     Reads the <c>/Encoding</c> entry: a predefined CMap name or an embedded CMap stream.

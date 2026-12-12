@@ -2,8 +2,9 @@
 
 #### Verification Approach
 
-The `CMapParser` unit (`CMapParser`, `CMap`, and `CodespaceRange`) is verified with unit tests in
-`Fonts/CMapParserTests.cs`. Each test parses a small hand-written CMap program, wrapped in the usual PostScript
+The `CMapParser` unit (`CMapParser`, `CMap`, `CodespaceRange`, and the predefined CMap registry
+`PdfPredefinedCMaps` with `IPdfPredefinedCMapProvider`) is verified with unit tests in `Fonts/CMapParserTests.cs` and
+`Fonts/PredefinedCMapsTests.cs`. Each test parses a small hand-written CMap program, wrapped in the usual PostScript
 boilerplate, in the syntax of Adobe Technical Note #5014 and ISO 32000-2 §9.10.3, so the expected codes, CIDs, and
 texts can be read from the test. The lexer and the glyph-name lookup are documented dependencies used as they are;
 nothing is mocked.
@@ -25,6 +26,11 @@ N/A - standard test environment; all inputs are created in memory.
   cut and reported; malformed data never throws.
 - A block of millions of operands is read to its end keyword, keeping the valid entries among them, and once the CMap
   is full the rest of the block is dropped, the parse continuing after it.
+- Registered providers supply predefined CMaps and the CMaps they use, in registration order, thread-safely, parsed
+  once; a missing used CMap makes a CMap unavailable; registration is idempotent and reversible; without a provider and
+  without the CJK package only the Identity CMaps are available and nothing fails.
+- Large CMaps are searched through a sorted index that agrees with scanning the ranges in order, also when ranges
+  overlap; an `/XUID` array is no defect while a `bfrange` destination array of numbers is.
 
 #### Test Scenarios
 
@@ -101,3 +107,30 @@ CMap after the mapping before it, and binary garbage gives an empty CMap. This s
 
 **CodespaceRange_Contains_ChecksEachByte** (boundary): 8140-9FFC holds 9050 but not 9030, A050, or a single byte, and
 its first-byte test accepts 81 and refuses 80. This scenario is tested by `CodespaceRange_Contains_ChecksEachByte`.
+
+**PredefinedCMaps_IsAvailable_NoProvider_OnlyIdentity**: with an empty registry a CJK predefined CMap is not available
+(asking twice, the discovery of the absent CJK package being harmless), Identity-H and Identity-V are, and a null name
+is refused. This scenario is tested by `PredefinedCMaps_IsAvailable_NoProvider_OnlyIdentity`.
+
+**PredefinedCMaps_Register_Provider_SuppliesCMapsAndParents**: a provider with a horizontal and a vertical CMap that
+uses it supplies the vertical CMap with its own mapping, the parent's mappings, and the vertical writing mode; two
+requests give the same instance; registering twice and removing once removes the provider, and a second removal
+reports false; null providers are refused. This scenario is tested by
+`PredefinedCMaps_Register_Provider_SuppliesCMapsAndParents`.
+
+**PredefinedCMaps_TryGetCMap_ProviderOrderEmptyDataAndMissingParent** (boundary, error path): a provider with empty data
+is passed over, the first provider with data wins over a later one with the same name, and a CMap that uses a CMap
+nobody has is not available. This scenario is tested by
+`PredefinedCMaps_TryGetCMap_ProviderOrderEmptyDataAndMissingParent`.
+
+**PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance** (boundary): 64 concurrent first requests for one name all
+get the same CMap. This scenario is tested by `PredefinedCMaps_TryGetCMap_ConcurrentUse_SharesOneInstance`.
+
+**CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays** (boundary): 200 disjoint CID and Unicode
+ranges written in descending order give the expected CID and text for every code and none for the gaps and for codes
+beyond all ranges; 40 disjoint ranges followed by one that overlaps them keep the earlier range's CID where they overlap
+and the later one's elsewhere; an `/XUID` array adds no warning and a `bfrange` destination array of numbers does. This
+scenario is tested by `CMapParser_Parse_ManyRanges_FindsLikeAScanAndReportsOnlyDestinationArrays`.
+
+Discovery of the CJK package and explicit registration are verified with the real package in the PdfKitCjk system tests
+(`PdfKitCjk_ExtractText_NoRegistration_PackageIsDiscovered` and `PdfKitCjk_Register_ExplicitRegistration_DecodesText`).

@@ -363,6 +363,13 @@ internal static class CMapParser
             return 1;
         }
 
+        // Arrays are also how CMaps state other things (such as the numbers of /XUID), so the elements that cannot be
+        // destinations are reported where an array is used as one
+        if (destination is { Kind: OperandKind.Array, Skipped: true })
+        {
+            cmap.AddWarning("A destination array holds elements that are not strings, or too many; they are ignored.");
+        }
+
         var kept = destination.Kind == OperandKind.String
             ? cmap.AddUnicodeRange(low, high, CMap.DecodeDestination(destination.Bytes))
             : AddArrayRange(cmap, low, high, destination.Items!);
@@ -536,7 +543,8 @@ internal static class CMapParser
     /// </summary>
     /// <remarks>
     ///     Only strings are kept; other elements (including nested arrays, which ISO 32000-2 does not allow in a
-    ///     <c>bfrange</c> destination) are skipped with a warning. A keyword ends the array early and is consumed.
+    ///     <c>bfrange</c> destination) are skipped, and the operand records that, so that the use as a destination
+    ///     can warn (a CMap's <c>/XUID</c> array of numbers is not a destination). A keyword ends the array early and is consumed.
     /// </remarks>
     /// <param name="lexer">The lexer, positioned after the opening bracket.</param>
     /// <param name="cmap">The CMap being built, for warnings.</param>
@@ -557,12 +565,7 @@ internal static class CMapParser
             }
         }
 
-        if (skipped)
-        {
-            cmap.AddWarning("A destination array holds elements that are not strings, or too many; they are ignored.");
-        }
-
-        return new Operand(OperandKind.Array, [], 0, null, items);
+        return new Operand(OperandKind.Array, [], 0, null, items, skipped);
     }
 
     /// <summary>
@@ -605,5 +608,6 @@ internal static class CMapParser
     /// <param name="Integer">The value, for an integer.</param>
     /// <param name="Name">The name text, for a name.</param>
     /// <param name="Items">The string elements, for an array.</param>
-    private readonly record struct Operand(OperandKind Kind, byte[] Bytes, long Integer, string? Name, List<byte[]>? Items);
+    /// <param name="Skipped">Whether an array held elements that were not kept (not strings, or too many).</param>
+    private readonly record struct Operand(OperandKind Kind, byte[] Bytes, long Integer, string? Name, List<byte[]>? Items, bool Skipped = false);
 }
