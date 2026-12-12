@@ -35,12 +35,12 @@ resolves the entry (keeping its object identifier when it is a reference), requi
 **Create(encryptDictionary, documentId, password, resolver, encryptDictionaryId)**:
 
 1. *Read*: `/Filter` must be `/Standard`. `/V` (default 0) and `/R` must be one of V 1, 2, or 4 with R 2 to 4, or V 5
-   with R 5 or 6. `/O` and `/U` must be at least 32 bytes (`/U` 16 bytes for R 3 and 4) or 48 bytes for R 5 and 6, and
-   `/OE` and `/UE` 32 bytes; `/P` is a whole number from -2^31 to 2^32-1, read modulo 2^32 so the unsigned form works.
-   Every integer entry (`/V`, `/R`, `/P`, `/Length`) must be a whole number: a real with a fractional part, or a value
-   outside the range of its field (32-bit for `/V` and `/R`), is malformed rather than truncated or wrapped.
-   `/EncryptMetadata false`
-   is honored for V 4 and 5.
+   with R 5 or 6. `/O` and `/U` must be at least 32 bytes (`/U` 16 bytes for R 3 and 4) or, for R 5 and 6, `/U` 48 bytes
+   and `/UE` 32 bytes. For R 5 and 6, `/O` (48 bytes) and `/OE` (32 bytes) are read leniently: missing or short values
+   are empty and only mean that there is no owner password path (the user path never uses them); `/P` is a whole number
+   from -2^31 to 2^32-1, read modulo 2^32 so the unsigned form works. Every integer entry (`/V`, `/R`, `/P`, `/Length`)
+   must be a whole number: a real with a fractional part, or a value outside the range of its field (32-bit for `/V` and
+   `/R`), is malformed rather than truncated or wrapped. `/EncryptMetadata false` is honored for V 4 and 5.
 2. *Crypt filters* (V 4 and 5): each `/CF` entry's `/CFM` maps to a method — `/None` to `None`, `/V2` and `/AESV2`
    (V 4 only) to `Rc4` and `AesV2`, `/AESV3` (V 5 only) to `AesV3`; `/Identity` is predefined. `/StrF` and `/StmF`
    default to `/Identity`, `/EFF` to the `/StmF` method. V 1 and 2 use `Rc4` for everything.
@@ -48,7 +48,9 @@ resolves the entry (keeping its object identifier when it is a reference), requi
    filter is selected, otherwise the `/Length` of the stream or string filter definition (bytes when below 40,
    otherwise bits), the dictionary `/Length`, or 128 bits; 32 bytes for V 5. Lengths must be multiples of 8 from 40 to
    128 bits.
-4. *Authenticate*: owner password first, then user password, as described in the subsystem design.
+4. *Authenticate*: owner password first (R 5 and 6 only when `/O` and `/OE` are long enough to have an owner path),
+   then user password, as described in the subsystem design. A document whose owner entries are damaged therefore opens
+   with its user password, and the owner password is refused like any wrong password.
 
 **Info** (built by the private constructor): `PdfEncryptionInfo` receives the handler name, `/SubFilter` (null when
 absent), `/V`, `/R`, the key length in bits (the key length in bytes times 8), the three methods converted to the
@@ -87,10 +89,10 @@ valid PKCS #7 padding (1 to 16 bytes each holding the count) is removed.
   PDFDocEncoding. The message differs for a missing password and never contains the password.
 - `PdfUnsupportedFeatureException` — `/Filter` other than `/Standard` (the message names it), an unsupported `/V` and
   `/R` pair, or a crypt filter method that is unknown or does not belong to the version.
-- `PdfFormatException` — `/Encrypt` not a dictionary, `/Filter`, `/R`, `/O`, `/U`, `/OE`, `/UE`, or `/P` missing or of
-  the wrong type, a password value too short, an invalid key length, `/StmF`, `/StrF`, `/EFF`, or a stream's `/Crypt`
-  naming an undefined filter, and nesting beyond `MaxNestingDepth` or (as a refusal) beyond what the stack space left
-  on the calling thread allows.
+- `PdfFormatException` — `/Encrypt` not a dictionary, `/Filter`, `/R`, `/O` (R 2 to 4), `/U`, `/UE` (R 5 and 6), or `/P`
+  missing or of the wrong type, a password value too short, an invalid key length, `/StmF`, `/StrF`, `/EFF`, or a
+  stream's `/Crypt` naming an undefined filter, and nesting beyond `MaxNestingDepth` or (as a refusal) beyond what the
+  stack space left on the calling thread allows.
 - `InvalidOperationException` — an entry the handler needs is an indirect reference and no resolver was given (a
   caller error, consistent with `FilterPipeline`).
 - Tolerated without an exception: a missing `/ID` (empty identifier), AES data shorter than the initialization vector

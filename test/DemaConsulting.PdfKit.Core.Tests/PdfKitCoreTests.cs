@@ -62,6 +62,37 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that opting in to a shared buffer reads a memory stream's own buffer without copying it, and that the
+    ///     default overload still copies.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Open_SharedBuffer_UsesMemoryStreamBufferWithoutCopy()
+    {
+        // Arrange: a growable memory stream holding a file whose catalog names a string object (AAAA)
+        var file = new PdfTestFileBuilder()
+            .Object(1, "<< /Type /Catalog /Pages 2 0 R /Marker 4 0 R >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .Object(4, "(AAAA)")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+        using var stream = new MemoryStream();
+        stream.Write(file);
+        stream.Position = 0;
+
+        // Act: open copying and sharing, then change the string in the stream's buffer before either reads it
+        using var copied = PdfDocument.Open(stream);
+        stream.Position = 0;
+        using var shared = PdfDocument.Open(stream, null, shareMemoryStreamBuffer: true);
+        Assert.True(stream.TryGetBuffer(out var segment));
+        "BBBB"u8.CopyTo(segment.AsSpan()[segment.AsSpan().IndexOf("AAAA"u8)..]);
+
+        // Assert: the copy kept the original text and the shared document sees the stream's buffer
+        Assert.Equal("AAAA", Assert.IsType<PdfString>(copied.Resolve(copied.Catalog["Marker"])).ToText());
+        Assert.Equal("BBBB", Assert.IsType<PdfString>(shared.Resolve(shared.Catalog["Marker"])).ToText());
+    }
+
+    /// <summary>
     ///     Proves that a document opened from a file path is read and the file is not held open.
     /// </summary>
     [Fact]

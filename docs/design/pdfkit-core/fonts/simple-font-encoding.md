@@ -38,13 +38,21 @@ so that PDFDocEncoding works as a base encoding like the others.
 
 **GlyphNames.ToUnicode(glyphName, zapfDingbats, producerConventions)**: cuts the name at the first period, splits it at
 underscores, and maps each component through, in order: the ITC Zapf Dingbats Glyph List (ZapfDingbats only), the
-Adobe Glyph List, its sequence entries, `uni` followed by groups of four uppercase hexadecimal digits (no surrogates),
+Adobe Glyph List, its sequence entries, a small first-party table of Unicode space names the list lacks (`enquad`,
+`emquad`, `emspace`, `threeperemspace`, `fourperemspace`, `sixperemspace`, `figurespace`, `punctuationspace`,
+`thinspace`, `hairspace`, `narrownobreakspace`, `mediummathematicalspace`, for U+2000 to U+200A, U+202F, and U+205F),
+`uni` followed by groups of four uppercase hexadecimal digits (no surrogates),
 `u` followed by four to six uppercase hexadecimal digits (a Unicode scalar value), and, when allowed, `gXX`/`GXX` (two
 hexadecimal digits) and `cDD`/`CDD`/`cidDD` (two or three decimal digits) for characters 0x20 to 0xFF. Unmapped
 components are dropped; an empty result is null.
 
 **GlyphNames.GetName(codePoint)**: the reverse list's name, else `uniXXXX` (or `uXXXXX` beyond the Basic Multilingual
-Plane).
+Plane). The supplementary names are not used in this direction, so names the library writes stay stable.
+
+The supplementary table is first party: its entries are the Unicode Character Database names of the characters,
+lowercased with spaces and hyphens removed and written by hand (facts, licensed under the Unicode License), consulted
+only after the Adobe Glyph List and its sequences, so it can never change a name the list defines. The third-party
+Adobe files are not touched (see `Fonts/thirdparty/README.md`).
 
 #### Error Handling
 

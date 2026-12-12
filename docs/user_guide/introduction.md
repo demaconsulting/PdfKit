@@ -285,13 +285,30 @@ using (var stream = File.OpenRead("report.pdf"))
     Console.WriteLine(fromStream.PageCount);
 }
 
+// From a MemoryStream, opting in to sharing its buffer: no copy is made (see below)
+using var memory = new MemoryStream();
+using (var file = File.OpenRead("report.pdf"))
+{
+    file.CopyTo(memory);
+}
+
+memory.Position = 0;
+using var shared = PdfDocument.Open(memory, password: null, shareMemoryStreamBuffer: true);
+
 // From memory: the bytes are used without copying, so do not change them while the document is in use
 var bytes = File.ReadAllBytes("report.pdf");
 using var fromBytes = PdfDocument.Open(bytes);
 ```
 
-Every overload takes an optional password for an encrypted document (see *Encrypted Documents*). The document reports
-its versions and its state:
+Every overload takes an optional password for an encrypted document (see *Encrypted Documents*). The stream overload
+`Open(Stream, string?, bool shareMemoryStreamBuffer)` is an opt-in that avoids copying a large file out of a
+`MemoryStream`. With `true`, and a `MemoryStream` whose buffer is visible (`TryGetBuffer` succeeds: a stream created
+with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's own buffer from its current
+position to its end in place, and leaves the stream's position unchanged. The ownership rule is the one for `byte[]`
+and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify its buffer while the
+document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a hidden buffer) is copied
+as before, so the existing overloads keep their contract that the stream may be reused as soon as `Open` returns. The
+document reports its versions and its state:
 
 ```csharp
 using var document = PdfDocument.Open("report.pdf");
@@ -510,12 +527,14 @@ using var document = PdfDocument.Open("protected.pdf", "secret");
 Console.WriteLine(document.IsEncrypted); // True
 ```
 
-Revisions 2 to 6 are supported: RC4 with 40-bit to 128-bit keys, AES-128, and AES-256, including named crypt filters
-and unencrypted metadata. Strings and streams are decrypted as they are loaded, so the rest of the API works as for
-an unencrypted document. A wrong or missing password throws `PdfPasswordException`; other security handlers, such as
-the public-key handlers, throw `PdfUnsupportedFeatureException`. PdfKit does not enforce the permissions in `/P`;
-`document.Encryption` reports them, with the rest of the encryption details, so that an application that must honor
-them can decide what to allow (see *Encryption Details* below).
+Revisions 2 to 6 are supported: RC4 with 40-bit to 128-bit keys, AES-128, and AES-256, including named crypt filters and
+unencrypted metadata. Strings and streams are decrypted as they are loaded, so the rest of the API works as for an
+unencrypted document. A wrong or missing password throws `PdfPasswordException`; other security handlers, such as the
+public-key handlers, throw `PdfUnsupportedFeatureException`. An AES-256 document (revision 5 or 6) whose `/O` or `/OE`
+entry is missing or too short still opens with its user password (the owner password is then refused, as the owner check
+needs those entries); earlier versions rejected such a document as malformed. PdfKit does not enforce the permissions in
+`/P`; `document.Encryption` reports them, with the rest of the encryption details, so that an application that must
+honor them can decide what to allow (see *Encryption Details* below).
 
 ### Encryption Details
 
@@ -1031,11 +1050,12 @@ procedures.
 
 Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
-List and common producer conventions; then the character map of an embedded TrueType or OpenType program. A composite
-font without a ToUnicode map gives no text, unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType,
-and OpenType programs are read for their encodings, glyph names, glyph IDs, and font matrix. A TrueType font without
-`/Widths` takes its widths from the advances of its embedded program's glyphs; other fonts take their widths only from
-the font dictionary (or the standard font metrics).
+List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
+character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
+unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType, and OpenType programs are read for their
+encodings, glyph names, glyph IDs, and font matrix. A TrueType font without `/Widths` takes its widths from the advances
+of its embedded program's glyphs; other fonts take their widths only from the font dictionary (or the standard font
+metrics).
 
 Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
 program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
@@ -3367,6 +3387,9 @@ new.
 - `static PdfDocument Open(string path, string? password = null)`: opens a file.
 - `static PdfDocument Open(Stream stream, string? password = null)`: opens a readable stream from its current
   position; the stream is not closed.
+- `static PdfDocument Open(Stream stream, string? password, bool shareMemoryStreamBuffer)`: as above, but with `true`
+  reads a `MemoryStream` with a visible buffer in place without copying it (the caller must not modify the buffer while
+  the document is in use; the stream's position is unchanged); any other stream is copied.
 - `static PdfDocument Open(byte[] data, string? password = null)` and
   `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null)`: open file data without copying it.
 - `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.

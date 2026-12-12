@@ -100,6 +100,54 @@ public class StandardSecurityHandlerTests
     }
 
     /// <summary>
+    ///     Proves that a revision 5 or 6 document whose <c>/O</c> and <c>/OE</c> are absent or short still opens with
+    ///     the user password, which does not use them.
+    /// </summary>
+    /// <param name="revision">The revision.</param>
+    /// <param name="variant">How the owner entries are damaged.</param>
+    [Theory]
+    [InlineData(5, "short-o")]
+    [InlineData(6, "short-o")]
+    [InlineData(6, "no-o")]
+    [InlineData(6, "no-oe")]
+    public void StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens(int revision, string variant)
+    {
+        // Arrange: an AES-256 document whose owner entries are damaged
+        var encryptor = PdfTestEncryptor.CreateAes256(revision, "user", "owner");
+        var cipher = encryptor.EncryptString(9, 0, PlainText);
+        switch (variant)
+        {
+            case "short-o": encryptor.EncryptDictionary["O"] = new PdfString(new byte[32]); break;
+            case "no-o": encryptor.EncryptDictionary.Remove("O"); break;
+            default: encryptor.EncryptDictionary.Remove("OE"); break;
+        }
+
+        // Act: open with the user password and decrypt
+        var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
+        var plain = handler.DecryptString(new PdfObjectId(9, 0), cipher);
+
+        // Assert: the user is authenticated and the text is restored
+        Assert.False(handler.IsOwnerAuthenticated);
+        Assert.Equal(PlainText, plain);
+    }
+
+    /// <summary>
+    ///     Proves that the owner password cannot open a revision 5 or 6 document that has no usable owner entries,
+    ///     and is reported as a password failure.
+    /// </summary>
+    [Fact]
+    public void StandardSecurityHandler_Create_OwnerPasswordWithoutOwnerEntry_ThrowsPdfPasswordException()
+    {
+        // Arrange: an AES-256 document without /O
+        var encryptor = PdfTestEncryptor.CreateAes256(6, "user", "owner");
+        encryptor.EncryptDictionary.Remove("O");
+
+        // Act / Assert: the owner password is refused like any wrong password
+        Assert.Throws<PdfPasswordException>(
+            () => StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "owner"));
+    }
+
+    /// <summary>
     ///     Proves that a wrong password, and a missing password where one is required, are reported as
     ///     password failures whose message does not reveal the password.
     /// </summary>

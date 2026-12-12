@@ -111,6 +111,13 @@ for every operating system and runtime, together with *Saving: Created Document 
 Opens the three-page fixture from a memory stream, disposes the document, and asserts three pages and that the stream
 is still open and readable by its owner.
 
+### Open: Shared Buffer
+
+**Test**: `PdfKitCore_Open_SharedBuffer_UsesMemoryStreamBufferWithoutCopy`
+
+Opens a growable memory stream twice, copying and sharing, changes a string in the stream's buffer, and asserts that the
+copying document kept the original text while the shared document reads the stream's buffer.
+
 ### Opening: From a File Path
 
 **Test**: `PdfKitCore_Open_FilePath_ReadsDocumentWithoutLockingFile`

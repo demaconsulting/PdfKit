@@ -768,17 +768,21 @@ internal sealed class StandardSecurityHandler
     private static (byte[] FileKey, bool IsOwner) AuthenticateUnicode(EncryptionSettings settings, string? password)
     {
         var encoded = StandardKeyDerivation.EncodeUnicodePassword(password);
-        var owner = settings.Owner.AsSpan(0, StandardKeyDerivation.UnicodeValueLength);
         var user = settings.User.AsSpan(0, StandardKeyDerivation.UnicodeValueLength);
 
-        // Algorithm 2.A tests the owner password first, then the user password
-        var ownerKey = StandardKeyDerivation.TryComputeFileKeyFromOwnerPassword(
-            encoded, owner, settings.OwnerEncryptedKey.AsSpan(0, StandardKeyDerivation.Aes256KeyLength), user, settings.Revision);
-        if (ownerKey is not null)
+        // Algorithm 2.A tests the owner password first, then the user password; a document whose /O or /OE is
+        // absent or too short has no usable owner path (only the user path is needed to open it)
+        if (settings.Owner.Length >= StandardKeyDerivation.UnicodeValueLength &&
+            settings.OwnerEncryptedKey.Length >= StandardKeyDerivation.Aes256KeyLength)
         {
-            return (ownerKey, true);
+            var owner = settings.Owner.AsSpan(0, StandardKeyDerivation.UnicodeValueLength);
+            var ownerKey = StandardKeyDerivation.TryComputeFileKeyFromOwnerPassword(
+                encoded, owner, settings.OwnerEncryptedKey.AsSpan(0, StandardKeyDerivation.Aes256KeyLength), user, settings.Revision);
+            if (ownerKey is not null)
+            {
+                return (ownerKey, true);
+            }
         }
-
         var userKey = StandardKeyDerivation.TryComputeFileKeyFromUserPassword(
             encoded, user, settings.UserEncryptedKey.AsSpan(0, StandardKeyDerivation.Aes256KeyLength), settings.Revision);
         return userKey is not null ? (userKey, false) : throw CreatePasswordException(password);
@@ -876,9 +880,14 @@ internal sealed class StandardSecurityHandler
     /// <param name="Version">The algorithm version (<c>/V</c>).</param>
     /// <param name="Revision">The revision (<c>/R</c>).</param>
     /// <param name="KeyLength">The file key length in bytes.</param>
-    /// <param name="Owner">The <c>/O</c> value, at least as long as the revision needs.</param>
+    /// <param name="Owner">
+    ///     The <c>/O</c> value, at least as long as the revision needs; for revisions 5 and 6, empty when missing or
+    ///     too short (there is then no owner password path).
+    /// </param>
     /// <param name="User">The <c>/U</c> value, at least as long as the revision needs.</param>
-    /// <param name="OwnerEncryptedKey">The <c>/OE</c> value for revisions 5 and 6; otherwise empty.</param>
+    /// <param name="OwnerEncryptedKey">
+    ///     The <c>/OE</c> value for revisions 5 and 6, empty when missing or too short; otherwise empty.
+    /// </param>
     /// <param name="UserEncryptedKey">The <c>/UE</c> value for revisions 5 and 6; otherwise empty.</param>
     /// <param name="Permissions">The <c>/P</c> value as a signed 32-bit value.</param>
     /// <param name="EncryptMetadata">Whether metadata streams are encrypted.</param>
@@ -932,9 +941,11 @@ internal sealed class StandardSecurityHandler
 
             // The password values, the permissions, and the metadata flag (meaningful from version 4)
             var isUnicode = revision >= 5;
-            var owner = GetBytes(dictionary, OKey, resolver, isUnicode ? StandardKeyDerivation.UnicodeValueLength : StandardKeyDerivation.PaddedPasswordLength);
+            var owner = isUnicode
+                ? GetOptionalBytes(dictionary, OKey, resolver, StandardKeyDerivation.UnicodeValueLength)
+                : GetBytes(dictionary, OKey, resolver, StandardKeyDerivation.PaddedPasswordLength);
             var user = GetBytes(dictionary, UKey, resolver, isUnicode ? StandardKeyDerivation.UnicodeValueLength : RequiredLegacyUserLength(revision));
-            var ownerEncryptedKey = isUnicode ? GetBytes(dictionary, OEKey, resolver, StandardKeyDerivation.Aes256KeyLength) : [];
+            var ownerEncryptedKey = isUnicode ? GetOptionalBytes(dictionary, OEKey, resolver, StandardKeyDerivation.Aes256KeyLength) : [];
             var userEncryptedKey = isUnicode ? GetBytes(dictionary, UEKey, resolver, StandardKeyDerivation.Aes256KeyLength) : [];
             var permissions = GetPermissions(dictionary, resolver);
             var encryptMetadata = version < 4 || Resolve(dictionary.Get(EncryptMetadataKey), resolver) is not PdfBoolean { Value: false };
@@ -1211,5 +1222,18 @@ internal sealed class StandardSecurityHandler
                 : throw new PdfFormatException(
                     $"The encryption dictionary entry {key} has {value.Bytes.Length} bytes; at least {minimumLength} are required.");
         }
+
+        /// <summary>
+        ///     Reads an optional string entry that only the owner password path of revisions 5 and 6 uses.
+        /// </summary>
+        /// <param name="dictionary">The encryption dictionary.</param>
+        /// <param name="key">The entry name.</param>
+        /// <param name="resolver">The resolver; may be null.</param>
+        /// <param name="minimumLength">The length the owner path needs.</param>
+        /// <returns>The bytes, or an empty array when the entry is missing, not a string, or shorter than needed.</returns>
+        private static byte[] GetOptionalBytes(PdfDictionary dictionary, PdfName key, IPdfObjectResolver? resolver, int minimumLength) =>
+            Resolve(dictionary.Get(key), resolver) is PdfString { Bytes.Length: var length } value && length >= minimumLength
+                ? value.Bytes.ToArray()
+                : [];
     }
 }

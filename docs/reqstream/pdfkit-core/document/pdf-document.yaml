@@ -59,6 +59,19 @@ sections:
                   - PdfDocument_Open_Stream_ReadsFromPositionAndLeavesStreamOpen
                   - PdfDocument_Open_FilePath_ReadsFileAndReleasesIt
 
+              - id: PdfKitCore-PdfDocument-OpenSharedBuffer
+                title: >-
+                  The PdfDocument unit shall, when asked to share the buffer of a MemoryStream whose buffer is visible,
+                  read the bytes from the stream's current position to its end in place without copying and leave the
+                  stream open and its position unchanged, and shall copy any other stream.
+                justification: |
+                  Copying a large file out of a MemoryStream doubles its memory; sharing is only safe when the caller
+                  agrees not to modify the buffer, so it is an explicit option and every other stream is copied
+                  as before.
+                tests:
+                  - PdfDocument_Open_SharedBufferMemoryStream_SharesBytesFromPosition
+                  - PdfDocument_Open_SharedBufferNonMemoryStream_CopiesAndLeavesStreamOpen
+
               - id: PdfKitCore-PdfDocument-Disposal
                 title: >-
                   The PdfDocument unit shall release its data when disposed and shall then refuse every member with

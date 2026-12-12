@@ -49,6 +49,9 @@ in December 2026.
 
 License: BSD-3-Clause, Copyright 2002-2019 Adobe. The full license text is retained in the header of each file.
 
+The supplementary glyph names that `GlyphNames` also recognizes (Unicode space names such as `thinspace` that the AGL
+lacks) are first party: they are listed in `GlyphNames.cs`, not in these files, and the files stay unmodified.
+
 ## SHA-256 Checksums
 
 | File | SHA-256 |

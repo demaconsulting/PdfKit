@@ -37,6 +37,33 @@ internal static class GlyphNames
     private static readonly Lazy<Dictionary<int, string>> NamesByCodePoint = new(CreateNamesByCodePoint);
 
     /// <summary>
+    ///     Glyph names, not in the Adobe Glyph List, of Unicode space characters that fonts name after the Unicode
+    ///     character name (for example <c>thinspace</c> for U+2009).
+    /// </summary>
+    /// <remarks>
+    ///     The entries are first party: they are the Unicode Character Database names of the characters, lowercased
+    ///     with their spaces and hyphens removed, written by hand (facts, not a copy of a third-party list). They are
+    ///     consulted after the Adobe Glyph List and its sequences, so they can never change a name the list defines,
+    ///     and only for mapping a name to Unicode: <see cref="GetName"/> is unchanged, so glyph names written by the
+    ///     library stay stable.
+    /// </remarks>
+    private static readonly Dictionary<string, int> SupplementalNames = new(StringComparer.Ordinal)
+    {
+        ["enquad"] = 0x2000,
+        ["emquad"] = 0x2001,
+        ["emspace"] = 0x2003,
+        ["threeperemspace"] = 0x2004,
+        ["fourperemspace"] = 0x2005,
+        ["sixperemspace"] = 0x2006,
+        ["figurespace"] = 0x2007,
+        ["punctuationspace"] = 0x2008,
+        ["thinspace"] = 0x2009,
+        ["hairspace"] = 0x200A,
+        ["narrownobreakspace"] = 0x202F,
+        ["mediummathematicalspace"] = 0x205F,
+    };
+
+    /// <summary>
     ///     Maps a glyph name to the Unicode text it stands for.
     /// </summary>
     /// <param name="glyphName">The glyph name, without the slash; must not be null.</param>
@@ -112,6 +139,12 @@ internal static class GlyphNames
         if (StandardEncodings.AdobeGlyphListSequences.TryGetValue(component, out var sequence))
         {
             return sequence;
+        }
+
+        // Names of Unicode spaces that the Adobe Glyph List lacks (first-party; see SupplementalNames)
+        if (SupplementalNames.TryGetValue(component, out var supplemental))
+        {
+            return char.ConvertFromUtf32(supplemental);
         }
 
         return ParseUniName(component) ?? ParseUName(component) ??

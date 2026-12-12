@@ -58,5 +58,10 @@ the conventions are allowed; g1F, c300, g1234, and c6 give nothing. This scenari
 **GlyphNames_ToUnicode_ZapfDingbatsNames_OnlyForZapfDingbats**: a1 is ✁ for ZapfDingbats only; space maps in both. This
 scenario is tested by `GlyphNames_ToUnicode_ZapfDingbatsNames_OnlyForZapfDingbats`.
 
+**GlyphNames_ToUnicode_SupplementalSpaceNames_MapToUnicode** (boundary): `thinspace`, `hairspace`, `sixperemspace`,
+`figurespace`, `punctuationspace`, `emspace`, `narrownobreakspace`, and `thinspace.alt` map to their Unicode spaces,
+while the list's own `enspace` and `space` are unchanged, and the name of U+2009 stays `uni2009`. This scenario is
+tested by `GlyphNames_ToUnicode_SupplementalSpaceNames_MapToUnicode`.
+
 **GlyphNames_GetName_AdobeGlyphListOrUniName**: A, Euro, uni4E2D, and u1F600 are the names of their characters. This
 scenario is tested by `GlyphNames_GetName_AdobeGlyphListOrUniName`.

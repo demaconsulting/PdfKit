@@ -30,14 +30,18 @@ sections:
                 title: >-
                   The StandardSecurityHandler unit shall try a password first as the owner password and then as the
                   user password, treat a missing password as the empty password, and report whether the owner
-                  password was used.
+                  password was used; for revisions 5 and 6 whose /O or /OE is missing or short, only the user
+                  password shall be tried.
                 justification: |
                   Either password must open the document, documents with an empty user password must open without
-                  one, and applications need to know which password succeeded.
+                  one, and applications need to know which password succeeded. The owner entries are not needed to
+                  verify the user password, so damage to them must not lock out the user.
                 tests:
                   - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
                   - StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner
                   - StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens
+                  - StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens
+                  - StandardSecurityHandler_Create_OwnerPasswordWithoutOwnerEntry_ThrowsPdfPasswordException
 
               - id: PdfKitCore-StandardSecurityHandler-WrongPassword
                 title: >-
