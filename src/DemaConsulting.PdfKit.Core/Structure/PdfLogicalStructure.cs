@@ -296,15 +296,7 @@ public sealed class PdfLogicalStructure
         }
 
         var stack = new Stack<PdfLogicalElement>();
-        for (var index = roots.Count - 1; index >= 0; index--)
-        {
-            if ((index & 0xFF) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            stack.Push(roots[index]);
-        }
+        PushReversed(stack, roots, cancellationToken);
 
         // The token is polled for every element and every 256 kids, so a wide element is interrupted too
         var kidSteps = 0;
@@ -312,42 +304,77 @@ public sealed class PdfLogicalStructure
         {
             cancellationToken.ThrowIfCancellationRequested();
             var element = stack.Pop();
-            var created = new List<PdfLogicalElement>();
-            foreach (var kid in element.Element.Kids)
-            {
-                if ((++kidSteps & 0xFF) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                if (kid is PdfStructureElement child)
-                {
-                    if (Keep(child, contents, prune))
-                    {
-                        var logical = new PdfLogicalElement(child, element, rules);
-                        element.Add(PdfLogicalContent.ForElement(logical));
-                        created.Add(logical);
-                    }
-                }
-                else if (contents.TryGetValue(kid.PageIndex, out var content))
-                {
-                    AddReferenceContent(element, kid, content);
-                }
-            }
-
+            var created = BuildKids(element, contents, prune, rules, ref kidSteps, cancellationToken);
             element.Complete();
-            for (var index = created.Count - 1; index >= 0; index--)
-            {
-                if ((index & 0xFF) == 0)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                }
-
-                stack.Push(created[index]);
-            }
+            PushReversed(stack, created, cancellationToken);
         }
 
         return new PdfLogicalStructure(tree, roots.AsReadOnly(), logicalPages.AsReadOnly(), options);
+    }
+
+    /// <summary>
+    ///     Pushes elements on a stack so that the first of them is popped first.
+    /// </summary>
+    /// <param name="stack">The stack.</param>
+    /// <param name="elements">The elements, in order.</param>
+    /// <param name="cancellationToken">The token polled every 256 elements.</param>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static void PushReversed(Stack<PdfLogicalElement> stack, List<PdfLogicalElement> elements, CancellationToken cancellationToken)
+    {
+        for (var index = elements.Count - 1; index >= 0; index--)
+        {
+            if ((index & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            stack.Push(elements[index]);
+        }
+    }
+
+    /// <summary>
+    ///     Reads the kids of an element: creates the child elements that are kept and adds the content references.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    /// <param name="contents">The linked pages.</param>
+    /// <param name="prune">Whether only elements with content on the pages read are kept.</param>
+    /// <param name="rules">The text rules of the elements.</param>
+    /// <param name="kidSteps">The kids read so far in the whole build; the token is polled every 256 kids.</param>
+    /// <param name="cancellationToken">The token.</param>
+    /// <returns>The child elements created, in order.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the token is cancelled.</exception>
+    private static List<PdfLogicalElement> BuildKids(
+        PdfLogicalElement element,
+        Dictionary<int, PdfStructureContent> contents,
+        bool prune,
+        StructureTextRules rules,
+        ref int kidSteps,
+        CancellationToken cancellationToken)
+    {
+        var created = new List<PdfLogicalElement>();
+        foreach (var kid in element.Element.Kids)
+        {
+            if ((++kidSteps & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (kid is PdfStructureElement child)
+            {
+                if (Keep(child, contents, prune))
+                {
+                    var logical = new PdfLogicalElement(child, element, rules);
+                    element.Add(PdfLogicalContent.ForElement(logical));
+                    created.Add(logical);
+                }
+            }
+            else if (contents.TryGetValue(kid.PageIndex, out var content))
+            {
+                AddReferenceContent(element, kid, content);
+            }
+        }
+
+        return created;
     }
 
     /// <summary>

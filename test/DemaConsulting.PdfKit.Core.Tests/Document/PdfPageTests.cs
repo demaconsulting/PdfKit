@@ -248,6 +248,67 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the public content methods refuse a Flate bomb beyond an explicit limit without inflating it,
+    ///     and accept the same page with a larger limit.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: a page whose one content stream inflates to 8 MiB of spaces followed by an operator
+        var content = new byte[8 * 1024 * 1024];
+        Array.Fill(content, (byte)' ');
+        content[^3] = (byte)'q';
+        content[^1] = (byte)'Q';
+        var resolver = new TestObjectResolver();
+        var bomb = new PdfStream(
+            new PdfDictionary { [PdfName.Filter] = new PdfName("FlateDecode") },
+            TestEncoders.ZlibCompress(content));
+        var page = CreatePage(resolver, resolver.Add(4, bomb));
+
+        // Act: read the content with a limit below its size, and with a limit above it
+        var tooLarge = Assert.Throws<PdfFormatException>(() => page.GetContentData(1024 * 1024));
+        var tooLargeOperations = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
+        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024, out _));
+        var operations = page.GetContentOperations(16 * 1024 * 1024, out var issues);
+
+        // Assert: the low limit is named in the error, and the larger one reads the two operators
+        Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
+        Assert.Contains("1048576", tooLargeOperations.Message, StringComparison.Ordinal);
+        Assert.Contains("1048576", tooLargeWithIssues.Message, StringComparison.Ordinal);
+        Assert.Equal(["q", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Empty(issues);
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1, out _));
+    }
+
+    /// <summary>
+    ///     Proves that the parameterless content methods use the 64 MiB limit of the interpreter's default, not the
+    ///     512 MiB limit of one decoded stream.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter()
+    {
+        // Arrange: a Flate stream of 64 MiB of spaces (the limit exactly), and one of 64 MiB plus one byte
+        var atLimit = new byte[64 * 1024 * 1024];
+        Array.Fill(atLimit, (byte)' ');
+        var beyond = new byte[atLimit.Length + 1];
+        Array.Fill(beyond, (byte)' ');
+        var resolver = new TestObjectResolver();
+        var flate = new PdfName("FlateDecode");
+        var exactPage = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(atLimit))));
+        var beyondPage = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(beyond))));
+
+        // Act: read both with the defaults
+        var exact = exactPage.GetContentData();
+
+        // Assert: the content at the limit is returned and the content beyond it is refused, by both methods
+        Assert.Equal(atLimit.Length, exact.Length);
+        Assert.Equal(PdfInterpreterOptions.Default.MaxContentBytes, exact.Length);
+        Assert.Throws<PdfFormatException>(() => beyondPage.GetContentData());
+        Assert.Throws<PdfFormatException>(() => beyondPage.GetContentOperations());
+    }
+
+    /// <summary>
     ///     Proves that the content methods fail with the resolver's error, such as a disposed document.
     /// </summary>
     [Fact]
@@ -256,7 +317,7 @@ public class PdfPageTests
         // Arrange: a page whose resolver refuses every request, as a disposed document does
         var box = new PdfRectangle(0, 0, 100, 100);
         var dictionary = new PdfDictionary { [PdfName.Contents] = new PdfReference(4, 0) };
-        var page = new PdfPage(new DisposedResolver(), 0, null, dictionary, box, box, 0, new PdfDictionary());
+        var page = new PdfPage(new DisposedResolver(), 0, null, dictionary, box, box, 0, []);
 
         // Act / Assert: the geometry stays readable, the content methods refuse
         Assert.Equal(box, page.MediaBox);
@@ -359,7 +420,7 @@ public class PdfPageTests
     {
         // Arrange: a Letter page with a crop box inset by 10
         var dictionary = new PdfDictionary();
-        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, new PdfRectangle(0, 0, 612, 792), new PdfRectangle(10, 10, 602, 782), 0, new PdfDictionary(), null, new PdfRectangle(10, 10, 602, 782));
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, new PdfRectangle(0, 0, 612, 792), new PdfRectangle(10, 10, 602, 782), 0, [], null, new PdfRectangle(10, 10, 602, 782));
 
         // Act: shrink the media box to a box with a fractional edge
         page.MediaBox = new PdfRectangle(0, 0, 300, 400.5);
@@ -381,7 +442,7 @@ public class PdfPageTests
         // Arrange: a page of 200 by 100
         var dictionary = new PdfDictionary();
         var box = new PdfRectangle(0, 0, 200, 100);
-        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, box, box, 0, new PdfDictionary());
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, box, box, 0, []);
 
         // Act: set a crop box reaching beyond the media box
         page.CropBox = new PdfRectangle(50, 50, 300, 300);
@@ -929,7 +990,7 @@ public class PdfPageTests
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
-        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary()) { Tracker = resolver.Tracker };
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, []) { Tracker = resolver.Tracker };
     }
 
     /// <summary>
@@ -949,7 +1010,7 @@ public class PdfPageTests
     /// </summary>
     /// <param name="text">The ASCII text.</param>
     /// <returns>The stream.</returns>
-    private static PdfStream Stream(string text) => new(new PdfDictionary(), Encoding.ASCII.GetBytes(text));
+    private static PdfStream Stream(string text) => new([], Encoding.ASCII.GetBytes(text));
 
     /// <summary>
     ///     Creates a page with the given <c>/Contents</c> entry.
@@ -966,7 +1027,7 @@ public class PdfPageTests
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
-        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary());
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, []);
     }
 
     /// <summary>
@@ -1262,7 +1323,7 @@ public class PdfPageTests
     /// </summary>
     /// <param name="values">The values.</param>
     /// <returns>The array.</returns>
-    private static PdfArray Numbers(params int[] values) => new(values.Select(value => (PdfObject)new PdfInteger(value)));
+    private static PdfArray Numbers(params int[] values) => [.. values.Select(value => (PdfObject)new PdfInteger(value))];
 
     /// <summary>
     ///     Proves that the page label is the page's decimal number for a page without a document, comes from the
@@ -1272,7 +1333,7 @@ public class PdfPageTests
     public void PdfPage_Label_DocumentLabels_FromDocumentOrDecimal()
     {
         // Arrange: a page without a document, and a document with Roman then decimal labels
-        var standalone = new PdfPage(new TestObjectResolver(), 2, null, new PdfDictionary(), new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 10, 10), 0, new PdfDictionary());
+        var standalone = new PdfPage(new TestObjectResolver(), 2, null, [], new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 10, 10), 0, []);
         using var document = PageLabelTestFile.Open(3, PageLabelTestFile.Labels("0 << /S /r >> 1 << /S /D /P (p) >>"));
         using var plain = PageLabelTestFile.Open(2, string.Empty);
         var last = document.Pages[2];

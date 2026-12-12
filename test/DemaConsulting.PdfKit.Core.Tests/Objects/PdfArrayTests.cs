@@ -213,7 +213,9 @@ public class PdfArrayTests
         var one = new PdfInteger(1);
         var array = new PdfArray { one, new PdfInteger(2) };
         array.MarkUnmodified();
+#pragma warning disable CA1859 // The interface type is the point: the collection members are the paths under test
         var collection = (ICollection<PdfObject>)array;
+#pragma warning restore CA1859
 
         // Act: change the array through the member
         switch (mutator)

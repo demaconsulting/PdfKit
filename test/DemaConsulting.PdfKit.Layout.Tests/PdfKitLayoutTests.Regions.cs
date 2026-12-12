@@ -43,22 +43,20 @@ public partial class PdfKitLayoutTests
                 Cell(content, row, PdfStandardStructureType.TH, 200, 740, "Q1", cell => cell.Id = "h-q1");
             }
 
-            using (var body = table.BeginChild(PdfStandardStructureType.TBody))
+            using var body = table.BeginChild(PdfStandardStructureType.TBody);
+            using (var row = body.BeginChild(PdfStandardStructureType.TR))
             {
-                using (var row = body.BeginChild(PdfStandardStructureType.TR))
-                {
-                    Cell(content, row, PdfStandardStructureType.TD, 72, 700, "North", cell => cell.AddClass("Tall"));
-                    Cell(content, row, PdfStandardStructureType.TD, 200, 700, "10", cell => cell.SetTableHeaders(["h-q1"]));
-                }
-
-                using (var row = body.BeginChild(PdfStandardStructureType.TR))
-                {
-                    Cell(content, row, PdfStandardStructureType.TD, 200, 680, "20");
-                }
-
-                using var last = body.BeginChild(PdfStandardStructureType.TR);
-                Cell(content, last, PdfStandardStructureType.TD, 72, 660, "Total", cell => cell.SetCellSpan(1, 2));
+                Cell(content, row, PdfStandardStructureType.TD, 72, 700, "North", cell => cell.AddClass("Tall"));
+                Cell(content, row, PdfStandardStructureType.TD, 200, 700, "10", cell => cell.SetTableHeaders(["h-q1"]));
             }
+
+            using (var row = body.BeginChild(PdfStandardStructureType.TR))
+            {
+                Cell(content, row, PdfStandardStructureType.TD, 200, 680, "20");
+            }
+
+            using var last = body.BeginChild(PdfStandardStructureType.TR);
+            Cell(content, last, PdfStandardStructureType.TD, 72, 660, "Total", cell => cell.SetCellSpan(1, 2));
         }
 
         content.Finish();
@@ -108,7 +106,7 @@ public partial class PdfKitLayoutTests
         Assert.Equal(("20", 1), (twenty.Text, twenty.Column));
         var total = Assert.Single(table1.Rows[3].Cells);
         Assert.Equal(("Total", 0, 1, 2), (total.Text, total.Column, total.RowSpan, total.ColSpan));
-        Assert.Equal(new[] { 72.0, 200.0 }, table1.Rows[1].Cells.Select(cell => Math.Round(cell.DisplayBounds!.Value.X)));
+        Assert.Equal([72.0, 200.0], table1.Rows[1].Cells.Select(cell => Math.Round(cell.DisplayBounds!.Value.X)));
         Assert.Equal("table 4 rows of 4 (2 columns)", table1.ToString());
         Assert.Equal("Total", total.ToString());
         Assert.Equal("row 3 (1 cells)", table1.Rows[3].ToString());

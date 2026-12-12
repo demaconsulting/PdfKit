@@ -139,6 +139,26 @@ public class PdfContentParserTests
     }
 
     /// <summary>
+    ///     Proves that a content stream is refused when it decodes beyond an explicit limit.
+    /// </summary>
+    [Fact]
+    public void PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: a Flate-encoded content stream of 100,000 spaces
+        var stream = PdfStream.Create(new byte[100_000].Select(_ => (byte)' ').ToArray(), [PdfName.FlateDecode]);
+
+        // Act: parse it with a limit below its size, and with one above it
+        var exception = Assert.Throws<PdfFormatException>(() => PdfContentParser.Parse(stream, null, 1_000));
+        var operations = PdfContentParser.Parse(stream, null, 100_000);
+
+        // Assert: the limit is named in the error, the larger limit reads the blank content, and bad limits are refused
+        Assert.Contains("1000", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(operations);
+        Assert.Throws<ArgumentOutOfRangeException>(() => PdfContentParser.Parse(stream, null, -1));
+        Assert.Throws<ArgumentNullException>(() => PdfContentParser.Parse(null!, null, 1_000));
+    }
+
+    /// <summary>
     ///     Proves that an inline image is one operation with its parameters as written and its data, and that
     ///     parsing continues after <c>EI</c>.
     /// </summary>

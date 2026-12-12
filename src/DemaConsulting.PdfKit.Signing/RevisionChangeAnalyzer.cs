@@ -232,12 +232,12 @@ internal static class RevisionChangeAnalyzer
         var context = new ClassificationContext(before, after, revision, data, budget);
         var addedSet = added.ToHashSet();
         var levels = new Dictionary<PdfObjectId, PdfModificationLevel>();
-        foreach (var id in added.Concat(modified))
+        var classified = added.Concat(modified)
+            .Select(id => (Id: id, Level: context.Classify(id, addedSet.Contains(id))))
+            .Where(entry => entry.Level is not null);
+        foreach (var (id, level) in classified)
         {
-            if (context.Classify(id, addedSet.Contains(id)) is { } level)
-            {
-                levels[id] = level;
-            }
+            levels[id] = level!.Value;
         }
 
         Propagate(after, levels, addedSet, budget);
@@ -363,14 +363,15 @@ internal static class RevisionChangeAnalyzer
         while (queue.TryDequeue(out var id))
         {
             var level = levels[id];
-            foreach (var target in References(after.GetObject(id), budget).Where(added.Contains))
+
+            // An added object referred to by several changes takes the highest class
+            var raised = References(after.GetObject(id), budget)
+                .Where(added.Contains)
+                .Where(target => !levels.TryGetValue(target, out var known) || known < level);
+            foreach (var target in raised)
             {
-                // An added object referred to by several changes takes the highest class
-                if (!levels.TryGetValue(target, out var existing) || existing < level)
-                {
-                    levels[target] = Max(existing, level);
-                    queue.Enqueue(target);
-                }
+                levels[target] = Max(levels.GetValueOrDefault(target), level);
+                queue.Enqueue(target);
             }
         }
     }

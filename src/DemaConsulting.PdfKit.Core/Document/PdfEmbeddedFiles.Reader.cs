@@ -15,6 +15,11 @@ public sealed partial class PdfEmbeddedFiles
     private const int MaxEmbeddedEntriesTried = 16;
 
     /// <summary>
+    ///     The <c>/EF</c> entries tried first, in order of preference.
+    /// </summary>
+    private static readonly string[] PreferredEntryKeys = ["UF", "F"];
+
+    /// <summary>
     ///     The document the files belong to, which resolves references and lists pages; null for an unreadable snapshot.
     /// </summary>
     private readonly PdfDocument? _document;
@@ -361,15 +366,7 @@ public sealed partial class PdfEmbeddedFiles
         }
 
         // The preferred entries first, then a bounded look at the others
-        var candidates = new List<PdfObject>();
-        foreach (var key in new[] { "UF", "F" })
-        {
-            if (embedded.Get(key) is { } preferred)
-            {
-                candidates.Add(preferred);
-            }
-        }
-
+        var candidates = PreferredEntryKeys.Select(key => embedded.Get(key)).OfType<PdfObject>().ToList();
         candidates.AddRange(embedded.Select(entry => entry.Value).Take(MaxEmbeddedEntriesTried));
         foreach (var candidate in candidates)
         {

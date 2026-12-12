@@ -55,7 +55,9 @@ refused when it starts.
 
 **ReadAll()** (internal) and the static **Parse** overloads: enumerate with `retain: true` into a new list, so the
 budget bounds the whole list. `Parse(PdfStream, resolver)` first decodes the stream with
-`PdfStream.DecodeCompletely(resolver, PdfStream.MaxDecodedBytes)`.
+`PdfStream.DecodeCompletely(resolver, PdfStream.DefaultMaxDecodedBytes)` (64 MiB; it was 512 MiB in 0.1.0-beta.2), and
+`Parse(PdfStream, resolver, maxBytes)` does the same with a limit the caller chooses, refused with
+`ArgumentOutOfRangeException` when negative or larger than `Array.MaxLength`.
 
 **ReadOperation()**: the loop of the single pass. For each token: the end of input drops pending operands with
 `OperandsWithoutOperator` and ends; a stray `]` or `>>` is `UnexpectedToken`; a keyword other than `true`, `false`,

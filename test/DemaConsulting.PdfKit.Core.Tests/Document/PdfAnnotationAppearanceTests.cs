@@ -52,7 +52,7 @@ public class PdfAnnotationAppearanceTests
         // Assert: the stream, its identifier, the kind, and no state
         Assert.NotNull(appearance);
         Assert.Equal(new PdfObjectId(11, 0), appearance.StreamId);
-        Assert.Equal((PdfAppearanceKind.Normal, false, (string?)null), (appearance.Kind, appearance.IsFallback, appearance.State));
+        Assert.Equal((PdfAppearanceKind.Normal, false, null), (appearance.Kind, appearance.IsFallback, appearance.State));
         Assert.Equal(new PdfRectangle(0, 0, 100, 12), appearance.BBox);
         Assert.Equal(new PdfRectangle(100, 600, 200, 612), appearance.Rectangle);
     }
@@ -209,7 +209,7 @@ public class PdfAnnotationAppearanceTests
     public void PdfAnnotation_GetAppearance_DisposedDocument_ThrowsObjectDisposedException()
     {
         // Arrange: an annotation of a document that is then disposed
-        var document = Open("<< /Subtype /Stamp /Rect [100 600 200 612] /AP << /N 11 0 R >> >>", "[0 0 100 12]");
+        using var document = Open("<< /Subtype /Stamp /Rect [100 600 200 612] /AP << /N 11 0 R >> >>", "[0 0 100 12]");
         var annotation = Single(document);
         document.Dispose();
 

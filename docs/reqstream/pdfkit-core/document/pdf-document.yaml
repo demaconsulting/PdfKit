@@ -469,18 +469,21 @@ sections:
                   tree issues of the tolerant walk that builds the page list, never letting Pages throw for a damaged
                   or missing tree, and one replaced-object issue, with the object and the offsets of both
                   definitions, for each object a repaired file defines more than once, with the replacements beyond
-                  the first 100 summarized by a count; a clean document shall have none, and edits that replace
-                  objects or change the page tree shall be reflected.
+                  the first 100 summarized by a count, and one conflicting-trailers issue when the trailers of a
+                  repaired file that name the same root disagree on Encrypt; a clean document shall have none, and
+                  edits that replace objects or change the page tree shall be reflected.
                 justification: |
                   A reader that repairs and tolerates damage must still tell the caller what was lost or replaced,
                   without the caller catching exceptions or parsing text; the structured replacements carry the
-                  object and offsets that the repair notes only describe in text.
+                  object and offsets that the repair notes only describe in text, and trailers that disagree on
+                  Encrypt decide whether the content is decrypted at all.
                 tests:
                   - PdfDocument_Pages_DamagedTree_DoesNotThrowAndRecordsIssues
                   - PdfDocument_Pages_MissingPageTree_EmptyAndRecordsPageAccessFailure
                   - PdfDocument_Issues_CleanDocument_Empty
                   - PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject
                   - PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap
+                  - PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers
                   - PdfDocument_Issues_AfterSetObject_WalkedAgain
                   - PdfDocument_Issues_AfterPageEdit_WalksTreeAgain
                   - PdfDocument_Issues_Disposed_ThrowsObjectDisposedException

@@ -105,8 +105,8 @@ public partial class PdfKitLayoutTests
 
         // Assert: one block per direction, each read in its writing direction
         Assert.Equal(2, page.Blocks.Count);
-        var upright = Assert.Single(page.Blocks, block => block.Rotation == 0.0);
-        var rotated = Assert.Single(page.Blocks, block => block.Rotation != 0.0);
+        var upright = Assert.Single(page.Blocks, block => Math.Abs(block.Rotation) < 1e-9);
+        var rotated = Assert.Single(page.Blocks, block => Math.Abs(block.Rotation) >= 1e-9);
         Assert.Equal("Upright text runs\nacross the page", upright.Text);
         Assert.Equal("Sideways label", rotated.Text);
         Assert.Equal(270.0, rotated.Rotation, 3);
@@ -208,7 +208,7 @@ public partial class PdfKitLayoutTests
             {
                 for (var column = 0; column < 4; column++)
                 {
-                    content.TextLines(PdfStandardFont.Helvetica, Size, 72 + (column * 130), 740 - (row * 50), Leading, $"cell {row} {column}");
+                    content.TextLines(PdfStandardFont.Helvetica, Size, 72 + (column * 130.0), 740 - (row * 50.0), Leading, $"cell {row} {column}");
                 }
             }
         });
@@ -243,7 +243,7 @@ public partial class PdfKitLayoutTests
             {
                 for (var column = 0; column < 6; column++)
                 {
-                    content.TextLines(PdfStandardFont.Helvetica, 9, 72 + (column * 80), 720 - (row * 14), 11, $"r{row}c{column}");
+                    content.TextLines(PdfStandardFont.Helvetica, 9, 72 + (column * 80.0), 720 - (row * 14.0), 11, $"r{row}c{column}");
                 }
             }
         });

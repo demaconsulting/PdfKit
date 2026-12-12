@@ -117,7 +117,8 @@ public class StructureBookkeeperTests
 
         // Assert: one leaf root with the three pairs in key order
         var nums = Assert.IsType<PdfArray>(Assert.IsType<PdfDictionary>(_objects[root.Id.Number])["Nums"]);
-        Assert.Equal([2L, 3L, annotationKey], new[] { 0, 2, 4 }.Select(index => ((PdfInteger)nums[index]).Value));
+        int[] pairPositions = [0, 2, 4];
+        Assert.Equal([2L, 3L, annotationKey], pairPositions.Select(index => ((PdfInteger)nums[index]).Value));
         Assert.Equal(existing, nums[1]);
         Assert.Equal(2, Assert.IsType<PdfArray>(nums[3]).Count);
         Assert.Equal(element, nums[5]);

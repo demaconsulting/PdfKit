@@ -25,9 +25,7 @@ public sealed class PdfPageText
     /// <param name="text">The plain text in content order.</param>
     /// <param name="isTruncated">Whether the text is incomplete because a limit was reached.</param>
     /// <param name="issues">The problems found while extracting; null for none.</param>
-    /// <param name="unmappedGlyphCount">The number of letters without Unicode text that no replacement text covers.</param>
-    /// <param name="hiddenGlyphCount">The number of hidden glyphs seen.</param>
-    /// <param name="hiddenGlyphReasonCounts">The number of hidden glyphs per single reason; null for none.</param>
+    /// <param name="tallies">The counts of unmapped and hidden glyphs; the default for none.</param>
     /// <param name="annotationTexts">The text of the annotations, in <c>/Annots</c> order; null for none.</param>
     /// <param name="displayTransform">The page's display transformation, or null when unknown.</param>
     internal PdfPageText(
@@ -35,9 +33,7 @@ public sealed class PdfPageText
         string text,
         bool isTruncated = false,
         IReadOnlyList<PdfExtractionIssue>? issues = null,
-        int unmappedGlyphCount = 0,
-        int hiddenGlyphCount = 0,
-        IReadOnlyDictionary<PdfHiddenReason, int>? hiddenGlyphReasonCounts = null,
+        GlyphTallies tallies = default,
         IReadOnlyList<PdfAnnotationText>? annotationTexts = null,
         PdfMatrix? displayTransform = null)
     {
@@ -45,12 +41,20 @@ public sealed class PdfPageText
         Text = text;
         IsTruncated = isTruncated;
         Issues = issues ?? [];
-        UnmappedGlyphCount = unmappedGlyphCount;
-        HiddenGlyphCount = hiddenGlyphCount;
-        HiddenGlyphReasonCounts = hiddenGlyphReasonCounts ?? EmptyReasonCounts;
+        UnmappedGlyphCount = tallies.Unmapped;
+        HiddenGlyphCount = tallies.Hidden;
+        HiddenGlyphReasonCounts = tallies.HiddenReasons ?? EmptyReasonCounts;
         AnnotationTexts = annotationTexts ?? [];
         DisplayTransform = displayTransform;
     }
+
+    /// <summary>
+    ///     The counts of glyphs that the plain text does not carry as text.
+    /// </summary>
+    /// <param name="Unmapped">The number of letters without Unicode text that no replacement text covers.</param>
+    /// <param name="Hidden">The number of hidden glyphs seen.</param>
+    /// <param name="HiddenReasons">The number of hidden glyphs per single reason; null for none.</param>
+    internal readonly record struct GlyphTallies(int Unmapped, int Hidden, IReadOnlyDictionary<PdfHiddenReason, int>? HiddenReasons);
 
     /// <summary>
     ///     Gets the display transformation of the page the text comes from, or null when it is not known.

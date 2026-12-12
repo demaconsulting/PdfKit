@@ -620,32 +620,30 @@ public class ContextTests
         using var workspace = ScratchDirectory.Create("pdfkit_test_");
         var logFile = workspace.WriteText("logs/old.log", "PREVIOUS LOG");
         var folder = workspace.PathOf("logs");
-        FileStream? holder = null;
         var original = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(folder);
         try
         {
-            if (OperatingSystem.IsWindows())
+            // On Windows another handle holds the log until the end of the block
+            using (OperatingSystem.IsWindows() ? new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None) : null)
             {
-                holder = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.None);
-            }
-            else
-            {
-                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-                if (CanCreateFile(workspace, "logs/probe.tmp"))
+                if (!OperatingSystem.IsWindows())
                 {
-                    Assert.Skip("The process ignores folder permissions (for example it runs as root).");
+                    File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                    if (CanCreateFile(workspace, "logs/probe.tmp"))
+                    {
+                        Assert.Skip("The process ignores folder permissions (for example it runs as root).");
+                    }
                 }
+
+                // Act: opening the log fails
+                var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
+
+                // Assert: the error names the log file
+                Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
             }
-
-            // Act: opening the log fails
-            var exception = Assert.Throws<InvalidOperationException>(() => Context.Create(["--log", logFile]));
-
-            // Assert: the error names the log file
-            Assert.Contains("Failed to open log file", exception.Message, StringComparison.Ordinal);
         }
         finally
         {
-            holder?.Dispose();
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(folder, original);

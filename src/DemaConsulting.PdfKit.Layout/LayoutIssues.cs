@@ -105,7 +105,7 @@ internal static class LayoutIssues
                 (PdfExtractionIssueKind.LimitReached, PdfExtractionIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
             PdfStructureIssueKind.SharedElement or PdfStructureIssueKind.CyclicElement =>
                 (PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Information, null, null),
-            _ => (PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Warning, null, (long?)null),
+            _ => (PdfExtractionIssueKind.StructureDefect, PdfExtractionIssueSeverity.Warning, null, null),
         };
 
         return new PdfExtractionIssue(kind, severity, issue.Message)
@@ -178,12 +178,9 @@ internal static class LayoutIssues
             }
 
             count++;
-            foreach (var reason in SingleReasons)
+            foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
             {
-                if ((reasons & reason) != 0)
-                {
-                    tallies[reason] = tallies.GetValueOrDefault(reason) + 1;
-                }
+                tallies[reason] = tallies.GetValueOrDefault(reason) + 1;
             }
         }
 

@@ -519,8 +519,8 @@ internal static class SignatureFieldBuilder
     /// <param name="rectangle">The rectangle.</param>
     /// <returns>The array <c>[left bottom right top]</c>.</returns>
     private static PdfArray ToArray(PdfRectangle rectangle) =>
-        new([
+        [
             new PdfReal(rectangle.Left), new PdfReal(rectangle.Bottom),
             new PdfReal(rectangle.Right), new PdfReal(rectangle.Top),
-        ]);
+        ];
 }

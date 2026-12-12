@@ -317,12 +317,17 @@ public sealed partial class PdfXmpInfo
         }
 
         /// <summary>
+        ///     The prefix of the PDF/A identification schema.
+        /// </summary>
+        private const string PdfAIdPrefix = "pdfaid";
+
+        /// <summary>
         ///     Reads the PDF/A identification.
         /// </summary>
         /// <returns>The identification, or null when the part is absent or not a positive integer.</returns>
         private PdfAIdentification? ReadPdfA()
         {
-            if (ReadInteger(PdfAId, "pdfaid", "part") is not { } part)
+            if (ReadInteger(PdfAId, PdfAIdPrefix, "part") is not { } part)
             {
                 return null;
             }
@@ -333,12 +338,12 @@ public sealed partial class PdfXmpInfo
                 return null;
             }
 
-            var conformance = ReadText(PdfAId, "pdfaid", "conformance")?.Trim();
-            var amendment = ReadText(PdfAId, "pdfaid", "amd")?.Trim();
+            var conformance = ReadText(PdfAId, PdfAIdPrefix, "conformance")?.Trim();
+            var amendment = ReadText(PdfAId, PdfAIdPrefix, "amd")?.Trim();
             return new PdfAIdentification(
                 part,
                 string.IsNullOrEmpty(conformance) ? null : conformance,
-                ReadInteger(PdfAId, "pdfaid", "rev"),
+                ReadInteger(PdfAId, PdfAIdPrefix, "rev"),
                 string.IsNullOrEmpty(amendment) ? null : amendment);
         }
     }

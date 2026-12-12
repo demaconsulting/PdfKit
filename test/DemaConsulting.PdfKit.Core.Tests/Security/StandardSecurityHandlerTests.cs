@@ -314,7 +314,7 @@ public class StandardSecurityHandlerTests
         var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
         var metadata = new PdfStream(
             new PdfDictionary { { "Type", PdfName.Metadata }, { "Subtype", new PdfName("XML") } }, PlainText);
-        var content = new PdfStream(new PdfDictionary(), encryptor.EncryptStream(7, 0, PlainText));
+        var content = new PdfStream([], encryptor.EncryptStream(7, 0, PlainText));
 
         // Act: decrypt both
         var metadataResult = (PdfStream)handler.DecryptObject(new PdfObjectId(11, 0), metadata);
@@ -337,7 +337,7 @@ public class StandardSecurityHandlerTests
         var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
         var embedded = new PdfStream(
             new PdfDictionary { { "Type", new PdfName("EmbeddedFile") } }, encryptor.EncryptStream(12, 0, PlainText, "StdCF"));
-        var content = new PdfStream(new PdfDictionary(), PlainText);
+        var content = new PdfStream([], PlainText);
 
         // Act: decrypt both
         var embeddedResult = (PdfStream)handler.DecryptObject(new PdfObjectId(12, 0), embedded);

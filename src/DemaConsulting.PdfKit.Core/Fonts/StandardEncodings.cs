@@ -364,12 +364,9 @@ internal static class StandardEncodings
     {
         var afm = AfmParser.Parse(FontDataResources.ReadText("Helvetica.afm"));
         var codeNames = new Dictionary<int, string>();
-        foreach (var character in afm.Characters)
+        foreach (var character in afm.Characters.Where(character => character.Code >= 0))
         {
-            if (character.Code >= 0)
-            {
-                codeNames.TryAdd(character.Code, character.Name);
-            }
+            codeNames.TryAdd(character.Code, character.Name);
         }
 
         return CreateBuiltIn(codeNames, LookUpAdobeGlyphList, []);

@@ -91,7 +91,7 @@ internal static class TimestampToken
                 imprint.Span,
                 hashName,
                 out authority,
-                new X509Certificate2Collection(certificates.ToArray()));
+                [.. certificates]);
         }
         catch (CryptographicException)
         {

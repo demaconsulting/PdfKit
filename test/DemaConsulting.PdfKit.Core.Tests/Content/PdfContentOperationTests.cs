@@ -79,7 +79,7 @@ public class PdfContentOperationTests
         // Arrange: operands that cannot be written inline
         var reference = new PdfReference(1, 0);
         var nested = new PdfArray([new PdfDictionary { ["A"] = reference }]);
-        var stream = new PdfStream(new PdfDictionary(), Array.Empty<byte>());
+        var stream = new PdfStream([], Array.Empty<byte>());
         var tooMany = Enumerable.Repeat<PdfObject>(new PdfInteger(0), 4097).ToArray();
 
         // Act / Assert: each is refused; 4,096 operands are accepted

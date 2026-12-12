@@ -38,14 +38,17 @@ sections:
               - id: PdfKitCore-PdfContentParser-Lazy
                 title: >-
                   The PdfContentParser unit shall read operations lazily in a single pass, at most once per parser, or
-                  into a new editable list, from content data or from a content stream decoded through its filters.
+                  into a new editable list, from content data or from a content stream decoded through its filters
+                  within a limit of 64 MiB or one the caller gives.
                 justification: |
                   An interpreter executes operations as they come and should hold one at a time; an editor needs a
-                  list it owns; form XObjects and glyph procedures are content streams of their own.
+                  list it owns; form XObjects and glyph procedures are content streams of their own, and a caller that
+                  reads untrusted files must be able to bound what a stream decodes to.
                 tests:
                   - PdfContentParser_ReadOperations_Enumerated_YieldsLazilyWithIssues
                   - PdfContentParser_ReadOperations_SecondRead_ThrowsInvalidOperationException
                   - PdfContentParser_Parse_FilteredStream_DecodedAndParsed
+                  - PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException
 
               - id: PdfKitCore-PdfContentParser-InlineImageEnd
                 title: >-

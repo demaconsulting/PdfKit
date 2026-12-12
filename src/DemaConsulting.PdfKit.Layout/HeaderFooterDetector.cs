@@ -197,7 +197,6 @@ internal static partial class HeaderFooterDetector
     /// <param name="wordOptions">The word options; must not be null and must be valid.</param>
     /// <param name="lineOptions">The line options; must not be null and must be valid.</param>
     /// <param name="cancellationToken">The token that cancels the grouping; polled before each artifact sequence.</param>
-    /// <param name="splitHidden">Whether words are split where the hidden state of the glyphs changes (see <see cref="WordGrouper.Group"/>).</param>
     /// <returns>The artifact decorations, in artifact sequence order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
@@ -206,8 +205,28 @@ internal static partial class HeaderFooterDetector
         IReadOnlyList<LayoutGlyph> glyphs,
         PdfWordOptions wordOptions,
         PdfLineOptions lineOptions,
-        CancellationToken cancellationToken = default,
-        bool splitHidden = false)
+        CancellationToken cancellationToken = default) =>
+        Artifacts(glyphs, wordOptions, lineOptions, false, cancellationToken);
+
+    /// <summary>
+    ///     Turns the artifact sequences of a page into decorations, optionally splitting words where the hidden state of
+    ///     the glyphs changes.
+    /// </summary>
+    /// <param name="glyphs">The glyphs of a page; must not be null or hold null.</param>
+    /// <param name="wordOptions">The word options; must not be null and must be valid.</param>
+    /// <param name="lineOptions">The line options; must not be null and must be valid.</param>
+    /// <param name="splitHidden">Whether words are split where the hidden state of the glyphs changes (see <see cref="WordGrouper.Group(IReadOnlyList{LayoutGlyph}, PdfWordOptions, bool, CancellationToken)"/>).</param>
+    /// <param name="cancellationToken">The token that cancels the grouping; polled before each artifact sequence.</param>
+    /// <returns>The artifact decorations, in artifact sequence order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument or a glyph is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    public static IReadOnlyList<PdfLayoutDecoration> Artifacts(
+        IReadOnlyList<LayoutGlyph> glyphs,
+        PdfWordOptions wordOptions,
+        PdfLineOptions lineOptions,
+        bool splitHidden,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(glyphs);
         ArgumentNullException.ThrowIfNull(wordOptions);
@@ -220,10 +239,14 @@ internal static partial class HeaderFooterDetector
 
         // Group each artifact sequence into one block and classify it
         var decorations = new List<PdfLayoutDecoration>();
-        foreach (var sequence in glyphs.Where(glyph => glyph.IsArtifact).GroupBy(glyph => glyph.ArtifactSequence!.Value).OrderBy(group => group.Key))
+        var sequences = glyphs
+            .Where(glyph => glyph.IsArtifact)
+            .GroupBy(glyph => glyph.ArtifactSequence!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group => group.ToList());
+        foreach (var members in sequences)
         {
-            var members = sequence.ToList();
-            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions, cancellationToken, splitHidden), lineOptions, cancellationToken);
+            var lines = LineGrouper.Group(WordGrouper.Group(members, wordOptions, splitHidden, cancellationToken), lineOptions, cancellationToken);
             var block = new PdfLayoutBlock(lines);
             var kind = members[0].ArtifactSubtype switch
             {

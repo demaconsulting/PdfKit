@@ -184,4 +184,14 @@ public enum PdfExtractionIssueKind
     ///     does not stop the image from being listed. The damaged part is read as absent.
     /// </summary>
     ImageDefect = 22,
+
+    /// <summary>
+    ///     The trailers of a damaged file disagree on <c>/Encrypt</c>: some name an encryption dictionary and the
+    ///     trailer that decides (the newest one naming the document's root) does not, or the reverse, so a
+    ///     cross-reference table that was read but is wrong would have decrypted plain data. The document is read
+    ///     with the decision of the repair scan. <see cref="PdfExtractionIssue.Context"/> has the key
+    ///     <c>encrypt</c> with the value <c>applied</c> or <c>ignored</c> for the trailer that decided. Reported in
+    ///     <see cref="PdfDocument.Issues"/>.
+    /// </summary>
+    ConflictingTrailers = 23,
 }

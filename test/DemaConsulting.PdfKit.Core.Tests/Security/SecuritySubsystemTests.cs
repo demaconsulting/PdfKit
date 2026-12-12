@@ -42,12 +42,14 @@ public class SecuritySubsystemTests
     /// <summary>
     ///     Gets the pypdf fixtures with their user passwords.
     /// </summary>
+#pragma warning disable IDE0028 // A two-column theory data set is built from rows; it is not a collection of single elements
     public static TheoryData<string, string?> PypdfFixtures => new(Fixtures);
+#pragma warning restore IDE0028
 
     /// <summary>
     ///     Gets the names of the pypdf fixtures.
     /// </summary>
-    public static TheoryData<string> PypdfFixtureNames => new(Fixtures.Select(fixture => fixture.FileName));
+    public static TheoryData<string> PypdfFixtureNames => [.. Fixtures.Select(fixture => fixture.FileName)];
 
     /// <summary>
     ///     Proves that independently generated documents of every revision open with the user password and

@@ -73,7 +73,8 @@ the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `Inva
 (17), `FormDefect` (18), `AnnotationAppearance` (19, the summary or a defect of annotation text extraction),
 `EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect` (21, a defect of page labels, the
 language, or XMP), and `ImageDefect` (22, a defect of an image's description), each created as a warning by a
-`CreateXxxDefect` factory of `ExtractionIssueMapper`;
+`CreateXxxDefect` factory of `ExtractionIssueMapper`; and `ConflictingTrailers` (23, trailers of a repaired file that
+disagree on `/Encrypt`, reported by `PdfDocument.Issues`);
 consumers must tolerate values they do not know. `PdfExtractionIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **ExtractionIssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the

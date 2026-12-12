@@ -176,11 +176,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _revisions = store.Sections
             .Select((section, index) => new PdfRevision(
                 index,
-                section.Offset,
-                section.IsStream,
-                section.HybridStreamOffset,
-                section.EndOffset,
-                section.Trailer,
+                section,
                 DefinedObjects(section),
                 section.Entries
                     .Where(entry => entry.Key != 0 && entry.Value.Type == CrossReferenceEntryType.Free)
@@ -344,7 +340,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
                 var existing = Resolve(entry) as PdfDictionary;
                 _info = existing switch
                 {
-                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation, ThrowIfDisposed),
+                    null => new PdfDocumentInfo([], this, AttachInformation, ThrowIfDisposed),
                     _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation, ThrowIfDisposed),
                     _ => new PdfDocumentInfo(existing, this, ensureOpen: ThrowIfDisposed),
                 };

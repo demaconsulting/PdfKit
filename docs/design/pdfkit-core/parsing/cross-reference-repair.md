@@ -30,6 +30,9 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
      skip a literal string `( … )` (balanced, backslash escapes honored, line breaks allowed) or a hexadecimal string
      `< … >` only when it closes within 4,096 bytes and, for a literal string, holds no control byte other than
      whitespace (otherwise the opener is a plain byte, so stray binary noise cannot swallow the objects after it);
+     the bytes read by a look-ahead that fails are charged to a budget of 1 MiB plus two bytes per byte of the
+     file, and once it is spent an opening parenthesis is a plain byte at once, so a run of unclosed parentheses
+     costs time linear in the file size (a string that closes costs nothing against the budget);
      other delimiters are single-byte tokens.
   2. A run of regular bytes equal to `trailer` parses the following dictionary and records it.
   3. A run of one to ten digits is a candidate object number. The header is read **forward**: whitespace or
@@ -62,6 +65,13 @@ The result is a `CrossReferenceTable` (see *CrossReferenceReader*) with `IsRepai
   repaired file reads the same with or without it, as `/ID` is needed only for decryption and signing, which use
   the anchor's own). `/Info` comes from the anchor, else from the newest trailer that has it. `/Size` is one more
   than the largest object number.
+- *Conflicting trailers*: when another trailer that names the same root disagrees with the anchor trailer on
+  `/Encrypt` (one has it and the other not, or they name different objects), the table records
+  `CrossReferenceTable.HasConflictingEncrypt` (through the internal `RepairDetails`), which `PdfDocument.Issues`
+  reports as a `ConflictingTrailers` issue.
+
+**Scan(data, out failedLookaheadBytes)**: the internal overload of `Scan` that also reports the bytes read by string
+look-ahead scans that found no string, which tests use to show that the scan work is linear in the file size.
 
 **AddObjectStreams(table, openObjectStream)**: adds compressed objects.
 
@@ -89,9 +99,10 @@ The scan always moves forward, so it ends after a single pass plus the parsing o
 objects is linear, and each comment is skipped a constant number of times. A header-like sequence inside a stream whose
 data could not be delimited can still be taken for an object, and a text string or hexadecimal string between objects
 is skipped (up to 4,096 bytes) even if it hides an object header, which is the correct reading of the syntax; a
-string with binary control bytes is taken as noise instead. An
-unterminated opener costs at most one 4,096-byte look-ahead. A later definition of an object number always replaces
-an earlier one;
+string with binary control bytes is taken as noise instead. An unterminated opener costs at most one 4,096-byte
+look-ahead, and the look-ahead scans that fail are bounded in total by a budget of 1 MiB plus two bytes per byte of the
+file, so a long run of unclosed parentheses (`((((…` or `(a(a(a…`) cannot make the scan quadratic. A later definition of
+an object number always replaces an earlier one;
 that is a repair note, not an error.
 
 #### Dependencies

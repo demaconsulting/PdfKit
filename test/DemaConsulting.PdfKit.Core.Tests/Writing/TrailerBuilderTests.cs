@@ -50,9 +50,8 @@ public class TrailerBuilderTests
         var fromInvalid = invalid.Select(id => TrailerBuilder.BuildFull(new PdfReference(1, 0), null, 2, id, Digest)).ToList();
 
         // Assert: both parts are the digest prefix, hexadecimal, for every case
-        foreach (var trailer in fromInvalid.Prepend(generated))
+        foreach (var id in fromInvalid.Prepend(generated).Select(trailer => Assert.IsType<PdfArray>(trailer[PdfName.ID])))
         {
-            var id = Assert.IsType<PdfArray>(trailer[PdfName.ID]);
             Assert.Equal(2, id.Count);
             Assert.All(id, part =>
             {

@@ -36,7 +36,8 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Cancellation.</b> The run methods have overloads that take a <see cref="CancellationToken"/>, which a
 ///         caller that must stay responsive passes: the token is polled before the run, at the start of every content
-///         stream, every 64 units of work, and before fonts are loaded, and a cancelled run throws
+///         stream, every 64 units of work, and before fonts are loaded, and a cancelled run ends its open content runs
+///         (<c>EndContent</c> for each, innermost first, as a stop requested by the device does) and then throws
 ///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
 ///     </para>
 ///     <para>
@@ -366,10 +367,15 @@ public sealed partial class PdfContentInterpreter
     ///     </para>
     ///     <para>
     ///         Cancellation throws <see cref="OperationCanceledException"/> (never an issue, and it is never
-    ///         swallowed); the events delivered so far stay delivered, but the content runs that are open when the
-    ///         cancellation is noticed (the page and the forms or glyph procedures being drawn) are never ended, so no
-    ///         end-of-content events are delivered for them and a device must discard what a cancelled run gave it.
-    ///         The interpreter is reusable afterwards. Other behavior is as in
+    ///         swallowed); the events delivered so far stay delivered. Before the exception leaves the run, every
+    ///         content run that is open when the cancellation is noticed (the page and the forms or glyph procedures
+    ///         being drawn, nested ones included) is ended, innermost first, exactly as when
+    ///         <see cref="PdfContentDevice.RequestStop"/> is called: the marked content and saved graphics states a
+    ///         stream left open are closed with their events, and <see cref="PdfContentDevice.EndContent"/> is raised
+    ///         for each scope with the state restored, so a device that pairs <c>BeginContent</c> and
+    ///         <c>EndContent</c> sees them balanced. A device that raises an exception from one of these events replaces
+    ///         the cancellation. A token that is already cancelled when the run starts throws before any event,
+    ///         including <c>BeginContent</c>, is delivered. The interpreter is reusable afterwards. Other behavior is as in
     ///         <see cref="Run(PdfPage, PdfMatrix)"/>.
     ///     </para>
     /// </remarks>
@@ -664,13 +670,28 @@ public sealed partial class PdfContentInterpreter
             State = _state,
         };
         _device.BeginContent(in scopeEvent);
-        RunFrame(frame, content);
+        try
+        {
+            RunFrame(frame, content);
+        }
+        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
+        {
+            // End the root scope, as a stop does, before the cancellation leaves the run
+            _device.EndContent(scopeEvent with { State = _state });
+            throw;
+        }
+
         _device.EndContent(scopeEvent with { State = _state });
     }
 
     /// <summary>
     ///     Runs the operations of one content stream, then closes what the content left open.
     /// </summary>
+    /// <remarks>
+    ///     When the run is cancelled while the stream runs, what the stream left open is closed first (marked content
+    ///     ended and saved states restored, each reported) exactly as when a stop is requested, and the cancellation
+    ///     then passes on, so the scopes that enclose the stream can end in their turn, innermost first.
+    /// </remarks>
     /// <param name="frame">The content stream's execution state.</param>
     /// <param name="content">
     ///     The parsed content, whose parser issues are reported first, on the content's first execution in the run only.
@@ -682,7 +703,30 @@ public sealed partial class PdfContentInterpreter
         _cancellationToken.ThrowIfCancellationRequested();
         var outer = _frame;
         _frame = frame;
+        try
+        {
+            ExecuteFrame(frame, content);
+        }
+        catch (OperationCanceledException) when (_cancellationToken.IsCancellationRequested)
+        {
+            CloseFrame(frame);
+            _frame = outer;
+            throw;
+        }
 
+        CloseFrame(frame);
+        _frame = outer;
+    }
+
+    /// <summary>
+    ///     Reports the parser's issues of a content stream and executes its operations until the end or a stop.
+    /// </summary>
+    /// <param name="frame">The content stream's execution state.</param>
+    /// <param name="content">
+    ///     The parsed content, whose parser issues are reported first, on the content's first execution in the run only.
+    /// </param>
+    private void ExecuteFrame(ExecutionFrame frame, ParsedContent content)
+    {
         // The parser's issues belong to this content; give them their location. A form drawn many times reports them
         // once, so that a fan-out of forms cannot multiply them
         if (!content.IssuesReported)
@@ -698,7 +742,15 @@ public sealed partial class PdfContentInterpreter
         {
             Step(frame, index);
         }
+    }
 
+    /// <summary>
+    ///     Closes what a content stream left open: marked content it did not end and states it saved without
+    ///     restoring.
+    /// </summary>
+    /// <param name="frame">The content stream's execution state.</param>
+    private void CloseFrame(ExecutionFrame frame)
+    {
         // Close marked content the stream left open and restore states it saved without restoring; each restored
         // state is reported, so a device that mirrors the saves sees the stack unwind
         frame.OperationIndex = -1;
@@ -709,8 +761,6 @@ public sealed partial class PdfContentInterpreter
             _state = restored;
             RaiseStateEvent(restored, restore: true, stored: false, applied: true, PdfStateEventCause.FrameEnd);
         }
-
-        _frame = outer;
     }
 
     /// <summary>

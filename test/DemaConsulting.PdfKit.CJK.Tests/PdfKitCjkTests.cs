@@ -212,7 +212,7 @@ public class PdfKitCjkTests
     {
         // Arrange: the recorded checksums of the imported files
         var folder = CjkTestFile.FindThirdPartyFolder();
-        var checksums = File.ReadAllLines(Path.Combine(folder, "SHA256SUMS"))
+        var checksums = File.ReadAllLines(Path.Join(folder, "SHA256SUMS"))
             .Select(line => line.Split("  ", 2))
             .ToDictionary(parts => parts[1], parts => parts[0], StringComparer.Ordinal);
 
@@ -232,10 +232,10 @@ public class PdfKitCjkTests
         }
 
         // Assert: the license of each source, the provenance, and the checksums are there, and the checksums list the licenses
-        Assert.True(File.Exists(Path.Combine(folder, "README.md")));
+        Assert.True(File.Exists(Path.Join(folder, "README.md")));
         Assert.Contains("adobe-cmap-resources/LICENSE.md", checksums.Keys);
         Assert.Contains("adobe-mapping-resources-pdf/LICENSE.txt", checksums.Keys);
-        Assert.All(checksums.Keys, key => Assert.True(File.Exists(Path.Combine(folder, key)), key));
+        Assert.All(checksums.Keys, key => Assert.True(File.Exists(Path.Join(folder, key)), key));
     }
 
     /// <summary>

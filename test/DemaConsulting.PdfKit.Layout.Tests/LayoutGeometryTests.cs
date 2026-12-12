@@ -24,10 +24,8 @@ public class LayoutGeometryTests
         // Arrange: frames of several angles and a display point
         double[] angles = [0, 30, 90, 180, 270, 333.3];
 
-        foreach (var angle in angles)
+        foreach (var frame in angles.Select(TextFrame.FromAngle))
         {
-            var frame = TextFrame.FromAngle(angle);
-
             // Act: convert into the frame and back
             var (u, v) = frame.ToFrame(100, 50);
             var (x, y) = frame.ToDisplay(u, v);
@@ -164,7 +162,7 @@ public class LayoutGeometryTests
     {
         // Arrange: descriptors with a bold weight, a ForceBold flag, an italic flag, an italic angle, and none of these
         static PdfFontDescriptor Descriptor(int flags = 0, double italicAngle = 0, double? weight = null) =>
-            new("F", null, flags, null, italicAngle, 800, -200, 700, 500, 80, 0, weight, new PdfDictionary());
+            new("F", null, flags, null, italicAngle, 800, -200, 700, 500, 80, 0, weight, []);
 
         // Act / Assert: bold from weight, ForceBold, or name
         Assert.True(LayoutGlyph.IsBoldFont(Descriptor(weight: 700), "Custom"));
@@ -240,7 +238,7 @@ public class LayoutGeometryTests
         Assert.False(glyphs[0].IsArtifact);
         Assert.Equal((0, "Footer"), (glyphs[1].ArtifactSequence, glyphs[1].ArtifactSubtype));
         Assert.Equal((0, "Footer"), (glyphs[2].ArtifactSequence, glyphs[2].ArtifactSubtype));
-        Assert.Equal((1, (string?)null), (glyphs[3].ArtifactSequence, glyphs[3].ArtifactSubtype));
+        Assert.Equal((1, null), (glyphs[3].ArtifactSequence, glyphs[3].ArtifactSubtype));
         Assert.True(glyphs[3].IsArtifact);
     }
 

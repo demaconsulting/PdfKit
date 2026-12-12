@@ -49,7 +49,8 @@ N/A - standard test environment; all inputs are created in memory.
   limit issue that explains a stopped run is kept, and the text is not marked truncated by the issue limit.
 - A cancelled token stops extraction with `OperationCanceledException`: a token cancelled before the call, before any
   event is delivered; a token cancelled during the run, within `CancellationCheckInterval` (64) units of work after the
-  cancellation and without the end-of-content events; the interpreter is not left running and runs again normally.
+  cancellation, with the end-of-content event of the open run delivered before the exception; the interpreter is not
+  left running and runs again normally.
 - The issue type needs only kind, severity, and message, its optional context members are empty by default and can be
   set on a copy, and its enumeration values are explicit; a negative issue limit is refused.
 - Annotation text is opt-in: by default the result is exactly the page's own, with no tag and no annotation text. With
@@ -204,7 +205,8 @@ end-of-content event. This scenario is tested by `PdfTextExtractor_Extract_PreCa
 **PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled** (boundary): a page of 50,000
 text-showing operations run with a device that cancels the token after 100 operations throws
 `OperationCanceledException`, the device having been shown between 100 and 100 plus the polling interval of operations
-and no end-of-content event; running the same interpreter again without cancellation shows all the operations and one
+and one end-of-content event, and after the cancellation the device has been shown the end-of-content event of the
+page; running the same interpreter again without cancellation shows all the operations and a second
 end-of-content event. This scenario is tested by
 `PdfTextExtractor_Extract_CancelledFromDeviceAfterNOperations_ThrowsOperationCanceled`.
 

@@ -34,7 +34,7 @@ public class PdfStreamTests
     public void PdfStream_Constructor_EmptyData_Allowed()
     {
         // Arrange / Act: create a stream with no data
-        var stream = new PdfStream(new PdfDictionary(), ReadOnlyMemory<byte>.Empty);
+        var stream = new PdfStream([], ReadOnlyMemory<byte>.Empty);
 
         // Assert: the data is empty
         Assert.True(stream.EncodedData.IsEmpty);
@@ -64,7 +64,7 @@ public class PdfStreamTests
     public void PdfStream_Dictionary_Modified_VisibleThroughStream()
     {
         // Arrange: a stream with an empty dictionary
-        var stream = new PdfStream(new PdfDictionary(), ReadOnlyMemory<byte>.Empty);
+        var stream = new PdfStream([], ReadOnlyMemory<byte>.Empty);
 
         // Act: add an entry to the dictionary
         stream.Dictionary.Add(PdfName.Type, PdfName.XRef);
@@ -110,7 +110,7 @@ public class PdfStreamTests
     public void PdfStream_Decode_NoFilter_ReturnsEncodedData()
     {
         // Arrange: a stream with no filter
-        var stream = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3 });
+        var stream = new PdfStream([], new byte[] { 1, 2, 3 });
 
         // Act: decode it
         var result = stream.Decode();
@@ -127,7 +127,7 @@ public class PdfStreamTests
     public void PdfStream_DecodeToArray_UnfilteredOrCryptOnlyDataOverLimit_ThrowsPdfFormatException()
     {
         // Arrange: a stream without filters and one with only a Crypt filter, each larger than a 4-byte limit
-        var plain = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3, 4, 5 });
+        var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
         var crypt = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") } }, new byte[] { 1, 2, 3, 4, 5 });
 
         // Act and assert: both are refused at the limit, and accepted when they fit
@@ -206,6 +206,36 @@ public class PdfStreamTests
         Assert.Equal(content, first);
         Assert.Equal(content, second);
         Assert.NotSame(first, second);
+    }
+
+    /// <summary>
+    ///     Proves that the public limit overload refuses a Flate bomb beyond the limit, accepts data that fits, and
+    ///     checks the limit argument; and that the default limit is 64 MiB.
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_ExplicitLimit_RefusesBombBeyondLimit()
+    {
+        // Arrange: a Flate stream that inflates to 4 MiB, one beyond 64 MiB, and an unfiltered stream of five bytes
+        var bomb = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[4 * 1024 * 1024]));
+        var beyondDefault = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
+
+        // Act: decode with limits below and at the size, and with the default
+        var tooLarge = Assert.Throws<PdfFormatException>(() => bomb.GetDecodedData(null, 1024 * 1024));
+        var fits = bomb.GetDecodedData(null, 4 * 1024 * 1024);
+
+        // Assert: refused below the size, complete at it; the unfiltered data is checked too; the default is 64 MiB
+        Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
+        Assert.Equal(4 * 1024 * 1024, fits.Length);
+        Assert.Throws<PdfFormatException>(() => plain.GetDecodedData(null, 4));
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, plain.GetDecodedData(null, 5));
+        Assert.Throws<PdfFormatException>(() => beyondDefault.GetDecodedData());
+        Assert.Throws<ArgumentOutOfRangeException>(() => plain.GetDecodedData(null, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plain.GetDecodedData(null, (long)Array.MaxLength + 1));
     }
 
     /// <summary>

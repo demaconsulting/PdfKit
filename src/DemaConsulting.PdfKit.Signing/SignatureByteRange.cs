@@ -71,10 +71,10 @@ internal static class SignatureByteRange
     /// </summary>
     /// <returns>A new array (track it by reference identity).</returns>
     public static PdfArray CreateByteRangePlaceholder() =>
-        new([
+        [
             new PdfInteger(PlaceholderValue), new PdfInteger(PlaceholderValue),
             new PdfInteger(PlaceholderValue), new PdfInteger(PlaceholderValue),
-        ]);
+        ];
 
     /// <summary>
     ///     Gets the number of signature bytes a written <c>/Contents</c> placeholder can hold.

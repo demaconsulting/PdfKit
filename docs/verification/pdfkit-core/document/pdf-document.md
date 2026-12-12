@@ -386,6 +386,11 @@ by `PdfDocument_Issues_RepairedWithReplacedObject_ReportsReplacedObject`.
 issues and one summary with count 49 and no object. This scenario is tested by
 `PdfDocument_Issues_ManyReplacedObjects_SummarizesBeyondTheCap`.
 
+**PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers** (error path): a file without
+cross-reference data whose first trailer names `/Encrypt` and whose newest trailer for the same root does not is read as
+plain and reports one `ConflictingTrailers` warning whose context says the encryption was `ignored`. This scenario is
+tested by `PdfDocument_Issues_TrailersDisagreeOnEncrypt_ReportsConflictingTrailers`.
+
 **PdfDocument_ValidatePages_DanglingAndNonStreamContents_RecordsInvalidPageContents** (error path): a page listing a
 stream, a dangling reference, and a dictionary, and a page with a dangling `/Contents`, give three
 `InvalidPageContents` issues with page index, object, and entry position; `Issues` has none before the check. This

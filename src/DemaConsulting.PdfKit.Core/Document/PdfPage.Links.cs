@@ -104,9 +104,9 @@ public sealed partial class PdfPage
 
         PdfObject leftValue = left is { } l ? new PdfReal(l) : PdfNull.Instance;
         PdfObject topValue = top is { } t ? new PdfReal(t) : PdfNull.Instance;
-        var destination = left is null && top is null
-            ? new PdfArray([new PdfReference(targetId), new PdfName("Fit")])
-            : new PdfArray([new PdfReference(targetId), new PdfName("XYZ"), leftValue, topValue, PdfNull.Instance]);
+        PdfArray destination = left is null && top is null
+            ? [new PdfReference(targetId), new PdfName("Fit")]
+            : [new PdfReference(targetId), new PdfName("XYZ"), leftValue, topValue, PdfNull.Instance];
         var action = new PdfDictionary { ["S"] = new PdfName("GoTo"), ["D"] = destination };
         return AddLink(rectangle, PdfName.A, action, contents, quadPoints);
     }

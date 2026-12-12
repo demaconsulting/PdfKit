@@ -811,16 +811,14 @@ internal static class SfntReader
         }
 
         var name = data.AsSpan(table.Offset, table.Length);
-        foreach (var nameId in new[] { PostScriptNameId, FullNameId })
+        var postScriptName = SanitizeName(FindName(name, PostScriptNameId));
+        if (postScriptName.Length > 0)
         {
-            var sanitized = SanitizeName(FindName(name, nameId));
-            if (sanitized.Length > 0)
-            {
-                return sanitized;
-            }
+            return postScriptName;
         }
 
-        return FallbackName;
+        var fullName = SanitizeName(FindName(name, FullNameId));
+        return fullName.Length > 0 ? fullName : FallbackName;
     }
 
     /// <summary>

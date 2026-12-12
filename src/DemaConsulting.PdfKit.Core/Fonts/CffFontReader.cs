@@ -959,7 +959,8 @@ internal sealed class CffFontReader
         while (position < end)
         {
             var value = data[position++];
-            foreach (var nibble in (ReadOnlySpan<int>)[value >> 4, value & 0x0F])
+            ReadOnlySpan<int> nibbles = [value >> 4, value & 0x0F];
+            foreach (var nibble in nibbles)
             {
                 if (nibble == 0x0F)
                 {

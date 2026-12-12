@@ -506,7 +506,7 @@ public class WordGrouperTests
         ];
 
         // Act: group with and without the split
-        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, splitHidden: true, TestContext.Current.CancellationToken);
         var joined = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: the hidden run is a word of its own, hidden as a whole, with the union of its reasons
@@ -538,7 +538,7 @@ public class WordGrouperTests
         ];
 
         // Act: group with and without the split
-        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+        var split = WordGrouper.Group(glyphs, PdfWordOptions.Default, splitHidden: true, TestContext.Current.CancellationToken);
         var joined = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken);
 
         // Assert: every hidden glyph stays in a hidden word of its own
@@ -568,7 +568,7 @@ public class WordGrouperTests
         ];
 
         // Act: group with the split
-        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, TestContext.Current.CancellationToken, splitHidden: true);
+        var words = WordGrouper.Group(glyphs, PdfWordOptions.Default, splitHidden: true, TestContext.Current.CancellationToken);
 
         // Assert: both words are visible
         Assert.Equal(["a", "b"], words.Select(word => word.Text));

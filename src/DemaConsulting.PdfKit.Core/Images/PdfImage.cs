@@ -588,7 +588,7 @@ public sealed class PdfImage
     /// </summary>
     /// <param name="values">The values.</param>
     /// <returns>A new array object.</returns>
-    private static PdfArray CreateIntegerArray(int[] values) => new(values.Select(value => new PdfInteger(value)));
+    private static PdfArray CreateIntegerArray(int[] values) => [.. values.Select(value => new PdfInteger(value))];
 
     /// <summary>
     ///     Creates the dictionary of an image stream of this image's size.

@@ -103,7 +103,7 @@ public sealed class PdfStructureContent
     ///     The token that cancels the linking; polled by the grouping and matching loops while the constructor runs,
     ///     and reset afterwards so that the snapshot does not keep it.
     /// </summary>
-    private CancellationToken _cancellationToken;
+    private readonly CancellationToken _cancellationToken;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfStructureContent"/> class and links the content.
@@ -111,11 +111,8 @@ public sealed class PdfStructureContent
     /// <param name="tree">The structure tree.</param>
     /// <param name="page">The page.</param>
     /// <param name="pageIndex">The page's index in the tree's document.</param>
-    /// <param name="text">The page's text.</param>
-    /// <param name="images">The page's images.</param>
-    /// <param name="annotations">The page's annotations.</param>
+    /// <param name="extracted">The page's text, images, and annotations, with the issues of the image pass.</param>
     /// <param name="rules">The text rules.</param>
-    /// <param name="imageIssues">The issues of the image pass, or empty when the caller extracted the images.</param>
     /// <param name="cancellationToken">The token that cancels the linking.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
@@ -123,22 +120,19 @@ public sealed class PdfStructureContent
         PdfStructureTree tree,
         PdfPage page,
         int pageIndex,
-        PdfPageText text,
-        IReadOnlyList<PdfPageImage> images,
-        IReadOnlyList<PdfAnnotation> annotations,
+        PageContent extracted,
         StructureTextRules rules,
-        IReadOnlyList<PdfExtractionIssue> imageIssues,
         CancellationToken cancellationToken = default)
     {
         Tree = tree;
         Page = page;
         PageIndex = pageIndex;
-        Text = text;
-        Images = images;
-        Annotations = annotations;
+        Text = extracted.Text;
+        Images = extracted.Images;
+        Annotations = extracted.Annotations;
         Rules = rules;
         References = tree.GetReferences(pageIndex);
-        Issues = CombineIssues(text.Issues, imageIssues);
+        Issues = CombineIssues(extracted.Text.Issues, extracted.ImageIssues);
         _cancellationToken = cancellationToken;
 
         // Group the content by what its marked content makes of it, then match the tree's references
@@ -150,7 +144,7 @@ public sealed class PdfStructureContent
         var (unreferencedLetters, unreferencedImages) = FindUnreferenced();
         UnreferencedLetters = unreferencedLetters;
         UnreferencedImages = unreferencedImages;
-        UnreferencedAnnotations = annotations.Where(annotation => !_annotationOwners.ContainsKey(annotation)).ToList().AsReadOnly();
+        UnreferencedAnnotations = Annotations.Where(annotation => !_annotationOwners.ContainsKey(annotation)).ToList().AsReadOnly();
         EmptyReferences = empty.AsReadOnly();
         var attachedCache = new Dictionary<PdfArray, IReadOnlyList<PdfName>>(ReferenceEqualityComparer.Instance);
         Artifacts = artifacts
@@ -160,10 +154,10 @@ public sealed class PdfStructureContent
             .AsReadOnly();
         var artifactLetters = Artifacts.Sum(artifact => artifact.Letters.Count);
         var artifactImages = Artifacts.Sum(artifact => artifact.Images.Count);
-        var drawn = images.Count(image => image.IsDrawn);
+        var drawn = Images.Count(image => image.IsDrawn);
         Coverage = new PdfStructureCoverage(
-            text.Letters.Count,
-            text.Letters.Count - artifactLetters - UnreferencedLetters.Count,
+            Text.Letters.Count,
+            Text.Letters.Count - artifactLetters - UnreferencedLetters.Count,
             artifactLetters,
             UnreferencedLetters.Count,
             drawn,
@@ -328,11 +322,8 @@ public sealed class PdfStructureContent
             tree,
             page,
             pageIndex,
-            text,
-            imageExtractor.GetResult(),
-            page.GetAnnotations(),
+            new PageContent(text, imageExtractor.GetResult(), page.GetAnnotations(), imageExtractor.Issues),
             StructureTextRules.From(options.Text),
-            imageExtractor.Issues,
             cancellationToken);
     }
 
@@ -393,8 +384,21 @@ public sealed class PdfStructureContent
         ArgumentNullException.ThrowIfNull(images);
         ArgumentNullException.ThrowIfNull(annotations);
         var pageIndex = PageIndexOf(tree, page);
-        return new PdfStructureContent(tree, page, pageIndex, text, images, annotations, StructureTextRules.From(null), [], cancellationToken);
+        return new PdfStructureContent(tree, page, pageIndex, new PageContent(text, images, annotations, []), StructureTextRules.From(null), cancellationToken);
     }
+
+    /// <summary>
+    ///     The extracted content of a page that a link starts from.
+    /// </summary>
+    /// <param name="Text">The page's text.</param>
+    /// <param name="Images">The page's images.</param>
+    /// <param name="Annotations">The page's annotations.</param>
+    /// <param name="ImageIssues">The issues of the image pass, or empty when the caller extracted the images.</param>
+    private readonly record struct PageContent(
+        PdfPageText Text,
+        IReadOnlyList<PdfPageImage> Images,
+        IReadOnlyList<PdfAnnotation> Annotations,
+        IReadOnlyList<PdfExtractionIssue> ImageIssues);
 
     /// <summary>
     ///     Combines the issues of the text pass with the issues only the image pass reported, such as those after the text
@@ -550,16 +554,11 @@ public sealed class PdfStructureContent
     public IReadOnlyList<PdfAnnotation> GetAnnotations(PdfStructureElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        var annotations = new List<PdfAnnotation>();
-        foreach (var node in WalkOnPage(element, stopAtActualText: false))
-        {
-            if (node is PdfObjectReference reference && _annotationOf.TryGetValue(reference, out var annotation))
-            {
-                annotations.Add(annotation);
-            }
-        }
-
-        return annotations;
+        return WalkOnPage(element, stopAtActualText: false)
+            .OfType<PdfObjectReference>()
+            .Select(reference => _annotationOf.GetValueOrDefault(reference))
+            .OfType<PdfAnnotation>()
+            .ToList();
     }
 
     /// <summary>
@@ -1021,16 +1020,10 @@ public sealed class PdfStructureContent
     /// </summary>
     /// <param name="element">The element.</param>
     /// <returns>The groups.</returns>
-    private IEnumerable<ContentGroup> OwnedGroups(PdfStructureElement element)
-    {
-        foreach (var node in WalkOnPage(element, stopAtActualText: false))
-        {
-            if (_owned.TryGetValue(node, out var group))
-            {
-                yield return group;
-            }
-        }
-    }
+    private IEnumerable<ContentGroup> OwnedGroups(PdfStructureElement element) =>
+        WalkOnPage(element, stopAtActualText: false)
+            .Select(node => _owned.GetValueOrDefault(node))
+            .OfType<ContentGroup>();
 
     /// <summary>
     ///     Gets the group of a marked-content reference's key on this page.

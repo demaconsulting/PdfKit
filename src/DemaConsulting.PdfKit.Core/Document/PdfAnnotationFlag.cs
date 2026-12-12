@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
@@ -9,6 +11,8 @@ namespace DemaConsulting.PdfKit;
 ///     include bits without a named member.
 /// </remarks>
 [Flags]
+[SuppressMessage("Major Code Smell", "S2342:Enumeration types should comply with a naming convention",
+    Justification = "A published public type name; renaming it to the plural would be a breaking API change.")]
 public enum PdfAnnotationFlag
 {
     /// <summary>

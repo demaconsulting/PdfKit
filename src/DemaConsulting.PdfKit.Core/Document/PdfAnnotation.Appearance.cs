@@ -263,7 +263,13 @@ public partial class PdfAnnotation
             return null;
         }
 
-        return new PdfAppearance(selection.Stream, selection.Id, kind, isFallback, selection.State, box, matrix, Rectangle, fit, formToPage, transformed);
+        return new PdfAppearance(
+            selection.Stream,
+            selection.Id,
+            kind,
+            isFallback,
+            selection.State,
+            new PdfAppearance.FitGeometry(box, matrix, Rectangle, fit, formToPage, transformed));
     }
 
     /// <summary>

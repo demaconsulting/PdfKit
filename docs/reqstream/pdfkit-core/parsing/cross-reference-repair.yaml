@@ -65,7 +65,8 @@ sections:
                 title: >-
                   The CrossReferenceRepair unit shall build a trailer from the trailers and cross-reference stream
                   dictionaries found, preferring the newest whose Root names a catalog, and otherwise pointing Root
-                  at the last catalog found, and shall take Encrypt and ID only from the trailer that supplied Root.
+                  at the last catalog found, shall take Encrypt and ID only from the trailer that supplied Root, and
+                  shall record when trailers naming the same root disagree on Encrypt.
                 justification: |
                   The trailer's Root, Info, ID, and Encrypt entries are needed to open the document; damaged files
                   often lose the trailer or point it at a missing object. An Encrypt entry from an older trailer
@@ -78,6 +79,7 @@ sections:
                   - CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId
                   - CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer
                   - CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId
+                  - CrossReferenceRepair_Scan_TrailersDisagreeOnEncrypt_FlagsConflict
 
               - id: PdfKitCore-CrossReferenceRepair-ObjectStreams
                 title: >-
@@ -110,11 +112,15 @@ sections:
 
               - id: PdfKitCore-CrossReferenceRepair-Robustness
                 title: >-
-                  The CrossReferenceRepair unit shall scan arbitrary bytes to the end without failing, reporting a
-                  file without any object as malformed input.
+                  The CrossReferenceRepair unit shall scan arbitrary bytes to the end without failing, in time
+                  linear in the file size even for a long run of unclosed string openers, reporting a file without
+                  any object as malformed input.
                 justification: |
                   Repair is the last resort for damaged input, so damage within the file must be skipped rather than
-                  stop the scan; a file with no objects at all cannot be a PDF.
+                  stop the scan; a file with no objects at all cannot be a PDF. A damaged or hostile file of many
+                  megabytes must not cost quadratic time because each unclosed opening parenthesis looks ahead.
                 tests:
                   - CrossReferenceRepair_Scan_RandomNoiseAroundObjects_LocatesObjects
                   - CrossReferenceRepair_Scan_NoObjects_ThrowsPdfFormatException
+                  - CrossReferenceRepair_Scan_LongUnterminatedStringRun_LookaheadIsLinear
+                  - CrossReferenceRepair_Scan_ManyClosedStrings_NoFailedLookahead

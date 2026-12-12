@@ -1796,8 +1796,154 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that a token cancelled by the device while a page's content runs raises the end of the content scope
+    ///     before the exception leaves the run (the repro of the issue: 20,000 rectangles, cancelled after 100 paths).
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CancelledAfterPaths_EndsContentScope()
+    {
+        // Arrange: content of 20,000 filled rectangles, and a device that cancels at the 100th path
+        var world = new ContentTestWorld();
+        var operations = PdfContentParser.Parse(Encoding.Latin1.GetBytes(string.Concat(Enumerable.Repeat("0 0 1 1 re f ", 20_000))));
+        using var source = new CancellationTokenSource();
+        var device = new ScopeTrackingDevice(source, 100);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run the operations with the token
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
+
+        // Assert: the run stopped within the polling interval, and the one scope that began also ended
+        Assert.InRange(device.Paths, 100, 100 + PdfContentInterpreter.CancellationCheckInterval);
+        Assert.Equal(["begin Operations", "end Operations"], device.Scopes);
+    }
+
+    /// <summary>
+    ///     Proves that a token cancelled inside forms nested in a page ends every open scope, innermost first, closes
+    ///     the marked content and saved states each left open, and that the same interpreter runs again afterwards.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_CancelledInsideNestedForms_EndsEveryScopeInnermostFirst()
+    {
+        // Arrange: a page that saves state, opens marked content, and draws form 1, which does the same and draws
+        // form 2, which draws 20,000 rectangles; a device that cancels at the 100th path
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Fm2", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Concat(Enumerable.Repeat("0 0 1 1 re f ", 20_000))));
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "q /Inner BMC /Fm2 Do"));
+        var operations = PdfContentParser.Parse("q /Outer BMC /Fm1 Do"u8.ToArray());
+        using var source = new CancellationTokenSource();
+        var device = new ScopeTrackingDevice(source, 100);
+        var interpreter = new PdfContentInterpreter(device);
+
+        // Act: run the operations with the token
+        Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
+
+        // Assert: three scopes began and ended in nesting order, and the two saves and two marked content sequences
+        // that were open were closed too
+        Assert.Equal(["begin Operations", "begin Form", "begin Form", "end Form", "end Form", "end Operations"], device.Scopes);
+        Assert.Equal((2, 2), (device.Saves, device.Restores));
+        Assert.Equal((2, 2), (device.MarkedBegun, device.MarkedEnded));
+
+        // Act: run the same content to the end with a token that is not cancelled
+        using var idle = new CancellationTokenSource();
+        var complete = new ScopeTrackingDevice(idle, int.MaxValue);
+        new PdfContentInterpreter(complete).Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, CancellationToken.None);
+
+        // Assert: a complete run has the same balanced scopes
+        Assert.Equal(["begin Operations", "begin Form", "begin Form", "end Form", "end Form", "end Operations"], complete.Scopes);
+        Assert.Equal(20_000, complete.Paths);
+    }
+
+    /// <summary>
+    ///     Proves that a form run on its own and cancelled inside a form it draws ends both scopes before the exception
+    ///     leaves <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix, CancellationToken)"/>.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope()
+    {
+        // Arrange: a form that draws a form of 20,000 rectangles, and a device that cancels at the 100th path
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Inner", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Concat(Enumerable.Repeat("0 0 1 1 re f ", 20_000))));
+        var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/Inner Do");
+        form.Dictionary["Resources"] = world.Resources;
+        using var source = new CancellationTokenSource();
+        var device = new ScopeTrackingDevice(source, 100);
+
+        // Act: run the form with the token
+        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Identity, source.Token));
+
+        // Assert: both scopes ended, innermost first
+        Assert.Equal(["begin Form", "begin Form", "end Form", "end Form"], device.Scopes);
+    }
+
+    /// <summary>
+    ///     A device that records the scopes, saved states, and marked content it is shown, and cancels a token after a
+    ///     number of painted paths.
+    /// </summary>
+    /// <param name="source">The token source to cancel.</param>
+    /// <param name="cancelAfterPaths">The number of paths after which the source is cancelled.</param>
+    private sealed class ScopeTrackingDevice(CancellationTokenSource source, int cancelAfterPaths) : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the begin and end events of the scopes, as <c>begin Kind</c> and <c>end Kind</c>.
+        /// </summary>
+        public List<string> Scopes { get; } = [];
+
+        /// <summary>
+        ///     Gets the number of paths painted.
+        /// </summary>
+        public int Paths { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of saved states reported.
+        /// </summary>
+        public int Saves { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of restored states reported.
+        /// </summary>
+        public int Restores { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of marked content sequences begun.
+        /// </summary>
+        public int MarkedBegun { get; private set; }
+
+        /// <summary>
+        ///     Gets the number of marked content sequences ended.
+        /// </summary>
+        public int MarkedEnded { get; private set; }
+
+        /// <inheritdoc />
+        public override void BeginContent(in PdfContentScopeEvent e) => Scopes.Add($"begin {e.Scope.Kind}");
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e) => Scopes.Add($"end {e.Scope.Kind}");
+
+        /// <inheritdoc />
+        public override void SaveState(in PdfStateEvent e) => Saves++;
+
+        /// <inheritdoc />
+        public override void RestoreState(in PdfStateEvent e) => Restores++;
+
+        /// <inheritdoc />
+        public override void BeginMarkedContent(in PdfMarkedContentEvent e) => MarkedBegun++;
+
+        /// <inheritdoc />
+        public override void EndMarkedContent(in PdfMarkedContentEvent e) => MarkedEnded++;
+
+        /// <inheritdoc />
+        public override void PaintPath(in PdfPathEvent e)
+        {
+            if (++Paths == cancelAfterPaths)
+            {
+                source.Cancel();
+            }
+        }
+    }
+
+    /// <summary>
     ///     Proves that a token cancelled from the device inside nested forms ends the run within the polling interval,
-    ///     without end-of-content events, and that the interpreter can run again afterwards.
+    ///     ends every open content run, and that the interpreter can run again afterwards.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable()
@@ -1818,10 +1964,11 @@ public class PdfContentInterpreterTests
         // Act: run the content with the token
         Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
 
-        // Assert: the run ended within the polling interval of the cancellation, and the runs that were open when it
-        // was noticed (the page and the forms being drawn) were never ended
+        // Assert: the run ended within the polling interval of the cancellation, and every run that was open when it
+        // was noticed (the page and the forms being drawn) was ended before the exception left
         Assert.InRange(device.OperationCount, 100, 100 + PdfContentInterpreter.CancellationCheckInterval);
-        Assert.True(device.ContentBegun > device.ContentEnded);
+        Assert.True(device.ContentBegun > 1);
+        Assert.Equal(device.ContentBegun, device.ContentEnded);
         var endedBefore = device.ContentEnded;
 
         // Act: run a simple content afterwards with a token that is not cancelled

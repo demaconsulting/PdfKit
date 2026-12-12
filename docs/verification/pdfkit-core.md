@@ -230,6 +230,38 @@ Opens the verbatim repro of the issue (no cross-reference data, a first trailer 
 without it) and asserts that the document is repaired, is not encrypted, has one page, and returns the content
 `10 10 40 40 re f` rather than garbage.
 
+### Repair: Wrong Offsets and a Later Trailer Without Encrypt
+
+**Test**: `PdfKitCore_Repair_WrongOffsetsAndLaterTrailerWithoutEncrypt_ReadsPlainContent`
+
+Opens the verbatim 774-byte repro of the issue (a readable cross-reference table with wrong offsets, a trailer naming
+`/Encrypt`, and a bare trailer for the same root after `%%EOF`) and asserts that the document is repaired, is not
+encrypted, returns the content `10 10 40 40 re f`, and reports a `ConflictingTrailers` issue.
+
+### Repair: Wrong Offset of the Content and a Later Trailer Without Encrypt
+
+**Test**: `PdfKitCore_Repair_WrongOffsetOfContentAndLaterTrailerWithoutEncrypt_ReadsPlainContent`
+
+Opens the same file with every offset right except the content stream's, so the catalog and the encryption dictionary
+load at their offsets, and asserts that the document is still repaired, not encrypted, returns the content
+`10 10 40 40 re f` rather than garbage, and reports a `ConflictingTrailers` issue.
+
+### Repair: Unusable Length With a False Endstream
+
+**Test**: `PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent`
+
+Opens the issue's 396-byte repro with an indirect length that resolves to nothing usable, and the same file with a
+direct length beyond the data; in both, object 4 holds a false `endstream` and a decoy `3 0 obj`, and the test asserts
+one page with the content `10 10 40 40 re f` and no `ReplacedObject` issue.
+
+### Repair: Long Run of Unclosed Parentheses
+
+**Test**: `PdfKitCore_Repair_LongUnterminatedStringRun_OpensWithPage`
+
+Opens a valid head followed by 200,000 `(` (and, in a second case, 200,000 `(a` pairs) and no cross-reference data and
+asserts that the document is repaired with one page and its content; the linear scan work itself is verified by the
+`CrossReferenceRepair` unit tests, not by a time limit.
+
 ### Repair: Decoy Object Text
 
 **Test**: `PdfKitCore_Repair_DecoyObjectText_KeepsPageContent`

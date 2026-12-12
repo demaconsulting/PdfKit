@@ -160,12 +160,13 @@ instances, and the positions reported by saves are already shaped for them.
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
   `IReadOnlyList<PdfExtractionIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfExtractionIssue>)`, and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
-  `InvalidPageContents`, `ReplacedObject`, and `PageAccessFailure`, and `LimitReached` with the limit names
-  `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
+  `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
+  limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
 - *Role*: Provider, consumed by applications and by the extraction and tool layers.
 - *Contract*: `Pages` never throws for a damaged tree; the tolerant walk records the cycle, skipped kids, pruned
   branches, and a missing root, and `Issues` lists them with the content issues of `ValidatePages` (when it has run)
-  and one `ReplacedObject` issue per object a repaired file defines twice. A clean document has none.
+  one `ConflictingTrailers` issue when the trailers of a repaired file disagree on `/Encrypt`, and one `ReplacedObject`
+  issue per object a repaired file defines twice. A clean document has none.
 - *Constraints*: `ObjectDisposedException` after disposal; the issue counts are capped (100 tree issues, 1000 content
   issues, 100 recorded replacements) and a final issue says so.
 
@@ -176,8 +177,9 @@ the document reports.
   `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()`, `GetContentOperations()` (also with
-  `out IReadOnlyList<PdfContentIssue>`), `SetContent(ReadOnlySpan<byte>)`,
+  settable), `Resources`, `GetContentStreams()`, `GetContentData()` and `GetContentData(long maxBytes)` (64 MiB limit
+  by default), `GetContentOperations()` (also with `out IReadOnlyList<PdfContentIssue>`, and with a `long maxBytes`
+  limit, with or without the `out`), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
   `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
   `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`), and
@@ -483,7 +485,8 @@ Metadata and annotations work as follows:
 Robustness limits: the page tree is walked to a depth of 64 below the root and each node is visited once; reference
 chains, `/Prev` chains, and `/Extends` chains are followed with visited sets; object loads nest at most 32 deep, every
 recursive walk refuses to go deeper when the stack space left on the calling thread runs low, and loads that failed
-because of damage are remembered; the joined content of a page and the cached object streams are each limited to 512 MiB
+because of damage are remembered; the joined content of a page is limited to 64 MiB by default (or the limit the caller
+gives) and the cached object streams to 512 MiB
 (the object stream cache evicting the least recently used stream), the object stream decodes of a document to 4 GiB in
 total, and the parsed objects of a document to 16 Mi units of about 50 bytes; name trees are searched at most 32 levels
 deep and 1,048,576 tree entries (the root, each kid entry, and each pair) per lookup, each node once per pass; number

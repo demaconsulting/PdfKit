@@ -79,15 +79,18 @@ sections:
 
               - id: PdfKitCore-PdfPage-ContentLimit
                 title: >-
-                  The PdfPage unit shall limit the joined content of a page to 512 MiB, separators included,
-                  decoding the content streams one at a time and reporting malformed input as soon as the limit
-                  would be exceeded.
+                  The PdfPage unit shall limit the joined content of a page, separators included, to 64 MiB by default
+                  (the default of the interpreter's MaxContentBytes) or to a limit the caller gives to
+                  GetContentData and GetContentOperations, decoding the content streams one at a time and reporting
+                  malformed input as soon as the limit would be exceeded.
                 justification: |
                   A page may name the same decompression bomb many times in /Contents; decoding every part before
-                  checking the total would need many times the per-stream limit of memory. The limit matches the
-                  decoded size limit of one stream.
+                  checking the total would need many times the per-stream limit of memory. The default matches the
+                  interpreter's, and a caller that reads untrusted content must be able to lower it.
                 tests:
                   - PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException
+                  - PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException
+                  - PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter
 
               - id: PdfKitCore-PdfPage-Disposal
                 title: >-

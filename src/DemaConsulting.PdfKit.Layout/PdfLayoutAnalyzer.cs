@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Objects;
+
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
@@ -199,11 +201,12 @@ public static class PdfLayoutAnalyzer
             var (images, imageIssues) = settings.IncludeImages ? ExtractImages(page, options, cancellationToken) : ([], []);
             geometric.Add((slot, PrepareGeometry(
                 page,
-                text.Letters,
-                text.IsTruncated,
-                LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
-                text.UnmappedGlyphCount,
-                (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts),
+                new PageExtraction(
+                    text.Letters,
+                    text.IsTruncated,
+                    LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
+                    text.UnmappedGlyphCount,
+                    (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts)),
                 images,
                 settings,
                 logical.Page?.Coverage,
@@ -372,7 +375,14 @@ public static class PdfLayoutAnalyzer
         var issues = settings.HiddenText != PdfHiddenTextHandling.Include && hidden.Count > 0
             ? [.. unmappedIssues, LayoutIssues.HiddenText(page.Index, hidden.Count, hidden.Reasons, letters.Count, excluded)]
             : unmappedIssues;
-        var prepared = PrepareGeometry(page, analyzed, false, issues, unmapped, hidden, settings.IncludeImages ? images ?? [] : [], settings, null, annotations, cancellationToken);
+        var prepared = PrepareGeometry(
+            page,
+            new PageExtraction(analyzed, false, issues, unmapped, hidden),
+            settings.IncludeImages ? images ?? [] : [],
+            settings,
+            null,
+            annotations,
+            cancellationToken);
         return FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
     }
 
@@ -500,29 +510,7 @@ public static class PdfLayoutAnalyzer
             }
 
             var issue = issues[index];
-            var claimed = false;
-            if (issue.ObjectId is { } id)
-            {
-                foreach (var layout in layouts)
-                {
-                    // The pages the element has content on, among the pages laid out from this very layout
-                    foreach (var pageIndex in layout.PagesOf(id))
-                    {
-                        if (structure.TryGetValue(pageIndex, out var entry) && entry.Page is { IsUsable: true } && ReferenceEquals(entry.Layout, layout))
-                        {
-                            if (!onPages.TryGetValue(pageIndex, out var list))
-                            {
-                                list = [];
-                                onPages[pageIndex] = list;
-                            }
-
-                            list.Add(LayoutIssues.FromStructure(issue, options, pageIndex));
-                            claimed = true;
-                        }
-                    }
-                }
-            }
-
+            var claimed = issue.ObjectId is { } id && AttributeToPages(issue, id, layouts, structure, options, onPages);
             if (!claimed)
             {
                 document.Add(LayoutIssues.FromStructure(issue, options, null));
@@ -530,6 +518,46 @@ public static class PdfLayoutAnalyzer
         }
 
         return (onPages, document);
+    }
+
+    /// <summary>
+    ///     Attributes a tree issue to the pages that show the element it names.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <param name="id">The element the issue names.</param>
+    /// <param name="layouts">The structure layouts of the pages laid out from the structure.</param>
+    /// <param name="structure">The structure layout and logical page of each analyzed page, by page index.</param>
+    /// <param name="options">The options the tree was read with.</param>
+    /// <param name="onPages">The issues of each page, by page index; the issue is added to each page that shows the element.</param>
+    /// <returns><see langword="true"/> when at least one page shows the element.</returns>
+    private static bool AttributeToPages(
+        PdfStructureIssue issue,
+        PdfObjectId id,
+        List<StructureLayout> layouts,
+        Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)> structure,
+        PdfStructureReadOptions options,
+        Dictionary<int, List<PdfExtractionIssue>> onPages)
+    {
+        var claimed = false;
+        foreach (var layout in layouts)
+        {
+            // The pages the element has content on, among the pages laid out from this very layout
+            var pageIndexes = layout.PagesOf(id).Where(pageIndex =>
+                structure.TryGetValue(pageIndex, out var entry) && entry.Page is { IsUsable: true } && ReferenceEquals(entry.Layout, layout));
+            foreach (var pageIndex in pageIndexes)
+            {
+                if (!onPages.TryGetValue(pageIndex, out var list))
+                {
+                    list = [];
+                    onPages[pageIndex] = list;
+                }
+
+                list.Add(LayoutIssues.FromStructure(issue, options, pageIndex));
+                claimed = true;
+            }
+        }
+
+        return claimed;
     }
 
     /// <summary>
@@ -612,11 +640,7 @@ public static class PdfLayoutAnalyzer
     ///     path that come before header and footer detection.
     /// </summary>
     /// <param name="page">The page.</param>
-    /// <param name="letters">The letters of the page in content order.</param>
-    /// <param name="textTruncated">Whether the text extraction was cut short.</param>
-    /// <param name="issues">The issues of the page's extraction, or what the letters show when nothing was extracted.</param>
-    /// <param name="unmappedGlyphCount">The number of letters without Unicode text.</param>
-    /// <param name="hidden">The number of hidden letters of the page and the count per single reason.</param>
+    /// <param name="extraction">The letters of the page and what the extraction found about them.</param>
     /// <param name="images">The images of the page.</param>
     /// <param name="settings">The settings of the analysis.</param>
     /// <param name="coverage">The structure coverage of the page, or null.</param>
@@ -625,17 +649,14 @@ public static class PdfLayoutAnalyzer
     /// <returns>The prepared page.</returns>
     private static GeometryPage PrepareGeometry(
         PdfPage page,
-        IReadOnlyList<PdfLetter> letters,
-        bool textTruncated,
-        IReadOnlyList<PdfExtractionIssue> issues,
-        int unmappedGlyphCount,
-        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) hidden,
+        PageExtraction extraction,
         IReadOnlyList<PdfPageImage> images,
         LayoutSettings settings,
         PdfStructureCoverage? coverage,
         AnnotationLayout annotations,
         CancellationToken cancellationToken)
     {
+        var (letters, textTruncated, issues, unmappedGlyphCount, hidden) = extraction;
         // Analyze the first letters up to the limit, and say so when letters were left out
         var isLetterLimitReached = letters.Count > settings.MaxLetters;
         var kept = isLetterLimitReached ? letters.Take(settings.MaxLetters).ToList() : letters;
@@ -649,10 +670,10 @@ public static class PdfLayoutAnalyzer
 
         // Artifacts become decorations and stay out of the body when honored
         var body = settings.HonorArtifacts ? [.. glyphs.Where(glyph => !glyph.IsArtifact)] : glyphs;
-        var decorations = settings.HonorArtifacts ? HeaderFooterDetector.Artifacts(glyphs, settings.Words, settings.Lines, cancellationToken, settings.MarkHidden) : [];
+        var decorations = settings.HonorArtifacts ? HeaderFooterDetector.Artifacts(glyphs, settings.Words, settings.Lines, settings.MarkHidden, cancellationToken) : [];
 
         // Words, lines, and blocks; with hidden text marked, a word never mixes hidden and visible letters
-        var words = WordGrouper.Group(body, settings.Words, cancellationToken, settings.MarkHidden);
+        var words = WordGrouper.Group(body, settings.Words, settings.MarkHidden, cancellationToken);
         var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
         return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts);
     }
@@ -705,6 +726,21 @@ public static class PdfLayoutAnalyzer
     /// <returns>The body font size.</returns>
     private static double BodySize(IReadOnlyList<PdfLayoutBlock> blocks) =>
         LayoutGeometry.WeightedMode(blocks.Select(block => (block.Font.FontSize, (double)block.Font.LetterCount)));
+
+    /// <summary>
+    ///     The letters of a page and what the extraction found about them.
+    /// </summary>
+    /// <param name="Letters">The letters of the page in content order.</param>
+    /// <param name="IsTruncated">Whether the text extraction was cut short.</param>
+    /// <param name="Issues">The issues of the page's extraction, or what the letters show when nothing was extracted.</param>
+    /// <param name="UnmappedGlyphCount">The number of letters without Unicode text.</param>
+    /// <param name="Hidden">The number of hidden letters of the page and the count per single reason.</param>
+    private sealed record PageExtraction(
+        IReadOnlyList<PdfLetter> Letters,
+        bool IsTruncated,
+        IReadOnlyList<PdfExtractionIssue> Issues,
+        int UnmappedGlyphCount,
+        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden);
 
     /// <summary>
     ///     A page on the geometry path between block segmentation and header and footer detection.

@@ -53,7 +53,7 @@ fonts of the `SyntheticFontBuilder` test helper.
   their own beyond the limit are reported naming it and show their text through their encoding.
 - The location of a glyph addresses the operation to remove from the page's operations.
 - A cancelled token ends the run of a page of nested forms with `OperationCanceledException` within the polling
-  interval of operations, with the open runs not ended, and the same interpreter then runs every operation of the page.
+  interval of operations, with the open runs ended, and the same interpreter then runs every operation of the page.
 - The issues of a run carry their context for a device: the issue of a font with defects carries the font and its
   resource name, and the issue that stops a run at a limit names the limit and its configured value.
 
@@ -163,7 +163,8 @@ from the page's operations and storing them leaves only A, at the same origin. T
 **InterpretationSubsystem_Cancellation_AcrossForms** (boundary, error path): a page that draws a form ten times, each
 drawing a second form ten times whose content is a line of three operations (410 operations in all), run with a device
 that cancels the token after 50 operations throws `OperationCanceledException` after between 50 and 50 plus the polling
-interval of operations, with more content runs begun than ended; the same interpreter run again without cancellation
+interval of operations, with every content run that began also ended (the page and the forms that were open); the same
+interpreter run again without cancellation
 shows all 410 operations. This scenario is tested by `InterpretationSubsystem_Cancellation_AcrossForms`.
 
 **InterpretationSubsystem_IssueContext_LimitAndFontReported** (error path): a page showing three glyphs of a font whose

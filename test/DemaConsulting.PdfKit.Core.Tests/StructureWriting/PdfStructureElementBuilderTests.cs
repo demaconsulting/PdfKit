@@ -39,7 +39,8 @@ public class PdfStructureElementBuilderTests
         element.Expansion = "Expanded";
 
         // Assert: entries and getters
-        Assert.Equal(["Title", "fr-CA", "Un schéma", "Actual", "Expanded"], new[] { "T", "Lang", "Alt", "ActualText", "E" }.Select(key => ((PdfString)element.Dictionary[key]).ToText()));
+        string[] keys = ["T", "Lang", "Alt", "ActualText", "E"];
+        Assert.Equal(["Title", "fr-CA", "Un schéma", "Actual", "Expanded"], keys.Select(key => ((PdfString)element.Dictionary[key]).ToText()));
         Assert.Equal(("Title", "fr-CA", "Un schéma", "Actual", "Expanded"), (element.Title, element.Language, element.AlternateDescription, element.ActualText, element.Expansion));
 
         // Removal

@@ -185,7 +185,7 @@ public class PdfGraphicsStateTests
     {
         // Arrange: a soft-mask dictionary, its typed value with entries, and a transformation
         var dictionary = new PdfDictionary { ["S"] = new PdfName("Alpha") };
-        var group = new PdfStream(new PdfDictionary(), Array.Empty<byte>());
+        var group = new PdfStream([], Array.Empty<byte>());
         var transform = new PdfMatrix(0.5, 0, 0, 0.5, 10, 10);
         var mask = new PdfSoftMask(dictionary, transform)
         {

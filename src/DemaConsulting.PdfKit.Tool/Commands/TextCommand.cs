@@ -138,7 +138,7 @@ internal static class TextCommand
     /// <param name="document">The document, whose own issues (a damaged page tree) come first.</param>
     /// <param name="analysisIssues">The issues of a layout analysis, of which those without a page are added.</param>
     /// <returns>The document's issues followed by the analysis' issues that name no page and are not yet listed.</returns>
-    private static IReadOnlyList<PdfExtractionIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfExtractionIssue> analysisIssues)
+    private static List<PdfExtractionIssue> DocumentIssues(PdfDocument document, IReadOnlyList<PdfExtractionIssue> analysisIssues)
     {
         var issues = new List<PdfExtractionIssue>(document.Issues);
         issues.AddRange(analysisIssues.Where(issue => issue.PageIndex is null && !issues.Exists(known => known.Kind == issue.Kind && known.Message == issue.Message)));

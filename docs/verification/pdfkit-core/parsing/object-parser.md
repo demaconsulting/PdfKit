@@ -120,8 +120,31 @@ of a malformed stream with no other candidate still does. This scenario is teste
 `ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword`.
 
 **ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream** (error path): with a wrong length
-and no `endobj`, the `endstream` followed by the next object's header ends the first stream. This scenario is tested by
+and no `endobj`, the `endstream` followed by the next object's header ends the first stream when that next object has a
+stream of its own. This scenario is tested by
 `ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream`.
+
+**ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainObject_KeepsFirstEndstream** (boundary): with a wrong
+length, no `endobj`, and a plain object after the stream (no `endstream` is followed by `endobj`), the first
+`endstream` still ends the stream. This scenario is tested by
+`ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainObject_KeepsFirstEndstream`.
+
+**ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyObject_TakesEndstreamBeforeEndobj** (error path): with an
+unresolvable indirect length and with a direct length beyond the data, a false `endstream` followed by a decoy
+`3 0 obj` inside the payload does not end the stream; the data runs to the `endstream` followed by `endobj` and the
+next object is untouched. This scenario is tested by
+`ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyObject_TakesEndstreamBeforeEndobj`.
+
+**ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyStreamKeyword_TakesEndstreamBeforeEndobj** (error path): a
+false `endstream` followed by a plain decoy object whose text contains `stream` (in a string, in a string that holds
+`>> stream` and a line break, or after the dictionary) does not end the stream; the data runs to the `endstream`
+followed by `endobj`. This scenario is tested by
+`ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyStreamKeyword_TakesEndstreamBeforeEndobj`.
+
+**ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainThenStreamObject_KeepsFirstEndstream** (boundary): with a
+wrong length and no `endobj`, a plain object followed by an object with a genuine stream still leaves the first
+`endstream` as the end of the first stream. This scenario is tested by
+`ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainThenStreamObject_KeepsFirstEndstream`.
 
 **ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException** (error path): a truncated stream
 is reported at the start of its data. This scenario is tested by

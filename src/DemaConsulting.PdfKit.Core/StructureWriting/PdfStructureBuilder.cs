@@ -1161,7 +1161,7 @@ public sealed partial class PdfStructureBuilder
         }
 
         // A single element kid (direct or indirect) becomes the first of an array
-        array = entry is null || _document.Resolve(entry) is PdfNull ? [] : new PdfArray([entry]);
+        array = entry is null || _document.Resolve(entry) is PdfNull ? [] : [entry];
         root[KidsKey] = array;
         return array;
     }

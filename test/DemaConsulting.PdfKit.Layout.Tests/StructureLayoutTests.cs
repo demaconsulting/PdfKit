@@ -208,7 +208,7 @@ public class StructureLayoutTests
         var heading = page.Items[0];
         Assert.Equal(("H2", 2), (heading.StructureType!.Value, heading.HeadingLevel));
         Assert.Equal("Heading", heading.StructureElement!.Type.Value);
-        Assert.Equal(("Remark", (int?)null), (page.Items[1].StructureType!.Value, page.Items[1].HeadingLevel));
+        Assert.Equal(("Remark", null), (page.Items[1].StructureType!.Value, page.Items[1].HeadingLevel));
         Assert.Equal(StructureLayout.StructureRole.Block, StructureLayout.RoleOf(heading.StructureElement));
         Assert.Equal(StructureLayout.StructureRole.Container, StructureLayout.RoleOf(page.Items[1].StructureElement!));
     }

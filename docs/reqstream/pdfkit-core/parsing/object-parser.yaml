@@ -77,14 +77,16 @@ sections:
 
               - id: PdfKitCore-ObjectParser-StreamRecovery
                 title: >-
-                  The ObjectParser unit shall delimit stream data by the first endstream keyword that is followed
-                  by endobj (or by another plausible end of the object) when the length is missing, wrong, or cannot
-                  be resolved, falling back to the first endstream keyword, and shall report a stream without
-                  endstream as malformed.
+                  The ObjectParser unit shall delimit stream data by the first endstream keyword that is followed by
+                  endobj when the length is missing, wrong, or cannot be resolved (direct or indirect), preferring an
+                  earlier endstream followed by another object's header only when an object after it starts a stream of
+                  its own (a dictionary directly followed by the stream keyword and an end of line), falling back to the
+                  first endstream keyword, and shall report a stream without endstream as malformed.
                 justification: |
                   Wrong stream lengths are among the most frequent defects in PDF files; mainstream readers recover
-                  by searching for the endstream keyword. The word may also occur inside the data, so an endstream
-                  that ends the object is preferred over an earlier one.
+                  by searching for the endstream keyword. The word may also occur inside the data, followed by text
+                  that looks like an object definition, so an endstream that ends the object is preferred over an
+                  earlier one; only a stream whose endobj is missing ends before the next object's own stream.
                 tests:
                   - ObjectParser_ParseIndirectObject_WrongLength_FindsEndstream
                   - ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream
@@ -92,6 +94,10 @@ sections:
                   - ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj
                   - ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword
                   - ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream
+                  - ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainObject_KeepsFirstEndstream
+                  - ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyObject_TakesEndstreamBeforeEndobj
+                  - ObjectParser_ParseIndirectObject_FalseEndstreamBeforeDecoyStreamKeyword_TakesEndstreamBeforeEndobj
+                  - ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainThenStreamObject_KeepsFirstEndstream
 
               - id: PdfKitCore-ObjectParser-NestingLimit
                 title: >-

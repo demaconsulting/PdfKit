@@ -255,16 +255,15 @@ public sealed record PdfGraphicsState
         }
 
         // The intersection of two boxes; no overlap in an area means nothing can be visible
-        PdfRectangle? overlap;
-        if (ClipBounds is { } current)
-        {
-            overlap = current.Intersect(box);
-        }
-        else
-        {
-            overlap = box.Width > 0 && box.Height > 0 ? box : null;
-        }
+        PdfRectangle? overlap = ClipBounds is { } current ? current.Intersect(box) : WithArea(box);
 
         return overlap is { } area ? this with { ClipBounds = area } : this with { IsClipEmpty = true };
     }
+
+    /// <summary>
+    ///     Gets a box when it has an area.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <returns>The box, or null when its width or height is not positive.</returns>
+    private static PdfRectangle? WithArea(PdfRectangle box) => box.Width > 0 && box.Height > 0 ? box : null;
 }

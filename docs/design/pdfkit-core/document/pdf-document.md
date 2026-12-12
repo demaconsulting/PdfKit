@@ -105,12 +105,14 @@ and a `PageAccessFailure` issue (a catalog that cannot be read at all is caught 
 same way). The strict walk stays for page editing, so a structural edit of a damaged tree still throws. **PageCount** is
 `Pages.Count`.
 
-**Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked
-again for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has
-run, and the repair issues. The repair issues come from the object store's structured replacements: one
-`ReplacedObject` issue per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and
-`laterOffset`), and one issue with `Count` for the replacements beyond the recording cap of 100 (the same cap as the
-string repair notes, which stay unchanged). A created document has no store and so no repair issues.
+**Issues**: builds the page list first (so the tree issues are complete; after a page operation the tree is walked again
+for them), then returns a new list holding the tree issues, the content issues of `ValidatePages` when it has run, and
+the repair issues. The repair issues start with one `ConflictingTrailers` warning when the repair scan found trailers
+for the same root that disagree on `/Encrypt` (`Context` key `encrypt` is `applied` or `ignored`, by whether the
+document is read as encrypted), and continue with the object store's structured replacements: one `ReplacedObject` issue
+per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffset` and `laterOffset`), and one issue
+with `Count` for the replacements beyond the recording cap of 100 (the same cap as the string repair notes, which stay
+unchanged). A created document has no store and so no repair issues.
 
 **ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.GetContentStreams(out issues)` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name

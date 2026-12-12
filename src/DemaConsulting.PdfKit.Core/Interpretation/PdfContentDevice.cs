@@ -19,7 +19,10 @@ namespace DemaConsulting.PdfKit;
 ///         device method stops the run and propagates to the caller of
 ///         <see cref="PdfContentInterpreter.Run(PdfPage)"/>. A device that has all it needs, for example because it
 ///         reached a limit of its own, calls <see cref="RequestStop"/>: the run then stops before the next operation
-///         or glyph, ending every open content run, without an issue.
+///         or glyph, ending every open content run, without an issue. A run that a <see cref="CancellationToken"/>
+///         cancels ends every open content run the same way, innermost first, before its
+///         <see cref="OperationCanceledException"/> propagates, so <c>BeginContent</c> and <c>EndContent</c> stay
+///         paired.
 ///     </para>
 ///     <para>
 ///         <strong>The events.</strong> Each method takes one readonly event struct <c>e</c>, passed with
@@ -145,7 +148,8 @@ public abstract class PdfContentDevice
     /// </summary>
     /// <remarks>
     ///     The run then ends every open content run (with their end events) and returns normally; no issue is
-    ///     reported. The request applies to the current run only: the next run starts afresh.
+    ///     reported. The request applies to the current run only: the next run starts afresh. A run cancelled by its
+    ///     <see cref="CancellationToken"/> ends its open content runs in the same way before it throws.
     /// </remarks>
     protected void RequestStop() => IsStopRequested = true;
 

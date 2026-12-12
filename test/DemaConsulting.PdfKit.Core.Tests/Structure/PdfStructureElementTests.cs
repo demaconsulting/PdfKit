@@ -186,10 +186,10 @@ public class PdfStructureElementTests
 
         // Assert: standard types and heading levels
         Assert.Equal(("Heading2", "H2", 2), (elements[0].Type.Value, elements[0].StandardType?.Value, elements[0].HeadingLevel));
-        Assert.Equal(("P", (int?)null), (elements[1].StandardType?.Value, elements[1].HeadingLevel));
+        Assert.Equal(("P", null), (elements[1].StandardType?.Value, elements[1].HeadingLevel));
         Assert.Null(elements[2].StandardType);
         Assert.Null(elements[4].StandardType);
-        Assert.Equal(("H", (int?)null), (elements[5].StandardType?.Value, elements[5].HeadingLevel));
+        Assert.Equal(("H", null), (elements[5].StandardType?.Value, elements[5].HeadingLevel));
         Assert.Equal(PdfStructureIssueKind.RoleMapCycle, Assert.Single(tree.Issues).Kind);
         Assert.Equal("H2", tree.RoleMap[new PdfName("Heading2")].Value);
         Assert.Equal("/Heading2 (H2)", elements[0].ToString());

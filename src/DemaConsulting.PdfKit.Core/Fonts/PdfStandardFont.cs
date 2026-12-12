@@ -327,7 +327,8 @@ public sealed class PdfStandardFont : PdfFont
     /// <returns>The name part without the suffix.</returns>
     private static string StripMtSuffix(string value)
     {
-        foreach (var suffix in (ReadOnlySpan<string>)["PSMT", "MT", "PS"])
+        ReadOnlySpan<string> suffixes = ["PSMT", "MT", "PS"];
+        foreach (var suffix in suffixes)
         {
             if (value.Length > suffix.Length && value.EndsWith(suffix, StringComparison.Ordinal))
             {
@@ -599,7 +600,8 @@ public sealed class PdfStandardFont : PdfFont
         /// <exception cref="PdfFormatException">Thrown when the font has neither glyph, which means corrupt data.</exception>
         private static PdfGlyph CreateSubstitute(StandardEncoding encoding, short[] widths, bool[] hasGlyph)
         {
-            foreach (var codePoint in (ReadOnlySpan<int>)['?', ' '])
+            ReadOnlySpan<int> codePoints = ['?', ' '];
+            foreach (var codePoint in codePoints)
             {
                 if (encoding.TryGetCode(codePoint, out var code) && hasGlyph[code])
                 {

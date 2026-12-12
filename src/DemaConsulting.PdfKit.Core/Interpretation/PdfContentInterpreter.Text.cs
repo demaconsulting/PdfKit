@@ -423,38 +423,55 @@ public sealed partial class PdfContentInterpreter
         var mode = _state.TextRenderingMode;
         if (mode != PdfTextRenderingMode.Invisible || !_options.SkipInvisibleText)
         {
-            if (frame.Text.TryGetRenderingMatrix(_state, out var renderingMatrix) &&
-                TryCreateGlyphEvent(font, new GlyphCode(bytes, code, glyphIndex), renderingMatrix, (width, vx, vy), (tx, ty), out var glyphEvent))
-            {
-                // Glyphs in hidden optional content are flagged; with SkipHiddenOptionalContent they are not delivered
-                // and their Type 3 procedure is not run, but a text clip still collects them (the clip is state)
-                var hidden = InHiddenOptionalContent;
-                glyphEvent = glyphEvent with { IsOptionalContentHidden = hidden };
-                var skipped = SkipsHiddenContent(hidden);
-                if (!skipped)
-                {
-                    _device.ShowGlyph(in glyphEvent);
-                }
-
-                if (mode >= PdfTextRenderingMode.FillClip)
-                {
-                    frame.TextClip.Add(glyphEvent);
-                }
-
-                if (!skipped)
-                {
-                    RunType3Glyph(font, code, renderingMatrix);
-                }
-            }
-            else
-            {
-                Report(PdfContentIssueKind.OperandMismatch, "A glyph is positioned out of range; it is not reported.");
-            }
+            DeliverGlyph(frame, font, new GlyphCode(bytes, code, glyphIndex), (width, vx, vy), (tx, ty));
         }
 
         if (!frame.Text.Advance(tx, ty))
         {
             Report(PdfContentIssueKind.OperandMismatch, "A glyph advances the text out of range; the text position is unchanged.");
+        }
+    }
+
+    /// <summary>
+    ///     Delivers one glyph to the device, collects it for a text clip, and runs its Type 3 glyph procedure.
+    /// </summary>
+    /// <param name="frame">The running frame.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="glyph">The code, its bytes, and the index of the glyph in the operation.</param>
+    /// <param name="metrics">The glyph's width w0 and position vector (vx, vy) at font size 1.</param>
+    /// <param name="displacement">The displacement (tx, ty) in text space.</param>
+    private void DeliverGlyph(
+        ExecutionFrame frame,
+        PdfDocumentFont font,
+        GlyphCode glyph,
+        (double Width, double Vx, double Vy) metrics,
+        (double Tx, double Ty) displacement)
+    {
+        if (!frame.Text.TryGetRenderingMatrix(_state, out var renderingMatrix) ||
+            !TryCreateGlyphEvent(font, glyph, renderingMatrix, metrics, displacement, out var glyphEvent))
+        {
+            Report(PdfContentIssueKind.OperandMismatch, "A glyph is positioned out of range; it is not reported.");
+            return;
+        }
+
+        // Glyphs in hidden optional content are flagged; with SkipHiddenOptionalContent they are not delivered
+        // and their Type 3 procedure is not run, but a text clip still collects them (the clip is state)
+        var hidden = InHiddenOptionalContent;
+        glyphEvent = glyphEvent with { IsOptionalContentHidden = hidden };
+        var skipped = SkipsHiddenContent(hidden);
+        if (!skipped)
+        {
+            _device.ShowGlyph(in glyphEvent);
+        }
+
+        if (_state.TextRenderingMode >= PdfTextRenderingMode.FillClip)
+        {
+            frame.TextClip.Add(glyphEvent);
+        }
+
+        if (!skipped)
+        {
+            RunType3Glyph(font, glyph.Code, renderingMatrix);
         }
     }
 

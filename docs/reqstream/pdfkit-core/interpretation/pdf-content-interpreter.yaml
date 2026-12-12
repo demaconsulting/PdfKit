@@ -510,15 +510,20 @@ sections:
                   The PdfContentInterpreter unit shall, when given a cancellation token, throw the standard cancellation
                   exception before delivering any event when the token is already cancelled, and when it is cancelled
                   during the run end the run within a bounded number of further units of work — also inside nested
-                  forms and a long text array — without ending the content runs that were open, and shall remain
+                  forms and a long text array — after ending every content run that was open, innermost first, with
+                  the marked content and saved states each left open closed as for a requested stop, and shall remain
                   usable for later runs.
                 justification: |
-                  A bound on further work makes cancellation prompt however the work is shaped, and a cancelled run must
-                  not leave the interpreter unusable.
+                  A bound on further work makes cancellation prompt however the work is shaped, a device that pairs
+                  its begin and end events must be able to unwind its scope state when a run is cancelled, and a
+                  cancelled run must not leave the interpreter unusable.
                 tests:
                   - PdfContentInterpreter_Run_PreCancelledToken_ThrowsBeforeAnyEvent
                   - PdfContentInterpreter_Run_CancelledInsideForm_ThrowsAndInterpreterReusable
                   - PdfContentInterpreter_Run_CancelledInsideLongTjArray_Throws
+                  - PdfContentInterpreter_Run_CancelledAfterPaths_EndsContentScope
+                  - PdfContentInterpreter_Run_CancelledInsideNestedForms_EndsEveryScopeInnermostFirst
+                  - PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope
 
               - id: PdfKitCore-PdfContentInterpreter-OptionalContent
                 title: >-

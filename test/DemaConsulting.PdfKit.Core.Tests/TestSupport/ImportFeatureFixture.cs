@@ -82,7 +82,7 @@ internal static class ImportFeatureFixture
                 ["Subtype"] = new PdfName("Form"),
                 ["BBox"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(20)]),
             }));
-        PdfArray Rect(int y) => new([new PdfInteger(50), new PdfInteger(y), new PdfInteger(150), new PdfInteger(y + 20)]);
+        PdfArray Rect(int y) => [new PdfInteger(50), new PdfInteger(y), new PdfInteger(150), new PdfInteger(y + 20)];
         var signature = document.AddObject(new PdfDictionary
         {
             ["Type"] = new PdfName("Annot"),
@@ -179,7 +179,7 @@ internal static class ImportFeatureFixture
     /// <param name="document">The document.</param>
     private static void AddOutline(PdfDocument document)
     {
-        PdfArray Destination(int page) => new([new PdfReference(document.Pages[page].ObjectId!.Value), new PdfName("Fit")]);
+        PdfArray Destination(int page) => [new PdfReference(document.Pages[page].ObjectId!.Value), new PdfName("Fit")];
         var root = new PdfDictionary { ["Type"] = new PdfName("Outlines") };
         var rootReference = document.AddObject(root);
         var chapter1 = new PdfDictionary { ["Title"] = PdfString.FromText("Ch1"), ["Dest"] = Destination(0), ["Parent"] = rootReference };

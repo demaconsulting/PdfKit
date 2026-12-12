@@ -427,9 +427,10 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             _text.ToString(),
             _truncated,
             issues,
-            _unmappedCount,
-            _hiddenCount,
-            new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
+            new PdfPageText.GlyphTallies(
+                _unmappedCount,
+                _hiddenCount,
+                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts))),
             [.. _annotationTexts],
             _page.DisplayTransform);
     }
@@ -600,7 +601,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     {
         // Glyphs drawn by Type 3 glyph procedures belong to the Type 3 glyph; invisible text is optional; after the
         // text limit no more letters are recorded
-        if (_truncated || IsInsideType3Glyph(e.Location.Scope) || (e.IsInvisible && !_options.IncludeInvisibleText))
+        if (IsSkippedGlyph(e))
         {
             return;
         }
@@ -611,15 +612,9 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var pointSize = double.Hypot(matrix.C, matrix.D);
         var hidden = ExtractionVisibility.Classify(e.State, e.Bounds, e.IsOptionalContentHidden, _page.CropBox, e.RenderingMode, pointSize <= double.Epsilon);
         _glyphsSeen++;
-        if (hidden != PdfHiddenReason.None)
+        if (IsExcludedAsHidden(hidden))
         {
-            TallyHidden(hidden);
-            if (_options.HiddenText == PdfHiddenTextHandling.Exclude)
-            {
-                // Replacement text of the span must not bring the excluded text back at the span's end
-                _span?.ExcludeHidden();
-                return;
-            }
+            return;
         }
 
         // A font is reported with its warnings the first time the page shows one of its glyphs, also when the shared
@@ -684,17 +679,58 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         }
 
         // Append the letter's text, or the span's replacement once for the whole span
-        if (span is not null && _options.ApplyActualText)
+        AppendLetterText(letter, span);
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether a glyph is left out before it is classified.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    /// <returns>
+    ///     <see langword="true"/> after the text limit, inside a Type 3 glyph procedure, and for invisible text that is
+    ///     not included.
+    /// </returns>
+    private bool IsSkippedGlyph(in PdfGlyphEvent e) =>
+        _truncated || IsInsideType3Glyph(e.Location.Scope) || (e.IsInvisible && !_options.IncludeInvisibleText);
+
+    /// <summary>
+    ///     Tallies a glyph when it is hidden and decides whether hidden text is excluded.
+    /// </summary>
+    /// <param name="hidden">The reasons the glyph is hidden; <see cref="PdfHiddenReason.None"/> when it is not.</param>
+    /// <returns><see langword="true"/> when the glyph is hidden and hidden text is excluded.</returns>
+    private bool IsExcludedAsHidden(PdfHiddenReason hidden)
+    {
+        if (hidden == PdfHiddenReason.None)
         {
-            if (!span.Written)
-            {
-                _text.Append(span.Text);
-                span.Written = true;
-            }
+            return false;
         }
-        else
+
+        TallyHidden(hidden);
+        if (_options.HiddenText != PdfHiddenTextHandling.Exclude)
+        {
+            return false;
+        }
+
+        // Replacement text of the span must not bring the excluded text back at the span's end
+        _span?.ExcludeHidden();
+        return true;
+    }
+
+    /// <summary>
+    ///     Appends the text of a letter, or the replacement of its span once for the whole span.
+    /// </summary>
+    /// <param name="letter">The letter.</param>
+    /// <param name="span">The replacement-text span of the letter, or null.</param>
+    private void AppendLetterText(PdfLetter letter, ActualTextSpan? span)
+    {
+        if (span is null || !_options.ApplyActualText)
         {
             _text.Append(letter.Text ?? _options.UnmappedCharacter);
+        }
+        else if (!span.Written)
+        {
+            _text.Append(span.Text);
+            span.Written = true;
         }
     }
 
@@ -705,12 +741,9 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     private void TallyHidden(PdfHiddenReason reasons)
     {
         _hiddenCount++;
-        foreach (var reason in SingleReasons)
+        foreach (var reason in SingleReasons.Where(reason => (reasons & reason) != 0))
         {
-            if ((reasons & reason) != 0)
-            {
-                _hiddenReasonCounts[reason] = _hiddenReasonCounts.GetValueOrDefault(reason) + 1;
-            }
+            _hiddenReasonCounts[reason] = _hiddenReasonCounts.GetValueOrDefault(reason) + 1;
         }
     }
 

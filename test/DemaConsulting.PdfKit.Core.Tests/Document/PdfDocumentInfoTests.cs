@@ -125,7 +125,7 @@ public class PdfDocumentInfoTests
     {
         // Act / Assert: both arguments are required
         Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo(null!, new TestObjectResolver()));
-        Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo(new PdfDictionary(), null!));
+        Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo([], null!));
     }
 
     /// <summary>
@@ -156,8 +156,8 @@ public class PdfDocumentInfoTests
         Assert.Equal("D:20240131154500+01'00'", Assert.IsType<PdfString>(dictionary[PdfName.CreationDate]).ToText());
         Assert.Equal("D:20240201000000Z", Assert.IsType<PdfString>(dictionary[PdfName.ModDate]).ToText());
         Assert.Equal(
-            new[] { "Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit" },
-            new[] { info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer });
+            ["Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit"],
+            [info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer]);
         Assert.Equal(new DateTimeOffset(2024, 1, 31, 15, 45, 0, TimeSpan.FromHours(1)), info.CreationDate);
         Assert.Equal(new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero), info.ModificationDate);
     }
@@ -218,7 +218,7 @@ public class PdfDocumentInfoTests
     {
         // Arrange: a detached dictionary with an attach action that counts its calls
         var attached = new List<PdfDictionary>();
-        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
         _ = info.Title;
 
         // Act: change two properties
@@ -265,7 +265,7 @@ public class PdfDocumentInfoTests
     {
         // Arrange: a detached dictionary with an attach action that records its calls
         var attached = new List<PdfDictionary>();
-        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
 
         // Act: read, make changes that change nothing, then set two custom entries directly
         _ = info.Dictionary.Get("Custom");

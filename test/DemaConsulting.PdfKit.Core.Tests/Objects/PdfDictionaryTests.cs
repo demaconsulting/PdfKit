@@ -165,7 +165,8 @@ public class PdfDictionaryTests
         Assert.Throws<ArgumentNullException>(() => dictionary.Add(PdfName.Type, null!));
         Assert.Throws<ArgumentNullException>(() => dictionary.Add((PdfName)null!, PdfNull.Instance));
         Assert.Throws<ArgumentNullException>(() => dictionary["Type"] = null!);
-        Assert.Throws<ArgumentNullException>(() => dictionary[(PdfName)null!] = PdfNull.Instance);
+        PdfName nullName = null!;
+        Assert.Throws<ArgumentNullException>(() => dictionary[nullName] = PdfNull.Instance);
         Assert.Empty(dictionary);
     }
 
@@ -246,9 +247,11 @@ public class PdfDictionaryTests
     {
         // Arrange: a dictionary used through its collection interface
         var value = new PdfInteger(1);
+#pragma warning disable IDE0028 // The collection interface is the point: its Add is the path under test, not a collection initializer
         ICollection<KeyValuePair<PdfName, PdfObject>> collection = new PdfDictionary();
         collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
         collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Root, PdfNull.Instance));
+#pragma warning restore IDE0028
         var buffer = new KeyValuePair<PdfName, PdfObject>[3];
 
         // Act: test containment, copy, and remove pairs

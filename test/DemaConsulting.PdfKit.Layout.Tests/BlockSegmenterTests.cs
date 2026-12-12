@@ -233,7 +233,7 @@ public class BlockSegmenterTests
         Assert.Equal(2, blocks.Count);
         var rotated = Assert.Single(blocks, block => Math.Abs(block.Rotation - 270) < 1e-9);
         Assert.Equal(2, rotated.Lines.Count);
-        Assert.Single(blocks, block => block.Rotation == 0.0);
+        Assert.Single(blocks, block => Math.Abs(block.Rotation) < 1e-9);
     }
 
     /// <summary>
@@ -270,7 +270,7 @@ public class BlockSegmenterTests
             {
                 for (var column = 0; column < 4; column++)
                 {
-                    content.TextLines(PdfStandardFont.Helvetica, Size, 72 + (column * 120), 700 - (row * 14), Leading, $"cell {row}.{column}");
+                    content.TextLines(PdfStandardFont.Helvetica, Size, 72 + (column * 120.0), 700 - (row * 14.0), Leading, $"cell {row}.{column}");
                 }
             }
         }

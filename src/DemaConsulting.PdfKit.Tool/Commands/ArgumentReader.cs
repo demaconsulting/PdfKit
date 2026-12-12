@@ -170,9 +170,8 @@ internal sealed class ArgumentReader
     private static Dictionary<string, string> BuildNameMap(IReadOnlyCollection<string> specifications)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var specification in specifications)
+        foreach (var names in specifications.Select(specification => specification.Split('|')))
         {
-            var names = specification.Split('|');
             foreach (var name in names)
             {
                 map[name] = names[0];

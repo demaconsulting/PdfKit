@@ -180,7 +180,8 @@ public class ParsingSubsystemTests
         var table = CrossReferenceReader.Read(data);
 
         // Act: load the three streams, resolving the indirect length through the table
-        var streams = new[] { 2, 3, 4 }.Select(number => Assert.IsType<PdfStream>(LoadObject(data, table, number))).ToList();
+        int[] streamNumbers = [2, 3, 4];
+        var streams = streamNumbers.Select(number => Assert.IsType<PdfStream>(LoadObject(data, table, number))).ToList();
 
         // Assert: the direct and indirect lengths keep the whole data; the wrong length also finds it, because the
         // endstream followed by endobj is preferred over the one inside the data

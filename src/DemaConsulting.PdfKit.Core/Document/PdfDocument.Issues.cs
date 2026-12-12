@@ -55,6 +55,13 @@ public sealed partial class PdfDocument
     ///         </item>
     ///         <item>
     ///             <description>
+    ///                 one <see cref="PdfExtractionIssueKind.ConflictingTrailers"/> issue when the trailers of a
+    ///                 repaired file that name the same root disagree on <c>/Encrypt</c> (the context key
+    ///                 <c>encrypt</c> is <c>applied</c> or <c>ignored</c>);
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
     ///                 one <see cref="PdfExtractionIssueKind.ReplacedObject"/> issue for each object of a repaired
     ///                 file whose earlier definition a later one replaced, with the object in
     ///                 <see cref="PdfExtractionIssue.ObjectId"/> and the offsets in the context keys
@@ -340,6 +347,18 @@ public sealed partial class PdfDocument
         if (_store is not { } store)
         {
             return;
+        }
+
+        if (store.HasConflictingEncrypt)
+        {
+            issues.Add(new PdfExtractionIssue(
+                PdfExtractionIssueKind.ConflictingTrailers,
+                PdfExtractionIssueSeverity.Warning,
+                "The trailers of the file disagree on /Encrypt; the newest trailer naming the root decides, so the document is read as " +
+                (store.IsEncrypted ? "encrypted." : "unencrypted."))
+            {
+                Context = ExtractionIssueMapper.CreateContext(("encrypt", store.IsEncrypted ? "applied" : "ignored")),
+            });
         }
 
         foreach (var replacement in store.RepairReplacements)

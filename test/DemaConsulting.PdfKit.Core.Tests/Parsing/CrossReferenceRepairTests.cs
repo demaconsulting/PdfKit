@@ -593,6 +593,75 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that a long run of opening parentheses that never close costs look-ahead work linear in the file
+    ///     size, and the objects before it are still found.
+    /// </summary>
+    /// <param name="unit">The text repeated 200,000 times after the objects.</param>
+    [Theory]
+    [InlineData("(")]
+    [InlineData("(a")]
+    public void CrossReferenceRepair_Scan_LongUnterminatedStringRun_LookaheadIsLinear(string unit)
+    {
+        // Arrange: the four real objects, then a run of unclosed parentheses and no cross-reference data
+        var run = string.Concat(Enumerable.Repeat(unit, 200_000));
+        var data = PdfTestFileBuilder.Latin1(ReproObjects + run + "\n%%EOF\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data, out var failedLookaheadBytes);
+
+        // Assert: the work spent on failed look-ahead scans is bounded by a small multiple of the file size, and
+        // the objects are found
+        Assert.True(
+            failedLookaheadBytes <= (3L * data.Length) + (2L * 1024 * 1024),
+            $"{failedLookaheadBytes} bytes of failed look-ahead for {data.Length} bytes of data");
+        Assert.Equal([1, 2, 3, 4], table.Entries.Keys.Order());
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
+    ///     Proves that a string that closes is skipped without counting against the look-ahead budget, however many
+    ///     there are.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_ManyClosedStrings_NoFailedLookahead()
+    {
+        // Arrange: the four real objects, then 50,000 balanced strings
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects + string.Concat(Enumerable.Repeat("(a(b)c)\n", 50_000)) + "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data, out var failedLookaheadBytes);
+
+        // Assert: no look-ahead failed, and the root is the catalog
+        Assert.Equal(0, failedLookaheadBytes);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+    }
+
+    /// <summary>
+    ///     Proves that trailers naming the same root but disagreeing on <c>/Encrypt</c> are reported by the table,
+    ///     and that agreeing trailers are not.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_TrailersDisagreeOnEncrypt_FlagsConflict()
+    {
+        // Arrange: one file whose trailers disagree on /Encrypt and one whose trailers agree
+        var disagree = PdfTestFileBuilder.Latin1(
+            ReproObjects + "5 0 obj\n<< /Filter /Standard >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R >>\ntrailer\n<< /Size 6 /Root 1 0 R >>\n");
+        var agree = PdfTestFileBuilder.Latin1(
+            ReproObjects + "5 0 obj\n<< /Filter /Standard >>\nendobj\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R >>\ntrailer\n<< /Size 6 /Root 1 0 R /Encrypt 5 0 R >>\n");
+
+        // Act: scan both files
+        var conflicting = CrossReferenceRepair.Scan(disagree);
+        var consistent = CrossReferenceRepair.Scan(agree);
+
+        // Assert: only the first is flagged
+        Assert.True(conflicting.HasConflictingEncrypt);
+        Assert.False(consistent.HasConflictingEncrypt);
+    }
+
+    /// <summary>
     ///     Proves that a later definition replacing an earlier one is recorded as a repair note.
     /// </summary>
     [Fact]

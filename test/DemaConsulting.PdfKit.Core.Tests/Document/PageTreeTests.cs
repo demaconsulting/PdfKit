@@ -351,7 +351,7 @@ public class PageTreeTests
     {
         // Act / Assert: both arguments are required
         Assert.Throws<ArgumentNullException>(() => PageTree.Build(null!, new TestObjectResolver()));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), null!));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], null!));
     }
 
     /// <summary>
@@ -609,8 +609,8 @@ public class PageTreeTests
         // Act / Assert: every argument is required
         var issues = new List<PdfExtractionIssue>();
         Assert.Throws<ArgumentNullException>(() => PageTree.Build(null!, new TestObjectResolver(), issues));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), null!, issues));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), new TestObjectResolver(), null!));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], null!, issues));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], new TestObjectResolver(), null!));
     }
 
     /// <summary>
@@ -639,7 +639,7 @@ public class PageTreeTests
     /// <param name="top">The second y coordinate.</param>
     /// <returns>The array of four integers.</returns>
     private static PdfArray Box(int left, int bottom, int right, int top) =>
-        new([new PdfInteger(left), new PdfInteger(bottom), new PdfInteger(right), new PdfInteger(top)]);
+        [new PdfInteger(left), new PdfInteger(bottom), new PdfInteger(right), new PdfInteger(top)];
 
     /// <summary>
     ///     Creates a catalog whose page tree root is stored as object 1.

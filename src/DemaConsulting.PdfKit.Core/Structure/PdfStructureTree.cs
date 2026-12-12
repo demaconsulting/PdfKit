@@ -609,22 +609,18 @@ public sealed class PdfStructureTree
     /// <param name="resolver">The resolver.</param>
     /// <returns>The namespaces, each once, in order.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private static IReadOnlyList<PdfStructureNamespace> ReadNamespaces(PdfDictionary? root, StructureTreeReader? reader, IPdfObjectResolver resolver)
+    private static ReadOnlyCollection<PdfStructureNamespace> ReadNamespaces(PdfDictionary? root, StructureTreeReader? reader, IPdfObjectResolver resolver)
     {
         if (reader is null || NameTreeReader.TryResolve(root?.Get(NamespacesKey), resolver) is not PdfArray array)
         {
-            return [];
+            return ReadOnlyCollection<PdfStructureNamespace>.Empty;
         }
 
-        var namespaces = new List<PdfStructureNamespace>();
-        var seen = new HashSet<PdfStructureNamespace>(ReferenceEqualityComparer.Instance);
-        foreach (var entry in array)
-        {
-            if (reader.NamespaceOf(entry) is { } ns && seen.Add(ns))
-            {
-                namespaces.Add(ns);
-            }
-        }
+        var namespaces = array
+            .Select(entry => reader.NamespaceOf(entry))
+            .OfType<PdfStructureNamespace>()
+            .Distinct<PdfStructureNamespace>(ReferenceEqualityComparer.Instance)
+            .ToList();
 
         return namespaces.AsReadOnly();
     }
