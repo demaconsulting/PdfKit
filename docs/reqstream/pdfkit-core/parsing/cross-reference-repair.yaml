@@ -41,6 +41,7 @@ sections:
                   - CrossReferenceRepair_Scan_CommentBetweenGenerationAndObj_RegistersObject
                   - CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored
                   - CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects
+                  - CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader
 
               - id: PdfKitCore-CrossReferenceRepair-ReplacedObjects
                 title: >-
@@ -71,6 +72,7 @@ sections:
                   - CrossReferenceRepair_Scan_OlderTrailerEncrypt_NotCarried
                   - CrossReferenceRepair_Scan_ChosenTrailerEncrypt_CarriedWithItsId
                   - CrossReferenceRepair_Scan_RootFromOlderTrailer_TakesEncryptFromThatTrailer
+                  - CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId
 
               - id: PdfKitCore-CrossReferenceRepair-ObjectStreams
                 title: >-

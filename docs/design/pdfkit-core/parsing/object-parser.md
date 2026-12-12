@@ -63,9 +63,12 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
      ends just before `endstream`; whitespace and `%` comments may lie between the data and the keyword.
   5. Otherwise the data ends at the `endstream` keyword chosen by the search below, less one end-of-line marker. An
      unresolvable reference, a missing object, or a cycle all fall back this way. The search takes the first
-     `endstream` that is followed (after whitespace and comments, within 4,096 bytes) by `endobj`; failing that, by
-     the end of the data, `xref`, `trailer`, `startxref`, or an `n g obj` header (so a stream whose own `endobj` is
-     missing does not swallow the next object); failing that, the first `endstream`.
+     `endstream` that starts a token (the byte before it is whitespace, a delimiter, or the start of the data, so
+     the tail of a longer word is not taken) and is followed (after whitespace and comments, within 4,096 bytes) by
+     `endobj`; failing that, by the end of the data, `xref`, `trailer`, `startxref`, or an `n g obj` header (so a
+     stream whose own `endobj` is missing does not swallow the next object); failing that, the first such candidate
+     glued to the data (a malformed stream with no end-of-line before the keyword); failing that, the first
+     `endstream`.
   6. Consume `endobj` when present.
 - *Postconditions*: stream data is a slice of the lexer memory; nothing is decrypted.
 

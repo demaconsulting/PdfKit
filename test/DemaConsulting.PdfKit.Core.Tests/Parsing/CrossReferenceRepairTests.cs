@@ -491,6 +491,47 @@ public class CrossReferenceRepairTests
     }
 
     /// <summary>
+    ///     Proves that a literal string spanning lines, with nested parentheses and escapes, hides a decoy header.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader()
+    {
+        // Arrange: a string with unescaped line breaks, a nested pair, and an escaped parenthesis holding a decoy
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "(first line\n3 0 obj << /Foo true >> endobj\n(nested\n3 0 obj << /Bar true >>)\n\\)\n3 0 obj << /Baz true >>\nlast)\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: scan the file and parse the page where the table says it is
+        var table = CrossReferenceRepair.Scan(data);
+        var page = new ObjectParser(new Lexer(data, (int)table.Entries[3].Offset)).ParseIndirectObject(3);
+
+        // Assert: the real page, without a replacement note
+        Assert.Equal(ReproObjects.IndexOf("3 0 obj", StringComparison.Ordinal), table.Entries[3].Offset);
+        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(page.Value).Get(PdfName.Type));
+        Assert.Empty(table.RepairNotes);
+    }
+
+    /// <summary>
+    ///     Proves that the <c>/ID</c> is taken only from the trailer that names the root.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId()
+    {
+        // Arrange: an older trailer with an ID, and the newest (chosen) trailer without one
+        var data = PdfTestFileBuilder.Latin1(
+            ReproObjects +
+            "trailer\n<< /Size 6 /Root 1 0 R /ID [<aa> <aa>] >>\n" +
+            "trailer\n<< /Size 6 /Root 1 0 R >>\n");
+
+        // Act: scan the file
+        var table = CrossReferenceRepair.Scan(data);
+
+        // Assert: no ID is carried
+        Assert.False(table.Trailer.ContainsKey(PdfName.ID));
+    }
+
+    /// <summary>
     ///     Proves that a comment between the generation number and <c>obj</c> does not hide the object.
     /// </summary>
     [Fact]
@@ -533,13 +574,13 @@ public class CrossReferenceRepairTests
     public void CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects()
     {
         // Arrange: noise with opening delimiters that never close, longer than the string-skip window, and
-        // delimiters whose partners lie on other lines
+        // delimiters whose partners are missing (the later objects hold only balanced strings of their own)
         var noise = "( < " + new string('x', 6000) + "\n";
         var builder = new PdfTestFileBuilder()
             .Raw(noise)
             .Raw("(\n")
             .Object(1, Catalog)
-            .Raw(")\n<\n")
+            .Raw("<\n")
             .Object(2, "(end)")
             .Raw(">\n");
 

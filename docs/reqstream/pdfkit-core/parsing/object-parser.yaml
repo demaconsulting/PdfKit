@@ -90,6 +90,7 @@ sections:
                   - ObjectParser_ParseIndirectObject_UnresolvableLength_FindsEndstream
                   - ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException
                   - ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj
+                  - ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword
                   - ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream
 
               - id: PdfKitCore-ObjectParser-NestingLimit

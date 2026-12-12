@@ -485,10 +485,13 @@ internal sealed class ObjectParser
     ///     Finds the <c>endstream</c> keyword that ends a stream whose declared length cannot be used.
     /// </summary>
     /// <remarks>
-    ///     The first <c>endstream</c> that is followed by a plausible end of the object (see
-    ///     <see cref="IsPlausibleObjectEnd"/>) is chosen, so that the text <c>endstream</c> inside the payload
-    ///     does not cut the data short. When no candidate is followed by one, the first <c>endstream</c> is used.
-    ///     Every candidate is judged by a bounded look-ahead, so the search stays linear.
+    ///     The first <c>endstream</c> that starts a token (the byte before it is whitespace, a delimiter, or the
+    ///     start of the data) and is followed by a plausible end of the object (see
+    ///     <see cref="IsPlausibleObjectEnd"/>) is chosen, so that the text <c>endstream</c> inside the payload, or
+    ///     the tail of a longer word ending in <c>endstream</c>, does not cut the data short. When none is found,
+    ///     the first plausible one glued to the data (a malformed stream with no end-of-line before the keyword) is
+    ///     used, then the first <c>endstream</c>. Every candidate is judged by a bounded look-ahead, so the search
+    ///     stays linear.
     /// </remarks>
     /// <param name="span">The data.</param>
     /// <param name="dataStart">The offset of the first data byte.</param>
@@ -496,6 +499,7 @@ internal sealed class ObjectParser
     private static int FindEndStream(ReadOnlySpan<byte> span, int dataStart)
     {
         var first = -1;
+        var glued = -1;
         var position = dataStart;
         while (position <= span.Length)
         {
@@ -507,14 +511,19 @@ internal sealed class ObjectParser
 
             if (IsPlausibleObjectEnd(span, found + EndStreamKeyword.Length))
             {
-                return found;
+                if (found == dataStart || !Lexer.IsRegular(span[found - 1]))
+                {
+                    return found;
+                }
+
+                glued = glued < 0 ? found : glued;
             }
 
             first = first < 0 ? found : first;
             position = found + EndStreamKeyword.Length;
         }
 
-        return first;
+        return glued >= 0 ? glued : first;
     }
 
     /// <summary>

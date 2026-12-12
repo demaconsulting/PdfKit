@@ -40,7 +40,7 @@ sections:
                   - StandardSecurityHandler_Create_Rc4UserPassword_DecryptsStrings
                   - StandardSecurityHandler_Create_OwnerPassword_AuthenticatesAsOwner
                   - StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens
-                  - StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens
+                  - StandardSecurityHandler_Create_Revision5Or6DamagedOwnerEntries_UserPasswordOpens
                   - StandardSecurityHandler_Create_OwnerPasswordWithoutOwnerEntry_ThrowsPdfPasswordException
 
               - id: PdfKitCore-StandardSecurityHandler-WrongPassword

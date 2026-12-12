@@ -110,7 +110,7 @@ public class StandardSecurityHandlerTests
     [InlineData(6, "short-o")]
     [InlineData(6, "no-o")]
     [InlineData(6, "no-oe")]
-    public void StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens(int revision, string variant)
+    public void StandardSecurityHandler_Create_Revision5Or6DamagedOwnerEntries_UserPasswordOpens(int revision, string variant)
     {
         // Arrange: an AES-256 document whose owner entries are damaged
         var encryptor = PdfTestEncryptor.CreateAes256(revision, "user", "owner");

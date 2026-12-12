@@ -114,6 +114,11 @@ scenario is tested by `ObjectParser_ParseIndirectObject_CommentBeforeEndstream_U
 length, an `endstream` inside the data is skipped in favor of the one followed by `endobj`. This scenario is tested by
 `ObjectParser_ParseIndirectObject_EndstreamInsidePayload_PrefersEndstreamBeforeEndobj`.
 
+**ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword** (error path): with a wrong length, the text
+`not` + `endstream` followed by `endobj` inside the data does not end the stream, while an `endstream` glued to the data
+of a malformed stream with no other candidate still does. This scenario is tested by
+`ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword`.
+
 **ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream** (error path): with a wrong length
 and no `endobj`, the `endstream` followed by the next object's header ends the first stream. This scenario is tested by
 `ObjectParser_ParseIndirectObject_MissingEndobjBeforeNextObject_KeepsFirstEndstream`.

@@ -55,8 +55,17 @@ and a name does not supply the root. This scenario is tested by
 `CrossReferenceRepair_Scan_DecoyTrailerInCommentOrString_IsIgnored`.
 
 **CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects** (error path): unclosed `(` and `<`, in
-lines longer than the string-skip window and with partners on other lines, do not hide the objects after them. This
+runs longer than the string-skip window and with no partner, do not hide the objects after them. This
 scenario is tested by `CrossReferenceRepair_Scan_UnbalancedParenthesisNoise_DoesNotHideObjects`.
+
+**CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader** (error path): a literal string with
+unescaped line breaks, a nested pair, and an escaped parenthesis, holding decoy headers for object 3, is skipped whole,
+so the real page stays at its offset and no repair note is recorded. This scenario is tested by
+`CrossReferenceRepair_Scan_MultilineStringBetweenObjects_HidesDecoyHeader`.
+
+**CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId** (boundary): when the trailer that supplies the root
+has no `/ID`, an older trailer's `/ID` is not carried. This scenario is tested by
+`CrossReferenceRepair_Scan_AnchorWithoutId_DoesNotBorrowOlderId`.
 
 **CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote**: an object defined twice yields one note naming the
 object and the earlier offset. This scenario is tested by `CrossReferenceRepair_Scan_LaterDefinition_RecordsRepairNote`.

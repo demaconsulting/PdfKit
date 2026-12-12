@@ -47,8 +47,8 @@ internal static class CrossReferenceRepair
     ///     The maximum number of bytes a string between objects may span to be skipped as one token: 4,096.
     /// </summary>
     /// <remarks>
-    ///     A string whose closing delimiter is not found within this window, or before the end of its line, is
-    ///     treated as a plain byte, so stray binary noise cannot swallow the objects after it.
+    ///     A string whose closing delimiter is not found within this window is treated as a plain byte, so stray
+    ///     binary noise cannot swallow the objects after it.
     /// </remarks>
     private const int MaxGapStringBytes = 4096;
 
@@ -78,10 +78,9 @@ internal static class CrossReferenceRepair
     ///         otherwise the newest trailer with any <c>/Root</c>. The trailer that supplied <c>/Root</c> is the
     ///         anchor trailer (the newest trailer when no trailer names the root). <c>/Encrypt</c> is taken from
     ///         the anchor trailer only, never from an older one, because a plain file must not be decrypted with
-    ///         the settings of an earlier revision. <c>/ID</c> comes from the anchor trailer; when the anchor has
-    ///         neither <c>/ID</c> nor <c>/Encrypt</c> it comes from the newest trailer that has one (an
-    ///         <c>/ID</c> is never borrowed for an encrypted anchor, as a foreign <c>/ID</c> would derive a
-    ///         wrong key). <c>/Info</c> comes from the anchor, else from the newest trailer that has it.
+    ///         the settings of an earlier revision. <c>/ID</c> comes from the anchor trailer only (an <c>/ID</c>
+    ///         describes the revision whose trailer carries it, and a foreign one would derive a wrong key for an
+    ///         encrypted anchor). <c>/Info</c> comes from the anchor, else from the newest trailer that has it.
     ///         <c>/Size</c> is one more than the largest object number.
     ///     </para>
     ///     <para>
@@ -388,12 +387,14 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Skips a balanced literal string that closes on its own line within <see cref="MaxGapStringBytes"/> bytes.
+    ///     Skips a balanced literal string that closes within <see cref="MaxGapStringBytes"/> bytes.
     /// </summary>
     /// <remarks>
-    ///     A string between objects never holds a real object, because real objects start on a line of their own
-    ///     in practice; ending the search at the first line break keeps stray noise (an opening parenthesis whose
-    ///     partner lies far away) from hiding the objects after it.
+    ///     A literal string may contain unescaped line breaks, nested balanced parentheses, and backslash escapes,
+    ///     so a multi-line string between objects is skipped whole and cannot expose a decoy header. The search is
+    ///     bounded, and a string holding a control byte other than tab, line feed, form feed, or carriage return is
+    ///     not text: stray noise (an opening parenthesis whose partner is missing, lies beyond the bound, or is
+    ///     separated from it by binary bytes) is treated as a plain byte, so the objects after it stay visible.
     /// </remarks>
     /// <param name="span">The data.</param>
     /// <param name="start">The position of the opening parenthesis.</param>
@@ -418,7 +419,7 @@ internal static class CrossReferenceRepair
             {
                 return i;
             }
-            else if (value is (byte)'\r' or (byte)'\n')
+            else if (value < 0x20 && !Lexer.IsWhitespace(value))
             {
                 break;
             }
@@ -428,7 +429,7 @@ internal static class CrossReferenceRepair
     }
 
     /// <summary>
-    ///     Skips a hexadecimal string that closes on its own line within <see cref="MaxGapStringBytes"/> bytes.
+    ///     Skips a hexadecimal string that closes within <see cref="MaxGapStringBytes"/> bytes.
     /// </summary>
     /// <param name="span">The data.</param>
     /// <param name="start">The position of the <c>&lt;</c>.</param>
@@ -447,7 +448,7 @@ internal static class CrossReferenceRepair
                 return i + 1;
             }
 
-            if (value is (byte)'\r' or (byte)'\n' || !(Lexer.IsWhitespace(value) || Uri.IsHexDigit((char)value)))
+            if (!(Lexer.IsWhitespace(value) || Uri.IsHexDigit((char)value)))
             {
                 break;
             }
@@ -598,14 +599,10 @@ internal static class CrossReferenceRepair
             result[PdfName.Root] = root;
         }
 
-        // Encrypt only from the anchor trailer: an older revision's encryption must never be applied to a plain
-        // file. The ID is the anchor's own; it is borrowed from another trailer only when the anchor is plain
+        // Encrypt and ID only from the anchor trailer: an older revision's encryption must never be applied to a
+        // plain file, and an ID describes the revision whose trailer carries it
         var encrypt = anchor?.Get(PdfName.Encrypt);
         var id = anchor?.Get(PdfName.ID);
-        if (id is null && encrypt is null)
-        {
-            id = NewestValue(newestFirst, PdfName.ID);
-        }
 
         var info = anchor?.Get(PdfName.Info) ?? NewestValue(newestFirst, PdfName.Info);
         foreach (var (key, value) in new[] { (PdfName.Info, info), (PdfName.ID, id), (PdfName.Encrypt, encrypt) })

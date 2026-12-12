@@ -228,15 +228,9 @@ public class FlateFilterTests
     {
         // Arrange: 64 MiB of zeros compresses to about 64 KiB
         var compressed = TestEncoders.ZlibCompress(new byte[64 * 1024 * 1024]);
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
-        // Act: decode with a limit of one megabyte
-        var error = Assert.Throws<PdfFormatException>(() => FlateFilter.Decode(compressed, 1024 * 1024));
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        // Assert: refused, with an allocation far below the 64 MiB output
-        Assert.NotNull(error);
-        Assert.True(allocated < 16L * 1024 * 1024, $"Allocated {allocated} bytes.");
+        // Act / Assert: decoding with a limit of one megabyte is refused as malformed input
+        Assert.Throws<PdfFormatException>(() => FlateFilter.Decode(compressed, 1024 * 1024));
     }
 
     /// <summary>

@@ -45,10 +45,10 @@ are reported as owner-authenticated, and decrypt. This scenario is tested by
 an empty user password open without a password. This scenario is tested by
 `StandardSecurityHandler_Create_EmptyUserPasswordAndNoPassword_Opens`.
 
-**StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens** (error path): AES-256 documents of
+**StandardSecurityHandler_Create_Revision5Or6DamagedOwnerEntries_UserPasswordOpens** (error path): AES-256 documents of
 revisions 5 and 6 with a 32-byte `/O`, no `/O`, or no `/OE` open with the user password, are not owner-authenticated,
 and decrypt a string. This scenario is tested by
-`StandardSecurityHandler_Create_Revision5ShortOwnerEntry_UserPasswordOpens`.
+`StandardSecurityHandler_Create_Revision5Or6DamagedOwnerEntries_UserPasswordOpens`.
 
 **StandardSecurityHandler_Create_OwnerPasswordWithoutOwnerEntry_ThrowsPdfPasswordException** (error path): without
 `/O` the owner password is refused as a password failure. This scenario is tested by

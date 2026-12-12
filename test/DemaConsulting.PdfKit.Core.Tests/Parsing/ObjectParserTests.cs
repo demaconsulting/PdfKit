@@ -455,6 +455,30 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that the tail of a longer word ending in <c>endstream</c> does not end the stream, while an
+    ///     <c>endstream</c> glued to the data of a malformed stream still does when no other candidate exists.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword()
+    {
+        // Arrange: a payload whose longer word ending in "endstream" is followed by "endobj", with a wrong length;
+        // and a malformed stream whose only endstream is glued to its data
+        const string data = "abc not" + "endstream\nendobj\ndef";
+        var parser = CreateParser($"4 0 obj\n<< /Length 1 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");
+        var glued = CreateParser("6 0 obj\n<< /Length 1 >>\nstream\nDATA" + "endstream\nendobj\n7 0 obj");
+
+        // Act: parse both objects
+        var parsed = parser.ParseIndirectObject();
+        var gluedParsed = glued.ParseIndirectObject();
+
+        // Assert: the whole payload, the next object untouched; and the glued data without the keyword
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+        Assert.Equal("DATA", Encoding.Latin1.GetString(Assert.IsType<PdfStream>(gluedParsed.Value).EncodedData.Span));
+        Assert.Equal(7L, glued.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
     ///     Proves that a stream whose own <c>endobj</c> is missing does not swallow the next object.
     /// </summary>
     [Fact]
