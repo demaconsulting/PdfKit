@@ -1,0 +1,92 @@
+---
+# Software System Requirements for PdfKitCjk (the DemaConsulting.PdfKit.CJK package)
+#
+# PURPOSE:
+# - Define the externally visible behavior of the optional CJK package from the perspective of its consumers (any
+#   application that extracts text from, or interprets, PDF documents with Japanese, Chinese, or Korean fonts), without
+#   specifying implementation details
+# - Each system requirement is decomposed into the unit requirements listed as its children, and is verified by the
+#   system tests in PdfKitCjkTests.cs
+
+sections:
+  - title: PdfKitCjk Requirements
+    requirements:
+      - id: PdfKitCjk-PredefinedCMaps
+        title: >-
+          The package shall make the Unicode text of fonts that name a predefined CMap of the Japanese, Simplified
+          Chinese, Traditional Chinese, or Korean character collections and have no ToUnicode map extractable, for the
+          Shift-JIS, EUC, GB, GBK, Big Five, KS C 5601, UHC, UCS-2, and UTF-16 encodings and their vertical variants.
+        tags: [system]
+        justification: |
+          ISO 32000-2 §9.7.5.2 lets CID-keyed fonts name predefined CMaps instead of embedding them, and CJK documents
+          commonly do so without a ToUnicode map, so without the CMaps their text is lost.
+        children:
+          - PdfKitCjk-CjkCMapData-Complete
+          - PdfKitCjk-CjkCMapData-Parseable
+          - PdfKitCjk-CjkRegistration-Provider
+        tests:
+          - PdfKitCjk_ExtractText_Japanese_ExtractsUnicode
+          - PdfKitCjk_ExtractText_SimplifiedChinese_ExtractsUnicode
+          - PdfKitCjk_ExtractText_TraditionalChinese_ExtractsUnicode
+          - PdfKitCjk_ExtractText_Korean_ExtractsUnicode
+
+      - id: PdfKitCjk-CollectionUnicode
+        title: >-
+          The package shall make the Unicode text of the CIDs of a font of an Adobe CJK character collection available
+          without a ToUnicode map, also for fonts whose codes are the CIDs (Identity-H), and the text extraction shall
+          then report no unmapped glyphs.
+        tags: [system]
+        justification: |
+          A CID is not text; the collection's CID to Unicode map is the only way to recover the text of CID-keyed CJK
+          fonts without ToUnicode, and the loss that Core reports without the package must be gone with it.
+        children:
+          - PdfKitCjk-CjkCMapData-Complete
+          - PdfKitCjk-CjkRegistration-Provider
+        tests:
+          - PdfKitCjk_ExtractText_IdentityEncodingInAdobeCollection_UsesCidToUnicodeMap
+          - PdfKitCjk_ExtractText_PackageReferenced_ReportsNothingUnmapped
+
+      - id: PdfKitCjk-Registration
+        title: >-
+          The package shall be usable by referencing it alone, because the Core package finds and registers it the
+          first time a predefined CMap is needed, and shall also be registrable explicitly, which is harmless when
+          repeated.
+        tags: [system]
+        justification: |
+          Consumers should not need startup code to get CJK text, while trimmed or ahead-of-time compiled applications,
+          which can lose an assembly nothing references, need an explicit, trimming-safe call.
+        children:
+          - PdfKitCjk-CjkRegistration-Register
+          - PdfKitCjk-CjkRegistration-Names
+        tests:
+          - PdfKitCjk_ExtractText_NoRegistration_PackageIsDiscovered
+          - PdfKitCjk_Register_ExplicitRegistration_DecodesText
+
+      - id: PdfKitCjk-UnavailableCMaps
+        title: >-
+          The package shall provide only the CMaps it carries, so that a predefined CMap it does not carry is still
+          reported by the text extraction as not available, without suggesting the package that is already referenced.
+        tags: [system]
+        justification: |
+          The loss of text must never be silent, and a diagnostic that asks for a package that is already there would
+          mislead.
+        children:
+          - PdfKitCjk-CjkCMapData-OnlyEmbedded
+          - PdfKitCjk-CjkRegistration-Provider
+        tests:
+          - PdfKitCjk_ExtractText_UnknownPredefinedCMap_ReportsNotAvailable
+
+      - id: PdfKitCjk-AdobeData
+        title: >-
+          The package shall serve the Adobe CMap resources unmodified, exactly as published in the pinned releases of
+          Adobe's open source CMap resources, and shall ship the BSD-3-Clause license texts and the provenance and
+          checksums of the data with the package.
+        tags: [system]
+        justification: |
+          The BSD-3-Clause license requires the notices to be reproduced in binary distributions, and unmodified data
+          is the evidence that the text decoded is what Adobe defines.
+        children:
+          - PdfKitCjk-CjkCMapData-Unmodified
+          - PdfKitCjk-CjkCMapData-Complete
+        tests:
+          - PdfKitCjk_ExtractText_PackageReferenced_ReportsNothingUnmapped

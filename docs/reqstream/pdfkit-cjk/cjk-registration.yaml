@@ -1,0 +1,41 @@
+---
+# CjkRegistration Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CjkRegistration unit of the PdfKitCjk system: the public registration of the package's
+#   provider of predefined CMaps with the Core registry (PdfKitCjk) and the provider itself
+
+sections:
+  - title: PdfKitCjk Requirements
+    sections:
+      - title: CjkRegistration Unit Requirements
+        requirements:
+          - id: PdfKitCjk-CjkRegistration-Provider
+            title: >-
+              The CjkRegistration unit shall provide, as a single instance of the Core provider contract, the bytes of
+              each CMap the package carries and nothing for any other name, never failing for an unknown name and
+              refusing a null name.
+            justification: |
+              The Core registry parses and shares what the provider returns, and asks it with names from untrusted
+              documents.
+            tests:
+              - CjkRegistration_Provider_KnownUnknownAndNullNames
+
+          - id: PdfKitCjk-CjkRegistration-Register
+            title: >-
+              The CjkRegistration unit shall register the provider with the Core registry on request, once however often
+              it is requested, which is also what the Core discovery calls.
+            justification: |
+              Explicit registration is the trimming-safe alternative to automatic discovery, and both paths meet in the
+              same call, so it must be harmless to repeat.
+            tests:
+              - CjkRegistration_Register_Twice_RegistersOnce
+
+          - id: PdfKitCjk-CjkRegistration-Names
+            title: >-
+              The CjkRegistration unit shall list the names of the CMaps the package carries as a new list on every
+              call.
+            justification: |
+              Callers can see what is available without the package exposing its internal list to change.
+            tests:
+              - CjkRegistration_CMapNames_ListsNamesAsACopy

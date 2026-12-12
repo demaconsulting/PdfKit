@@ -73,7 +73,10 @@ Import-Module (Join-Path $PSScriptRoot 'scripts/ProjectScripts.psm1') -Force
 # [PROJECT-SPECIFIC] Repository files that tests read at run time (through the repository root, not through a
 # project item), mapped to the test project that reads them. Keep in step with the tests. Example:
 #   '^docs/user_guide/library\.md$' = 'DemaConsulting.PdfKit.Core.Tests'
-$RuntimeReads = [ordered]@{}
+$RuntimeReads = [ordered]@{
+    # The CJK unit tests compare the embedded CMap data with the imported Adobe files and their checksums
+    '^src/DemaConsulting\.PdfKit\.CJK/thirdparty/' = 'DemaConsulting.PdfKit.CJK.Tests'
+}
 
 # [PROJECT-SPECIFIC] Short -Project names that no resolution rule can derive (exact name, unique dot-segment suffix,
 # Core), as data: alias = project name. Empty by default. Example:

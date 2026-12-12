@@ -18,6 +18,7 @@ needs-review:
   - "test/OtsSoftwareTests/Help/**"  # Sample help cards of the HelpCards OTS tests
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
+  - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"  # Compresses and embeds the CJK CMap data
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -2378,6 +2379,82 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/StructureWriting/PdfUaMetadata.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/StructureWriting/PdfUaCheckerTests.cs"  # unit tests
 
+  # PdfKitCjk-Architecture Review (one per system)
+  - id: PdfKitCjk-Architecture
+    title: Review that PdfKitCjk Architecture Satisfies Requirements
+    context:
+      - "README.md"
+      - "docs/user_guide/**/*.md"
+    paths:
+      - "docs/reqstream/pdfkit-cjk.yaml"                                    # system requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-cjk.md"                                         # system design
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-cjk.md"                                   # system verification
+      - "test/DemaConsulting.PdfKit.CJK.Tests/PdfKitCjkTests.cs"            # system integration tests
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkTestFile.cs"               # shared test support
+      - "src/DemaConsulting.PdfKit.CJK/NamespaceDoc.cs"                     # namespace documentation
+
+  # PdfKitCjk-Design Review (one per system)
+  - id: PdfKitCjk-Design
+    title: Review that PdfKitCjk Design is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/platform-requirements.yaml"              # platform requirements
+      - "docs/design/introduction.md"                                       # design introduction
+      - "docs/design/pdfkit-cjk.md"                                         # system design
+      - "docs/design/pdfkit-cjk/**/*.md"                                    # all system design documents
+      - "docs/design/ots.md"                                                # OTS overview
+
+  # PdfKitCjk-Verification Review (one per system)
+  - id: PdfKitCjk-Verification
+    title: Review that PdfKitCjk Verification is Consistent and Complete
+    context:
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/verification/introduction.md"                                 # verification introduction
+      - "docs/verification/pdfkit-cjk.md"                                   # system verification
+      - "docs/verification/pdfkit-cjk/**/*.md"                              # all verification documents
+      - "docs/verification/ots.md"                                          # OTS overview
+
+  # PdfKitCjk-AllRequirements Review (one per system)
+  - id: PdfKitCjk-AllRequirements
+    title: Review that All PdfKitCjk Requirements are Complete
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/**/*.yaml"                               # all unit requirements
+
+  # PdfKitCjk-CjkCMapData Review (one per unit)
+  - id: PdfKitCjk-CjkCMapData
+    title: Review that PdfKitCjk CjkCMapData Implementation is Correct
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/cjk-cmap-data.yaml"                      # unit requirements
+      - "docs/design/pdfkit-cjk/cjk-cmap-data.md"                           # unit design
+      - "docs/verification/pdfkit-cjk/cjk-cmap-data.md"                     # unit verification
+      - "src/DemaConsulting.PdfKit.CJK/CjkCMapData.cs"                      # unit source
+      - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"    # compresses and embeds the data
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkCMapDataTests.cs"          # unit tests
+
+  # PdfKitCjk-CjkRegistration Review (one per unit)
+  - id: PdfKitCjk-CjkRegistration
+    title: Review that PdfKitCjk CjkRegistration Implementation is Correct
+    context:
+      - "docs/design/pdfkit-cjk.md"
+      - "docs/reqstream/pdfkit-cjk.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-cjk/cjk-registration.yaml"                   # unit requirements
+      - "docs/design/pdfkit-cjk/cjk-registration.md"                        # unit design
+      - "docs/verification/pdfkit-cjk/cjk-registration.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.CJK/PdfKitCjk.cs"                        # unit source
+      - "src/DemaConsulting.PdfKit.CJK/CjkCMapProvider.cs"                  # unit source
+      - "test/DemaConsulting.PdfKit.CJK.Tests/CjkRegistrationTests.cs"      # unit tests
+      - "test/DemaConsulting.PdfKit.CJK.Tests/AssemblyInfo.cs"              # runs the tests in one collection
   # PdfKitTool-Architecture Review (one per system)
   - id: PdfKitTool-Architecture
     title: Review that PdfKitTool Architecture Satisfies Requirements

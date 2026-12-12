@@ -195,6 +195,9 @@ not software items, and have no verification design here.
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
   - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
+- **PdfKitCjk (System)** — the `DemaConsulting.PdfKit.CJK` package, the optional CJK CMap data of PdfKitCore
+  - **CjkCMapData (Unit)** — the unmodified Adobe CMap files, embedded compressed and served by name
+  - **CjkRegistration (Unit)** — `PdfKitCjk`, the registration of the provider with the PdfKitCore registry
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -247,11 +250,11 @@ Each software item covered by this document has corresponding artifacts in paral
 trees. In-house items have artifacts in these parallel locations:
 
 - Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
-  `pdfkit-signing`, or `pdfkit-tool`)
+  `pdfkit-signing`, `pdfkit-cjk`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
 Runtime OTS items have parallel artifacts in:
 

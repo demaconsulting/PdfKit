@@ -40,7 +40,9 @@ PdfKitSigning, built on the public API of PdfKitCore, signs documents by increme
 adbe.pkcs7.detached signatures, invisible or visible, certification and field locks, sequential signers, local
 certificates or external asynchronous signers, and RFC 3161 signature and document timestamps) and verifies the
 signatures and timestamps of a document (integrity, certificates, trust under a caller policy, covered revision, and the
-changes made after each signature); long-term validation data is planned. PdfKit does not shape text (no OpenType
+changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK data package built
+on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
+collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
 `GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
 pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
 PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
@@ -209,6 +211,9 @@ here.
   - **RevisionChangeAnalyzer (Unit)** — what later revisions changed, and its classification
   - **PdfSignatureVerifier (Unit)** — public verification facade, options, and result model
   - **PdfDocumentSigner (Unit)** — public signing facade, options, and result
+- **PdfKitCjk (System)** — the `DemaConsulting.PdfKit.CJK` package, the optional CJK CMap data of PdfKitCore
+  - **CjkCMapData (Unit)** — the unmodified Adobe CMap files, embedded compressed and served by name
+  - **CjkRegistration (Unit)** — `PdfKitCjk`, the registration of the provider with the PdfKitCore registry
 - **PdfKitTool (System)** — the `DemaConsulting.PdfKit.Tool` dotnet tool package (command `pdfkit`)
   - **Program (Unit)** — entry point and execution orchestrator
   - **Cli (Subsystem)** — command-line interface
@@ -281,30 +286,31 @@ items listed in Scope never ship, so they are the parts of the `Toolchain` in `d
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Writing,
 Fonts, Images, Content, Interpretation, Extraction, Structure, and StructureWriting subsystems. Applications use the
-Document subsystem,
-the object model, the fonts, the images, the content builder and parser, the content interpreter with their own devices,
-the text and image extractors, and the structure reader and writer; the Parsing, Filters, and Security subsystems are
-internal, and
-so is the Writing subsystem apart from its save options and result types; they are reached through the Document
-subsystem (see *System Design*). The planned capabilities will add further subsystems. PdfKitLayout is structured as
-nine units directly under the system: the public `PdfLayoutAnalyzer` facade, `StructureLayout` for tagged pages, and the
-geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
-`ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore; its units name the
-PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout. PdfKitSigning is
-structured as twelve units directly under the system: the public `PdfDocumentSigner` and `PdfSignatureVerifier` facades,
-the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with their implementations
-(`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`, `CmsSignatureReader`), the PDF
-structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`, `SignatureAppearanceBuilder`),
-and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the runtime OTS item CryptographyPkcs, a
-part of the system that its CMS and timestamp units depend on. PdfKitTool is structured as the `Program` entry point
-plus the Cli, Commands, and SelfTest subsystems. The tool project references the PdfKitCore, PdfKitLayout,
-and PdfKitSigning projects so that the libraries ship inside the tool package, and the model shows the dependency of
-PdfKitTool on the three systems; the runtime OTS item CryptographyPkcs reaches the tool through PdfKitSigning and is
-modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through the Shared Package
-FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO file-system types
-out of the tool, with no exception and no suppression (the `--log` stream is opened with `Scope.CreateOrReplace`; see
-*Shared Package Integration Design*). The Core, Layout, and
-Signing libraries do not use FileScope, so they stay free of it.
+Document subsystem, the object model, the fonts, the images, the content builder and parser, the content interpreter
+with their own devices, the text and image extractors, and the structure reader and writer; the Parsing, Filters, and
+Security subsystems are internal, and so is the Writing subsystem apart from its save options and result types; they are
+reached through the Document subsystem (see *System Design*). The planned capabilities will add further subsystems.
+PdfKitLayout is structured as nine units directly under the system: the public `PdfLayoutAnalyzer` facade,
+`StructureLayout` for tagged pages, and the geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`,
+`BlockSegmenter`, `FigureDetector`, `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public
+API of PdfKitCore; its units name the PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing
+of PdfKitLayout. PdfKitSigning is structured as twelve units directly under the system: the public `PdfDocumentSigner`
+and `PdfSignatureVerifier` facades, the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with
+their implementations (`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`,
+`CmsSignatureReader`), the PDF structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`,
+`SignatureAppearanceBuilder`), and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the
+runtime OTS item CryptographyPkcs, a part of the system that its CMS and timestamp units depend on. PdfKitCjk is two
+units directly under the system: `CjkCMapData` (the unmodified Adobe CMap files, embedded compressed) and
+`CjkRegistration` (the public `PdfKitCjk` class and the provider); it depends only on the public provider contract and
+registry of PdfKitCore, which in turn finds the package by name at run time and has no reference to it. PdfKitTool is
+structured as the `Program` entry point plus the Cli, Commands, and SelfTest subsystems. The tool project references the
+PdfKitCore, PdfKitLayout, PdfKitSigning, and PdfKitCjk projects so that the libraries ship inside the tool package, and
+the model shows the dependency of PdfKitTool on the four systems; the runtime OTS item CryptographyPkcs reaches the tool
+through PdfKitSigning and is modeled as a part of PdfKitTool too. Every file and path operation of the tool goes through
+the Shared Package FileScope, also a part of PdfKitTool; the banned-API list that FileScope ships keeps the System.IO
+file-system types out of the tool, with no exception and no suppression (the `--log` stream is opened with
+`Scope.CreateOrReplace`; see *Shared Package Integration Design*). The Core, Layout, and Signing libraries do not use
+FileScope, so they stay free of it.
 
 The diagram below complements the structure view by showing the systems in their run-time context:
 how an application calls the library, how a user or CI pipeline runs the `pdfkit` tool, and which
@@ -510,11 +516,11 @@ Throughout this document:
 Each local software item has corresponding artifacts in parallel directory trees:
 
 - Requirements: `docs/reqstream/{system}/.../{item}.yaml` (kebab-case, `pdfkit-core`, `pdfkit-layout`,
-  `pdfkit-signing`, or `pdfkit-tool`)
+  `pdfkit-signing`, `pdfkit-cjk`, or `pdfkit-tool`)
 - Design docs: `docs/design/{system}/.../{item}.md` (kebab-case)
 - Verification design: `docs/verification/{system}/.../{item}.md` (kebab-case)
-- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}/.../{Item}.cs` (PascalCase for C#)
-- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
+- Source code: `src/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}/.../{Item}.cs` (PascalCase for C#)
+- Tests: `test/DemaConsulting.PdfKit.{Core|Layout|Signing|CJK|Tool}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 - SysML2 model: `docs/sysml2/model/{system}/.../{item}.sysml` (kebab-case)
 
 OTS items have integration and usage documentation parallel to the system folders:

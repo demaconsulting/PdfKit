@@ -139,6 +139,9 @@ input-files:
   - docs/design/pdfkit-signing/revision-change-analyzer.md
   - docs/design/pdfkit-signing/pdf-signature-verifier.md
   - docs/design/pdfkit-signing/pdf-document-signer.md
+  - docs/design/pdfkit-cjk.md
+  - docs/design/pdfkit-cjk/cjk-cmap-data.md
+  - docs/design/pdfkit-cjk/cjk-registration.md
   - docs/design/pdfkit-tool.md
   - docs/design/pdfkit-tool/program.md
   - docs/design/pdfkit-tool/cli.md

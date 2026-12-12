@@ -1,0 +1,56 @@
+---
+# CjkCMapData Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CjkCMapData unit of the PdfKitCjk system: the Adobe CMap files embedded in the package,
+#   served by name from their unmodified, gzip-stored copies
+
+sections:
+  - title: PdfKitCjk Requirements
+    sections:
+      - title: CjkCMapData Unit Requirements
+        requirements:
+          - id: PdfKitCjk-CjkCMapData-Complete
+            title: >-
+              The CjkCMapData unit shall carry every predefined CMap that ISO 32000-2 lists for CID-keyed fonts of the
+              Japanese, Simplified Chinese, Traditional Chinese, and Korean collections, with the CMaps they use, and
+              the CID to Unicode maps of Adobe-Japan1, Adobe-GB1, Adobe-CNS1, Adobe-Korea1, and Adobe-KR, listing their
+              names in order.
+            justification: |
+              A document can name any of these CMaps (ISO 32000-2 table 118), and the collection maps give the text of
+              their CIDs; a CMap that is missing loses the text of every document that uses it.
+            tests:
+              - CjkCMapData_GetNames_ListsEveryCMapAndNothingElse
+
+          - id: PdfKitCjk-CjkCMapData-Unmodified
+            title: >-
+              The CjkCMapData unit shall return for each name exactly the bytes of the imported Adobe file, matching the
+              SHA-256 checksum recorded for it, and the recorded checksums shall cover exactly the imported files and
+              licenses.
+            justification: |
+              Compression is only the storage encoding; the data must remain Adobe's as published, which the checksums
+              and the comparison with the repository files prove, and the BSD-3-Clause license requires it to be
+              retained with the notices.
+            tests:
+              - CjkCMapData_ReadBytes_EveryCMap_RoundTripsSourceFileAndChecksum
+              - CjkCMapData_Checksums_CoverImportedFiles
+
+          - id: PdfKitCjk-CjkCMapData-OnlyEmbedded
+            title: >-
+              The CjkCMapData unit shall return nothing for any name that is not an embedded CMap, however it is
+              written, and refuse a null name.
+            justification: |
+              The names come from PDF documents and are untrusted; only the embedded data may ever be served.
+            tests:
+              - CjkCMapData_ReadBytes_UnknownOrNullName_ReturnsNullOrThrows
+
+          - id: PdfKitCjk-CjkCMapData-Parseable
+            title: >-
+              The CjkCMapData unit shall hold only CMaps that the Core package reads without a defect, the encoding
+              CMaps with codespace ranges, CID mappings, and the writing mode of their name, and the collection maps
+              with Unicode mappings.
+            justification: |
+              A CMap that parses with warnings would add spurious font defects to every document that uses it, and one
+              that maps nothing would silently lose text.
+            tests:
+              - CjkCMapData_ReadBytes_EveryCMap_ParsesWithoutWarnings

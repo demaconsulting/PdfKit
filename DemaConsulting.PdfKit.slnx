@@ -3,12 +3,14 @@
     <Project Path="src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj" />
     <Project Path="src/DemaConsulting.PdfKit.Layout/DemaConsulting.PdfKit.Layout.csproj" />
     <Project Path="src/DemaConsulting.PdfKit.Signing/DemaConsulting.PdfKit.Signing.csproj" />
+    <Project Path="src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj" />
     <Project Path="src/DemaConsulting.PdfKit.Tool/DemaConsulting.PdfKit.Tool.csproj" />
   </Folder>
   <Folder Name="/test/">
     <Project Path="test/DemaConsulting.PdfKit.Core.Tests/DemaConsulting.PdfKit.Core.Tests.csproj" />
     <Project Path="test/DemaConsulting.PdfKit.Layout.Tests/DemaConsulting.PdfKit.Layout.Tests.csproj" />
     <Project Path="test/DemaConsulting.PdfKit.Signing.Tests/DemaConsulting.PdfKit.Signing.Tests.csproj" />
+    <Project Path="test/DemaConsulting.PdfKit.CJK.Tests/DemaConsulting.PdfKit.CJK.Tests.csproj" />
     <Project Path="test/DemaConsulting.PdfKit.Tool.Tests/DemaConsulting.PdfKit.Tool.Tests.csproj" />
     <Project Path="test/OtsSoftwareTests/OtsSoftwareTests.csproj" />
   </Folder>

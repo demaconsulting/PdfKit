@@ -144,6 +144,10 @@ includes:
   - docs/reqstream/pdfkit-signing/revision-change-analyzer.yaml
   - docs/reqstream/pdfkit-signing/pdf-signature-verifier.yaml
   - docs/reqstream/pdfkit-signing/platform-requirements.yaml
+  - docs/reqstream/pdfkit-cjk.yaml
+  - docs/reqstream/pdfkit-cjk/cjk-cmap-data.yaml
+  - docs/reqstream/pdfkit-cjk/cjk-registration.yaml
+  - docs/reqstream/pdfkit-cjk/platform-requirements.yaml
   - docs/reqstream/pdfkit-tool.yaml
   - docs/reqstream/pdfkit-tool/program.yaml
   - docs/reqstream/pdfkit-tool/cli.yaml
