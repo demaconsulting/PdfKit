@@ -206,7 +206,9 @@ the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`,
 `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, the optional content types
 `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
 `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
-and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, `PdfAction`,
+and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
+types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`,
+`PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
 `PdfDestinationKind`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
@@ -331,6 +333,14 @@ The system exposes the following public API to external consumers:
   records `PdfOptionalContentOrderItem` and `PdfOptionalContentAutoState`, and the enumerations
   `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfHiddenReason` and `PdfHiddenTextHandling` of
   extraction
+- **Forms**: `PdfDocument.Form` (null without `/AcroForm`), `PdfForm` (`Fields`, `RootFields`, `TerminalFields`,
+  `NeedAppearances`, `DefaultAppearance`, `Quadding`, `DefaultResources`, `SignatureFlags`, `FilledFieldCount`,
+  `SignedFieldCount`, `IsTruncated`, `Issues`, `FindField`, `FindWidget`), `PdfFormField` (full and partial name, type,
+  flags, parent, children, raw and text value, selected export and display values, options, checked state, export
+  value, default value, tooltip, maximum length, default appearance, quadding, widgets), `PdfFormWidget` (field,
+  page index, rectangle and display rectangle, flags, appearance and on-state, checked state, export value, captions,
+  `GetAnnotation`), the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
+  `PdfFormFieldFlag`; the issue kind `FormDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

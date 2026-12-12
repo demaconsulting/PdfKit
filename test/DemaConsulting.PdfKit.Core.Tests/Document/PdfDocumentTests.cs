@@ -17,6 +17,27 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 public class PdfDocumentTests
 {
     /// <summary>
+    ///     Proves that the form member is null for a document without a form, is read on first access, and throws once
+    ///     the document is disposed.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Form_Lazy_NullWithoutAcroForm()
+    {
+        // Arrange: a created document, which has no form, and a file with one
+        var document = AnnotationTestFile.CreateDocument(1);
+        using var withForm = FormTestFile.Open("<< /Fields [10 0 R] >>", ["<< /T (a) /FT /Tx /V (x) >>"]);
+
+        // Act: read the forms, then dispose the first document
+        var none = document.Form;
+        var form = withForm.Form;
+        document.Dispose();
+
+        // Assert: no form for the created document, the field for the file, and a throw after disposal
+        Assert.Null(none);
+        Assert.Equal("x", Assert.Single(form!.Fields).Value);
+        Assert.Throws<ObjectDisposedException>(() => document.Form);
+    }
+    /// <summary>
     ///     Proves that opening from a stream reads from the current position and leaves the stream open.
     /// </summary>
     [Fact]

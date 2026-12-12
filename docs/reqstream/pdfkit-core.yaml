@@ -1720,3 +1720,20 @@ sections:
           - PdfKitCore_StructureWriting_TableAcrossPages_ReadsBackAsOneTable
           - PdfKitCore_StructureWriting_FormXObjectContent_LinkedThroughStream
           - PdfKitCore_StructureWriting_CustomTypeWithRoleMap_ReadsBackAsStandardType
+
+      - id: PdfKitCore-Form
+        title: >-
+          The library shall read the interactive form (AcroForm) of a document — its field tree with full names, types,
+          flags, and inherited attributes, the values of text, choice, and button fields (with export values,
+          multiple selection, and radio group states), its widgets with their pages and rectangles, and its
+          form-level entries — report the defects of damaged forms as typed issues, and read hostile forms within fixed
+          bounds.
+        tags: [system]
+        justification: |
+          Filled-in forms are a main source of text that page content does not hold: the values people typed or chose.
+          Applications that extract, convert, or review documents must be able to list the fields and their values,
+          and a damaged or hostile form must not make a document unreadable or the read unbounded.
+        children:
+          - PdfKitCore-Document-Form
+        tests:
+          - PdfKitCore_Form_FilledFile_FieldsValuesAndWidgets

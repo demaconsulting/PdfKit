@@ -145,6 +145,14 @@ internal static class ExtractionIssueMapper
         };
 
     /// <summary>
+    ///     Creates the issue for a defect of the interactive form.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.FormDefect"/> warning.</returns>
+    internal static PdfExtractionIssue CreateFormDefect(string message) =>
+        new(PdfExtractionIssueKind.FormDefect, PdfExtractionIssueSeverity.Warning, message);
+
+    /// <summary>
     ///     Creates the issue that says the budget of issues was spent.
     /// </summary>
     /// <param name="limit">The configured budget.</param>

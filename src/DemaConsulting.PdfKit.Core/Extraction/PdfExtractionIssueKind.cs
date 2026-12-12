@@ -143,4 +143,12 @@ public enum PdfExtractionIssueKind
     ///     <see cref="PdfOptionalContent.Issues"/>.
     /// </summary>
     OptionalContent = 17,
+
+    /// <summary>
+    ///     A defect of the document's interactive form (AcroForm): a field or kid entry that cannot be read, a field
+    ///     listed twice (a cycle or a shared kid), or a value that cannot be decoded. The damaged part is skipped. A
+    ///     limit that cut the reading short (nesting depth, number of fields, widgets, options, or value length) is
+    ///     reported as <see cref="LimitReached"/> instead. Reported in <see cref="PdfForm.Issues"/>.
+    /// </summary>
+    FormDefect = 18,
 }

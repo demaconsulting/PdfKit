@@ -71,6 +71,9 @@ are:
   with clips, and a page that looks like a scan with an invisible text layer. Expected values are the hand-evaluated
   truth tables of the policies and expressions, the clip bounds computed by hand from the rectangles written, and the
   counts of the glyphs written. The tests reside in `PdfKitCoreTests.OptionalContent.cs`.
+- **Forms**: a hand-written two-page application form from the `FormTestFile` helper (written in PDF syntax by the
+  independent `PdfTestFileBuilder`, so each entry is visible in the test), opened with `PdfDocument`. Expected values
+  are the field names, values, export values, and rectangles written. The test resides in `PdfKitCoreTests.Forms.cs`.
 - **Tagged structure**: tagged documents built and saved with the content builder (marked content with MCIDs, artifacts,
   a form XObject with its own MCIDs, and images), their structure tree added as low-level objects with the
   `TestStructureBuilder` test helper, independent of the structure writer so that the reader is verified on its own, and
@@ -918,6 +921,17 @@ Evaluates the layered file's groups for viewing, printing, and an alternate conf
 policies over an on and an off layer, an expression that holds for viewing and not for printing, and a malformed
 expression. Asserts the hand-evaluated truth tables, that the malformed expression is visible and gives one issue of
 the optional content kind, and that nothing else is reported.
+
+### Form: Filled File
+
+**Test**: `PdfKitCore_Form_FilledFile_FieldsValuesAndWidgets`
+
+Opens a hand-written two-page application form with a text field, a checked and an unchecked check box, an editable
+combo box with export and display pairs, a radio group whose states index `/Opt`, a multiple selection list, a push
+button, and a signed signature field, and a file without a form. Asserts the eight fields in tree order, the counts
+(five filled, one signed), the form-level default appearance and signature flags, no issues, the text and maximum
+length, the export values of the check box and of the radio group, the selected export and display values, the pages
+and rectangle of the widgets, the push button caption, the signature, and no form for the plain file.
 
 ### Interpret Optional Content: Flagged and Skipped
 

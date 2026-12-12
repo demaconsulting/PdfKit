@@ -1,0 +1,187 @@
+---
+# PdfForm Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfForm unit of the Document subsystem: the snapshot of a document's interactive form
+#   (AcroForm) with its field tree, inherited attributes, values, options, button states, and widgets, read within
+#   bounds and without failing on damage (PdfForm, PdfFormField, PdfFormWidget, PdfFormChoiceOption,
+#   PdfFormFieldType, and PdfFormFieldFlag)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfForm Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfForm-Fields
+                title: >-
+                  The PdfForm unit shall list every node of the form's field tree depth first in tree order, taking a
+                  kid with a name (/T) or with kids of its own as a child field and any other kid as a widget of its
+                  parent, give each field its parent and children from the walk (not from /Parent), its partial name,
+                  and its full name (the partial names of the field and its ancestors joined with periods), list the
+                  root fields and the terminal fields, and find a field by its full name (the first of equal names) and
+                  a widget by the identifier of its object.
+                justification: |
+                  Consumers address a field by its qualified name and need the whole tree, the roots, and the fields
+                  that hold values; /Parent entries of a damaged file cannot be trusted, so the tree is the one that was
+                  walked.
+                tests:
+                  - PdfForm_EmptyFields_NoFields
+                  - PdfForm_Fields_TreeFlattened_ParentChildrenAndQualifiedNames
+                  - PdfForm_PartialNameMissing_FullNameFromParents
+                  - PdfForm_FindFieldAndFindWidget_Lookup
+
+              - id: PdfKitCore-PdfForm-Types
+                title: >-
+                  The PdfForm unit shall classify each field from its inherited type and flags as a push button
+                  (Btn with the push button flag, which wins), a radio button (Btn with the radio flag), a check box
+                  (any other Btn), a text field (Tx), a combo box (Ch with the combo flag), a list box (any other Ch), a
+                  signature field (Sig), or unknown (a missing or unrecognized type, whose raw type name is kept).
+                justification: |
+                  How a value reads depends on the kind of field; a consumer must not have to decode the type and flags
+                  itself.
+                tests:
+                  - PdfForm_FieldTypes_ButtonsTextChoiceSignature_Classified
+                  - PdfForm_Button_Subtypes_PushCheckRadio
+                  - PdfForm_Choice_ComboVersusList
+                  - PdfForm_UnknownOrMissingType_Unknown
+
+              - id: PdfKitCore-PdfForm-Flags
+                title: >-
+                  The PdfForm unit shall decode the field flags (/Ff) with every bit the standard defines for fields,
+                  text fields, buttons, and choice fields at its position, keep undefined bits, read a negative signed
+                  32-bit value as the unsigned value of the same bits, read a value that does not fit 32 bits as no
+                  flags, and treat the rich text flag and the radios in unison flag as one bit.
+                justification: |
+                  Producers write the high bit as a negative number; losing undefined bits or misreading the sign would
+                  change what the flags say.
+                tests:
+                  - PdfForm_Flags_Decoded_AllDefinedBits
+                  - PdfForm_Flags_RichTextAndRadiosInUnison_SameBit
+
+              - id: PdfKitCore-PdfForm-Inheritance
+                title: >-
+                  The PdfForm unit shall give each field the type, flags, value, default value, default appearance,
+                  quadding, options, and maximum length of the nearest ancestor that has the entry when the field has
+                  none (an entry of the field, even a zero, overriding the inherited one), and the default appearance
+                  and quadding of the form when no ancestor has them, ignoring a quadding that is not 0, 1, or 2.
+                justification: |
+                  The standard makes these attributes inheritable so that a group states them once; a consumer that read
+                  only the field's own dictionary would see fields without type or value.
+                tests:
+                  - PdfForm_Inheritance_FtFfVDvDaQOptMaxLen_FromAncestors
+                  - PdfForm_Inheritance_ChildOverridesParent
+                  - PdfForm_DefaultAppearanceAndQuadding_FallBackToForm
+
+              - id: PdfKitCore-PdfForm-Values
+                title: >-
+                  The PdfForm unit shall read the value of a text field as text from a string (PDFDocEncoding or
+                  UTF-16), a name, or a stream decoded within 1 MiB, keep the resolved raw value, read the default
+                  value, the alternate name (/TU), the mapping name (/TM), and the maximum length (/MaxLen, absent when
+                  negative), and give a field a value (HasValue) when its text is not empty.
+                justification: |
+                  Filled-in text is what extraction and review want from a form, whatever object type the producer used
+                  to store it.
+                tests:
+                  - PdfForm_TextValue_StringStreamAndUtf16_Decoded
+                  - PdfForm_DefaultValue_Read
+                  - PdfForm_TooltipMappingNameMaxLen_Read
+
+              - id: PdfKitCore-PdfForm-ChoiceOptions
+                title: >-
+                  The PdfForm unit shall read the options (/Opt) of choice fields as export value and display text pairs
+                  (a plain string being both), and the value of a choice field as its selected export values — one
+                  string or an array of strings for a multiple selection list, in order — with their display texts,
+                  keeping a selected value that the options do not list (an edited combo box) as it is, and skip and
+                  report an option that is neither a string nor an array.
+                justification: |
+                  A list stores export values while a person sees display texts, and a multiple selection list holds
+                  several values; a consumer needs both forms and every selection.
+                tests:
+                  - PdfForm_ChoiceMultiSelect_ArrayValue_SelectedValuesAndDisplay
+                  - PdfForm_ChoiceOpt_ExportVersusDisplayPairs_Mapped
+                  - PdfForm_ComboEditable_ValueNotInOpt_Kept
+
+              - id: PdfKitCore-PdfForm-ButtonStates
+                title: >-
+                  The PdfForm unit shall give each check box and radio button widget its on-state (the first state of
+                  its normal, then down, appearance dictionary other than Off), its appearance state (/AS), whether it
+                  is checked (its /AS is not Off; without /AS it follows the field value), and its export value (the
+                  state name, or the /Opt entry that a decimal state name indexes), and give the field whether it is
+                  checked (its value is not Off; without a value one of its widgets is checked) and its export value.
+                justification: |
+                  The value of a button is a state name that means little by itself: the on-state differs between
+                  producers, radio groups name their states by index, and many files carry only /AS.
+                tests:
+                  - PdfForm_Checkbox_OnStateFromAppearanceNames_ExportValue
+                  - PdfForm_Checkbox_AsOff_NotChecked
+                  - PdfForm_Checkbox_AsAbsent_FallsBackToFieldValue
+                  - PdfForm_Radio_KidsWithAsAndOpt_ExportValueFromOptIndex
+                  - PdfForm_Radio_NoOpt_StateNameIsExportValue
+
+              - id: PdfKitCore-PdfForm-Widgets
+                title: >-
+                  The PdfForm unit shall give each widget its field, dictionary, and object identifier, its rectangle
+                  (normalized, absent when invalid) and the same rectangle in display space, its flags, its captions
+                  (/MK /CA, /RC, /AC), and the index of its page — from /P, else from the page whose annotations list
+                  the widget, else absent — treat a field that is also a widget annotation as having one widget that is
+                  the field dictionary, and give the widget's annotation from the page's annotation list.
+                justification: |
+                  A value is useful in context: where on which page a field is shown, and how it is flagged, lets a
+                  consumer place the field's text in the page and link it to the page's annotations.
+                tests:
+                  - PdfForm_Widgets_PageIndexRectangleFlagsAndCaptions_Read
+                  - PdfForm_Widget_PageFromAnnotsScan_WhenNoP
+                  - PdfForm_Widget_MergedFieldAndWidget_OneWidget
+                  - PdfForm_Widget_GetAnnotation_ReturnsPageAnnotation
+
+              - id: PdfKitCore-PdfForm-FormEntries
+                title: >-
+                  The PdfForm unit shall give the form's own entries — need appearances (/NeedAppearances), default
+                  appearance (/DA), quadding (/Q), default resources (/DR), and signature flags (/SigFlags) — with their
+                  defaults when absent, and count the terminal fields that have a value (push buttons and signature
+                  fields excluded) and the terminal signature fields that hold a signature dictionary.
+                justification: |
+                  Whether stored appearances are stale (/NeedAppearances) and which defaults apply decide how a
+                  consumer treats field values; the counts give a quick summary of how filled a form is.
+                tests:
+                  - PdfForm_NeedAppearancesDaDrSigFlags_Read
+                  - PdfForm_FilledFieldCount_ExcludesButtonsAndSignatures
+
+              - id: PdfKitCore-PdfForm-Bounds
+                title: >-
+                  The PdfForm unit shall walk the field tree iteratively and enter each node dictionary once, so that a
+                  cycle, a self-referencing field, a repeated root, and a kid shared by two parents end at the second
+                  visit, and shall bound the work: a depth of 64 fields, 10,000 fields, 1,000 widgets per field, 200,000
+                  entries examined, 10,000 options or selected values, 1 MiB of text per value, and 1,024 characters per
+                  partial name (4,096 per full name), without queuing or copying a whole kids array.
+                justification: |
+                  The form is read from every document that has one, including hostile ones; no input may make the read
+                  loop or consume memory or time without a fixed bound.
+                tests:
+                  - PdfForm_KidsCycle_VisitedOnceAndReported
+                  - PdfForm_SelfParentAndSharedKids_NoLoop
+                  - PdfForm_DepthBeyondLimit_TruncatedWithLimitIssue
+                  - PdfForm_FieldCountBeyondLimit_TruncatedWithLimitIssue
+                  - PdfForm_HugeKidsArray_NotQueuedWhole
+                  - PdfForm_HugeOptAndValue_BoundedAndReported
+
+              - id: PdfKitCore-PdfForm-Issues
+                title: >-
+                  The PdfForm unit shall never throw for malformed data and shall report each defect it tolerates — a
+                  missing or non-array /Fields, an entry that is not a dictionary or cannot be loaded, a node listed
+                  twice, a /Kids or /Opt entry that is not an array, an option or value of the wrong type, a value
+                  stream that cannot be decoded — as an issue of kind FormDefect, and each limit it reaches as an issue
+                  of kind LimitReached that names the limit (FormFieldDepth, FormFields, FormEntries, FormWidgets,
+                  FormOptions, FormValueLength, FormNameLength, or FormAnnotationScan) with the form marked truncated,
+                  reporting each distinct message once, keeping at most 100 defects, and always keeping the limit
+                  issues.
+                justification: |
+                  A damaged form must still give the consumer what can be read, and the consumer must be able to tell
+                  what was skipped or cut without the read failing.
+                tests:
+                  - PdfForm_MalformedEntries_WrongTypesDanglingRefs_SkippedAndReported
+                  - PdfForm_FieldsNotArray_NoFieldsAndIssue
+                  - PdfForm_DepthBeyondLimit_TruncatedWithLimitIssue
+                  - PdfForm_HugeKidsArray_NotQueuedWhole

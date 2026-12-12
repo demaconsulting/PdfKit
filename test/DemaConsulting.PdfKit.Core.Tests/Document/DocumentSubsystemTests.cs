@@ -1519,4 +1519,60 @@ public class DocumentSubsystemTests
         Assert.False(annotation.IsOptionalContentVisible());
         Assert.True(annotation.IsOptionalContentVisible(print));
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem reads the interactive form of a filled document: the field tree with its
+    ///     inherited type, the text, check box, radio, and multiple-selection values, and the widgets with their pages,
+    ///     together with the page annotations they are.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_Form_FilledDocument_Read()
+    {
+        // Arrange: a person group with a text field and a check box on page 1, a radio group and a multiple-selection
+        // list on page 2, and a signed signature field
+        const string rect = "/Rect [100 700 200 720]";
+        using var document = FormTestFile.Open(
+            "<< /Fields [10 0 R 14 0 R 17 0 R 18 0 R] /NeedAppearances true /DA (/Helv 0 Tf 0 g) >>",
+            [
+                "<< /T (person) /FT /Tx /Kids [11 0 R 12 0 R] >>",
+                $"<< /T (name) /Parent 10 0 R /V (Ann) /Subtype /Widget {rect} /P 3 0 R >>",
+                $"<< /T (agree) /Parent 10 0 R /FT /Btn /V /Yes /AS /Yes /AP << /N << /Yes 99 0 R /Off 99 0 R >> >> /Subtype /Widget {rect} /P 3 0 R >>",
+                "<< >>",
+                "<< /T (size) /FT /Btn /Ff 32768 /Opt [(S) (L)] /V /1 /Kids [15 0 R 16 0 R] >>",
+                "<< /Parent 14 0 R /Subtype /Widget /Rect [0 0 10 10] /AS /Off /AP << /N << /0 99 0 R /Off 99 0 R >> >> >>",
+                "<< /Parent 14 0 R /Subtype /Widget /Rect [20 0 30 10] /AS /1 /AP << /N << /1 99 0 R /Off 99 0 R >> >> >>",
+                "<< /T (tags) /FT /Ch /Ff 2097152 /Opt [[(a) (Alpha)] [(b) (Beta)]] /V [(a) (b)] >>",
+                "<< /T (signature) /FT /Sig /V << /Type /Sig >> >>",
+            ],
+            ["11 0 R 12 0 R", "15 0 R 16 0 R"]);
+
+        // Act: read the form
+        var form = document.Form!;
+        var name = form.FindField("person.name")!;
+        var agree = form.FindField("person.agree")!;
+        var size = form.FindField("size")!;
+        var tags = form.FindField("tags")!;
+
+        // Assert: the tree and the form-level entries
+        Assert.Equal(
+            ["person", "person.name", "person.agree", "size", "tags", "signature"],
+            form.Fields.Select(field => field.FullName).ToArray());
+        Assert.True(form.NeedAppearances);
+        Assert.Equal("/Helv 0 Tf 0 g", name.DefaultAppearance);
+        Assert.Equal((4, 1), (form.FilledFieldCount, form.SignedFieldCount));
+
+        // Assert: the values of each field type
+        Assert.Equal((PdfFormFieldType.Text, "Ann"), (name.FieldType, name.Value));
+        Assert.Equal((PdfFormFieldType.CheckBox, "Yes"), (agree.FieldType, agree.ExportValue));
+        Assert.Equal((PdfFormFieldType.RadioButton, "L"), (size.FieldType, size.ExportValue));
+        Assert.Equal(["a", "b"], tags.SelectedValues);
+        Assert.Equal(["Alpha", "Beta"], tags.SelectedDisplayValues);
+
+        // Assert: the widgets know their pages and are the page's annotations
+        Assert.Equal(0, name.Widgets[0].PageIndex);
+        Assert.Equal([1, 1], size.Widgets.Select(widget => widget.PageIndex).ToArray());
+        Assert.Equal(new PdfDisplayRectangle(100, 72, 100, 20), name.Widgets[0].DisplayRectangle);
+        Assert.Equal(0, name.Widgets[0].GetAnnotation()!.Index);
+        Assert.Empty(form.Issues);
+    }
 }

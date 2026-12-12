@@ -526,3 +526,18 @@ sections:
                 tests:
                   - PdfOptionalContent_Document_NoProperties_IsNull
                   - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose
+
+              - id: PdfKitCore-PdfDocument-Form
+                title: >-
+                  The PdfDocument unit shall give the interactive form of the document, read from the catalog's
+                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), or null
+                  when the catalog has none or its entry is not a dictionary, and throw the disposed-object exception
+                  once the document is disposed.
+                justification: |
+                  Consumers find the fields of a document through the document; reading the form once keeps documents
+                  without a form free of cost.
+                tests:
+                  - PdfDocument_Form_Lazy_NullWithoutAcroForm
+                  - PdfForm_NoAcroForm_FormIsNull
+                  - PdfForm_Cached_SameInstanceOnSecondAccess
+                  - PdfForm_DisposedDocument_ThrowsObjectDisposedException

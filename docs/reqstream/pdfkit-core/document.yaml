@@ -776,3 +776,31 @@ sections:
               - PdfKitCore-PdfAnnotation-OptionalContent
             tests:
               - DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated
+
+          - id: PdfKitCore-Document-Form
+            title: >-
+              The Document subsystem shall read the interactive form (AcroForm) of a document from the catalog on first
+              use and cache it: the field tree with names, types, flags, and the attributes the fields inherit, the
+              values of text, choice (with export and display values and multiple selection), and button fields (with
+              on-states and export values), the widgets with their pages and rectangles, and the form's own entries,
+              bounded in depth, count, and size and safe against cycles, and report each defect it tolerates as an issue
+              without failing.
+            justification: |
+              A form is a graph of dictionaries that a damaged or hostile file can make cyclic, huge, or inconsistent;
+              reading it once, within bounds, and describing what was skipped lets every consumer share one view of the
+              fields and their values.
+            children:
+              - PdfKitCore-PdfForm-Fields
+              - PdfKitCore-PdfForm-Types
+              - PdfKitCore-PdfForm-Flags
+              - PdfKitCore-PdfForm-Inheritance
+              - PdfKitCore-PdfForm-Values
+              - PdfKitCore-PdfForm-ChoiceOptions
+              - PdfKitCore-PdfForm-ButtonStates
+              - PdfKitCore-PdfForm-Widgets
+              - PdfKitCore-PdfForm-FormEntries
+              - PdfKitCore-PdfForm-Bounds
+              - PdfKitCore-PdfForm-Issues
+              - PdfKitCore-PdfDocument-Form
+            tests:
+              - DocumentSubsystem_Form_FilledDocument_Read

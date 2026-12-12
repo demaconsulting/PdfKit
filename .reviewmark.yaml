@@ -76,6 +76,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs"  # content reading system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs"  # metadata and annotation system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.OptionalContent.cs"  # optional content system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Forms.cs"      # form system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
@@ -559,6 +560,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Structure.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Issues.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.OptionalContent.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -766,6 +768,27 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentEvent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOptionalContentBaseState.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOptionalContentTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfForm Review (one per unit)
+  - id: PdfKitCore-Document-PdfForm
+    title: Review that PdfKitCore Document PdfForm Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-form.yaml"                   # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-form.md"                        # unit design
+      - "docs/verification/pdfkit-core/document/pdf-form.md"                  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfForm.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfForm.Reader.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormField.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormWidget.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormChoiceOption.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldType.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFormFieldFlag.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfFormTests.cs"      # unit tests
 
   # PdfKitCore-Document-PdfAction Review (one per unit)
   - id: PdfKitCore-Document-PdfAction

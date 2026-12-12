@@ -261,6 +261,10 @@ first access reads the catalog with `PdfOptionalContent.Read` (a `PdfException` 
 optional content) and caches the result, null included; `Dispose` clears it. The snapshot does not follow later edits of
 the catalog. The interpreter and the extractors reach it through the page's resolver, which is the document.
 
+**Form** (property, in `PdfDocument.Form.cs`): throws `ObjectDisposedException` when disposed; on first access reads the
+catalog with `PdfForm.Read` (a `PdfException` while loading the catalog reads as no form) and caches the result, null
+included. The snapshot does not follow later edits of the catalog.
+
 #### Error Handling
 
 - `ArgumentNullException` and `ArgumentException` for a null stream, path, or array, an empty path, or an unreadable

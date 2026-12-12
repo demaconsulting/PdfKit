@@ -22,6 +22,7 @@ input-files:
   - docs/design/pdfkit-core/document/object-importer.md
   - docs/design/pdfkit-core/document/pdf-annotation.md
   - docs/design/pdfkit-core/document/pdf-optional-content.md
+  - docs/design/pdfkit-core/document/pdf-form.md
   - docs/design/pdfkit-core/document/pdf-action.md
   - docs/design/pdfkit-core/document/name-tree-reader.md
   - docs/design/pdfkit-core/document/number-tree-reader.md

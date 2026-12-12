@@ -862,6 +862,7 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `IssueLimitReached` | `MaxIssues` was spent; later issues are not reported |
 | `UnmappedGlyphs` | Glyphs of one font have no Unicode text; `Count` says how many |
 | `StructureDefect` | A defect of the tagged structure (see *Linking Structure to Content*) |
+| `FormDefect` | A defect of the interactive form, reported in `PdfForm.Issues` (see *Reading Forms*) |
 | `Other` | Anything not covered above |
 
 `PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
@@ -1593,6 +1594,78 @@ Reading never throws for malformed annotations: an `/Annots` entry that is not a
 skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `PdfAnnotationIssue` with its `Index` and
 a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
+
+## Reading Forms
+
+A form (AcroForm) lets a person fill in a document. `PdfDocument.Form` is a snapshot of the catalog's `/AcroForm`, or
+`null` when the document has no form. The fields form a tree; `Fields` lists every node depth first, `RootFields` the
+top-level ones, and `TerminalFields` the fields that hold values. Each field has its `FullName` (the partial names
+joined with periods), its `FieldType`, and its `Value` as text:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("application.pdf");
+if (document.Form is { } form)
+{
+    foreach (var field in form.TerminalFields)
+    {
+        var page = field.Widgets.FirstOrDefault()?.PageIndex + 1;
+        Console.WriteLine($"{field.FullName} ({field.FieldType}, page {page}): {field.Value ?? "-"}");
+    }
+
+    Console.WriteLine($"{form.FilledFieldCount} filled, {form.SignedFieldCount} signed");
+}
+
+// name (Text, page 1): Ann Lee
+// newsletter (CheckBox, page 1): Yes
+// plan (RadioButton, page 2): Pro
+// interests (ListBox, page 2): Art
+// signature (Signature, page 2): -
+```
+
+`FindField("person.name")` finds a field by its full name (the first when a damaged form repeats a name) and
+`FindWidget(objectId)` a widget by its object.
+
+**Inherited attributes.** The type (`/FT`), flags (`/Ff`), value, default value, default appearance, quadding, options,
+and maximum length are inherited down the tree, and the properties give the effective values: a field in a group of text
+fields is a `Text` field. `DefaultAppearance` and `Quadding` fall back to the form's. `Flags` is a `PdfFormFieldFlag`
+(`ReadOnly`, `Required`, `Multiline`, `Password`, `Combo`, `Edit`, `MultiSelect`, and the others of the standard).
+
+**Text.** `Value` is the text of a text field, decoded from a string, a UTF-16 string, or a rich text stream.
+`DefaultValue`, `AlternateName` (the tooltip), `MappingName`, and `MaxLength` are read too. `RawValue` is the value as
+stored.
+
+**Choices.** A list box or combo box has `Options`, pairs of an `ExportValue` and a `DisplayValue` (a plain string is
+both). `SelectedValues` holds the selected export values, one for a combo box and several for a list that allows
+multiple selection (`PdfFormFieldFlag.MultiSelect`), and `SelectedDisplayValues` the texts a person sees; a value that
+the options do not list (an edited combo box) is kept as it is. `Value` is the first selected export value.
+
+**Check boxes and radio buttons.** A button's value is the name of a state, which means little by itself, so PdfKit
+resolves it: `IsChecked` tells whether the button is on and `ExportValue` gives its value (the name of the on-state, or,
+for a group whose states are numbers, the entry of `/Opt` that the number indexes), and `Value` is the export value of a
+checked button. Each widget has its own `AppearanceState` (`/AS`), `OnState`, `IsChecked`, and `ExportValue`; a radio
+group is one field whose widgets are the buttons. Push buttons and signature fields have no value (`HasValue` is false
+for an unsigned signature field).
+
+**Widgets.** `field.Widgets` are the annotations that show a field. A widget has its `PageIndex`, `Rectangle` in page
+space, `DisplayRectangle` in display space (as for letters), `Flags` (`PdfAnnotationFlag`), the captions of its
+appearance characteristics (`NormalCaption`, `RolloverCaption`, `AlternateCaption`), and `GetAnnotation()`, which gives
+the `PdfAnnotation` of the page. The page comes from the widget's `/P` entry or, when it has none, from the page that
+lists the widget.
+
+**Form entries.** `NeedAppearances` says that the stored appearances may not show the current values (a viewer should
+regenerate them), `DefaultResources` is `/DR`, and `SignatureFlags` is `/SigFlags`.
+
+**Damaged and hostile forms.** Reading never throws for malformed data. The tree is walked iteratively and each node is
+entered once, so a cycle or a kid listed under two parents ends at the second visit, and the depth (64 levels), the
+number of fields (10,000), the widgets of a field (1,000), the number of entries examined (200,000), the options of a
+list (10,000), and the length of a value (1 MiB) are bounded. Each defect is an issue of kind `FormDefect` in
+`form.Issues`, each limit an issue of kind `LimitReached` whose `LimitName` says which one (`FormFieldDepth`,
+`FormFields`, `FormEntries`, `FormWidgets`, `FormOptions`, `FormValueLength`, `FormNameLength`, or
+`FormAnnotationScan`), and `IsTruncated` is then set. XFA data and the selection indexes (`/I`) are not read, and the
+appearances of widgets are not interpreted. The form is a snapshot, read when first requested: read `document.Form`
+again from a reopened document after changing the catalog.
 
 ## Reading Tagged Structure
 
@@ -4392,7 +4465,7 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`, and
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`. `PdfLetter` and `PdfPageImage` have
 `PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`.
-`PdfExtractionIssueKind` has the added members `HiddenText` and `OptionalContent`.
+`PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, and `FormDefect`.
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
 Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
@@ -4448,6 +4521,25 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 - `public sealed class PdfPopupAnnotation : PdfAnnotation`: `ParentId`, `Parent`, and `IsOpen`.
 
 `public sealed record PdfAnnotationIssue(int Index, PdfObjectId? ObjectId, string Message)`: a skipped `/Annots` entry.
+
+### PdfForm, PdfFormField, and PdfFormWidget
+
+`PdfDocument.Form` is the `PdfForm?` of the document (null without `/AcroForm`).
+
+`public sealed class PdfForm`: `Dictionary`, `Fields`, `RootFields`, `TerminalFields`, `NeedAppearances`,
+`DefaultAppearance`, `Quadding`, `DefaultResources`, `SignatureFlags`, `FilledFieldCount`, `SignedFieldCount`,
+`IsTruncated`, `Issues`, `PdfFormField? FindField(string fullName)`, and `PdfFormWidget? FindWidget(PdfObjectId)`.
+
+`public sealed class PdfFormField`: `FullName`, `PartialName`, `FieldType` (`PdfFormFieldType`: `Unknown`, `PushButton`,
+`CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`), `RawFieldType`, `Flags` (`PdfFormFieldFlag`),
+`Parent`, `Children`, `IsTerminal`, `ObjectId`, `Dictionary`, `RawValue`, `Value`, `SelectedValues`,
+`SelectedDisplayValues`, `Options` (`PdfFormChoiceOption(ExportValue, DisplayValue)`), `HasValue`, `IsChecked`,
+`ExportValue`, `RawDefaultValue`, `DefaultValue`, `AlternateName`, `MappingName`, `MaxLength`, `DefaultAppearance`,
+`Quadding`, and `Widgets`.
+
+`public sealed class PdfFormWidget`: `Field`, `Dictionary`, `ObjectId`, `Rectangle` (null when invalid), `Flags`,
+`AppearanceState`, `OnState`, `IsChecked`, `ExportValue`, `NormalCaption`, `RolloverCaption`, `AlternateCaption`,
+`PageIndex`, `DisplayRectangle`, and `GetAnnotation()`.
 
 ### PdfAction and PdfDestination
 

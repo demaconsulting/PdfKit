@@ -72,6 +72,7 @@ here.
     - **PdfAnnotation (Unit)** — typed, read-only annotations of a page: links, text markup, popups, and others
     - **PdfOptionalContent (Unit)** — optional content (layers) of a document: groups, configurations, and the
       evaluation of whether content in a layer is visible
+    - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
@@ -332,6 +333,9 @@ src/
 │   │                               PdfOptionalContentContext.cs, PdfOptionalContentOrderItem.cs,
 │   │                               PdfOptionalContentAutoState.cs, PdfOptionalContentEvent.cs,
 │   │                               PdfOptionalContentBaseState.cs, PdfDocument.OptionalContent.cs,
+│   │                               PdfForm.cs, PdfForm.Reader.cs, PdfFormField.cs, PdfFormWidget.cs,
+│   │                               PdfFormChoiceOption.cs, PdfFormFieldType.cs, PdfFormFieldFlag.cs,
+│   │                               PdfDocument.Form.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
 │   │                               NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,

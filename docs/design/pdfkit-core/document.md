@@ -11,13 +11,14 @@ records the objects the caller adds and replaces, finds the loaded objects the c
 imports pages from other documents, saves the document in full or as an incremental update, reads and writes the XMP
 metadata, lists each page's annotations with their links resolved in the document, adds link annotations to pages,
 reads the optional content (layers) of the document and evaluates whether content in a layer is visible,
+reads the interactive form (fields, values, and widgets) of the document,
 and completes the structure of a tagged document whenever it is saved. Everything else in the
 library serves it: the `Parsing` subsystem reads the cross-reference data and the objects, the `Filters` subsystem
 decodes and encodes streams, the `Security` subsystem decrypts encrypted documents, the `Writing` subsystem writes the
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains seventeen units:
+consumer needs a single `using` directive for the common types. It contains eighteen units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -54,6 +55,10 @@ consumer needs a single `using` directive for the common types. It contains seve
   whether content that names a group, a membership dictionary, or a visibility expression is visible. The document
   (`PdfDocument.OptionalContent`) and annotations (`PdfAnnotation.IsOptionalContentVisible`) give it to consumers; the
   interpreter and the extractors use it to find hidden content.
+- **PdfForm** — the interactive form (AcroForm) of a document (`PdfForm`, `PdfFormField`, `PdfFormWidget`,
+  `PdfFormChoiceOption`, `PdfFormFieldType`, `PdfFormFieldFlag`): the field tree with inherited attributes, the values
+  of text, choice, and button fields, and the widgets with their pages. The document (`PdfDocument.Form`) gives it to
+  consumers.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, and the tolerant resolution
@@ -202,6 +207,23 @@ the document reports.
   automatic states). `PdfOptionalContentContext.Default` is viewing and `ForPrint` is printing.
 - *Constraints*: Never throw for malformed data; damaged, unknown, and over-bound optional content is visible and
   reported in `Issues`; `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
+
+**PdfForm and its companions**: the interactive form (AcroForm) of a document.
+
+- *Type*: The sealed public classes `PdfForm` (created only by `PdfDocument.Form`), `PdfFormField`, and
+  `PdfFormWidget`, the record struct `PdfFormChoiceOption`, and the enumerations `PdfFormFieldType` and
+  `PdfFormFieldFlag`.
+- *Role*: Provider, consumed by applications.
+- *Contract*: A snapshot of `/AcroForm` read on first access: every field node depth first with its walked parent,
+  children, and full name, its type and flags, the attributes it inherits (`/FT`, `/Ff`, `/V`, `/DV`, `/DA`, `/Q`,
+  `/Opt`, `/MaxLen`), its value as text, its selected export and display values and options (choice fields, including
+  multiple selection), its checked state and export value (check boxes and radio buttons, with `/Opt` indexes), and
+  its widgets with page index, rectangle, display rectangle, flags, captions, on-state, and annotation; the form's
+  `/NeedAppearances`, `/DA`, `/Q`, `/DR`, and `/SigFlags`; `FindField` by full name and `FindWidget` by object.
+- *Constraints*: Never throw for malformed data; the walk is iterative and visits each node once, bounded in depth
+  (64), fields (10,000), widgets per field (1,000), entries (200,000), options (10,000), and value length (1 MiB);
+  defects are `FormDefect` issues and limits `LimitReached` issues in `Issues`, with `IsTruncated`;
+  `ObjectDisposedException` once the document is disposed; additive to `0.1.0-beta.1`.
 
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
@@ -363,7 +385,12 @@ Metadata and annotations work as follows:
    `PdfOptionalContent` snapshot (null when the catalog has no such dictionary). The interpreter and the extractors take
    it from the document their run's resolver is; an annotation takes it from its owning document. The rules and the
    bounds are in the design of `PdfOptionalContent`.
-6. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
+6. **Interactive form.** `PdfDocument.Form` reads the catalog's `/AcroForm` once, on first access, into a `PdfForm`
+   snapshot (null when the catalog has no such dictionary): an iterative walk of the field tree that enters each
+   dictionary once, passes the inheritable attributes down, decodes the values by field type, and gives each terminal
+   field its widgets; the page of a widget is resolved on first use. The signing library keeps its own reader of
+   signature fields. The rules and the bounds are in the design of `PdfForm`.
+7. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an
    incremental save, after the refusals and before the changes are collected). The completion writes the parent tree

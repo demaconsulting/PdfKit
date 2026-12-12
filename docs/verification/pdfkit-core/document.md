@@ -336,3 +336,11 @@ issues; the groups' default states are on, off, and on; printing turns the secon
 dictionary (`AllOn` over the first two groups) and an expression (`And` of the first group and `Not` of the second) are
 evaluated for viewing and printing with the hand-computed results; the annotation is hidden when viewing and visible
 when printing. This scenario is tested by `DocumentSubsystem_OptionalContent_LayeredDocument_ReadAndEvaluated`.
+
+**DocumentSubsystem_Form_FilledDocument_Read**: a two-page document with a person group (a text field and a check box
+that inherit the group's type), a radio group whose states index `/Opt`, a multiple selection list, and a signed
+signature field, with a form-level default appearance and `/NeedAppearances`, reads the six fields in tree order, the
+inherited default appearance, the counts (four filled, one signed), the text, the check box and radio export values, and
+the selected export and display values; the widgets know their pages (from `/P` and from the annotation scan), the
+display rectangle of the text field's widget is the hand-computed one, and the widget gives the page's annotation. This
+scenario is tested by `DocumentSubsystem_Form_FilledDocument_Read`.

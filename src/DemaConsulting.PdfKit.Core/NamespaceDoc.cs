@@ -51,6 +51,14 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>Forms</b>: <see cref="PdfDocument.Form"/> gives the interactive form of a document
+///                 (<see cref="PdfForm"/>): its <see cref="PdfFormField"/> tree with the inherited types, flags, and
+///                 values, the export values of check boxes and radio buttons, the selections of lists, and the
+///                 <see cref="PdfFormWidget"/> that shows each field on a page.
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
 ///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
 ///                 <see cref="PdfDestination"/>.

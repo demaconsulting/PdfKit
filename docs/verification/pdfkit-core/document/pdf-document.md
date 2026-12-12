@@ -449,3 +449,10 @@ document is null without `/OCProperties` or when the entry is not a dictionary, 
 and throws `ObjectDisposedException` after disposal. These scenarios are tested by
 `PdfOptionalContent_Document_NoProperties_IsNull` and
 `PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.
+
+**PdfDocument_Form_Lazy_NullWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNull**,
+**PdfForm_Cached_SameInstanceOnSecondAccess**, and **PdfForm_DisposedDocument_ThrowsObjectDisposedException** (boundary,
+error path): the form of a document is null without `/AcroForm` or when the entry is not a dictionary, is read on first
+access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`
+after disposal. These scenarios are tested by the tests of the same names, which belong to the *PdfDocument* and
+*PdfForm* units.
