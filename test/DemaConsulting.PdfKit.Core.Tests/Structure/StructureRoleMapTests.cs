@@ -99,7 +99,7 @@ public class StructureRoleMapTests
             ["Chapter"] = new PdfArray([new PdfName("Aside"), pdf2Dictionary]),
             ["Para"] = new PdfName("P"),
         };
-        var custom = new PdfStructureNamespace(new PdfDictionary(), "urn:custom", customMap);
+        var custom = new PdfStructureNamespace([], "urn:custom", customMap);
         var map = new StructureRoleMap(null, value => ReferenceEquals(value, pdf2Dictionary) ? pdf2 : null, resolver);
 
         // Act: resolve the custom types and a PDF 2.0 type

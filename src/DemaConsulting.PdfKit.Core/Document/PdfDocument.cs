@@ -344,7 +344,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
                 var existing = Resolve(entry) as PdfDictionary;
                 _info = existing switch
                 {
-                    null => new PdfDocumentInfo(new PdfDictionary(), this, AttachInformation, ThrowIfDisposed),
+                    null => new PdfDocumentInfo([], this, AttachInformation, ThrowIfDisposed),
                     _ when entry is PdfDictionary => new PdfDocumentInfo(existing, this, AttachInformation, ThrowIfDisposed),
                     _ => new PdfDocumentInfo(existing, this, ensureOpen: ThrowIfDisposed),
                 };

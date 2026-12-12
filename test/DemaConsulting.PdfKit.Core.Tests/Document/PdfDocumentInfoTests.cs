@@ -125,7 +125,7 @@ public class PdfDocumentInfoTests
     {
         // Act / Assert: both arguments are required
         Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo(null!, new TestObjectResolver()));
-        Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo(new PdfDictionary(), null!));
+        Assert.Throws<ArgumentNullException>(() => new PdfDocumentInfo([], null!));
     }
 
     /// <summary>
@@ -218,7 +218,7 @@ public class PdfDocumentInfoTests
     {
         // Arrange: a detached dictionary with an attach action that counts its calls
         var attached = new List<PdfDictionary>();
-        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
         _ = info.Title;
 
         // Act: change two properties
@@ -265,7 +265,7 @@ public class PdfDocumentInfoTests
     {
         // Arrange: a detached dictionary with an attach action that records its calls
         var attached = new List<PdfDictionary>();
-        var info = new PdfDocumentInfo(new PdfDictionary(), new TestObjectResolver(), attached.Add);
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
 
         // Act: read, make changes that change nothing, then set two custom entries directly
         _ = info.Dictionary.Get("Custom");

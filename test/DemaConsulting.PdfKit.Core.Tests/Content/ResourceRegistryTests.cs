@@ -114,11 +114,11 @@ public class ResourceRegistryTests
     public void ResourceRegistry_InvalidArguments_Throw()
     {
         // Arrange: a registry
-        var registry = new ResourceRegistry(new PdfDictionary(), new TestObjectResolver());
+        var registry = new ResourceRegistry([], new TestObjectResolver());
 
         // Act / Assert: null and empty arguments
         Assert.Throws<ArgumentNullException>(() => new ResourceRegistry(null!, new TestObjectResolver()));
-        Assert.Throws<ArgumentNullException>(() => new ResourceRegistry(new PdfDictionary(), null!));
+        Assert.Throws<ArgumentNullException>(() => new ResourceRegistry([], null!));
         Assert.Throws<ArgumentNullException>(() => registry.GetName(null!, "F", new PdfReference(1, 0)));
         Assert.Throws<ArgumentException>(() => registry.GetName(ResourceRegistry.FontCategory, string.Empty, new PdfReference(1, 0)));
         Assert.Throws<ArgumentNullException>(() => registry.GetName(ResourceRegistry.FontCategory, "F", null!));

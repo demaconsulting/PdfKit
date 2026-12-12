@@ -1888,7 +1888,7 @@ public class PdfDocumentTests
         // Assert: the index follows the edit; an unknown dictionary is not a page
         Assert.Equal(2, before);
         Assert.Equal(0, after);
-        Assert.Null(document.FindPageIndex(new PdfDictionary()));
+        Assert.Null(document.FindPageIndex([]));
     }
 
     /// <summary>

@@ -242,6 +242,6 @@ public class SignatureFieldReaderTests
         Assert.Equal(reference.Id, named);
         Assert.Equal(declared, strict);
         Assert.Equal(declared ?? PdfCertificationLevel.FormFilling, lenient);
-        Assert.Null(SignatureFieldReader.GetDeclaredCertificationLevel(document, new PdfDictionary()));
+        Assert.Null(SignatureFieldReader.GetDeclaredCertificationLevel(document, []));
     }
 }

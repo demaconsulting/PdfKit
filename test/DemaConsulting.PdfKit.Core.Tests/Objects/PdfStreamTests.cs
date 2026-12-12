@@ -34,7 +34,7 @@ public class PdfStreamTests
     public void PdfStream_Constructor_EmptyData_Allowed()
     {
         // Arrange / Act: create a stream with no data
-        var stream = new PdfStream(new PdfDictionary(), ReadOnlyMemory<byte>.Empty);
+        var stream = new PdfStream([], ReadOnlyMemory<byte>.Empty);
 
         // Assert: the data is empty
         Assert.True(stream.EncodedData.IsEmpty);
@@ -64,7 +64,7 @@ public class PdfStreamTests
     public void PdfStream_Dictionary_Modified_VisibleThroughStream()
     {
         // Arrange: a stream with an empty dictionary
-        var stream = new PdfStream(new PdfDictionary(), ReadOnlyMemory<byte>.Empty);
+        var stream = new PdfStream([], ReadOnlyMemory<byte>.Empty);
 
         // Act: add an entry to the dictionary
         stream.Dictionary.Add(PdfName.Type, PdfName.XRef);
@@ -110,7 +110,7 @@ public class PdfStreamTests
     public void PdfStream_Decode_NoFilter_ReturnsEncodedData()
     {
         // Arrange: a stream with no filter
-        var stream = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3 });
+        var stream = new PdfStream([], new byte[] { 1, 2, 3 });
 
         // Act: decode it
         var result = stream.Decode();
@@ -127,7 +127,7 @@ public class PdfStreamTests
     public void PdfStream_DecodeToArray_UnfilteredOrCryptOnlyDataOverLimit_ThrowsPdfFormatException()
     {
         // Arrange: a stream without filters and one with only a Crypt filter, each larger than a 4-byte limit
-        var plain = new PdfStream(new PdfDictionary(), new byte[] { 1, 2, 3, 4, 5 });
+        var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
         var crypt = new PdfStream(new PdfDictionary { { PdfName.Filter, new PdfName("Crypt") } }, new byte[] { 1, 2, 3, 4, 5 });
 
         // Act and assert: both are refused at the limit, and accepted when they fit

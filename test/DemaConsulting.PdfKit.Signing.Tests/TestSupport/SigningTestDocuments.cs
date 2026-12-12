@@ -64,53 +64,51 @@ internal static class SigningTestDocuments
     {
         using var document = PdfDocument.Create();
         document.AddPage(PageSize);
-        using (var reopened = PdfDocument.Open(document.ToArray()))
+        using var reopened = PdfDocument.Open(document.ToArray());
+        // Build the form on the reopened file, so the page is an indirect object with an identity
+        var target = reopened.Pages[0];
+        var pageReference = new PdfReference(target.ObjectId!.Value);
+        var comment = reopened.AddObject(new PdfDictionary
         {
-            // Build the form on the reopened file, so the page is an indirect object with an identity
-            var target = reopened.Pages[0];
-            var pageReference = new PdfReference(target.ObjectId!.Value);
-            var comment = reopened.AddObject(new PdfDictionary
-            {
-                [PdfName.Type] = new PdfName("Annot"),
-                [PdfName.Subtype] = new PdfName("Widget"),
-                ["FT"] = new PdfName("Tx"),
-                ["T"] = PdfString.FromText("Comment"),
-                ["V"] = PdfString.FromText("draft"),
-                ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(600), new PdfInteger(300), new PdfInteger(620)]),
-                [PdfName.P] = pageReference,
-                ["F"] = new PdfInteger(4),
-            });
-            var approval = new PdfDictionary
-            {
-                [PdfName.Type] = new PdfName("Annot"),
-                [PdfName.Subtype] = new PdfName("Widget"),
-                ["FT"] = new PdfName("Sig"),
-                ["T"] = PdfString.FromText("Approval"),
-                ["Rect"] = new PdfArray([
-                    new PdfInteger((long)ApprovalRectangle.Left), new PdfInteger((long)ApprovalRectangle.Bottom),
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Widget"),
+            ["FT"] = new PdfName("Tx"),
+            ["T"] = PdfString.FromText("Comment"),
+            ["V"] = PdfString.FromText("draft"),
+            ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(600), new PdfInteger(300), new PdfInteger(620)]),
+            [PdfName.P] = pageReference,
+            ["F"] = new PdfInteger(4),
+        });
+        var approval = new PdfDictionary
+        {
+            [PdfName.Type] = new PdfName("Annot"),
+            [PdfName.Subtype] = new PdfName("Widget"),
+            ["FT"] = new PdfName("Sig"),
+            ["T"] = PdfString.FromText("Approval"),
+            ["Rect"] = new PdfArray([
+                new PdfInteger((long)ApprovalRectangle.Left), new PdfInteger((long)ApprovalRectangle.Bottom),
                     new PdfInteger((long)ApprovalRectangle.Right), new PdfInteger((long)ApprovalRectangle.Top),
                 ]),
-                [PdfName.P] = pageReference,
-                ["F"] = new PdfInteger(132),
+            [PdfName.P] = pageReference,
+            ["F"] = new PdfInteger(132),
+        };
+        if (approvalLock is not null)
+        {
+            approval["Lock"] = new PdfDictionary
+            {
+                [PdfName.Type] = new PdfName("SigFieldLock"),
+                ["Action"] = new PdfName("Include"),
+                ["Fields"] = new PdfArray(approvalLock.Fields.Select(name => (PdfObject)PdfString.FromText(name))),
             };
-            if (approvalLock is not null)
-            {
-                approval["Lock"] = new PdfDictionary
-                {
-                    [PdfName.Type] = new PdfName("SigFieldLock"),
-                    ["Action"] = new PdfName("Include"),
-                    ["Fields"] = new PdfArray(approvalLock.Fields.Select(name => (PdfObject)PdfString.FromText(name))),
-                };
-            }
-
-            var approvalReference = reopened.AddObject(approval);
-            reopened.Catalog["AcroForm"] = reopened.AddObject(new PdfDictionary
-            {
-                ["Fields"] = new PdfArray([comment, approvalReference]),
-            });
-            target.Dictionary[PdfName.Annots] = new PdfArray([comment, approvalReference]);
-            return reopened.ToArray();
         }
+
+        var approvalReference = reopened.AddObject(approval);
+        reopened.Catalog["AcroForm"] = reopened.AddObject(new PdfDictionary
+        {
+            ["Fields"] = new PdfArray([comment, approvalReference]),
+        });
+        target.Dictionary[PdfName.Annots] = new PdfArray([comment, approvalReference]);
+        return reopened.ToArray();
     }
 
     /// <summary>

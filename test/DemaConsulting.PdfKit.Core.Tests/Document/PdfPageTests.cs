@@ -256,7 +256,7 @@ public class PdfPageTests
         // Arrange: a page whose resolver refuses every request, as a disposed document does
         var box = new PdfRectangle(0, 0, 100, 100);
         var dictionary = new PdfDictionary { [PdfName.Contents] = new PdfReference(4, 0) };
-        var page = new PdfPage(new DisposedResolver(), 0, null, dictionary, box, box, 0, new PdfDictionary());
+        var page = new PdfPage(new DisposedResolver(), 0, null, dictionary, box, box, 0, []);
 
         // Act / Assert: the geometry stays readable, the content methods refuse
         Assert.Equal(box, page.MediaBox);
@@ -359,7 +359,7 @@ public class PdfPageTests
     {
         // Arrange: a Letter page with a crop box inset by 10
         var dictionary = new PdfDictionary();
-        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, new PdfRectangle(0, 0, 612, 792), new PdfRectangle(10, 10, 602, 782), 0, new PdfDictionary(), null, new PdfRectangle(10, 10, 602, 782));
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, new PdfRectangle(0, 0, 612, 792), new PdfRectangle(10, 10, 602, 782), 0, [], null, new PdfRectangle(10, 10, 602, 782));
 
         // Act: shrink the media box to a box with a fractional edge
         page.MediaBox = new PdfRectangle(0, 0, 300, 400.5);
@@ -381,7 +381,7 @@ public class PdfPageTests
         // Arrange: a page of 200 by 100
         var dictionary = new PdfDictionary();
         var box = new PdfRectangle(0, 0, 200, 100);
-        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, box, box, 0, new PdfDictionary());
+        var page = new PdfPage(new TestObjectResolver(), 0, null, dictionary, box, box, 0, []);
 
         // Act: set a crop box reaching beyond the media box
         page.CropBox = new PdfRectangle(50, 50, 300, 300);
@@ -929,7 +929,7 @@ public class PdfPageTests
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
-        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary()) { Tracker = resolver.Tracker };
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, []) { Tracker = resolver.Tracker };
     }
 
     /// <summary>
@@ -949,7 +949,7 @@ public class PdfPageTests
     /// </summary>
     /// <param name="text">The ASCII text.</param>
     /// <returns>The stream.</returns>
-    private static PdfStream Stream(string text) => new(new PdfDictionary(), Encoding.ASCII.GetBytes(text));
+    private static PdfStream Stream(string text) => new([], Encoding.ASCII.GetBytes(text));
 
     /// <summary>
     ///     Creates a page with the given <c>/Contents</c> entry.
@@ -966,7 +966,7 @@ public class PdfPageTests
         }
 
         var box = new PdfRectangle(0, 0, 612, 792);
-        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, new PdfDictionary());
+        return new PdfPage(resolver, 0, null, dictionary, box, box, 0, []);
     }
 
     /// <summary>
@@ -1272,7 +1272,7 @@ public class PdfPageTests
     public void PdfPage_Label_DocumentLabels_FromDocumentOrDecimal()
     {
         // Arrange: a page without a document, and a document with Roman then decimal labels
-        var standalone = new PdfPage(new TestObjectResolver(), 2, null, new PdfDictionary(), new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 10, 10), 0, new PdfDictionary());
+        var standalone = new PdfPage(new TestObjectResolver(), 2, null, [], new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 10, 10), 0, []);
         using var document = PageLabelTestFile.Open(3, PageLabelTestFile.Labels("0 << /S /r >> 1 << /S /D /P (p) >>"));
         using var plain = PageLabelTestFile.Open(2, string.Empty);
         var last = document.Pages[2];

@@ -25,7 +25,7 @@ public class FilterPipelineTests
         var data = new ReadOnlyMemory<byte>(Original);
 
         // Act: decode it
-        var result = FilterPipeline.Decode(new PdfDictionary(), data, null);
+        var result = FilterPipeline.Decode([], data, null);
 
         // Assert: the data is returned as is and nothing remains
         Assert.True(result.IsComplete);
@@ -644,7 +644,7 @@ public class FilterPipelineTests
 
         // Act: decode the chain and the unfiltered data with a shared budget
         var decoded = FilterPipeline.Decode(chain, hex, null, budget);
-        var plain = FilterPipeline.Decode(new PdfDictionary(), new byte[100], null, budget);
+        var plain = FilterPipeline.Decode([], new byte[100], null, budget);
 
         // Assert: both filters' outputs and the unfiltered length are charged
         Assert.Equal(1000, decoded.Data.Length);
@@ -658,7 +658,7 @@ public class FilterPipelineTests
 
         // Act / Assert: unfiltered data longer than what is left is refused and spends the budget
         var tiny = new FilterPipeline.DecodeBudget(99);
-        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(new PdfDictionary(), new byte[100], null, tiny));
+        Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode([], new byte[100], null, tiny));
         Assert.Equal(0, tiny.Remaining);
 
         // Act / Assert: a hex filter that fails on a bad digit is charged its input, not the whole budget

@@ -16,7 +16,7 @@ public class ObjectsSubsystemTests
     public void ObjectsSubsystem_ObjectGraph_AllTypes_RepresentedDistinctly()
     {
         // Arrange: a dictionary holding one value of every object type
-        var stream = new PdfStream(new PdfDictionary(), "BT ET"u8.ToArray());
+        var stream = new PdfStream([], "BT ET"u8.ToArray());
         var graph = new PdfDictionary
         {
             { "Null", PdfNull.Instance },

@@ -423,9 +423,9 @@ public class RevisionChangeAnalyzerTests
             ["B"] = PdfBoolean.True,
             ["C"] = PdfNull.Instance,
         };
-        var stream = PdfStream.Create([1, 2, 3], null, new PdfDictionary());
-        var sameStream = PdfStream.Create([1, 2, 3], null, new PdfDictionary());
-        var otherStream = PdfStream.Create([1, 2, 4], null, new PdfDictionary());
+        var stream = PdfStream.Create([1, 2, 3], null, []);
+        var sameStream = PdfStream.Create([1, 2, 3], null, []);
+        var otherStream = PdfStream.Create([1, 2, 4], null, []);
 
         // Act / Assert: equal and different pairs
         Assert.True(RevisionChangeAnalyzer.DeepEquals(Make("x", 1), Make("x", 1), 0));

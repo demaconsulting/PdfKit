@@ -164,7 +164,7 @@ public class LayoutGeometryTests
     {
         // Arrange: descriptors with a bold weight, a ForceBold flag, an italic flag, an italic angle, and none of these
         static PdfFontDescriptor Descriptor(int flags = 0, double italicAngle = 0, double? weight = null) =>
-            new("F", null, flags, null, italicAngle, 800, -200, 700, 500, 80, 0, weight, new PdfDictionary());
+            new("F", null, flags, null, italicAngle, 800, -200, 700, 500, 80, 0, weight, []);
 
         // Act / Assert: bold from weight, ForceBold, or name
         Assert.True(LayoutGlyph.IsBoldFont(Descriptor(weight: 700), "Custom"));

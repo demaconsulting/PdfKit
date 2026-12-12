@@ -351,7 +351,7 @@ public class PageTreeTests
     {
         // Act / Assert: both arguments are required
         Assert.Throws<ArgumentNullException>(() => PageTree.Build(null!, new TestObjectResolver()));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), null!));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], null!));
     }
 
     /// <summary>
@@ -609,8 +609,8 @@ public class PageTreeTests
         // Act / Assert: every argument is required
         var issues = new List<PdfExtractionIssue>();
         Assert.Throws<ArgumentNullException>(() => PageTree.Build(null!, new TestObjectResolver(), issues));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), null!, issues));
-        Assert.Throws<ArgumentNullException>(() => PageTree.Build(new PdfDictionary(), new TestObjectResolver(), null!));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], null!, issues));
+        Assert.Throws<ArgumentNullException>(() => PageTree.Build([], new TestObjectResolver(), null!));
     }
 
     /// <summary>
