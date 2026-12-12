@@ -463,8 +463,13 @@ are never negative, whichever corners the file wrote.
 `GetContentData()` decodes the page's content streams and joins them in order, with a line feed between consecutive
 streams. The result is the page description in the PDF content syntax; `GetContentOperations()` parses it into
 operations (see *Content Operations*), and `PdfTextExtractor` extracts its text (see *Extracting Text*). The joined
-content is limited to 512 MiB, the same limit as one decoded stream, so a page that names a decompression bomb many
-times is reported as a `PdfFormatException` instead of exhausting memory.
+content is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), the same as the default
+`MaxContentBytes` of the content interpreter, so a page that names a decompression bomb many times is reported as a
+`PdfFormatException` instead of exhausting memory. The limit is enforced while decoding, so a bomb is refused without
+being inflated. To choose another limit, pass it: `GetContentData(maxBytes)`, `GetContentOperations(maxBytes)`, and
+`GetContentOperations(maxBytes, out issues)` throw `PdfFormatException` when the joined content (separators included)
+would be larger, and `ArgumentOutOfRangeException` for a negative limit. When you read files you do not trust, pass a
+limit that fits your use, for example `page.GetContentData(8 * 1024 * 1024)`.
 `GetContentStreams()` returns the streams themselves, and `Resources` is the effective resource dictionary, with the
 fonts, images, and other named resources the content uses:
 
@@ -591,7 +596,10 @@ them edits the document: a save writes the changed objects (see *Editing Objects
 ## Streams and Filters
 
 A `PdfStream` holds its dictionary and its encoded data. `EncodedData` is the data as stored (already decrypted in an
-encrypted document); `GetDecodedData(document)` applies every filter and returns a new array. `FlateDecode` (with PNG
+encrypted document); `GetDecodedData(document)` applies every filter and returns a new array. The output of each filter
+is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), and a larger stream is refused with a
+`PdfFormatException` while it is being decoded, without being inflated; `GetDecodedData(document, maxBytes)` takes
+the limit as an argument (for untrusted files, pass what your use needs). `FlateDecode` (with PNG
 and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode`, and `RunLengthDecode` are supported,
 abbreviated names included. Pass the document as the resolver, because `/Filter` and `/DecodeParms` may be indirect
 references.
@@ -4741,9 +4749,11 @@ new.
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
 - `IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfExtractionIssue> issues)`: the same, with an
   `InvalidPageContents` issue for each `/Contents` entry that is skipped (dangling, not a stream, or not loadable).
-- `byte[] GetContentData()`: the decoded content streams, joined.
+- `byte[] GetContentData()` and `byte[] GetContentData(long maxBytes)`: the decoded content streams, joined; the limit
+  on the joined size is 64 MiB unless given (`PdfFormatException` beyond it).
 - `List<PdfContentOperation> GetContentOperations()` and
-  `GetContentOperations(out IReadOnlyList<PdfContentIssue> issues)`: the content parsed into an editable list.
+  `GetContentOperations(out IReadOnlyList<PdfContentIssue> issues)`: the content parsed into an editable list, with
+  `GetContentOperations(long maxBytes)` and `GetContentOperations(long maxBytes, out issues)` to set the size limit.
 - `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building
   content that `Finish` appends after the existing content (isolated in `q` and `Q`) or uses to replace it.
 - `void SetContent(ReadOnlySpan<byte> content)`: replaces the content with raw content-stream bytes.
@@ -5653,7 +5663,8 @@ The `DemaConsulting.PdfKit.Objects` namespace holds the PDF object types:
 - `PdfDictionary`: a map from names to objects in insertion order, with `Get(key)` for the stored value and
   `Get<T>(key, IPdfObjectResolver? resolver)` for a typed value that follows references. Keys may be given as
   `PdfName` or as text.
-- `PdfStream`: `Dictionary`, `EncodedData`, `Decode(resolver)`, and `GetDecodedData(resolver)`;
+- `PdfStream`: `Dictionary`, `EncodedData`, `Decode(resolver)`, and `GetDecodedData(resolver)` (64 MiB output limit) or
+  `GetDecodedData(resolver, maxBytes)`;
   `static PdfStream Create(data, filters, dictionary)` creates one from decoded data, encoding it with `FlateDecode`,
   `ASCIIHexDecode`, or `ASCII85Decode` when filters are given.
 - `PdfStreamDecodeResult`: `Data`, `IsComplete`, `RemainingFilters`, and `RemainingDecodeParms`.

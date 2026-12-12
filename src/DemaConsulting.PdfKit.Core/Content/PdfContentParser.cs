@@ -208,14 +208,49 @@ public sealed partial class PdfContentParser
     ///     Thrown when a filter entry is an indirect reference and <paramref name="resolver"/> is null.
     /// </exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when the stream's filters or data are malformed, its decoded data exceeds 512 MiB, or the
+    ///     Thrown when the stream's filters or data are malformed, its decoded data exceeds 64 MiB (see
+    ///     <see cref="Parse(PdfStream, IPdfObjectResolver?, long)"/> to choose another limit), or the
     ///     operations exceed the value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown or image filter.</exception>
-    public static List<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver)
+    public static List<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver) =>
+        Parse(stream, resolver, PdfStream.DefaultMaxDecodedBytes);
+
+    /// <summary>
+    ///     Decodes a content stream with a given limit on the decoded size and parses it into an editable list of
+    ///     operations.
+    /// </summary>
+    /// <remarks>
+    ///     The limit applies to the output of each filter and is checked while decoding, as for
+    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long)"/>.
+    /// </remarks>
+    /// <param name="stream">The content stream; must not be null.</param>
+    /// <param name="resolver">
+    ///     The resolver for indirect filter entries, normally the document that holds the stream; may be null when
+    ///     there are none.
+    /// </param>
+    /// <param name="maxBytes">
+    ///     The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>.
+    /// </param>
+    /// <returns>A new list holding the operations in content order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when a filter entry is an indirect reference and <paramref name="resolver"/> is null.
+    /// </exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the stream's filters or data are malformed, its decoded data exceeds
+    ///     <paramref name="maxBytes"/>, or the operations exceed the value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown or image filter.</exception>
+    public static List<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver, long maxBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        return Parse(stream.DecodeCompletely(resolver, PdfStream.MaxDecodedBytes));
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        return Parse(stream.DecodeCompletely(resolver, maxBytes));
     }
 
     /// <summary>

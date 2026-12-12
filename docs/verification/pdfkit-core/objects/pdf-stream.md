@@ -62,6 +62,13 @@ This scenario is tested by `PdfStream_GetDecodedData_FlateStream_ReturnsDecodedB
 cannot be fully decoded and the message names the filter. This scenario is tested by
 `PdfStream_GetDecodedData_ImageFilter_ThrowsPdfUnsupportedFeatureException`.
 
+**PdfStream_GetDecodedData_ExplicitLimit_RefusesBombBeyondLimit** (boundary): a Flate stream that inflates to 4 MiB is
+refused with a 1 MiB limit (the message names it) and decoded completely with a 4 MiB limit; an unfiltered stream of
+five bytes is refused at 4 and returned at 5; a Flate stream of 64 MiB plus one byte is refused by the parameterless
+`GetDecodedData()`, which shows the 64 MiB default; a negative limit and one beyond `Array.MaxLength` are refused with
+`ArgumentOutOfRangeException`. This scenario is tested by
+`PdfStream_GetDecodedData_ExplicitLimit_RefusesBombBeyondLimit`.
+
 **PdfStream_Create_FlateFilter_DecodesToOriginal**: content created with `FlateDecode` has a single-name `/Filter`,
 differs from the content, and decodes back to it. This scenario is tested by
 `PdfStream_Create_FlateFilter_DecodesToOriginal`.

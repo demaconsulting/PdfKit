@@ -1,3 +1,5 @@
+using DemaConsulting.PdfKit.Objects;
+
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
@@ -226,7 +228,7 @@ public sealed record PdfInterpreterOptions
     ///         Font streams are not charged to this limit but to <see cref="MaxFontBytes"/>.
     ///     </para>
     /// </remarks>
-    public long MaxContentBytes { get; init; } = 64L * 1024 * 1024;
+    public long MaxContentBytes { get; init; } = PdfStream.DefaultMaxDecodedBytes;
 
     /// <summary>
     ///     Gets the largest number of bytes one run decodes from the streams of the fonts it loads: embedded font

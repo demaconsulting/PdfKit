@@ -248,6 +248,67 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that the public content methods refuse a Flate bomb beyond an explicit limit without inflating it,
+    ///     and accept the same page with a larger limit.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: a page whose one content stream inflates to 8 MiB of spaces followed by an operator
+        var content = new byte[8 * 1024 * 1024];
+        Array.Fill(content, (byte)' ');
+        content[^3] = (byte)'q';
+        content[^1] = (byte)'Q';
+        var resolver = new TestObjectResolver();
+        var bomb = new PdfStream(
+            new PdfDictionary { [PdfName.Filter] = new PdfName("FlateDecode") },
+            TestEncoders.ZlibCompress(content));
+        var page = CreatePage(resolver, resolver.Add(4, bomb));
+
+        // Act: read the content with a limit below its size, and with a limit above it
+        var tooLarge = Assert.Throws<PdfFormatException>(() => page.GetContentData(1024 * 1024));
+        var tooLargeOperations = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
+        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024, out _));
+        var operations = page.GetContentOperations(16 * 1024 * 1024, out var issues);
+
+        // Assert: the low limit is named in the error, and the larger one reads the two operators
+        Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
+        Assert.Contains("1048576", tooLargeOperations.Message, StringComparison.Ordinal);
+        Assert.Contains("1048576", tooLargeWithIssues.Message, StringComparison.Ordinal);
+        Assert.Equal(["q", "Q"], operations.Select(operation => operation.Operator));
+        Assert.Empty(issues);
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1, out _));
+    }
+
+    /// <summary>
+    ///     Proves that the parameterless content methods use the 64 MiB limit of the interpreter's default, not the
+    ///     512 MiB limit of one decoded stream.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter()
+    {
+        // Arrange: a Flate stream of 64 MiB of spaces (the limit exactly), and one of 64 MiB plus one byte
+        var atLimit = new byte[64 * 1024 * 1024];
+        Array.Fill(atLimit, (byte)' ');
+        var beyond = new byte[atLimit.Length + 1];
+        Array.Fill(beyond, (byte)' ');
+        var resolver = new TestObjectResolver();
+        var flate = new PdfName("FlateDecode");
+        var exactPage = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(atLimit))));
+        var beyondPage = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(beyond))));
+
+        // Act: read both with the defaults
+        var exact = exactPage.GetContentData();
+
+        // Assert: the content at the limit is returned and the content beyond it is refused, by both methods
+        Assert.Equal(atLimit.Length, exact.Length);
+        Assert.Equal(PdfInterpreterOptions.Default.MaxContentBytes, exact.Length);
+        Assert.Throws<PdfFormatException>(() => beyondPage.GetContentData());
+        Assert.Throws<PdfFormatException>(() => beyondPage.GetContentOperations());
+    }
+
+    /// <summary>
     ///     Proves that the content methods fail with the resolver's error, such as a disposed document.
     /// </summary>
     [Fact]

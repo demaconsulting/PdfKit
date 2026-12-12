@@ -54,6 +54,11 @@ second enumeration of the sequence are refused. This scenario is tested by
 **PdfContentParser_Parse_FilteredStream_DecodedAndParsed**: a Flate-encoded stream is decoded and parsed; a null stream
 is refused. This scenario is tested by `PdfContentParser_Parse_FilteredStream_DecodedAndParsed`.
 
+**PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException** (boundary): a Flate stream of 100,000
+spaces is refused with a limit of 1,000 (the message names it) and read as no operations with a limit of 100,000; a
+negative limit and a null stream are refused. This scenario is tested by
+`PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException`.
+
 **PdfContentParser_Parse_InlineImage_OneOperationWithParametersAndData**: an abbreviated ASCIIHex image between `q` and
 `Q` is one `BI` operation at its offset with its parameters as written and its data ending with `>`. This scenario is
 tested by `PdfContentParser_Parse_InlineImage_OneOperationWithParametersAndData`.

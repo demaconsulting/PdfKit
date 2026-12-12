@@ -242,9 +242,10 @@ The system exposes the following public API to external consumers:
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
-  `GetContentStreams()`, `GetContentData()`, `GetContentOperations` (two overloads), `SetContent` (bytes or operations),
-  `AppendContent`, `BeginContent`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
-  rectangle, or a quadrilateral), and `GetAnnotations` (two overloads)
+  `GetContentStreams()`, `GetContentData()` (also with a limit), `GetContentOperations` (four overloads: with or without
+  the `out` issues and the byte limit), `SetContent` (bytes or operations), `AppendContent`, `BeginContent`,
+  `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a rectangle, or a quadrilateral), and
+  `GetAnnotations` (two overloads)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
 - **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
   **PdfRevision**: document information (settable), date parsing and formatting, rectangles, transformed rectangles,
@@ -422,7 +423,8 @@ the identical bytes. The notice, the glyph lists, and the README are also packed
 N/A - PdfKitCore is a general-purpose library with no safety-critical behavior requiring segregation for risk control
 (IEC 62304 §5.3.3). Its security-relevant behavior is defensive reading of untrusted input: resource limits (nesting
 depth 64, page tree depth 64, object load depth 32, a stack check at every level of every recursive walk, decoded output
-512 MiB per filter and at most 16 filters per stream, joined page content 512 MiB, cached object streams 512 MiB, object
+512 MiB per filter (64 MiB for the public `GetDecodedData` and content methods unless the caller gives a limit) and at
+most 16 filters per stream, joined page content 64 MiB by default, cached object streams 512 MiB, object
 stream decoding 4 GiB per document, parsed values 16 Mi units per document and per parsed content, name tree lookups 32
 levels deep and 1,048,576 tree entries, XML parsing without DTDs or external resources, 4,096 operands per content
 operation, 64-byte content operators, 1,000 recorded content issues, 8,388,608 entries per cross-reference section, the

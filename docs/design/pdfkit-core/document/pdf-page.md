@@ -78,20 +78,27 @@ single value), and a message that names them. `PdfDocument.ValidatePages` and th
 records the dangling and non-stream entries the same way (an entry that cannot be loaded still throws, which the
 interpreter reports as unreadable page content).
 
-**GetContentData()**: calls the internal `GetContentData(maxBytes)` with `MaxContentBytes`, 512 MiB
-(`PdfStream.MaxDecodedBytes`, the decoded size limit of one stream).
+**GetContentData()**: calls `GetContentData(maxBytes)` with `MaxContentBytes`, 64 MiB
+(`PdfStream.DefaultMaxDecodedBytes`, the one constant that is also the default of
+`PdfInterpreterOptions.MaxContentBytes`, and the default limit of `PdfStream.GetDecodedData()` and
+`PdfContentParser.Parse(stream, resolver)`; it was 512 MiB in 0.1.0-beta.2).
 
-**GetContentData(maxBytes)** (internal): decodes the content streams one at a time and joins the parts with a line
+**GetContentData(maxBytes)** (public): decodes the content streams one at a time and joins the parts with a line
 feed between consecutive parts (ISO 32000-2 §7.8.2 allows the division at any token boundary, so a separator keeps
-tokens apart). Each part is decoded with `PdfStream.DecodeCompletely(resolver, room)`, where the room is the limit less
+tokens apart). A `maxBytes` that is negative or larger than `Array.MaxLength` is refused with
+`ArgumentOutOfRangeException`. Each part is decoded with `PdfStream.DecodeCompletely(resolver, room)`, where the room is
+the limit less
 the parts and separators already kept, so no filter produces more than the page can still accept; an unfiltered part,
 which no filter limits, is checked against the room as well. As soon as the room is negative or a part does not fit,
-`PdfFormatException` is thrown and later parts are not decoded. A page that names one decompression bomb many times
+`PdfFormatException` ("The page content is larger than the limit of *n* bytes") is thrown, no partial content is
+returned, and later parts are not decoded; the interpreter, which charges a shared budget instead, skips the stream and
+reports an `UnreadableContent` issue naming `MaxContentBytes`. A page that names one decompression bomb many times
 therefore holds at most the limit in decoded parts, plus the joined array of the same size, instead of one copy per
 reference. Returns a new array; empty for a blank page. The internal **GetContentData(budget)** decodes the parts
 the same way with `PdfStream.DecodeCompletely(resolver, budget)`, charging every filter's output to a
 `FilterPipeline.DecodeBudget` (the content interpreter's run budget) and limiting the joined size to the budget's limit;
-content held in one stream is returned as decoded, without the copy that joining needs.
+content held in one stream is returned as decoded, without the copy that joining needs. (The two overloads are told
+apart by type: `long` against `DecodeBudget`, which only the assembly sees.)
 
 Peak memory while reading content is about two to three times the limit: the parts kept (up to the limit), the joined
 array (up to the limit), and the growing output buffer of the filter decoding the current part, which may be
@@ -107,11 +114,12 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **Rotation (set)**: refuses values that are not multiples of 90 (`ArgumentOutOfRangeException`), normalizes into 0 to
 270, and writes `/Rotate` as an integer.
 
-**GetContentOperations()** and **GetContentOperations(out issues)**: `PdfContentParser.Parse(GetContentData(), out
-issues)`. Parsing the joined content (rather than each stream) makes an operation split over two streams one
-operation and gives every operation one index in the page's content as a whole, which is the index later layers
-(interpretation, extraction) report for an operation. Malformed content does not throw; the issues carry offsets into
-the joined content. Every call parses afresh and returns a new list the caller owns.
+**GetContentOperations()**, **GetContentOperations(out issues)**, **GetContentOperations(maxBytes)**, and
+**GetContentOperations(maxBytes, out issues)**: `PdfContentParser.Parse(GetContentData(maxBytes), out issues)`, with
+`MaxContentBytes` (64 MiB) for the forms without a limit. Parsing the joined content (rather than each stream) makes an
+operation split over two streams one operation and gives every operation one index in the page's content as a whole,
+which is the index later layers (interpretation, extraction) report for an operation. Malformed content does not throw;
+the issues carry offsets into the joined content. Every call parses afresh and returns a new list the caller owns.
 
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
@@ -258,9 +266,10 @@ axis-aligned `PdfRectangle` of the four corners.
 #### Error Handling
 
 - `ObjectDisposedException` from the content methods once the document is disposed (the resolver refuses).
-- `PdfFormatException` when a content stream cannot be loaded or decoded, the joined content would exceed the
-  content limit (512 MiB), or its operations exceed the parser's value budget; `PdfUnsupportedFeatureException` for an
-  unknown or image filter. Malformed content operators never throw; they are returned as parser issues.
+- `PdfFormatException` when a content stream cannot be loaded or decoded, the joined content would exceed the content
+  limit (64 MiB by default, or the `maxBytes` the caller gave), or its operations exceed the parser's value budget;
+  `PdfUnsupportedFeatureException` for an unknown or image filter. Malformed content operators never throw; they are
+  returned as parser issues.
 - `ArgumentNullException` for null constructor arguments and `ArgumentOutOfRangeException` for non-finite
   coordinates (of rectangles, quadrilaterals, and display rectangles, and of mapped display-space values), negative
   display rectangle sizes, and rotations that are not multiples of 90.

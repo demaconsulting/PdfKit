@@ -82,10 +82,10 @@ namespace DemaConsulting.PdfKit;
 public sealed partial class PdfPage
 {
     /// <summary>
-    ///     The limit on the joined content returned by <see cref="GetContentData()"/>: 512 MiB, the same as the
-    ///     decoded size limit of one stream.
+    ///     The limit on the joined content returned by <see cref="GetContentData()"/>: 64 MiB, the same as
+    ///     <see cref="PdfInterpreterOptions.MaxContentBytes"/> by default (see <see cref="PdfStream.DefaultMaxDecodedBytes"/>).
     /// </summary>
-    internal const long MaxContentBytes = PdfStream.MaxDecodedBytes;
+    internal const long MaxContentBytes = PdfStream.DefaultMaxDecodedBytes;
 
     /// <summary>
     ///     The resolver that loads the page's content streams: the document that owns the page.
@@ -697,7 +697,9 @@ public sealed partial class PdfPage
     ///         decoded before the damage. Every call decodes afresh and returns a new array.
     ///     </para>
     ///     <para>
-    ///         The joined content is limited to 512 MiB, the same limit as one decoded stream. The parts are
+    ///         The joined content is limited to 64 MiB (it was 512 MiB in 0.1.0-beta.2), the default of
+    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/>; use <see cref="GetContentData(long)"/> to choose
+    ///         another limit. The parts are
     ///         decoded one at a time, each with only the room the earlier parts left, so a page that names one
     ///         decompression bomb many times is reported as soon as the limit is reached instead of exhausting
     ///         memory.
@@ -707,7 +709,7 @@ public sealed partial class PdfPage
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
     ///     Thrown when a content stream cannot be loaded or its filters or data are malformed, or the joined
-    ///     content would exceed 512 MiB.
+    ///     content would exceed 64 MiB.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
     public byte[] GetContentData() => GetContentData(MaxContentBytes);
@@ -715,12 +717,24 @@ public sealed partial class PdfPage
     /// <summary>
     ///     Gets the page's decoded content, with a given limit on the joined size.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         As <see cref="GetContentData()"/>, which uses a limit of 64 MiB, the default of
+    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/>. The limit applies to the joined content with its
+    ///         separators and is enforced while decoding: the parts are decoded one at a time, each with only the
+    ///         room the earlier parts left, and a filter stops as soon as its output would exceed that room, so a
+    ///         decompression bomb costs at most about <paramref name="maxBytes"/> of memory however far it would
+    ///         inflate. Exceeding the limit throws <see cref="PdfFormatException"/> and returns no partial content
+    ///         (the interpreter instead skips the stream and reports an
+    ///         <see cref="PdfContentIssueKind.UnreadableContent"/> issue).
+    ///     </para>
+    /// </remarks>
     /// <param name="maxBytes">
-    ///     The largest joined content accepted, separators included; between zero and the maximum array length.
+    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
     /// </param>
     /// <returns>The decoded content; empty for a blank page.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than the maximum array length.
+    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
@@ -728,7 +742,7 @@ public sealed partial class PdfPage
     ///     content would exceed <paramref name="maxBytes"/>.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    internal byte[] GetContentData(long maxBytes)
+    public byte[] GetContentData(long maxBytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
@@ -852,7 +866,7 @@ public sealed partial class PdfPage
     /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 64 MiB, or the
     ///     operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
@@ -869,12 +883,60 @@ public sealed partial class PdfPage
     /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 512 MiB, or the
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 64 MiB, or the
     ///     operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
     public List<PdfContentOperation> GetContentOperations(out IReadOnlyList<PdfContentIssue> issues) =>
-        PdfContentParser.Parse(GetContentData(), out issues);
+        GetContentOperations(MaxContentBytes, out issues);
+
+    /// <summary>
+    ///     Parses the page's content into an editable list of content operations, with a given limit on the joined
+    ///     content.
+    /// </summary>
+    /// <remarks>
+    ///     As <see cref="GetContentOperations()"/>, with the content limited as by <see cref="GetContentData(long)"/>
+    ///     (the default is 64 MiB).
+    /// </remarks>
+    /// <param name="maxBytes">
+    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    /// </param>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds
+    ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations(long maxBytes) => GetContentOperations(maxBytes, out _);
+
+    /// <summary>
+    ///     Parses the page's content into an editable list of content operations with a given limit on the joined
+    ///     content, and reports the defects found.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="GetContentOperations(long)"/>; the issues tell the caller what the parser skipped or
+    ///     repaired. Their offsets are positions in <see cref="GetContentData(long)"/> for the same limit.
+    /// </remarks>
+    /// <param name="maxBytes">
+    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    /// </param>
+    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
+    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds
+    ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
+    /// </exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
+    public List<PdfContentOperation> GetContentOperations(long maxBytes, out IReadOnlyList<PdfContentIssue> issues) =>
+        PdfContentParser.Parse(GetContentData(maxBytes), out issues);
 
     /// <summary>
     ///     Replaces the page's content with the given content-stream bytes.

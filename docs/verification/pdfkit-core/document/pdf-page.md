@@ -100,8 +100,19 @@ part are decoded and joined by line feeds. This scenario is tested by
 **PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException** (boundary): a Flate stream of 1000 bytes named
 ten times joins exactly at a limit of 10,009 bytes and is refused at 10,008; two plain parts join at 7 bytes and are
 refused at 6; a part with an unknown filter after the limit is reached is never decoded, so `PdfFormatException` is
-reported rather than `PdfUnsupportedFeatureException`; a negative limit is refused. The internal limit overload keeps
-the test small. This scenario is tested by `PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException`.
+reported rather than `PdfUnsupportedFeatureException`; a negative limit is refused. The limit overload, now public,
+keeps the test small. This scenario is tested by `PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException`.
+
+**PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException** (error path): a Flate stream that
+inflates to 8 MiB of spaces ending in `q` and `Q` is refused with a 1 MiB limit by `GetContentData(long)`,
+`GetContentOperations(long)`, and `GetContentOperations(long, out issues)`, each message naming the limit, and is read
+as the two operations with a 16 MiB limit; a negative limit is refused. This scenario is tested by
+`PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException`.
+
+**PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter** (boundary): a Flate stream of exactly 64 MiB of
+spaces is returned by `GetContentData()` and equals `PdfInterpreterOptions.Default.MaxContentBytes`, while one of 64 MiB
+plus one byte is refused by `GetContentData()` and `GetContentOperations()`. This scenario is tested by
+`PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter`.
 
 **PdfPage_GetContentData_ResolverDisposed_ThrowsObjectDisposedException** (error path): both content methods throw
 while the media box is still readable. This scenario is tested by

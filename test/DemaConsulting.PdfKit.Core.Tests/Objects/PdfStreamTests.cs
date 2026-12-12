@@ -209,6 +209,36 @@ public class PdfStreamTests
     }
 
     /// <summary>
+    ///     Proves that the public limit overload refuses a Flate bomb beyond the limit, accepts data that fits, and
+    ///     checks the limit argument; and that the default limit is 64 MiB.
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_ExplicitLimit_RefusesBombBeyondLimit()
+    {
+        // Arrange: a Flate stream that inflates to 4 MiB, one beyond 64 MiB, and an unfiltered stream of five bytes
+        var bomb = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[4 * 1024 * 1024]));
+        var beyondDefault = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        var plain = new PdfStream([], new byte[] { 1, 2, 3, 4, 5 });
+
+        // Act: decode with limits below and at the size, and with the default
+        var tooLarge = Assert.Throws<PdfFormatException>(() => bomb.GetDecodedData(null, 1024 * 1024));
+        var fits = bomb.GetDecodedData(null, 4 * 1024 * 1024);
+
+        // Assert: refused below the size, complete at it; the unfiltered data is checked too; the default is 64 MiB
+        Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
+        Assert.Equal(4 * 1024 * 1024, fits.Length);
+        Assert.Throws<PdfFormatException>(() => plain.GetDecodedData(null, 4));
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, plain.GetDecodedData(null, 5));
+        Assert.Throws<PdfFormatException>(() => beyondDefault.GetDecodedData());
+        Assert.Throws<ArgumentOutOfRangeException>(() => plain.GetDecodedData(null, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plain.GetDecodedData(null, (long)Array.MaxLength + 1));
+    }
+
+    /// <summary>
     ///     Proves that a stream using an image filter cannot be fully decoded.
     /// </summary>
     [Fact]
