@@ -3142,10 +3142,10 @@ caption, or footer in the body between the table and the page edge keeps the par
 the next page is a row of its own. `JoinTablesAcrossPages` (default `true`) switches this off.
 
 **Bounded work.** At most `MaxRulings` (5 000) ruling candidates are read per page, at most 2 million pairs of lines are
-tested for a crossing, at most 64 grids (the largest) are examined, and a grid of more than `MaxGridCells` (20 000)
-cells is skipped; the page then has a `LimitReached` issue that names the limit (`MaxRulings`, `RulingIntersections`, or
-`MaxGridCells`). The work of the whitespace and list detections is linear in the lines of the page. `AnalyzeLetters`
-reads the paths of the page you give it, though it reads no letters of its own.
+tested for a crossing, at most 64 grids (the sets with the most lines first) are made, and a grid of more than
+`MaxGridCells` (20 000) cells is skipped; the page then has a `LimitReached` issue that names the limit (`MaxRulings`,
+`RulingIntersections`, `MaxTables`, or `MaxGridCells`). The work of the whitespace and list detections is linear in the
+lines of the page. `AnalyzeLetters` reads the paths of the page you give it, though it reads no letters of its own.
 
 ### Text Under a Region in a Layout
 

@@ -244,12 +244,9 @@ internal static partial class ListDetector
                 continue;
             }
 
-            foreach (var month in format.MonthNames.Concat(format.AbbreviatedMonthNames).Concat(format.MonthGenitiveNames))
+            foreach (var month in format.MonthNames.Concat(format.AbbreviatedMonthNames).Concat(format.MonthGenitiveNames).Where(month => month.Length > 0))
             {
-                if (month.Length > 0)
-                {
-                    months.Add(month.TrimEnd('.'));
-                }
+                months.Add(month.TrimEnd('.'));
             }
         }
 

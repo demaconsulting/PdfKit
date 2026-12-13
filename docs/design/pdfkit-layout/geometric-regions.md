@@ -91,9 +91,10 @@ truncated flag and `RequestStop` ends the run. O(path segments).
    segments; fewer than `MinRuledRows` rows or `MinRuledColumns` columns, or more than `MaxGridCells` cells, is no grid
    (the last is reported as the limit `MaxGridCells`). An edge between two neighboring cells is drawn when a segment of
    the grid line covers it within twice the tolerance (`MarkEdges`, one pass over the segments). A grid of at most four
-   cells whose width and height are at least 80 percent of the page's (`PageRulings.PageWidth` and `PageHeight`, set
-   by the collector) is a page border with a cross (`Grid.IsPageFrame`) and is dropped. At most 64 grids
-   (`MaxTables`, the largest) are kept.
+   cells whose width and height are at least 80 percent of the page's (`PageRulings.PageWidth` and `PageHeight`, set by
+   the collector) is a page border with a cross (`Grid.IsPageFrame`) and is dropped. The sets with the most segments are
+   made into grids first, and at most 64 grids (`MaxTables`) are made: when another grid is left out the limit
+   `MaxTables` is reported.
 4. `TakeWords`: each word goes to the smallest grid that contains its center (display bounds), in the cell found by
    binary search; a grid that is not a table (step 5) gives its words to the next larger grid that contains them, and
    the grids are tried again until every grid left is a table; O(words x grids) per round, at most one round per grid.
@@ -179,8 +180,8 @@ Content defects never throw: a path that is not a line is ignored, an interprete
 text extraction reports the content's issues), and a page without rulings simply has no ruled table. Invalid options
 throw `ArgumentOutOfRangeException` naming the option (`PdfGeometricRegionOptions.Validate`; an undefined
 `RegionDetection` too) and a null `GeometricRegions` throws `ArgumentNullException`. Limits (`MaxRulings`,
-`RulingIntersections`, `MaxGridCells`) are reported as `LimitReached` issues of severity information on the page.
-`OperationCanceledException` propagates unchanged.
+`RulingIntersections`, `MaxTables`, `MaxGridCells`) are reported as `LimitReached` issues of severity information on the
+page. `OperationCanceledException` propagates unchanged.
 
 **Cancellation.** The interpreter polls the token while the paths are read, `RuledTableDetector` polls every 256
 segments and words and for every grid, and the whitespace and list detections poll every 256 rows.

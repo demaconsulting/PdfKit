@@ -315,7 +315,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             throw new ArgumentOutOfRangeException(nameof(options), "The Unicode normalization form is not a defined value.");
         }
 
-        if (!(options.MinimumVisibleFontSize >= 0))
+        if (double.IsNaN(options.MinimumVisibleFontSize) || options.MinimumVisibleFontSize < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The minimum visible font size must be a number from 0 up.");
         }

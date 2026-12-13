@@ -177,12 +177,14 @@ sections:
           - id: PdfKitLayout-GeometricRegions-Limits
             title: >-
               The GeometricRegions unit shall bound its work — the number of ruling candidates read, the segment pairs
-              tested for a crossing, the grids examined, and the cells of a grid — and report each limit that cut the
+              tested for a crossing, the grids made, and the cells of a grid — and report each limit that cut the
               detection short as a limit issue of the page that names it.
             justification: |
               A page may draw thousands of lines; the detection must finish and say what it left out.
             tests:
               - RuledTableDetector_Detect_LimitsReached_IssuesReported
+              - RuledTableDetector_Detect_BeyondTableLimit_StopsAndReportsLimit
+              - RuledTableDetector_Detect_AtTableLimit_NoLimitReported
               - RuledTableDetector_Detect_DenseRulings_IntersectionTestsBounded
 
           - id: PdfKitLayout-GeometricRegions-Switches

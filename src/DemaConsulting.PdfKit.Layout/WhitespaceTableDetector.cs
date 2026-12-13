@@ -150,13 +150,10 @@ internal static partial class WhitespaceTableDetector
             return;
         }
 
-        foreach (var part in SplitEvenly(run, options))
+        foreach (var plan in SplitEvenly(run, options).Select(part => TryBuild(part, options)).Where(built => built is not null))
         {
-            if (TryBuild(part, options) is { } plan)
-            {
-                plans.Add(plan.Plan);
-                consumed.UnionWith(plan.Lines);
-            }
+            plans.Add(plan!.Value.Plan);
+            consumed.UnionWith(plan.Value.Lines);
         }
     }
 
@@ -340,7 +337,7 @@ internal static partial class WhitespaceTableDetector
             numeric += IsNumeric(lines) && right >= options.MinAlignedFraction ? 1.0 : 0.0;
         }
 
-        return (alignment / columns, numeric / columns, cells.Count / (double)(rows * columns));
+        return (alignment / columns, numeric / columns, cells.Count / ((double)rows * columns));
     }
 
     /// <summary>

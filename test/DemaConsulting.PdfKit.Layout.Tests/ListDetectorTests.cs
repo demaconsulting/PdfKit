@@ -91,7 +91,7 @@ public class ListDetectorTests
             string[] texts = ["First point", "Second point", "Third point"];
             for (var index = 0; index < texts.Length; index++)
             {
-                var y = 700.0 - (index * 12);
+                var y = 700.0 - (index * 12.0);
                 if (isApart)
                 {
                     content.TextLines(Font, RegionTestPages.Size, 72, y, 12, bullet).TextLines(Font, RegionTestPages.Size, 100, y, 12, texts[index]);

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Layout;
@@ -101,6 +102,8 @@ public abstract class PdfLayoutRegion
     /// <param name="source">Where the region comes from.</param>
     /// <param name="confidence">The confidence of the region.</param>
     /// <param name="path">The path that identifies the region.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "A private constructor that takes the independent attributes of a region, which the factory methods compute; grouping them would only add a type that the factories fill in the same way.")]
     private PdfLayoutRegion(
         PdfLayoutRegionKind kind,
         PdfLogicalElement? element,

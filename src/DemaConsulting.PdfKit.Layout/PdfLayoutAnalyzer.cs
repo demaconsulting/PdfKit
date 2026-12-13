@@ -745,6 +745,7 @@ public static class PdfLayoutAnalyzer
     {
         nameof(PdfGeometricRegionOptions.MaxRulings) => settings.GeometricRegions.MaxRulings,
         nameof(PdfGeometricRegionOptions.MaxGridCells) => settings.GeometricRegions.MaxGridCells,
+        RuledTableDetector.TableLimitName => RuledTableDetector.MaxTables,
         _ => RuledTableDetector.MaxIntersectionTests,
     };
 

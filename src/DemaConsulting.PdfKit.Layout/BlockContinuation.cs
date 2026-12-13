@@ -151,12 +151,12 @@ internal static class BlockContinuation
         }
 
         // The last block of the same element on this page continues into it
-        foreach (var block in page.Blocks.Where(IsParagraphElement))
+        foreach (var (block, following) in page.Blocks
+                     .Where(IsParagraphElement)
+                     .Select(block => (Block: block, Following: starts.GetValueOrDefault(KeyOf(block.StructureElement!))))
+                     .Where(pair => pair.Following is not null))
         {
-            if (starts.TryGetValue(KeyOf(block.StructureElement!), out var following))
-            {
-                Connect(block, following);
-            }
+            Connect(block, following!);
         }
     }
 

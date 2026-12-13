@@ -95,8 +95,8 @@ internal static class RegionAssembly
         foreach (var page in pages.OrderBy(page => page.PageIndex))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var head = Table(page.Regions.FirstOrDefault(), region => region.FirstItemIndex == 0);
-            var tail = Table(page.Regions.LastOrDefault(), region => region.ContentItems[^1].ReadingIndex == page.Items.Count - 1);
+            var head = Table(page.Regions.Count > 0 ? page.Regions[0] : null, region => region.FirstItemIndex == 0);
+            var tail = Table(page.Regions.Count > 0 ? page.Regions[^1] : null, region => region.ContentItems[^1].ReadingIndex == page.Items.Count - 1);
             var tolerance = options.AlignmentToleranceRatio * (page.BodyFontSize > 0.0 ? page.BodyFontSize : DefaultBodySize);
             var isJoined = chain is not null && head is not null && page.PageIndex == last + 1 && ShareColumns(chain[^1], head, tolerance);
             if (isJoined)

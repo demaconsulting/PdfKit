@@ -310,6 +310,62 @@ public class RuledTableDetectorTests
     }
 
     /// <summary>
+    ///     Proves that the table limit bounds the grids made, not only the grids kept: with more separate grids on the
+    ///     page than the limit, exactly the limit's worth become tables and the page reports the limit.
+    /// </summary>
+    [Fact]
+    public void RuledTableDetector_Detect_BeyondTableLimit_StopsAndReportsLimit()
+    {
+        // Act: 72 separate grids of 2 by 2 cells, each with text in two cells, on a 8 by 9 layout
+        double[] columns = [30, 30];
+        double[] rows = [14, 14];
+        var page = RegionTestPages.Analyze(
+            content =>
+            {
+                for (var column = 0; column < 8; column++)
+                {
+                    for (var row = 0; row < 9; row++)
+                    {
+                        var left = 20.0 + (column * 70.0);
+                        var top = 770.0 - (row * 80.0);
+                        content.Lines(left, top, columns, rows).CellTexts(left, top, columns, rows, [["A", "B"], [null, null]]);
+                    }
+                }
+            },
+            new PdfLayoutOptions { RegionDetection = PdfLayoutRegionDetection.Geometric, GeometricRegions = new PdfGeometricRegionOptions { DetectWhitespaceTables = false, DetectLists = false } });
+
+        // Assert: the limit's worth of tables, and an issue that names the limit and its value
+        Assert.Equal(RuledTableDetector.MaxTables, page.Regions.OfType<PdfLayoutTable>().Count());
+        Assert.Contains(
+            page.Issues,
+            issue => issue.Kind == PdfExtractionIssueKind.LimitReached && issue.LimitName == RuledTableDetector.TableLimitName && issue.LimitValue == RuledTableDetector.MaxTables);
+    }
+
+    /// <summary>
+    ///     Proves that exactly as many grids as the table limit are not reported as a limit.
+    /// </summary>
+    [Fact]
+    public void RuledTableDetector_Detect_AtTableLimit_NoLimitReported()
+    {
+        // Arrange: exactly as many separate grids as the limit, of 3 by 3 lines each
+        var horizontal = new List<Ruling>();
+        var vertical = new List<Ruling>();
+        double[] positions = [0.0, 20.0, 40.0];
+        for (var index = 0; index < RuledTableDetector.MaxTables; index++)
+        {
+            var offset = index * 100.0;
+            horizontal.AddRange(positions.Select(position => new Ruling(position + 5.0, offset, offset + 40.0, 0.5, false)));
+            vertical.AddRange(positions.Select(position => new Ruling(offset + position, 5.0, 45.0, 0.5, false)));
+        }
+
+        // Act
+        var result = RuledTableDetector.Detect(new PageRulings(horizontal, vertical, false), [], 10.0, new PdfGeometricRegionOptions(), TestContext.Current.CancellationToken);
+
+        // Assert: no limit
+        Assert.Null(result.LimitName);
+    }
+
+    /// <summary>
     ///     Proves that the crossing tests of a dense page are bounded: thousands of long horizontal and vertical lines
     ///     that all cross are cut off at the intersection limit and reported, instead of testing every pair.
     /// </summary>
@@ -340,7 +396,7 @@ public class RuledTableDetectorTests
         {
             for (var index = 0; index < 50; index++)
             {
-                content.MoveTo(72, 700 - (index * 5)).LineTo(300, 700 - (index * 5)).Stroke();
+                content.MoveTo(72, 700 - (index * 5.0)).LineTo(300, 700 - (index * 5.0)).Stroke();
             }
         });
 

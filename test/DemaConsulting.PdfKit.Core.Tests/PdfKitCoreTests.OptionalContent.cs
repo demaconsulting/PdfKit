@@ -34,6 +34,11 @@ public partial class PdfKitCoreTests
     ];
 
     /// <summary>
+    ///     The words of the hidden-text file that are searched for in the extracted text.
+    /// </summary>
+    private static readonly string[] HiddenTextWords = ["Heading", "white words", "covered", "tiny", "Band"];
+
+    /// <summary>
     ///     Proves that the optional content of a layered file is read: the groups with their names and usage, the
     ///     default and alternate configurations, and the optional content entry of an annotation.
     /// </summary>
@@ -252,7 +257,7 @@ public partial class PdfKitCoreTests
         var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
 
         // Assert: by default everything is extracted and counted per reason, with no issue
-        Assert.Equal(["Heading", "white words", "covered", "tiny", "Band"], new[] { "Heading", "white words", "covered", "tiny", "Band" }.Where(word => included.Text.Contains(word, StringComparison.Ordinal)));
+        Assert.Equal(["Heading", "white words", "covered", "tiny", "Band"], HiddenTextWords.Where(word => included.Text.Contains(word, StringComparison.Ordinal)));
         Assert.Equal(33, included.Text.Length);
         Assert.Equal(11, included.HiddenGlyphReasonCounts[PdfHiddenReason.SameColorAsBackground]);
         Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.Occluded]);
@@ -264,7 +269,7 @@ public partial class PdfKitCoreTests
         Assert.Equal(
             "page 1 contains 22 hidden characters (same color as the background: 11, covered by later content: 7, below the minimum size: 4)",
             Assert.Single(marked.Issues).Message);
-        Assert.Equal(["Heading", "Band"], new[] { "Heading", "white words", "covered", "tiny", "Band" }.Where(word => excluded.Text.Contains(word, StringComparison.Ordinal)));
+        Assert.Equal(["Heading", "Band"], HiddenTextWords.Where(word => excluded.Text.Contains(word, StringComparison.Ordinal)));
         Assert.Equal(11, excluded.Text.Length);
         Assert.Equal(22, excluded.HiddenGlyphCount);
     }

@@ -54,7 +54,8 @@ internal sealed record RuledResult(IReadOnlyList<RuledTable> Tables, IReadOnlyLi
 ///     </para>
 ///     <para>
 ///         The work is bounded: at most <see cref="MaxIntersectionTests"/> segment pairs are tested for a crossing,
-///         at most <see cref="MaxTables"/> grids (the largest) are kept, and a grid of more than
+///         at most <see cref="MaxTables"/> grids are made (from the sets with the most segments first, and the limit is
+///         reported when another one is left out), and a grid of more than
 ///         <see cref="PdfGeometricRegionOptions.MaxGridCells"/> cells is skipped. Stateless and safe for concurrent use.
 ///     </para>
 /// </remarks>
@@ -69,6 +70,11 @@ internal static class RuledTableDetector
     ///     The largest number of candidate grids examined on one page.
     /// </summary>
     internal const int MaxTables = 64;
+
+    /// <summary>
+    ///     The name reported when more candidate grids are left out than <see cref="MaxTables"/> allows.
+    /// </summary>
+    internal const string TableLimitName = nameof(MaxTables);
 
     /// <summary>
     ///     The name reported when the crossing tests are cut off.
@@ -124,26 +130,38 @@ internal static class RuledTableDetector
         // Group the segments into connected sets and make a grid of each
         var roots = Components(horizontal, vertical, tolerance, cancellationToken, out var isCutOff);
         limit ??= isCutOff ? IntersectionLimitName : null;
+        // The sets with the most segments are made into grids first, and the work stops at the table limit; a page-sized
+        // grid of four cells or fewer is a page border with a cross, not a table, and does not count
+        var sets = roots
+            .GroupBy(pair => pair.Root, pair => pair.Index)
+            .Select(members => members.ToList())
+            .OrderByDescending(members => members.Count).ThenBy(members => members[0]);
         var grids = new List<Grid>();
-        foreach (var members in roots.GroupBy(pair => pair.Root, pair => pair.Index))
+        foreach (var members in sets)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var grid = Grid.TryCreate([.. members], horizontal, vertical, tolerance, options);
-            if (grid is not null)
+            var grid = Grid.TryCreate(members, horizontal, vertical, tolerance, options);
+            if (grid is null)
             {
-                grids.Add(grid);
+                if (members.Count > 1)
+                {
+                    limit ??= GridLimitReached(members, horizontal, vertical, tolerance, options);
+                }
             }
-            else if (members.Skip(1).Any())
+            else if (!grid.IsPageFrame(rulings.PageWidth, rulings.PageHeight))
             {
-                limit ??= GridLimitReached(members, horizontal, vertical, tolerance, options);
+                if (grids.Count >= MaxTables)
+                {
+                    limit ??= TableLimitName;
+                    break;
+                }
+
+                grids.Add(grid);
             }
         }
 
-        // Keep the largest grids, take the words, and keep the grids that are tables; a page-sized grid of four cells or
-        // fewer is a page border with a cross, not a table
-        var ordered = grids
-            .Where(grid => !grid.IsPageFrame(rulings.PageWidth, rulings.PageHeight))
-            .OrderByDescending(grid => grid.CellCount).ThenBy(grid => grid.Top).ThenBy(grid => grid.Left).Take(MaxTables).ToList();
+        // Take the words, largest grid first, and keep the grids that are tables
+        var ordered = grids.OrderByDescending(grid => grid.CellCount).ThenBy(grid => grid.Top).ThenBy(grid => grid.Left).ToList();
         var (tables, remaining) = TakeWords(ordered, words, options, cancellationToken);
         return new RuledResult(tables, remaining, limit);
     }
@@ -388,21 +406,7 @@ internal static class RuledTableDetector
         {
             cancellationToken.ThrowIfCancellationRequested();
             tables.Clear();
-            var rejected = new HashSet<Grid>(ReferenceEqualityComparer.Instance);
-            foreach (var grid in grids.Where(grid => bySize.Contains(grid)))
-            {
-                var members = Enumerable.Range(0, words.Count).Where(index => ReferenceEquals(owner[index].Grid, grid)).ToList();
-                var table = grid.ToTable(members.Select(index => (words[index], owner[index].Cell)), options);
-                if (table is null)
-                {
-                    rejected.Add(grid);
-                }
-                else
-                {
-                    tables.Add(table);
-                }
-            }
-
+            var rejected = BuildTables(grids.Where(grid => bySize.Contains(grid)), owner, words, options, tables);
             var moved = Enumerable.Range(0, words.Count).Where(index => owner[index].Grid is { } grid && rejected.Contains(grid)).ToList();
             if (rejected.Count == 0)
             {
@@ -423,6 +427,40 @@ internal static class RuledTableDetector
         var remaining = Enumerable.Range(0, words.Count).Where(index => owner[index].Grid is null || !accepted.Contains(owner[index].Grid!)).Select(index => words[index]).ToList();
         tables.Sort((first, second) => first.Bounds.Y.CompareTo(second.Bounds.Y) is var byTop and not 0 ? byTop : first.Bounds.X.CompareTo(second.Bounds.X));
         return (tables, remaining);
+    }
+
+    /// <summary>
+    ///     Builds the table of each grid from the words it owns, and finds the grids that are not tables.
+    /// </summary>
+    /// <param name="grids">The grids still in play.</param>
+    /// <param name="owner">The grid and cell of each word of the page.</param>
+    /// <param name="words">The words of the page.</param>
+    /// <param name="options">The region options.</param>
+    /// <param name="tables">Receives the tables.</param>
+    /// <returns>The grids that are not tables.</returns>
+    private static HashSet<Grid> BuildTables(
+        IEnumerable<Grid> grids,
+        (Grid? Grid, int Cell)[] owner,
+        IReadOnlyList<PdfLayoutWord> words,
+        PdfGeometricRegionOptions options,
+        List<RuledTable> tables)
+    {
+        var rejected = new HashSet<Grid>(ReferenceEqualityComparer.Instance);
+        foreach (var grid in grids)
+        {
+            var members = Enumerable.Range(0, words.Count).Where(index => ReferenceEquals(owner[index].Grid, grid)).ToList();
+            var table = grid.ToTable(members.Select(index => (words[index], owner[index].Cell)), options);
+            if (table is null)
+            {
+                rejected.Add(grid);
+            }
+            else
+            {
+                tables.Add(table);
+            }
+        }
+
+        return rejected;
     }
 
     /// <summary>

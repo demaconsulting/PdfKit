@@ -93,6 +93,13 @@ gives no region. This scenario is tested by `RuledTableDetector_Detect_RuledTabl
 issue naming `MaxRulings` with the value 3; a cell limit of 4 gives no table and an issue naming `MaxGridCells`. This
 scenario is tested by `RuledTableDetector_Detect_LimitsReached_IssuesReported`.
 
+**RuledTableDetector_Detect_BeyondTableLimit_StopsAndReportsLimit**: 72 separate 2 by 2 grids with text in two cells
+of each give exactly 64 tables, and the page has a `LimitReached` issue naming `MaxTables` with the value 64. This
+scenario is tested by `RuledTableDetector_Detect_BeyondTableLimit_StopsAndReportsLimit`.
+
+**RuledTableDetector_Detect_AtTableLimit_NoLimitReported**: exactly 64 separate grids give no limit. This scenario is
+tested by `RuledTableDetector_Detect_AtTableLimit_NoLimitReported`.
+
 **RuledTableDetector_Detect_DenseRulings_IntersectionTestsBounded**: 3 000 horizontal and 3 000 vertical rulings that
 all cross (9 million pairs) end at the crossing-test limit, which is reported by name, and give no table. This scenario
 is tested by `RuledTableDetector_Detect_DenseRulings_IntersectionTestsBounded`.

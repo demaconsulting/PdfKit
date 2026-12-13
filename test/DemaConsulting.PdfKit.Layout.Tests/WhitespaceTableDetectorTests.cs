@@ -72,7 +72,7 @@ public class WhitespaceTableDetectorTests
             for (var row = 0; row < numbers.Length; row++)
             {
                 var left = isRightAligned ? 480 - font.MeasureWidth(numbers[row], RegionTestPages.Size) : 400;
-                content.TextLines(font, RegionTestPages.Size, left, 700 - (row * 14), 12, numbers[row]);
+                content.TextLines(font, RegionTestPages.Size, left, 700 - (row * 14.0), 12, numbers[row]);
             }
         };
 
@@ -223,7 +223,7 @@ public class WhitespaceTableDetectorTests
             double[] shifts = [0, 30, 10, 45];
             for (var row = 0; row < Texts.Length; row++)
             {
-                content.Columns(700 - (row * 14), 14, [72, 220 + shifts[row], 400 + (shifts[row] / 2)], [Texts[row]]);
+                content.Columns(700 - (row * 14.0), 14, [72, 220 + shifts[row], 400 + (shifts[row] / 2)], [Texts[row]]);
             }
         });
 

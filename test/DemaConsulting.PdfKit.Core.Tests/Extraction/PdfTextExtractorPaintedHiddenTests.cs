@@ -482,7 +482,7 @@ public class PdfTextExtractorPaintedHiddenTests
         // Assert: every glyph was seen; the final rectangle covers them all; the probes per glyph are bounded by the
         // constant of the tracker (two lookups per glyph: the backdrop and the cover)
         Assert.Equal(6_000, text.Letters.Count);
-        Assert.All(text.Letters, letter => Assert.True((letter.HiddenReasons & PdfHiddenReason.Occluded) != 0));
+        Assert.All(text.Letters, letter => Assert.NotEqual(PdfHiddenReason.None, letter.HiddenReasons & PdfHiddenReason.Occluded));
         var bound = text.Letters.Count * 2L * (PaintTracker.MaxLargeRecords + (PaintTracker.MaxQueryCells * PaintTracker.MaxProbesPerList));
         Assert.True(extractor.PaintProbes <= bound, $"{extractor.PaintProbes} probes exceed {bound}");
     }

@@ -119,7 +119,7 @@ internal sealed class LineRow
     public static List<LineRow> Build(IEnumerable<PdfLayoutLine> lines)
     {
         var sorted = lines
-            .Where(line => line.Frame.Angle == 0.0)
+            .Where(line => line.Frame.Angle <= 0.0) // upright: angles are normalized into [0, 360), so 0 is exact
             .OrderBy(line => line.Baseline)
             .ThenBy(line => line.U0)
             .ToList();
