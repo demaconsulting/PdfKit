@@ -2622,6 +2622,42 @@ while "well-" and "Known" stay "well-Known". De-hyphenation is off by default be
 broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
 lines and take the same options.
 
+### Paragraphs Cut by Column and Page Breaks
+
+A paragraph that a column break or a page break cuts is two blocks. Layout links them:
+`PdfLayoutBlock.NextPart` is the block that continues this one (null when none), `PreviousPart` the block this one
+continues, `ContinuesOnNext` and `ContinuesFromPrevious` say whether there is one, and `PdfLayoutItem.PageIndex` tells
+the page of the partner. A paragraph cut twice is a chain of three blocks, and the texts of the blocks are unchanged,
+so you join them: a part that ends in a hyphen joins the next one without a space.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+var paragraph = new PdfBlockTextOptions { LineBreaks = false };
+foreach (var block in layout.Pages.SelectMany(page => page.Blocks).Where(block => !block.ContinuesFromPrevious))
+{
+    // A part that ends in a hyphen should be joined to the next one without the space
+    var text = new StringBuilder(block.GetText(paragraph));
+    for (var part = block.NextPart; part is not null; part = part.NextPart)
+    {
+        text.Append(' ').Append(part.GetText(paragraph));
+    }
+
+    Console.WriteLine(text);
+}
+```
+
+The rule is conservative and documented. Where the tags are used, they decide: a `P`, `BlockQuote`, `Note`, or `FENote`
+element that has content on two consecutive analyzed pages continues across them, and two different elements never
+link. Otherwise (geometric pages, content the tags miss) two body blocks are linked when the first is the last body
+block of its column or page in reading order (headers, footers, and page numbers are not body blocks), and the second is
+the next block in the next column of the page or the first block of the next page, and: the first block does not end in
+`. ! ? … : ;` (closing quotes and brackets are looked through) or ends in a hyphen after a letter or a soft hyphen; the
+second starts with a lowercase letter (any letter after a hyphen); both are body text (a dominant size of 80 % to 125 %
+of the page's body font size, not entirely hidden); and their dominant size (within 10 %), bold, italic, monospace, and
+direction agree. A paragraph that starts with a capital after the break, and text without letter case such as Chinese,
+is not linked. The pages must be analyzed together, with `Analyze` and consecutive page indexes: a page analyzed on its
+own (`AnalyzePage`, `AnalyzeLetters`) is linked within its columns only.
+
 ### Analyzing Letters You Extracted
 
 When you already extract a page, for example with your own text extraction options, pass the letters and images to
@@ -5727,13 +5763,14 @@ Items* under *Layout Analysis*).
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 
 `public abstract class PdfLayoutItem`: `PdfLayoutItemKind Kind` (`Block` or `Figure`), `DisplayBounds`,
-`int ReadingIndex`, `int ContentIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
+`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
 `PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
 feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`, and
-`bool IsEntirelyHidden`.
+`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`,
+`bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
+`bool ContinuesOnNext`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
 `string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,

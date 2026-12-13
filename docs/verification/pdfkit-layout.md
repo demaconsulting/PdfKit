@@ -183,6 +183,12 @@ A figure with the line "Fig. 7 Block diagram" 5 points below it, between two par
 (text and source `Geometry`), and the line stays among the blocks, the page text, and the reading sequence. This
 scenario is tested by `PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept`.
 
+### Block Continuation: Paragraph Across Pages
+
+A paragraph that ends in the middle of a sentence on page 1, and its lowercase rest on page 2, are linked both ways with
+the partner's page index, and each block keeps its own text. This scenario is tested by
+`PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked`.
+
 ### Tagged Structure: Types and Logical Order
 
 A tagged article drawn in another order than its structure (heading, paragraph with a span, figure with a description

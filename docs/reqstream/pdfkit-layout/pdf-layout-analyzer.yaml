@@ -84,6 +84,26 @@ sections:
               - PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText
               - PdfLayoutAnalyzer_Analyze_PathSelection_PerPageVerdict
 
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Continuation
+            title: >-
+              The PdfLayoutAnalyzer unit shall link the blocks of a paragraph that a column break or a page break cuts:
+              from the earlier block to the later one and back, with the page index of each block, for a structure
+              element with content on two consecutive analyzed pages (authoritative, whatever the text), and otherwise
+              for the last body block of a column or page and the next body block in reading order when the first does
+              not end in terminal punctuation (or ends in a hyphen) and the second starts with a lowercase letter and
+              both are body-sized and alike in size and style, linking pages by their indexes and never two different
+              structure elements, and leave a page analyzed alone without links to other pages.
+            justification: |
+              A paragraph split by a page or column break would otherwise be read as two paragraphs and a sentence cut
+              in half; a conservative, documented rule keeps a wrongly joined paragraph rare.
+            tests:
+              - BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked
+              - BlockContinuation_Link_PageIndexes_NeighborsOnly
+              - BlockContinuation_Link_HyphenAndTerminalPunctuation_EndingDecides
+              - BlockContinuation_Link_CapitalStartOrDifferentStyle_NotLinked
+              - BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns
+              - BlockContinuation_Link_TaggedParagraph_StructureDecides
+
           - id: PdfKitLayout-PdfLayoutAnalyzer-CallerLetters
             title: >-
               The PdfLayoutAnalyzer unit shall analyze letters and optional images a caller extracted from a page by

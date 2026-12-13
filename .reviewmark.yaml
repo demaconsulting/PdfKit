@@ -2095,6 +2095,7 @@ reviews:
       - "docs/verification/pdfkit-layout/pdf-layout-analyzer.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/AnnotationLayout.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/BlockContinuation.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnnotationText.cs"       # unit source
@@ -2106,6 +2107,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.Text.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs"  # unit tests (paragraph continuation)
 
   # PdfKitSigning-Architecture Review (one per system)
   - id: PdfKitSigning-Architecture

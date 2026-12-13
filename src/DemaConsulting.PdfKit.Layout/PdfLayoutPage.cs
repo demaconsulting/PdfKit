@@ -51,6 +51,11 @@ public sealed partial class PdfLayoutPage
     private readonly Lazy<IReadOnlyDictionary<PdfLayoutItem, PdfLayoutRegion>> _regionOf;
 
     /// <summary>
+    ///     The zero-based index of the page in its document.
+    /// </summary>
+    private readonly int _pageIndex;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutPage"/> class.
     /// </summary>
     /// <param name="items">The items of the page in reading order, numbered.</param>
@@ -100,7 +105,21 @@ public sealed partial class PdfLayoutPage
     /// <summary>
     ///     Gets the zero-based index of the page in its document.
     /// </summary>
-    public int PageIndex { get; internal init; }
+    /// <remarks>
+    ///     Setting it also places the page's items on the page (<see cref="PdfLayoutItem.PageIndex"/>).
+    /// </remarks>
+    public int PageIndex
+    {
+        get => _pageIndex;
+        internal init
+        {
+            _pageIndex = value;
+            foreach (var item in Items)
+            {
+                item.PageIndex = value;
+            }
+        }
+    }
 
     /// <summary>
     ///     Gets where the layout comes from: the tagged structure or the page geometry.

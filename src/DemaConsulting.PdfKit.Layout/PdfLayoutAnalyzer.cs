@@ -224,6 +224,8 @@ public static class PdfLayoutAnalyzer
             results[geometric[index].Slot] = FinishGeometry(geometric[index].Page, repeated[index], settings, cancellationToken);
         }
 
+        // Link the parts of paragraphs that column and page breaks cut
+        BlockContinuation.Link(results, cancellationToken);
         return new PdfLayoutDocument(results, treeIssues.Document) { IsTagged = tree.IsTagged };
     }
 
@@ -383,7 +385,9 @@ public static class PdfLayoutAnalyzer
             null,
             annotations,
             cancellationToken);
-        return FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
+        var layoutPage = FinishGeometry(prepared, new HeaderFooterResult(prepared.Blocks, []), settings, cancellationToken);
+        BlockContinuation.Link([layoutPage], cancellationToken);
+        return layoutPage;
     }
 
     /// <summary>

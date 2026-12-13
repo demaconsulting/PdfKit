@@ -158,6 +158,19 @@ sections:
         tests:
           - PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept
 
+      - id: PdfKitLayout-BlockContinuation
+        title: >-
+          The library shall link the blocks of a paragraph that a column break or a page break cuts, in both
+          directions with the partner's page, by the tagged structure element where there is one and otherwise by a
+          documented conservative rule on the end and start of the text and the style of the blocks.
+        tags: [system]
+        justification: |
+          A sentence cut in half by a page break is two paragraphs to a consumer unless the parts are linked.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Continuation
+        tests:
+          - PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked
+
       - id: PdfKitLayout-BlockText
         title: >-
           The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens

@@ -2,7 +2,8 @@
 
 ### Verification Approach
 
-`PdfLayoutAnalyzer` is verified with unit tests in `PdfLayoutAnalyzerTests.cs` through its public methods. Documents
+`PdfLayoutAnalyzer` is verified with unit tests in `PdfLayoutAnalyzerTests.cs` (and, for the continuation of paragraphs
+across column and page breaks, in `BlockContinuationTests.cs`) through its public methods. Documents
 (untagged, tagged with the adapted structure builder, rotated, multi-page) are built with the PdfKitCore document and
 content API, saved, and reopened; the analyzer runs on them with its documented dependencies (PdfKitCore extraction and
 structure reading, the StructureLayout unit, and the geometric units). Nothing is mocked.
@@ -35,6 +36,10 @@ N/A - standard test environment; the documents are built in memory.
   items, and the words and text under a region or an annotation follow the overlap rule of the words' letters, in
   reading order, with the body first and then the decorations, exactly for rotated text, regions, and pages.
 - Mark splits a word where visible letters meet hidden ones on the geometry path as on the others.
+- The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
+  structure element when tagged, otherwise by an open end and a lowercase start of body-sized, alike blocks), pages
+  that are not neighbors and a page analyzed alone are not linked, and a closed end, a capital start, a different size,
+  and two different elements are not.
 
 ### Test Scenarios
 
@@ -78,6 +83,31 @@ to bottom; the defaults flag nothing. This scenario is tested by
 612, a 10-point body size for the page and the document, blocks and figures filtered from the items, page and document
 text with and without line breaks, and its description; an empty page has no items, no body size, and no text. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText`.
+
+**BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked**: a paragraph that ends without punctuation on page 1 and
+its lowercase rest on page 2 are linked both ways (`NextPart`, `PreviousPart`, the two flags, the page indexes) when the
+pages are analyzed together, and the page analyzed alone is not linked. This scenario is tested by
+`BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked`.
+
+**BlockContinuation_Link_PageIndexes_NeighborsOnly**: pages 1 and 0 requested in that order are linked, pages 0 and 2
+are not. This scenario is tested by `BlockContinuation_Link_PageIndexes_NeighborsOnly`.
+
+**BlockContinuation_Link_HyphenAndTerminalPunctuation_EndingDecides**: a part ending in a hyphen after a letter
+continues into a capitalized word, while a part ending in a full stop, also one followed by a closing quotation mark,
+does not continue into lowercase text. This scenario is tested by
+`BlockContinuation_Link_HyphenAndTerminalPunctuation_EndingDecides`.
+
+**BlockContinuation_Link_CapitalStartOrDifferentStyle_NotLinked**: an open end followed by a capitalized start, and an
+open end followed by text of 14 points against 10, are not linked. This scenario is tested by
+`BlockContinuation_Link_CapitalStartOrDifferentStyle_NotLinked`.
+
+**BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns**: in a two-column page, the left column's open end continues
+in the right column's first block, and a closed end does not. This scenario is tested by
+`BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns`.
+
+**BlockContinuation_Link_TaggedParagraph_StructureDecides**: one `P` element with content on two pages links its two
+blocks although the text ends a sentence and the next starts with a capital; two `P` elements whose text reads on are
+not linked. This scenario is tested by `BlockContinuation_Link_TaggedParagraph_StructureDecides`.
 
 **PdfLayoutAnalyzer_AnalyzeLetters_CallerLetters_GeometryWithArtifacts**: caller letters give the geometry path with
 the footer artifact as a decoration and no figure without images, one figure with images, and with a 6-letter limit

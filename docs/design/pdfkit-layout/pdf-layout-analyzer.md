@@ -10,7 +10,8 @@ and footers across the analyzed pages, chains the geometric units into one pipel
 path used, the structure coverage, and the limit flags. It also analyzes one page on its own and letters (and images)
 a caller has already extracted.
 
-Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `AnnotationLayout.cs`, `LayoutIssues.cs`,
+Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `AnnotationLayout.cs`, `BlockContinuation.cs`,
+`LayoutIssues.cs`,
 `PdfLayoutOptions.cs`, `PdfLayoutAnnotationText.cs`, `PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`,
 and `PdfLayoutPage.cs`.
 
@@ -177,7 +178,34 @@ occurrence, with the count, the font name, the first letter's location, and `Pdf
    are images and the page has a finite positive area), and one reading order of blocks and figures
    (`ReadingOrderDetector.Order`), whose approximation flag becomes `IsReadingOrderApproximate` and, with the graph
    limit issue, an issue of the page.
-6. Build the document with the document issues.
+6. Build the document with the document issues, after linking the blocks of paragraphs that a column or page break
+   cuts (`BlockContinuation.Link`, see below).
+
+**Block continuation.** `PdfLayoutBlock.PreviousPart`/`NextPart` (`internal set`, null by default) with the derived
+`ContinuesFromPrevious`/`ContinuesOnNext`, and `PdfLayoutItem.PageIndex` (`internal set`, -1 until the page is built;
+`PdfLayoutPage.PageIndex`'s `init` accessor places the page's items on it), which locates the partner. The links are
+set by `BlockContinuation.Link(pages, token)` (internal static) once all analyzed pages exist, by `Analyze` (so
+`AnalyzePage` links the columns of its page) and by `AnalyzeLetters` (one page). It pairs pages by index (`byIndex`
+dictionary; the requested order does not matter; pages two apart are never paired) and for each page runs:
+
+1. *Columns*: consecutive body blocks `A`, `B` of `Blocks` (reading order, decorations removed) that both have a
+   `Column` and in different columns are tested with the heuristic.
+2. *Elements* (structure): the blocks whose `StructureElement` has a standard type `P`, `BlockQuote`, `Note`, or
+   `FENote` are keyed by the element's object id (`object n g`) or its path of indexes in the tree (`path i/j/k`, so the
+   key is also equal between separate per-page readings); the page's block of an element is linked to the next page's
+   first block of the same element. Authoritative: no text test.
+3. *Pages*: the last body block of the page and the first body block of the next page are tested with the heuristic.
+
+The heuristic (`IsHeuristicPair`) is not used when both blocks come from the structure (different elements are
+separate paragraphs). Otherwise all of the following must hold: both are body paragraphs (not entirely hidden, dominant
+font size > 0 and between 0.8 and 1.25 of the body font size of the block's page, when the page has one); the first
+block's text, trailing white space and closing quotes and brackets (`" ' ’ ” » › ) ] } 」 』 ）`) ignored, does not end
+in `. ! ? … : ;` or their CJK forms, or it ends in a hyphen (U+002D, U+2010) after a letter or a soft hyphen (U+00AD);
+the second block starts (after white space) with a lowercase letter, or, after a hyphen ending, with any letter; the
+dominant font sizes differ by at most 10 % of the larger, `IsBold`, `IsItalic`, and `IsMonospace` agree, and the
+directions differ by at most one degree. A link is made only when the first block has no `NextPart` and the second no
+`PreviousPart`, so the links form chains. Text without letter case (Chinese) is not linked by the heuristic, by design.
+The work is linear in the blocks and the polling is once per page.
 
 **AnalyzePage(document, pageIndex, options, cancellationToken)**: validates the index and runs `Analyze` with
 `PageIndexes = [pageIndex]` (so no repetition across pages).

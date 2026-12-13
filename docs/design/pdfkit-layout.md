@@ -79,17 +79,17 @@ The system exposes the following public API to external consumers (namespace `De
   `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
   `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`,
   `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
-  (`Structure`,
-  `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `StructureType`,
-  `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
-  `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
-  `IsEntirelyHidden`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`), `PdfLayoutLine` (`Words`,
-  `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`,
-  `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`,
-  `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`), `PdfFontStatistics` (with
-  `MonospaceRatio`, `IsMonospace`),
-  `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`),
-  and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
+  (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `PageIndex`,
+  `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
+  (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`,
+  `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`, `ContinuesFromPrevious`,
+  `ContinuesOnNext`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`, `CaptionBlocks`,
+  `CaptionText`, `CaptionSource`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`),
+  `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`,
+  `IsMonospace`, `BaselineShift`, `IsHidden`, `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`),
+  `PdfFontStatistics` (with `MonospaceRatio`, `IsMonospace`), `PdfLayoutColumn` (`Index`, `DisplayBounds`),
+  `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`,
+  `Footer`, `PageNumber`, `Margin`, `Artifact`)
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
@@ -137,7 +137,8 @@ throw. These are design measures within the library, not segregated items.
 5. **Repetition**: across the analyzed geometric pages, blocks repeating near the page edges become header, footer,
    page number, or margin decorations (HeaderFooterDetector)
 6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
-7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered
+7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered; the figures get their caption
+   blocks (FigureDetector)
 8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
    pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
    With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
@@ -160,7 +161,9 @@ throw. These are design measures within the library, not segregated items.
 
 **Document level (`PdfLayoutAnalyzer`):** the structure tree is read once; its issues carry no page, so each one that
 names an indirect element with content of its own on a page laid out from the structure is attributed to that page
-(`StructureLayout.PagesOf`), and every other tree issue is a document issue, reported once. `PdfLayoutDocument.Issues`
+(`StructureLayout.PagesOf`), and every other tree issue is a document issue, reported once. Once every page is laid
+out, the blocks of paragraphs that a column or page break cuts are linked (`BlockContinuation`, see the
+PdfLayoutAnalyzer design). `PdfLayoutDocument.Issues`
 lists the document issues first and then the pages' issues in ascending page index order (`Pages` stays in the
 requested order). A cancellation token given to an analysis
 method is polled between pages and stages and inside the bulk loops of every unit, and ends the analysis with
@@ -236,6 +239,13 @@ footers, and page numbers (their score is close to 1).
 
 **De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
 (`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+
+**Paragraph continuation: links, not merged blocks (decision).** A paragraph cut by a column or page break stays two
+blocks, each with the text of its column or page, linked by `PreviousPart` and `NextPart`. Merging them would make a
+block span two pages and break the invariants that a block has one set of display bounds, one column, and one page; a
+link keeps the data of both and lets the consumer join the text. The decision rule is conservative on purpose (the
+structure when both blocks are tagged, otherwise an open end followed by a lowercase start of alike body blocks),
+because a wrongly joined paragraph misleads more than a missed link.
 
 **Annotation text: separate items, not reading order (decision).** With `PdfLayoutOptions.AnnotationAppearances` the
 text of annotations (form field values, free text, stamps) is reported as `PdfLayoutPage.AnnotationTexts`, one item
