@@ -88,6 +88,24 @@ internal static class LayoutIssues
         };
 
     /// <summary>
+    ///     Creates the issue that says geometric region detection hit a limit of its own.
+    /// </summary>
+    /// <param name="limitName">The name of the limit: an option name, or the name of an internal limit.</param>
+    /// <param name="limit">The value of the limit.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.LimitReached"/> issue of severity information.</returns>
+    internal static PdfExtractionIssue RegionLimit(string limitName, int limit, int pageIndex) =>
+        new(
+            PdfExtractionIssueKind.LimitReached,
+            PdfExtractionIssueSeverity.Information,
+            $"Geometric region detection reached its limit {limitName} ({limit}); the tables of the page may be incomplete.")
+        {
+            PageIndex = pageIndex,
+            LimitName = limitName,
+            LimitValue = limit,
+        };
+
+    /// <summary>
     ///     Maps an issue of the structure tree.
     /// </summary>
     /// <remarks>

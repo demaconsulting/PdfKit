@@ -69,14 +69,18 @@ public sealed partial class PdfLayoutPage
     }
 
     /// <summary>
-    ///     Gets the tables and lists of the page the tagged structure declares, outermost only, in reading order (by
-    ///     <see cref="PdfLayoutRegion.FirstItemIndex"/>); empty by geometry (<see cref="PdfLayoutSource.Geometry"/>),
-    ///     when <see cref="PdfLayoutOptions.StructuredRegions"/> is off, and when the page has none. Never null.
+    ///     Gets the tables and lists of the page, outermost only, in reading order (by
+    ///     <see cref="PdfLayoutRegion.FirstItemIndex"/>): the ones the tagged structure declares on a page laid out from
+    ///     it, and, when <see cref="PdfLayoutOptions.RegionDetection"/> asks for them, the ones detected from the
+    ///     geometry of a page laid out by geometry (<see cref="PdfLayoutRegion.Source"/> tells them apart). Empty by
+    ///     geometry with the default options, when <see cref="PdfLayoutOptions.StructuredRegions"/> is off for a tagged
+    ///     page, and when the page has none. Never null.
     /// </summary>
     /// <remarks>
-    ///     Regions do not change <see cref="Items"/>, <see cref="Blocks"/>, or <see cref="GetText"/>: they group items
-    ///     that are already there (see <see cref="PdfLayoutRegion"/> for how to read them in reading order and how
-    ///     tables that continue across pages are joined). Regions of the page's decorations are not reported.
+    ///     Tagged regions do not change <see cref="Items"/>, <see cref="Blocks"/>, or <see cref="GetText"/>: they group
+    ///     items that are already there (see <see cref="PdfLayoutRegion"/> for how to read them in reading order and how
+    ///     tables that continue across pages are joined). Geometric regions make the blocks of their cells and items
+    ///     part of the items, consecutive in reading order. Regions of the page's decorations are not reported.
     /// </remarks>
     public IReadOnlyList<PdfLayoutRegion> Regions { get; internal init; } = [];
 

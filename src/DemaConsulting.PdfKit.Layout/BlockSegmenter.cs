@@ -325,4 +325,18 @@ internal static partial class BlockSegmenter
 
         return result != 0 ? result : first.FirstContentIndex.CompareTo(second.FirstContentIndex);
     }
+
+    /// <summary>
+    ///     Orders blocks the way <see cref="Segment"/> returns them: by direction, top, start along the baseline, and
+    ///     content index. Used when blocks made by other units (the cells of a table, the items of a list) are merged
+    ///     with the segmented blocks of a page.
+    /// </summary>
+    /// <param name="blocks">The blocks.</param>
+    /// <returns>The blocks in the order of <see cref="Segment"/>.</returns>
+    internal static List<PdfLayoutBlock> Order(IEnumerable<PdfLayoutBlock> blocks)
+    {
+        var ordered = blocks.ToList();
+        ordered.Sort(CompareBlocks);
+        return ordered;
+    }
 }

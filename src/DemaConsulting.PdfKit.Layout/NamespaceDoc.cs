@@ -41,6 +41,12 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <see cref="PdfHeaderFooterOptions"/>, and <see cref="PdfReadingOrderOptions"/>). The results are immutable.
 ///     </para>
 ///     <para>
+///         Tables and lists are reported as <see cref="PdfLayoutPage.Regions"/>: the ones the tagged structure declares
+///         and, when <see cref="PdfLayoutOptions.RegionDetection"/> asks for it, the ones detected from the geometry of
+///         untagged pages (ruled tables, tables set in aligned columns, and bullet or numbered lists), which are
+///         heuristic and report a <see cref="PdfLayoutRegion.Confidence"/>.
+///     </para>
+///     <para>
 ///         Each page and the document report what was wrong or left out in <c>Issues</c> and
 ///         <c>UnmappedGlyphCount</c> (<see cref="PdfLayoutPage.Issues"/>, <see cref="PdfLayoutDocument.Issues"/>), and
 ///         the analysis methods have overloads that take a <see cref="CancellationToken"/>.

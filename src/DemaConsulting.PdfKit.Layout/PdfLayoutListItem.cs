@@ -1,8 +1,8 @@
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     An item of a list of a page, from a tagged <c>/LI</c> element: its label, its body, and the lists and tables
-///     nested in it.
+///     An item of a list of a page, from a tagged <c>/LI</c> element or detected from the page geometry: its label, its
+///     body, and the lists and tables nested in it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -45,9 +45,27 @@ public sealed class PdfLayoutListItem
     }
 
     /// <summary>
-    ///     Gets the structure element of the item.
+    ///     Initializes a new instance of the <see cref="PdfLayoutListItem"/> class for an item detected by geometry.
     /// </summary>
-    public PdfLogicalElement StructureElement { get; }
+    /// <param name="index">The index of the item among the items of the list.</param>
+    /// <param name="labelBlock">The block of the label (the bullet or number).</param>
+    /// <param name="bodyBlock">The block of the body.</param>
+    internal PdfLayoutListItem(int index, PdfLayoutBlock labelBlock, PdfLayoutBlock? bodyBlock)
+    {
+        Index = index;
+        LabelBlocks = [labelBlock];
+        LabelText = labelBlock.Text;
+        BodyItems = bodyBlock is null ? [] : [bodyBlock];
+        BodyBlocks = bodyBlock is null ? [] : [bodyBlock];
+        BodyText = bodyBlock?.Text ?? string.Empty;
+        Regions = [];
+        DisplayBounds = LayoutGeometry.Union(LabelBlocks.Select(block => block.DisplayBounds).Concat(BodyBlocks.Select(block => block.DisplayBounds)));
+    }
+
+    /// <summary>
+    ///     Gets the structure element of the item, or null for an item detected by geometry.
+    /// </summary>
+    public PdfLogicalElement? StructureElement { get; }
 
     /// <summary>
     ///     Gets the zero-based index of the item among the items of the whole list (on all pages).

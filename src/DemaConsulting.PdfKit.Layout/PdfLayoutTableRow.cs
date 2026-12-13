@@ -3,7 +3,7 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     A row of a table of a page, from a tagged <c>/TR</c> element.
+///     A row of a table of a page, from a tagged <c>/TR</c> element or detected from the page geometry.
 /// </summary>
 /// <remarks>
 ///     Immutable and safe to share between threads; created by the layout analysis only.
@@ -24,21 +24,34 @@ public sealed class PdfLayoutTableRow
         Section = section;
         Cells = cells;
         IsHeader = section?.Value == "THead" || (cells.Count > 0 && cells.All(cell => cell.IsHeaderCell));
-        var bounds = cells.Where(cell => cell.DisplayBounds is not null).Select(cell => cell.DisplayBounds!.Value).ToList();
-        DisplayBounds = bounds.Count > 0 ? LayoutGeometry.Union(bounds) : null;
+        DisplayBounds = BoundsOf(cells);
     }
 
     /// <summary>
-    ///     Gets the structure element of the row.
+    ///     Initializes a new instance of the <see cref="PdfLayoutTableRow"/> class for a row detected by geometry.
     /// </summary>
-    public PdfLogicalElement StructureElement { get; }
+    /// <param name="index">The index of the row among the rows of the table.</param>
+    /// <param name="isHeader">Whether the row is a header row.</param>
+    /// <param name="cells">The cells of the row, left to right.</param>
+    internal PdfLayoutTableRow(int index, bool isHeader, IReadOnlyList<PdfLayoutTableCell> cells)
+    {
+        Index = index;
+        Cells = cells;
+        IsHeader = isHeader;
+        DisplayBounds = BoundsOf(cells);
+    }
+
+    /// <summary>
+    ///     Gets the structure element of the row, or null for a row detected by geometry.
+    /// </summary>
+    public PdfLogicalElement? StructureElement { get; }
 
     /// <summary>
     ///     Gets the zero-based index of the row among the rows of the whole table (on all pages) that have content,
     ///     which is where it belongs when the parts of a table on several pages are joined; a row without any content
     ///     is not numbered.
     /// </summary>
-    public int Index { get; }
+    public int Index { get; internal set; }
 
     /// <summary>
     ///     Gets the type of the section the row is in: <c>/THead</c>, <c>/TBody</c>, or <c>/TFoot</c>; null when the
@@ -69,4 +82,15 @@ public sealed class PdfLayoutTableRow
     /// <returns>For example <c>row 2 (4 cells)</c>.</returns>
     public override string ToString() =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $"row {Index} ({Cells.Count} cells)");
+
+    /// <summary>
+    ///     Computes the bounds of the content of cells.
+    /// </summary>
+    /// <param name="cells">The cells.</param>
+    /// <returns>The union of the cells' bounds, or null when no cell has content.</returns>
+    private static PdfDisplayRectangle? BoundsOf(IReadOnlyList<PdfLayoutTableCell> cells)
+    {
+        var bounds = cells.Where(cell => cell.DisplayBounds is not null).Select(cell => cell.DisplayBounds!.Value).ToList();
+        return bounds.Count > 0 ? LayoutGeometry.Union(bounds) : null;
+    }
 }

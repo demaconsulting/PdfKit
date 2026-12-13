@@ -3,8 +3,8 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     A cell of a table row, from a tagged <c>/TH</c> or <c>/TD</c> element, with its position in the grid, spans,
-///     header flags, and content.
+///     A cell of a table row, from a tagged <c>/TH</c> or <c>/TD</c> element or detected from the page geometry, with
+///     its position in the grid, spans, header flags, and content.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -57,9 +57,31 @@ public sealed class PdfLayoutTableCell
     }
 
     /// <summary>
-    ///     Gets the structure element of the cell.
+    ///     Initializes a new instance of the <see cref="PdfLayoutTableCell"/> class for a cell detected by geometry.
     /// </summary>
-    public PdfLogicalElement StructureElement { get; }
+    /// <param name="column">The grid column of the cell's left edge.</param>
+    /// <param name="rowSpan">The number of rows the cell spans.</param>
+    /// <param name="colSpan">The number of columns the cell spans.</param>
+    /// <param name="isHeader">Whether the cell is a header cell.</param>
+    /// <param name="blocks">The blocks of the cell, in reading order.</param>
+    internal PdfLayoutTableCell(int column, int rowSpan, int colSpan, bool isHeader, IReadOnlyList<PdfLayoutBlock> blocks)
+    {
+        Column = column;
+        IsHeaderCell = isHeader;
+        RowSpan = rowSpan;
+        ColSpan = colSpan;
+        HeaderIds = [];
+        Items = blocks;
+        Blocks = blocks;
+        Text = string.Join('\n', blocks.Select(block => block.Text));
+        Regions = [];
+        DisplayBounds = blocks.Count > 0 ? LayoutGeometry.Union(blocks.Select(block => block.DisplayBounds)) : null;
+    }
+
+    /// <summary>
+    ///     Gets the structure element of the cell, or null for a cell detected by geometry.
+    /// </summary>
+    public PdfLogicalElement? StructureElement { get; }
 
     /// <summary>
     ///     Gets the zero-based grid column of the cell's left edge, counting the columns that cells of earlier rows
