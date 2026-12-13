@@ -171,6 +171,18 @@ sections:
         tests:
           - PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked
 
+      - id: PdfKitLayout-ScannedPages
+        title: >-
+          The library shall tell for each page of a layout whether it is text, the invisible text layer of a scan, an
+          image without text, or empty, and whether it is probably scanned, next to the issue that says so.
+        tags: [system]
+        justification: |
+          A consumer that needs reliable text must find the scanned pages without parsing an issue message.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-ContentKind
+        tests:
+          - PdfKitLayout_Analyze_ScannedAndTextPages_ContentKindAndIssue
+
       - id: PdfKitLayout-BlockText
         title: >-
           The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens

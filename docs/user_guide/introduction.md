@@ -2771,6 +2771,34 @@ to the text and image extraction unless the extraction options set one. Images a
 carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
 Optional Content*; an empty count is not proof that all text is visible.
 
+### Scanned Pages
+
+`PdfLayoutPage.ContentKind` (`PdfLayoutContentKind`) says what the page holds, and `IsLikelyScanned` is true for the two
+kinds that are probably the scan of a page, so you can send such pages to text recognition or trust their text less. The
+kind is computed from what the analysis already knows, without decoding any pixel, and is the same on both analysis
+paths and for `AnalyzeLetters`:
+
+- `OcrLayer`: at least half of the letters seen are invisible (rendering mode 3), the text layer that text recognition
+  puts under the image of a scan. This is the rule behind the "likely an OCR text layer" wording of the `HiddenText`
+  issue, which is still reported as before; the kind does not depend on `PdfLayoutOptions.HiddenText`. The letters seen
+  are those of the layout plus the hidden letters it left out.
+- `Text`: the page has letters and they are not mostly invisible.
+- `ImageOnly`: no letters and a drawn, visible image that covers at least half of the page (clipped to the page; the
+  page image is a background, not a `PdfLayoutFigure`). It needs `PdfLayoutOptions.IncludeImages`, and a poster that is
+  one big picture is image only too. A page analyzed with `IncludeInvisibleText = false` loses the text layer before the
+  layout sees it, so it is `ImageOnly` when it has the page image.
+- `Empty`: no letters and no such image.
+
+```csharp
+foreach (var page in PdfLayoutAnalyzer.Analyze(document).Pages.Where(page => page.IsLikelyScanned))
+{
+    Console.WriteLine($"Page {page.PageIndex + 1} is probably scanned ({page.ContentKind}).");
+}
+```
+
+A scan whose text layer is drawn visibly (for example in a transparent color) is `Text`: only the invisible rendering
+mode is recognized.
+
 ### Annotation Text Items
 
 The text of a filled-in form field, a free text note, or a stamp is drawn by the annotation's appearance stream, not by
@@ -5790,6 +5818,7 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+`public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
 ### PdfLayoutDocument and PdfLayoutPage
 
@@ -5802,7 +5831,8 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
-`int PrivateUseCount`, `int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
+`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, outermost only; empty by geometry),
 `PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
 `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`

@@ -268,6 +268,18 @@ internal static class LayoutTestDocuments
     }
 
     /// <summary>
+    ///     Draws one line of invisible text (rendering mode 3), such as the text layer text recognition puts under the
+    ///     image of a scanned page.
+    /// </summary>
+    /// <param name="content">The content builder.</param>
+    /// <param name="x">The left edge of the text.</param>
+    /// <param name="y">The baseline, in page space (y up).</param>
+    /// <param name="text">The text.</param>
+    /// <returns>The content builder.</returns>
+    public static PdfContentBuilder InvisibleText(this PdfContentBuilder content, double x, double y, string text) =>
+        content.BeginText().SetFont(PdfStandardFont.Helvetica, 10).SetTextRenderingMode(PdfTextRenderingMode.Invisible).MoveText(x, y).ShowText(text).EndText();
+
+    /// <summary>
     ///     Draws a solid image (one gray pixel scaled to a rectangle).
     /// </summary>
     /// <param name="content">The content builder.</param>

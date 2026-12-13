@@ -39,6 +39,10 @@ N/A - standard test environment; the documents are built in memory.
 - Private use letters are counted per page and document and reported once per font on every path, leaving the text
   unchanged; replacement text reaches the layout's text only when both the word and the text extraction options apply
   it.
+- Each page reports its content kind: text, the invisible text layer of a scan (at least half of the letters seen are
+  invisible, the rule of the hidden text issue, whatever the handling), a page-sized image without text, or empty, and
+  whether it is probably scanned; the issue is still reported.
+- The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
 - The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
   structure element when tagged, otherwise by an open end and a lowercase start of body-sized, alike blocks), pages
   that are not neighbors and a page analyzed alone are not linked, and a closed end, a capital start, a different size,
@@ -86,6 +90,33 @@ to bottom; the defaults flag nothing. This scenario is tested by
 612, a 10-point body size for the page and the document, blocks and figures filtered from the items, page and document
 text with and without line breaks, and its description; an empty page has no items, no body size, and no text. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText`.
+
+**PdfLayoutPage_ContentKind_TextAndEmptyPages_TextOrEmpty**: a page of visible text with a figure is `Text`, a blank
+page and a page with only a small image are `Empty`, and none is probably scanned. This scenario is tested by
+`PdfLayoutPage_ContentKind_TextAndEmptyPages_TextOrEmpty`.
+
+**PdfLayoutPage_ContentKind_PageSizedImageWithoutText_ImageOnly**: a page-sized image without text is `ImageOnly` and
+probably scanned although it is not a figure; the same page analyzed without images and a page with an image over less
+than half of it are `Empty`. This scenario is tested by `PdfLayoutPage_ContentKind_PageSizedImageWithoutText_ImageOnly`.
+
+**PdfLayoutPage_ContentKind_MostlyInvisibleLetters_OcrLayerLikeTheIssue**: a page image with invisible text is an
+`OcrLayer` and probably scanned with each hidden text handling, and marking or excluding keeps the issue with the words
+"likely an OCR text layer"; a page of visible text with a few invisible letters is `Text`, and its issue does not call
+the hidden letters a text layer. This scenario is tested by
+`PdfLayoutPage_ContentKind_MostlyInvisibleLetters_OcrLayerLikeTheIssue`.
+
+**PdfLayoutPage_ContentKind_ExcludedAndDroppedInvisibleText_ConsistentKinds**: with the hidden letters excluded from the
+layout (no block) the page is still an `OcrLayer`; with the invisible text dropped by the extraction it is `ImageOnly`;
+letters and images a caller extracted give an `OcrLayer`. This scenario is tested by
+`PdfLayoutPage_ContentKind_ExcludedAndDroppedInvisibleText_ConsistentKinds`.
+
+**PageContentClassifier_IsOcrTextLayer_HalfOfLettersSeen_Boundary**: 5 of 10 and 1 of 1 invisible letters are a text
+layer, 4 of 10 and 0 of 0 are not. This scenario is tested by
+`PageContentClassifier_IsOcrTextLayer_HalfOfLettersSeen_Boundary`.
+
+**PageContentClassifier_Coverage_LargestClippedDrawnVisibleImage**: a quarter-page image, a half-page image hanging over
+the left edge by half, and a page-sized image give coverage 1 together and 0.25 for the first two; no image and a page
+without width give 0. This scenario is tested by `PageContentClassifier_Coverage_LargestClippedDrawnVisibleImage`.
 
 **PdfLayoutAnalyzer_Analyze_PrivateUseLetters_CountAndIssue**: a page with three letters of a symbol font mapped to
 U+F0B7 and ordinary text has a page and a document count of 3, one `PrivateUseCharacters` issue of severity information

@@ -76,9 +76,11 @@ The system exposes the following public API to external consumers (namespace `De
   `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`,
   `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`,
   `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `PrivateUseCount`,
-  `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`,
+  `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfLayoutAnnotationText`
+  (`Annotation`, `AnnotationIndex`,
   `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of
-  PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
+  PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutContentKind` (`Empty`, `Text`,
+  `ImageOnly`, `OcrLayer`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
   `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind`
   (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`,
   `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`,

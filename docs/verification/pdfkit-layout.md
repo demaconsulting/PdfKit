@@ -190,6 +190,12 @@ and the bullet U+F0B7 by default, reads "office" and the bullet with normalizati
 letter on the page and in the document with one `PrivateUseCharacters` issue. This scenario is tested by
 `PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported`.
 
+### Scanned Pages: Content Kind
+
+A page of visible text is `Text` and not probably scanned; a page whose only text is invisible (rendering mode 3) is an
+`OcrLayer` and probably scanned, and its hidden text issue still says "likely an OCR text layer". This scenario is
+tested by `PdfKitLayout_Analyze_ScannedAndTextPages_ContentKindAndIssue`.
+
 ### Block Continuation: Paragraph Across Pages
 
 A paragraph that ends in the middle of a sentence on page 1, and its lowercase rest on page 2, are linked both ways with

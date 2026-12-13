@@ -627,6 +627,12 @@ public static class PdfLayoutAnalyzer
             Width = page.DisplayWidth,
             Height = page.DisplayHeight,
             Decorations = result.Decorations,
+            ContentKind = PageContentClassifier.Classify(
+                result.Items,
+                result.Decorations,
+                logical.HiddenGlyphCount,
+                logical.HiddenGlyphReasonCounts,
+                PageContentClassifier.Coverage(StructuredImages(result.Items, logical), page.DisplayWidth, page.DisplayHeight)),
             Columns = BlockSegmenter.DetectColumns(blocks, settings.Blocks, cancellationToken),
             Coverage = logical.Coverage,
             BodyFontSize = BodySize(blocks),
@@ -642,6 +648,18 @@ public static class PdfLayoutAnalyzer
             HiddenGlyphReasonCounts = logical.HiddenGlyphReasonCounts,
         };
     }
+
+    /// <summary>
+    ///     Lists the images of a page laid out from the structure that count for its content kind: the images of its
+    ///     figures, the images the structure misses, and those of its artifacts (a scan's page image is often one).
+    /// </summary>
+    /// <param name="items">The items of the page.</param>
+    /// <param name="logical">The logical reading of the page.</param>
+    /// <returns>The images.</returns>
+    private static IEnumerable<PdfPageImage> StructuredImages(IReadOnlyList<PdfLayoutItem> items, PdfLogicalPage logical) =>
+        items.OfType<PdfLayoutFigure>().Select(figure => figure.Image).OfType<PdfPageImage>()
+            .Concat(logical.UnreferencedImages)
+            .Concat(logical.Artifacts.SelectMany(artifact => artifact.Images));
 
     /// <summary>
     ///     Groups the letters of a page into blocks and turns its artifacts into decorations, the steps of the geometry
@@ -707,13 +725,16 @@ public static class PdfLayoutAnalyzer
         // One reading order for text and images together
         var (items, isApproximate) = ReadingOrderDetector.Order([.. body, .. figures], settings.ReadingOrder, cancellationToken);
         FigureCaptions.Assign(items, []);
+        var decorations = new List<PdfLayoutDecoration>([.. prepared.Decorations, .. repeated.Decorations]);
+        var imageCoverage = PageContentClassifier.Coverage(prepared.Images, page.DisplayWidth, page.DisplayHeight);
         return new PdfLayoutPage(items)
         {
             PageIndex = page.Index,
             Source = PdfLayoutSource.Geometry,
             Width = page.DisplayWidth,
             Height = page.DisplayHeight,
-            Decorations = [.. prepared.Decorations, .. repeated.Decorations],
+            Decorations = decorations,
+            ContentKind = PageContentClassifier.Classify(items, decorations, prepared.HiddenGlyphCount, prepared.HiddenGlyphReasonCounts, imageCoverage),
             Columns = columns,
             Coverage = prepared.Coverage,
             BodyFontSize = BodySize(body),

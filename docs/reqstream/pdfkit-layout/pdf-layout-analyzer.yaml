@@ -104,6 +104,24 @@ sections:
               - BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns
               - BlockContinuation_Link_TaggedParagraph_StructureDecides
 
+          - id: PdfKitLayout-PdfLayoutAnalyzer-ContentKind
+            title: >-
+              The PdfLayoutAnalyzer unit shall tell for each page, on both paths and for letters a caller extracted,
+              whether its content is text, the invisible text layer of a scan (at least half of the letters seen are
+              invisible, by the rule the hidden text issue uses), a page-sized image without text (the largest
+              drawn, visible image covers at least half of the page), or nothing, report whether the page is probably
+              scanned, and keep the hidden text issue.
+            justification: |
+              Consumers must act on scanned pages (recognize their text, or trust their text layer less) and need a
+              property for that, not a message to parse; the verdict and the message must come from one rule.
+            tests:
+              - PdfLayoutPage_ContentKind_TextAndEmptyPages_TextOrEmpty
+              - PdfLayoutPage_ContentKind_PageSizedImageWithoutText_ImageOnly
+              - PdfLayoutPage_ContentKind_MostlyInvisibleLetters_OcrLayerLikeTheIssue
+              - PdfLayoutPage_ContentKind_ExcludedAndDroppedInvisibleText_ConsistentKinds
+              - PageContentClassifier_IsOcrTextLayer_HalfOfLettersSeen_Boundary
+              - PageContentClassifier_Coverage_LargestClippedDrawnVisibleImage
+
           - id: PdfKitLayout-PdfLayoutAnalyzer-PrivateUse
             title: >-
               The PdfLayoutAnalyzer unit shall report for each page and for the document the number of letters whose

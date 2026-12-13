@@ -11,7 +11,7 @@ path used, the structure coverage, and the limit flags. It also analyzes one pag
 a caller has already extracted.
 
 Source files: `src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs`, `AnnotationLayout.cs`, `BlockContinuation.cs`,
-`LayoutIssues.cs`,
+`LayoutIssues.cs`, `PageContentClassifier.cs`, `PdfLayoutContentKind.cs`,
 `PdfLayoutOptions.cs`, `PdfLayoutAnnotationText.cs`, `PdfLayoutMode.cs`, `PdfLayoutSource.cs`, `PdfLayoutDocument.cs`,
 and `PdfLayoutPage.cs`.
 
@@ -147,6 +147,30 @@ the extraction paths come from PdfKitCore (`PdfPageText.PrivateUseCount`, `PdfLo
 issues are already in the page's issues; only `AnalyzeLetters` creates the issues itself, after the unmapped ones and
 before the hidden text issue. `PdfLayoutDocument.PrivateUseCount` is the sum over the pages. The text of the layout is
 not changed by private use letters.
+
+**Content kind (scanned pages).** `PdfLayoutPage.ContentKind` (`internal init`; `PdfLayoutContentKind`: `Empty` 0,
+`Text` 1, `ImageOnly` 2, `OcrLayer` 3, explicit values) and the derived `IsLikelyScanned` (`OcrLayer` or `ImageOnly`)
+are set when the page is built (`StructuredPage` and `FinishGeometry`, so `AnalyzePage` and `AnalyzeLetters` have them)
+by `PageContentClassifier.Classify` (internal static):
+
+1. *Letters seen*: the letters of the body blocks, the decorations' blocks, and the letters tagged inside figures, plus
+   the hidden letters the layout left out (`max(0, HiddenGlyphCount - hidden letters in the layout)`, which is the
+   excluded ones under `Exclude`). Letters dropped by `IncludeInvisibleText = false` and letters beyond
+   `MaxLettersPerPage` are not counted (the first never reach the extraction's counts, the second are only in the
+   extraction's hidden count when hidden).
+2. *No letters seen*: `ImageOnly` when the image coverage is at least `ScanImageCoverage` (0.5), else `Empty`.
+   `Coverage(images, width, height)` is the largest area, over the drawn, visible (`!IsHidden`) images with display
+   bounds, of the bounds clipped to the page divided by the page area (0 for a page without area). The images are those
+   the geometry path extracted (none without `IncludeImages`); on the structure path those of the figures plus the
+   images the structure misses and those of the artifacts (`StructuredImages`), because a page-sized image is a
+   background and never a figure.
+3. *Letters seen*: `OcrLayer` when `IsOcrTextLayer(invisible, lettersSeen)` (`invisible` = `HiddenGlyphReasonCounts`
+   of `InvisibleRenderMode`; at least one, and `invisible × 2 >= lettersSeen`), else `Text`.
+
+`IsOcrTextLayer` is the very function `LayoutIssues.HiddenText` uses for the "likely an OCR text layer" wording
+(PdfKitCore creates the same wording with the same rule for the extraction path), so the property and the message agree;
+the issue is reported as before, and the kind does not depend on `HiddenText` (the counts are made whatever the handling
+is). A visibly drawn text layer is `Text`, by design. Cost: linear in the letters (a count) and the images.
 
 **Replacement text.** The words (`WordGrouper`) write an `/ActualText` replacement once, at the span's first letter,
 when `Words.ApplyActualText` is true (default); lines, blocks, and page and document texts are made of the words.

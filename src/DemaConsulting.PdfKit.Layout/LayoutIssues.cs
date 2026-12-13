@@ -211,7 +211,7 @@ internal static class LayoutIssues
         bool excluded)
     {
         var invisible = reasons.GetValueOrDefault(PdfHiddenReason.InvisibleRenderMode);
-        var isTextLayer = invisible > 0 && invisible * 2 >= lettersSeen;
+        var isTextLayer = PageContentClassifier.IsOcrTextLayer(invisible, lettersSeen);
         var characters = $"{count.ToString(CultureInfo.InvariantCulture)} {(isTextLayer ? "invisible" : "hidden")} character{(count == 1 ? string.Empty : "s")}";
         var message = isTextLayer
             ? $"page {pageIndex + 1} contains {characters} (likely an OCR text layer)"
