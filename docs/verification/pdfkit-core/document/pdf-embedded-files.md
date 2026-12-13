@@ -131,8 +131,8 @@ second page as `Supplement` are embedded; the reopened document lists them with 
 dates (equal instants), a checksum equal to the MD5 digest computed in the test, a verified checksum, the data, the
 compressed size below the data size, the relationship, the page index, and the sources `NameTree` and `Associated`; the
 raw specification has `/Type /Filespec`, `/F` in ASCII (`Caf_-__.txt`) and `/UF` as the Unicode text, the stream has
-`/Type /EmbeddedFile` and `FlateDecode`, the saved bytes contain the media type with its slash escaped as `#2F`, the catalog
-and the second page each have one associated file, and nothing is reported. This scenario is tested by
+`/Type /EmbeddedFile` and `FlateDecode`, the saved bytes contain the media type with its slash escaped as `#2F`, the
+catalog and the second page each have one associated file, and nothing is reported. This scenario is tested by
 `PdfEmbeddedFileBuilder_Add_Attachments_RoundTripEveryEntry`.
 
 **PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects**: 40 files are listed by the
