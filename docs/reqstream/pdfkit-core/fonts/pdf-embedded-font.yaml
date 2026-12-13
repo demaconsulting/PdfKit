@@ -90,12 +90,15 @@ sections:
 
               - id: PdfKitCore-PdfEmbeddedFont-Kerning
                 title: >-
-                  The PdfEmbeddedFont unit shall report the kerning adjustment of a glyph pair from the font's kern
-                  table, scaled to glyph space units, and no adjustment for fonts without a usable kern table.
+                  The PdfEmbeddedFont unit shall report the kerning adjustment of a glyph pair from the font's GPOS
+                  kern feature when it has a usable one, otherwise from the font's kern table, never from both, scaled
+                  to glyph space units, and no adjustment for fonts with neither.
                 justification: |
-                  Kerned text is drawn and measured with the font's own pair adjustments.
+                  Kerned text is drawn and measured with the font's own pair adjustments; applying both tables would
+                  kern a pair twice.
                 tests:
                   - PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments
+                  - PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable
 
               - id: PdfKitCore-PdfEmbeddedFont-EmbeddingPermissions
                 title: >-

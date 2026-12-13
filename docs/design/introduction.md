@@ -43,7 +43,8 @@ signatures and timestamps of a document (integrity, certificates, trust under a 
 changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK data package built
 on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
 collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
-`GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
+`GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does not subset
+CFF outlines, does not decode image pixels or render
 pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
 PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
 `check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
@@ -400,7 +401,8 @@ src/
 │   ├── Fonts/                    — Fonts subsystem (PdfFont.cs, PdfFontMetrics.cs, PdfGlyph.cs, PdfFontResource.cs,
 │   │   │                           PdfUnmappableCharacterHandling.cs, PdfStandardFont.cs, PdfStandardFontName.cs,
 │   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
-│   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, CmapTable.cs, GlyfTable.cs,
+│   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, SfntGposKerning.cs, CmapTable.cs,
+│   │   │                           GlyfTable.cs,
 │   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
 │   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs,
 │   │   │                           BaseEncodingTables.cs, PdfDocumentFont.cs and its .Simple, .Composite, .Type3,

@@ -786,8 +786,9 @@ sections:
       - id: PdfKitCore-EmbeddedFontText
         title: >-
           The library shall encode and measure text with an embedded font through the font's character map,
-          including characters beyond the Basic Multilingual Plane, kerned by the font's kern table on request, and
-          shall show characters the font lacks as .notdef or reject them, as the caller chooses.
+          including characters beyond the Basic Multilingual Plane, kerned on request by the font's GPOS pair
+          adjustments, or else by its kern table, and shall show characters the font lacks as .notdef or reject them, as
+          the caller chooses.
         tags: [system]
         justification: |
           Callers draw and lay out Unicode text without shaping it themselves; the font's own character map and
@@ -799,6 +800,7 @@ sections:
           - PdfKitCore-Fonts-GlyphIdentifiers
         tests:
           - PdfKitCore_EmbeddedFontText_OpenSans_EncodesMeasuresAndKerns
+          - PdfKitCore_EmbeddedFontText_GposKerning_MeasuredAndDrawnConsistently
 
       - id: PdfKitCore-FontSubsetting
         title: >-

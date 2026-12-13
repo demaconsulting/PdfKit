@@ -70,7 +70,8 @@ length 2, width = `GetAdvanceWidth`, `Text` = the text. Used by `TryMapCodePoint
 runs of the content builder.
 
 **TryMapCodePoint / GetKerning / CreateResource** (internal overrides): map through `TryGetGlyphId` with the character
-as text; kerning from the `kern` table times `_scale`, not rounded; `EmbeddedFontResource.Create`.
+as text; kerning from `SfntFace.GetKerning` (the GPOS kern feature when the face has a usable one, else the `kern`
+table, never both) times `_scale`, not rounded; `EmbeddedFontResource.Create`.
 
 **EmbeddedFontResource.Create(font, addObject)**: adds, in order, the Type0 font (`/Encoding /Identity-H`,
 `/DescendantFonts`, `/ToUnicode`), the CIDFont (`CIDFontType2` with `/CIDToGIDMap /Identity`, or `CIDFontType0`; the

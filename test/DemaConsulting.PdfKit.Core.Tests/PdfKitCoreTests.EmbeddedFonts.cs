@@ -108,18 +108,18 @@ public partial class PdfKitCoreTests
         var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().AddTable("GPOS", gpos).Build());
 
         // Act: measure with and without kerning, then draw kerned text with it and save
-        var plain = font.MeasureWidth("AVBA", 10);
-        var kerned = font.MeasureWidth("AVBA", 10, kerning: true);
+        var plain = font.MeasureWidth("AVB", 10);
+        var kerned = font.MeasureWidth("AVB", 10, kerning: true);
         using var document = PdfDocument.Create();
         document.AddPage(PdfPageSize.A4).BeginContent()
-            .BeginText().SetFont(font, 10).MoveText(72, 700).ShowText("AVBA", kerning: true).EndText()
+            .BeginText().SetFont(font, 10).MoveText(72, 700).ShowText("AVB", kerning: true).EndText()
             .Finish();
         using var saved = PdfDocument.Open(document.ToArray());
 
         // Assert: the measured width shrinks by the GPOS pairs, and the TJ array holds exactly those pairs
         Assert.Equal(plain - 1.30, kerned, 10);
         var content = Encoding.Latin1.GetString(saved.Pages[0].GetContentData());
-        Assert.Contains("[(\0\u0001) 90 (\0\u0003) 40 (\0\u0002\0\u0001)] TJ", content, StringComparison.Ordinal);
+        Assert.Contains("[(\0\u0001) 90 (\0\u0003) 40 (\0\u0002)] TJ", content, StringComparison.Ordinal);
     }
 
     /// <summary>

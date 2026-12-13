@@ -115,6 +115,10 @@ and advances of the standalone fonts. This scenario is tested by
 Sans, which has no `kern` table, has no pairs. This scenario is tested by
 `FontsSubsystem_EmbeddedKerning_KernTable_ReportsPairAdjustments`.
 
+**FontsSubsystem_EmbeddedKerning_GposAndKernTable_GposTakesPrecedence**: the synthetic font's kern table kerns A V by
+−80; with a GPOS kern feature added it is kerned by −90 instead, and Source Sans 3, which has only GPOS kerning, kerns
+T o by −66. This scenario is tested by `FontsSubsystem_EmbeddedKerning_GposAndKernTable_GposTakesPrecedence`.
+
 **FontsSubsystem_Subsetting_OpenSans_KeepsUsedGlyphsAndComponents**: a subset of "AÄ" is a valid program of 135 glyphs
 whose only non-empty glyphs are A, the dieresis (106), and Ä with their original bytes, with no `cmap` table and less
 than a tenth of the font's size. This scenario is tested by

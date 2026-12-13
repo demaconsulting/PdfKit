@@ -88,6 +88,11 @@ refused. This scenario is tested by `PdfEmbeddedFont_GetAdvanceWidth_NonThousand
 kerned, not kerned without a `kern` table, and the adjustment halves at 2000 units per em. This scenario is tested by
 `PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments`.
 
+**PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable**: with a GPOS table (A V in format 1,
+V B in format 2) "AVB" is narrower by both adjustments only when kerning is requested, "VA" is not kerned although the
+`kern` table kerns it, and the adjustment halves at 2000 units per em. This scenario is tested by
+`PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable`.
+
 **PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset**: showing "AÄ" adds the Type0 font (Identity-H,
 descendant 2, ToUnicode 5, a tagged name), the CIDFontType2 (identity map, Adobe-Identity-0, `/W` `[0 [500 600] 4
 [600]]`), the descriptor (flags 4, bounding box, ascent 800, descent −200, cap height 700, x-height 500, stem 96,

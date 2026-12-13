@@ -124,7 +124,7 @@ public class SfntGposKerningTests
     ///     features, and lookup types that are not pair adjustment give no kerning.
     /// </summary>
     [Fact]
-    public void SfntGposKerning_Read_ScriptFeatureAndLookupSelection_OnlyKernOfDfltOrLatn()
+    public void SfntGposKerning_Read_ScriptFeatureAndLookupSelection_OnlyKernOfDefaultScriptOrLatn()
     {
         // Arrange: the same subtable under different scripts, features, and lookup types
         var subtable = PairPosFormat1(GlyphPairs);

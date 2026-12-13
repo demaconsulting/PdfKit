@@ -734,6 +734,14 @@ widths; a CJK character Open Sans lacks becomes `.notdef` or is rejected naming 
 kerned "AV", encodes an emoji beyond the Basic Multilingual Plane as one two-byte code, and draws kerned "AVA", saved
 as a `TJ` array of two-byte codes and the negated pair adjustments.
 
+### Embedded Font Text: GPOS Kerning
+
+**Test**: `PdfKitCore_EmbeddedFontText_GposKerning_MeasuredAndDrawnConsistently`
+
+Loads a synthetic font with both a `kern` table and a GPOS kern feature (A V in a format 1 subtable, V B in a format 2
+subtable), measures "AVB" with and without kerning, and draws it kerned and saved. Asserts that the width shrinks by
+exactly the GPOS pairs and that the `TJ` array holds those two negated adjustments and not the `kern` table's.
+
 ### Font Subsetting: One Font on Two Pages
 
 **Test**: `PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened`

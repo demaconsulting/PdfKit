@@ -90,6 +90,7 @@ sections:
                   the kerned output then has the width the font measures with kerning.
                 tests:
                   - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
+                  - PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos
 
               - id: PdfKitCore-PdfContentBuilder-ShowTextActualText
                 title: >-

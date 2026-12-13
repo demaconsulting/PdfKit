@@ -89,6 +89,11 @@ This scenario is tested by `PdfContentBuilder_RoundedRectangle_RadiusCases_Write
 TJ`; "Hi" with kerning and "AV" without are `Tj`. This scenario is tested by
 `PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont`.
 
+**PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos**: with an embedded font whose GPOS kerns A V and
+V B, "AVB" with kerning is a `TJ` with 90 and 40 between the glyph codes, "VA" (kerned only by the font's `kern` table)
+with kerning and "AVB" without are `Tj`. This scenario is tested by
+`PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos`.
+
 **PdfContentBuilder_ShowText_Items_WritesTextArray**: texts and adjustments from conversions and factories are written
 as one `TJ` array. This scenario is tested by `PdfContentBuilder_ShowText_Items_WritesTextArray`.
 

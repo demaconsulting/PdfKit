@@ -4140,9 +4140,14 @@ page.BeginContent()
 - **Widths.** Glyph widths are the font's advances converted to 1/1000 of the font size and rounded to whole units,
   the values the saved font states, so `MeasureWidth` matches what readers draw. `TryGetGlyphId(codePoint, out
   glyphId)` and `GetAdvanceWidth(glyphId)` give the glyph of a character and its width.
-- **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the pairs of the
-  font's `kern` table. Many modern fonts (Open Sans among them) keep their kerning only in the `GPOS` table, which
-  PdfKit does not apply; for them, kerning changes nothing unless the text is shaped and drawn as a glyph run.
+- **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the font's pair
+  kerning, and the measured width matches the drawn one. Many modern fonts keep their kerning only in the OpenType
+  `GPOS` table, so PdfKit reads the pair adjustments of the `kern` feature there (pair adjustment lookups, formats 1
+  and 2, also through Extension lookups, for the `DFLT` script, else `latn`; only the advance adjustment of the first
+  glyph of a pair). A font with such a `GPOS` feature is kerned by it alone; a font without one falls back to its
+  `kern` table (format 0); the two are never combined, and a damaged `GPOS` table is ignored. Without `kerning: true`
+  nothing is kerned. Kerning is pair kerning only, not shaping: `GSUB`, mark positioning, and contextual lookups are
+  not applied.
 - **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
   first text shown with that glyph in the document. When that map would not give a shown text back (two characters
   that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
@@ -4287,9 +4292,11 @@ only what the font declares: the application remains responsible for licensing e
 
 ### Limitations
 
-- No text shaping: no `GSUB` substitutions (ligatures, contextual and positional forms), no `GPOS` positioning (mark
-  placement, `GPOS` kerning), and no bidirectional reordering; shape with an engine and draw glyph runs.
-- Kerning only from the `kern` table (format 0).
+- No text shaping: no `GSUB` substitutions (ligatures, contextual and positional forms), no `GPOS` positioning other
+  than pair kerning (no mark placement, contextual or cursive lookups), and no bidirectional reordering; shape with an
+  engine and draw glyph runs.
+- Kerning only from the `GPOS` `kern` feature (pair adjustment lookups, advance of the first glyph; lookup flags and
+  device tables are ignored) or, for fonts without one, from the `kern` table (format 0).
 - CFF outlines are embedded whole, never subset; CFF2 and CID-keyed CFF fonts are refused.
 - Variable fonts are embedded at their default instance.
 - Horizontal writing only.
