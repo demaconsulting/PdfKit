@@ -517,7 +517,7 @@ public partial class PdfKitCoreTests
             "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
             "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
             "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>\nendobj\n" +
-            $"4 0 obj\n<< /Length 9999 >>\nstream\nXXXXX\nendstream\n{between}YYYYendstream\nendobj\n" +
+            $"4 0 obj\n<< /Length 9999 >>\nstream\nXXXXX\nendstream\n{between}YYYY" + "endstream\nendobj\n" +
             "5 0 obj\n<< /Length 16 /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
             "trailer\n<< /Root 1 0 R /Size 8 >>\n%%EOF\n");
 

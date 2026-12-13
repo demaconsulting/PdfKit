@@ -263,8 +263,9 @@ one page with the content `10 10 40 40 re f` and no `ReplacedObject` issue.
 **Test**: `PdfKitCore_Repair_GluedEndstreamAfterFalseEndstream_KeepsPageContent`
 
 Opens the issue's S3b repro (direct `/Length 9999`, a false `endstream`, a decoy `7 0 obj`, and a real `endstream` glued
-to the data as `YYYYendstream`) and the variant without the decoy object, where the page content object has a duplicate
-`/Length` key; asserts one page with the content `10 10 40 40 re f` and no `ReplacedObject` issue.
+to the data (the keyword follows the data with no whitespace between them) and the variant without the decoy object,
+where the page content object has a duplicate `/Length` key; asserts one page with the content `10 10 40 40 re f` and no
+`ReplacedObject` issue.
 
 ### Repair: Long Run of Unclosed Parentheses
 

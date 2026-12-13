@@ -794,11 +794,11 @@ commented `% 3 0 obj`, or a string holding a header is never taken for an object
 by a comment (`3 0 % note` then `obj`) is found. When the file holds several trailers, `/Encrypt` and `/ID` are taken
 only from the trailer that supplied `/Root`: a plain newest revision is no longer decrypted with the settings of an
 older trailer (a behavior change from 0.1.0-beta.1, which could return garbage for such files). A later definition of an
-object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at
-the first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and
-a comment between the data and `endstream` no longer defeats a correct `/Length`. A real `endstream` glued to the data
-(`YYYYendstream`) after a false `endstream` also ends the stream when it is followed by `endobj` and the next object has
-a stream of its own, so the stream does not swallow the next object.
+object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at the
+first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and a
+comment between the data and `endstream` no longer defeats a correct `/Length`. A real `endstream` glued to the data
+(with no whitespace before it) after a false `endstream` also ends the stream when it is followed by `endobj` and the
+next object has a stream of its own, so the stream does not swallow the next object.
 
 ### Document Issues and Damaged Files
 
@@ -1681,12 +1681,14 @@ alternate space in one call, so a decoder does not repeat the tint transform and
 values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate`
 span must be (`null` for a space that has no alternate).
 
-| Color space | `components` | `alternate` receives |
-| --- | --- | --- |
-| Separation, DeviceN | the tints, one for each colorant (0 to 1) | the components of `Alternate`, by the tint transform function |
-| Indexed | the index (rounded, clipped to 0 to `HighValue`) | the palette entry in the `Base` space, each byte scaled to the component's range (0 to 1; Lab: `L` 0 to 100, `a` and `b` by its `Range`; an ICC `Range` when it has one) |
-| ICCBased | the `N` components | the same `N` components (the profile is not read; they are those of `Alternate`, or of the device space with that many components) |
-| any other | - | nothing: `TryToAlternate` is `false` |
+- **Separation, DeviceN**: `components` are the tints, one for each colorant (0 to 1); `alternate` receives the
+  components of `Alternate`, by the tint transform function.
+- **Indexed**: `components` is the index (rounded, clipped to 0 to `HighValue`); `alternate` receives the palette entry
+  in the `Base` space, each byte scaled to the component's range (0 to 1; Lab: `L` 0 to 100, `a` and `b` by its `Range`;
+  an ICC `Range` when it has one).
+- **ICCBased**: `components` are the `N` components; `alternate` receives the same `N` components (the profile is not
+  read; they are those of `Alternate`, or of the device space with that many components).
+- **Any other space**: nothing is converted and `TryToAlternate` is `false`.
 
 The method returns `false` instead of throwing when the conversion cannot be done: a tint transform that does not load,
 has a different number of inputs than colorants or outputs than the alternate space has components, or fails; a palette

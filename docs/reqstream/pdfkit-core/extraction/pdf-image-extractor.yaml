@@ -195,7 +195,8 @@ sections:
                   transform is not a supported function or is damaged.
                 justification: |
                   The raw function object is not usable without an evaluator; the typed function lets a decoder compute
-                  the alternate components, and a color space with a transform that does not load must still be readable.
+                  the alternate components, and a color space with a transform that does not load must still be
+                  readable.
                 tests:
                   - PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared
 

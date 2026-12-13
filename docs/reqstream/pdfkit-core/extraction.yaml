@@ -169,8 +169,8 @@ sections:
               components of its alternate space, component values only, reporting a conversion that cannot be done as
               false instead of throwing.
             justification: |
-              An image decoder maps each sample to its alternate space in one call; the function, the palette lookup, and
-              the range scaling are PDF semantics that every consumer would otherwise repeat.
+              An image decoder maps each sample to its alternate space in one call; the function, the palette lookup,
+              and the range scaling are PDF semantics that every consumer would otherwise repeat.
             children:
               - PdfKitCore-PdfImageExtractor-TintTransformFunction
               - PdfKitCore-PdfImageExtractor-ToAlternate

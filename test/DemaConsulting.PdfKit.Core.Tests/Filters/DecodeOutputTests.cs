@@ -35,16 +35,16 @@ public class DecodeOutputTests
     [Fact]
     public void DecodeOutput_Copy_OverlappingAndNonOverlapping_RepeatsEarlierOutput()
     {
-        // Arrange: "ab", then an overlapping copy of five bytes at distance 2, then a non-overlapping copy
+        // Arrange: bytes 1 and 2, then an overlapping copy of five bytes at distance 2, then a non-overlapping copy
         using var output = new DecodeOutput("TestDecode", 100, 0);
-        output.Write("ab"u8);
+        output.Write([1, 2]);
 
         // Act: copy at distance 2 (overlapping), then the first four bytes again at distance 7
         output.Copy(2, 5);
         output.Copy(7, 4);
 
-        // Assert: "ab" + "ababa" + "abab"
-        Assert.Equal("abababaabab", System.Text.Encoding.ASCII.GetString(output.ToArray()));
+        // Assert: 1 2, then 1 2 1 2 1, then 1 2 1 2
+        Assert.Equal([1, 2, 1, 2, 1, 2, 1, 1, 2, 1, 2], output.ToArray());
     }
 
     /// <summary>
