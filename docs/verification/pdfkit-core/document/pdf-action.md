@@ -3,9 +3,11 @@
 #### Verification Approach
 
 The `PdfAction` unit is verified with unit tests in `Document/PdfActionTests.cs`. Actions and destinations are written
-as low-level objects into link annotations of a document created with `PdfDocument.Create`, whose page list and
-catalog supply the page indexes and named destinations, and are read through `PdfPage.GetAnnotations`; one test uses a
-page over the in-memory `TestObjectResolver` to prove the behavior without a document. Nothing is mocked.
+as low-level objects into link annotations of a document created with `PdfDocument.Create`, whose page list and catalog
+supply the page indexes and named destinations, and are read through `PdfPage.GetAnnotations`; one test uses a page over
+the in-memory `TestObjectResolver` to prove the behavior without a document. Nothing is mocked. The destination writer
+`PdfDestinationTarget` is verified in `Document/PdfDestinationTargetTests.cs`: destinations of every kind are written as
+items of a document's outline and read back with the destination reader of the reopened document.
 
 #### Test Environment
 
@@ -20,6 +22,8 @@ N/A - standard test environment.
   and through a `/D` dictionary.
 - Remote go-to and launch actions are reported as written; named and other actions are read with their type.
 - Unresolvable destinations are reported as unresolved or of unknown kind without exceptions.
+- The destination writer writes every view kind as an array that the reader reads back with the same values, and refuses
+  invalid pages, numbers, and names.
 
 #### Test Scenarios
 
@@ -63,3 +67,13 @@ action. This scenario is tested by `PdfAction_NamedAndOtherTypes_ReadGenerically
 **PdfAction_PageWithoutDocument_DestinationsUnresolved** (boundary): a page without a document keeps the page
 identifier and the name but resolves neither. This scenario is tested by
 `PdfAction_PageWithoutDocument_DestinationsUnresolved`.
+
+**PdfDestinationTarget_Factories_WriteArraysTheReaderReadsBack**: a destination of each of the eight view kinds is
+written as an outline item of a one-page document; the destination reader of the reopened document gives the same kinds
+and page and the same position values, with a missing coordinate and magnification read as absent. This scenario is
+tested by `PdfDestinationTarget_Factories_WriteArraysTheReaderReadsBack` (in `Document/PdfDestinationTargetTests.cs`).
+
+**PdfDestinationTarget_Factories_InvalidArguments_Throw** (error path): a missing page, a coordinate that is not a
+number or is infinite, a negative magnification, a missing, empty, or 4,097-character name are refused; a named
+destination has its name, no page, and the unknown kind. This scenario is tested by
+`PdfDestinationTarget_Factories_InvalidArguments_Throw`.

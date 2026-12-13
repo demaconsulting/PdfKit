@@ -82,3 +82,57 @@ sections:
                 tests:
                   - PdfOutline_Bounds_TooDeep_TruncatedWithLimitIssue
                   - PdfOutline_Bounds_TooManyItems_TruncatedWithLimitIssue
+
+              - id: PdfKitCore-PdfOutline-Writing
+                title: >-
+                  The PdfOutline unit shall write an outline built with the outline builder as the catalog's /Outlines
+                  tree, with each item's title as a text string (PDFDocEncoding when every character fits, otherwise
+                  UTF-16BE with a byte order mark), destination (a page with a view, or a named destination), open or
+                  closed state, color, and bold and italic style, so that the outline reader reads back the same titles,
+                  levels, destinations, states, colors, and styles.
+                justification: |
+                  Generated documents need a table of contents; the writer must be the exact counterpart of the reader so
+                  that what is written is what viewers and consumers read.
+                tests:
+                  - PdfOutlineBuilder_Add_NestedItems_RoundTrip
+                  - PdfOutlineBuilder_Complete_Titles_UseTextStringEncoding
+
+              - id: PdfKitCore-PdfOutline-WritingLinks
+                title: >-
+                  The PdfOutline unit shall write the /Parent, /Prev, /Next, /First, and /Last links of every item and
+                  of the root, and the /Count of an item with children as the number of its visible descendants (ISO
+                  32000-2 §12.3.3), positive for an open item and negative for a closed one, with the root's /Count the
+                  number of visible items.
+                justification: |
+                  Viewers navigate and collapse the tree by these entries; a wrong count or link shows the wrong items or
+                  none.
+                tests:
+                  - PdfOutlineBuilder_Complete_LinksAndCounts_FollowSpecification
+
+              - id: PdfKitCore-PdfOutline-WritingExisting
+                title: >-
+                  The PdfOutline unit shall, when the document already has an outline, append the built items after its
+                  last top-level item (leaving the existing items as they were, in a full save and in an incremental
+                  update that leaves the original bytes unchanged) unless replacement is requested, in which case it
+                  shall replace the outline, or remove it when there are no items; shall write nothing for a builder
+                  without items; and shall reuse its objects when the document is read or saved again after a change.
+                justification: |
+                  A document modified by a program keeps its author's bookmarks unless the program says otherwise, and
+                  repeated saves must not grow the file.
+                tests:
+                  - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
+                  - PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline
+                  - PdfOutlineBuilder_Complete_NoItems_WritesNothing
+                  - PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges
+
+              - id: PdfKitCore-PdfOutline-WritingArguments
+                title: >-
+                  The PdfOutline unit shall refuse an item without a title or destination, with a title longer than the
+                  reader keeps, with a destination page of another document, with a style the standard does not define,
+                  or with a color that is not RGB, and nesting beyond 64 levels or more than 100,000 items, without
+                  changing the outline.
+                justification: |
+                  The limits are the reader's, so an outline that was written can always be read in full, and invalid
+                  input must fail where it is given.
+                tests:
+                  - PdfOutlineBuilder_Add_InvalidArguments_Throw

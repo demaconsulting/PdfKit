@@ -1905,6 +1905,20 @@ sections:
         tests:
           - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
 
+      - id: PdfKitCore-OutlineWriting
+        title: >-
+          The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page
+          with a view, or a named destination), open or closed state, color, and style, saved in full or appended to a
+          saved file in an incremental update, so that the outline reads back as written.
+        tags: [system]
+        justification: |
+          Tools that generate documents need a navigable table of contents, and a modified document must keep the
+          bookmarks of its author.
+        children:
+          - PdfKitCore-Document-OutlineWriting
+        tests:
+          - PdfKitCore_OutlineWriting_NestedBookmarks_ReadBackAfterFullAndIncrementalSave
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP

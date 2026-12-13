@@ -518,6 +518,42 @@ characters) are bounded, with `IsTruncated` and a `LimitReached` issue (`Outline
 cuts the reading short. The snapshot is read once, safely from several threads, and does not follow later edits of the
 document.
 
+### Writing an Outline
+
+`PdfDocument.OutlineBuilder` writes the outline (bookmarks) of a document, for example from the headings of a generated
+document. `Add(title, destination)` adds a top-level item and returns it; the item's own `Add` nests items under it. A
+destination is a `PdfDestinationTarget`: a page with a view (`Fit`, `Position` with a point and magnification,
+`FitWidth`, `FitHeight`, `FitRectangle`, and the bounding-box variants), or `Named(name)` for a named destination (see
+*Named Destinations and Links to Them*). An item can be open (`isOpen`, which has an effect for an item with children),
+and can have a bold or italic `Style` and an RGB `Color`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var first = document.AddPage(PdfPageSize.A4);
+var second = document.AddPage(PdfPageSize.A4);
+
+var chapter = document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Fit(first), isOpen: true);
+chapter.Add("Section 1.1", PdfDestinationTarget.Position(first, left: 72, top: 500));
+var section = chapter.Add("Café", PdfDestinationTarget.FitWidth(second, top: 700));
+section.Style = PdfOutlineItemStyles.Bold;
+section.Color = PdfColor.FromRgb(0.8, 0, 0);
+document.OutlineBuilder.Add("Appendix", PdfDestinationTarget.Fit(second));
+
+document.Save("outlined.pdf");
+```
+
+Nothing is written until the document is saved or `document.Outline` is read, which then includes the written items.
+Titles are written as PDF text strings (PDFDocEncoding when every character fits, UTF-16 otherwise), and each item with
+children gets the `/Count` that tells a viewer how many items to show, positive for an open item and negative for a
+closed one. By default the items are appended after the last top-level item of the outline a document already has, which
+makes the builder safe for a file you open and modify, also in an incremental update (`PdfSaveMode.Incremental`), which
+keeps the original bytes and any signature; set `OutlineBuilder.ReplaceExisting` to `true`, before the first save, to
+replace the existing outline instead (a replacement without items removes it). The builder refuses nesting deeper than
+64 levels and more than 100,000 items, the limits the reader applies, and a destination whose page belongs to another
+document.
+
 ### Page Geometry
 
 `MediaBox` and `CropBox` are `PdfRectangle` values in points (1/72 inch). The crop box defaults to the media box and

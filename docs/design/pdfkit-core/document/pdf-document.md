@@ -229,6 +229,19 @@ objects of an incremental update stay consistent.
 and forms reach it to tag content; the same instance is returned afterwards. Nothing is added to the document until an
 element is begun.
 
+**CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): calls `Complete` of each catalog builder that exists
+(the outline builder; later steps add the named destination and embedded file builders) and does nothing for builders
+the document never asked for, so a document that never used them saves exactly as before. It runs after
+`CompleteEmbeddedFonts` and before `CompleteStructure` in every full save and in every incremental save that passes its
+refusals, before the changes are collected, so the objects the builders wrote and the catalog entries they changed are
+among them. Each builder's `Complete` does nothing unless something changed since it last wrote, and reuses the objects
+of its earlier writes.
+
+**OutlineBuilder** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; creates the
+`PdfOutlineBuilder` on first access with the document, `AddObject`, and the tracker's `Set`, and returns the same
+instance afterwards. **Outline** completes the builder before it reads the snapshot, and the builder's `Complete` calls
+`InvalidateOutline` (internal) to discard the cached snapshot, so the next read sees the written outline.
+
 **CompleteStructure()** (private, in `PdfDocument.Structure.cs`): calls `PdfStructureBuilder.Complete` when the
 builder exists, and does nothing otherwise, so a document that never asked for the builder saves exactly as before. It
 runs after `CompleteEmbeddedFonts` in every full save and in every incremental save that passes its refusals, before
@@ -367,7 +380,8 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
-- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own).
+- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own)
+  and the `PdfOutlineBuilder` that `OutlineBuilder` creates and every save completes.
 - **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
   creates (both report their defects as `MetadataDefect` issues of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`

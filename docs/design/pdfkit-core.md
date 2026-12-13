@@ -226,7 +226,7 @@ embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSourc
 `PdfAIdentification`,
 `PdfAction`,
 `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
-`PdfDestinationKind`, and the exceptions)
+`PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`, `PdfOutlineItemBuilder`, and the exceptions)
 are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
 Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
 `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
@@ -383,9 +383,13 @@ The system exposes the following public API to external consumers:
   `PdfOutline` (a read-only list of top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`,
   `IsTruncated`, and `Issues`; an item has `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`,
   `Style`, `IsBold`, `IsItalic`, `PageIndex`, `Dictionary`, and `Descendants()`) and the enumeration
-  `PdfOutlineItemStyles`; `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and
-  PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
-  `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
+  `PdfOutlineItemStyles`; `PdfDocument.OutlineBuilder` with `PdfOutlineBuilder` (`Items`, `Count`, `ReplaceExisting`,
+  and `Add`) and `PdfOutlineItemBuilder` (`Title`, `Destination`, `Level`, `Children`, `IsOpen`, `Style`, `Color`, and
+  `Add`), and `PdfDestinationTarget` (factories `Fit`, `FitBoundingBox`, `Position`, `FitWidth`, `FitHeight`,
+  `FitBoundingBoxWidth`, `FitBoundingBoxHeight`, `FitRectangle`, and `Named`); `PdfDocument.Language`;
+  `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema properties, `PdfA` of type
+  `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`, `IsTruncated`, and `Issues`); the issue kinds
+  `MetadataDefect` and `ImageDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

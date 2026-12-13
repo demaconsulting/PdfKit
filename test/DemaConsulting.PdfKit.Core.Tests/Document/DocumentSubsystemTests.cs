@@ -1768,4 +1768,36 @@ public class DocumentSubsystemTests
         Assert.Equal("Annual report", info.Title);
         Assert.Empty(info.Issues);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes an outline end to end through the document: the items of the
+    ///     builder are written when the document is saved in full, appended after the outline of the saved file in an
+    ///     incremental update, and replace it when asked, and each result reads back through the outline reader.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack()
+    {
+        // Arrange: a two-page document with one bookmark
+        using var built = PdfDocument.Create();
+        var first = built.AddPage(PdfPageSize.A4);
+        var second = built.AddPage(PdfPageSize.A4);
+        built.OutlineBuilder.Add("First", PdfDestinationTarget.Fit(first)).Add("First child", PdfDestinationTarget.Fit(second));
+        var original = built.ToArray();
+
+        // Act: append one bookmark in an incremental update, and replace the outline in a full save
+        using var appended = PdfDocument.Open(original);
+        appended.OutlineBuilder.Add("Second", PdfDestinationTarget.Position(appended.Pages[1], 10, 20));
+        using var appendedReopened = PdfDocument.Open(appended.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var replaced = PdfDocument.Open(original);
+        replaced.OutlineBuilder.ReplaceExisting = true;
+        replaced.OutlineBuilder.Add("Only", PdfDestinationTarget.Fit(replaced.Pages[0]));
+        using var replacedReopened = PdfDocument.Open(replaced.ToArray());
+
+        // Assert: the appended and the replaced outlines
+        Assert.Equal(["First", "Second"], appendedReopened.Outline.Select(item => item.Title));
+        Assert.Equal([0, 1], appendedReopened.Outline.Select(item => item.PageIndex));
+        Assert.Equal(["First child"], appendedReopened.Outline[0].Children.Select(item => item.Title));
+        Assert.Equal(["Only"], replacedReopened.Outline.Select(item => item.Title));
+        Assert.Empty(appendedReopened.Outline.Issues);
+    }
 }

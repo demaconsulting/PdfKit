@@ -82,6 +82,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Metadata.cs"   # metadata system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
       - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation
@@ -922,7 +923,10 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOutline.Reader.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItem.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItemStyles.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineBuilder.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItemBuilder.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineTests.cs"   # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineBuilderTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo
@@ -956,7 +960,9 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAction.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDestination.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationKind.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationTarget.cs"     # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfActionTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDestinationTargetTests.cs"  # unit tests
 
   # PdfKitCore-Document-NameTreeReader Review (one per unit)
   - id: PdfKitCore-Document-NameTreeReader

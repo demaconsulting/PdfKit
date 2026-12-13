@@ -12,12 +12,20 @@ of references that a damaged or hostile file can make cyclic, very long, or very
 consumer one reading with one set of bounds instead of raw `Catalog` objects. New in PdfKit after `0.1.0-beta.1`, and
 additive: nothing in the beta API changes.
 
+The unit also writes outlines: `PdfOutlineBuilder` (obtained from `PdfDocument.OutlineBuilder`) and the items it hands
+out (`PdfOutlineItemBuilder`) build a hierarchy of titled items, each with a destination, an open state, and optionally
+a color and bold or italic style, and write it as the catalog's `/Outlines` tree when the document is saved, so that
+what the reader reads is what the builder wrote. The builder is the counterpart of the snapshot, and its limits are the
+reader's limits, so a written outline is always read in full.
+
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfOutline.cs` (the snapshot collection),
-`PdfOutline.Reader.cs` (the reader of the tree), `PdfOutlineItem.cs` (the item and the walk), and
-`PdfOutlineItemStyles.cs` (the enumeration). `PdfDocument.Outline.cs` (the lazy property) belongs to the `PdfDocument`
-unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog`
-belong to the Extraction subsystem, which owns the issue model; `PdfAction` and `PdfDestination` belong to the
-`PdfAction` unit and are reused unchanged.
+`PdfOutline.Reader.cs` (the reader of the tree), `PdfOutlineItem.cs` (the item and the walk),
+`PdfOutlineItemStyles.cs` (the enumeration), `PdfOutlineBuilder.cs` (the writer of the tree), and
+`PdfOutlineItemBuilder.cs` (an item being built). `PdfDocument.Outline.cs` (the lazy property and the builder property)
+belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the
+shared `ExtractionIssueLog` belong to the Extraction subsystem, which owns the issue model; `PdfAction`,
+`PdfDestination`, and the destination writer `PdfDestinationTarget` belong to the `PdfAction` unit and are reused
+unchanged.
 
 #### Data Model
 
@@ -33,10 +41,20 @@ belong to the Extraction subsystem, which owns the issue model; `PdfAction` and 
   dropped.
 - Bounds (internal constants): 100,000 items, 64 levels, 4,096 characters per title, and 100 defect issues (in
   `ExtractionIssueLog`).
+- **PdfOutlineBuilder** (public sealed class, internal constructor, created by `PdfDocument.OutlineBuilder`): `Items`
+  (the top-level `PdfOutlineItemBuilder` objects), `Count` (the items at every level), `ReplaceExisting`, and
+  `Add(title, destination, isOpen, style)`. Internally it holds the document and the two callbacks that add and replace
+  indirect objects, a changed flag, the root object it created, and the state of the outline the document had before the
+  first write.
+- **PdfOutlineItemBuilder** (public sealed class, internal constructor): `Title`, `Destination`
+  (`PdfDestinationTarget`), `Level`, `Children`, `IsOpen`, `Style`, `Color` (`PdfColor?`, RGB only), `Add(...)` for a
+  child, and the internal reference of the object the item is written to.
 
 Invariants: every item appears once in the tree (the reader tracks the dictionaries it has met by identity), the level
 of a child is its parent's plus one and is below 64, and `TotalCount` equals the number of items reached by
-`Descendants()`.
+`Descendants()`. For the builder: an item's level is its parent's plus one and below 64, the builder never holds more
+than 100,000 items, every item has a destination whose page belongs to the document, and the written `/Count` of an
+item with children is its number of visible descendants, negative when the item is closed.
 
 #### Key Methods
 
@@ -61,9 +79,39 @@ bits 1 and 2 when it is an integer.
 **Descendants** (`PdfOutlineItem.Enumerate`): a depth-first pre-order walk with an explicit stack of the lists being
 walked and the position in each, so it needs no recursion however deep the tree is (it is at most 64 levels).
 
-**Document level**: `PdfDocument.Outline` throws `ObjectDisposedException` when disposed, and otherwise reads and caches
-the snapshot under a lock, so concurrent first accesses share one instance; a `PdfException` while loading the catalog
-gives an outline without items. It is never null.
+**Document level**: `PdfDocument.Outline` throws `ObjectDisposedException` when disposed, and otherwise completes the
+outline builder (when one was obtained), then reads and caches the snapshot under a lock, so concurrent first accesses
+share one instance; a `PdfException` while loading the catalog gives an outline without items. It is never null.
+Completing the builder discards the cached snapshot, so a snapshot read afterwards includes the written items.
+
+**Add(title, destination, isOpen, style)** (builder, and the same on an item): checks the title (not null, at most 4,096
+characters), the destination (not null, and its page belongs to the document, `PdfDestinationTarget.Validate`), the
+style (defined bits only), the level (below 64), and the item count (below 100,000), then creates the item, attaches
+it, and marks the builder changed. Nothing is written yet.
+
+**Complete()** (builder, internal; called by every save and by `PdfDocument.Outline`): does nothing unless something
+changed. The first time it takes the state of the document's existing outline (`ReadExisting`): the root dictionary, its
+reference (a direct root is given an object of its own), the last top-level item found by following `/First` and `/Next`
+once per item, and the root's visible count (`/Count`, else the number of top-level items). It then writes either a
+fresh outline (`WriteFresh`: when `ReplaceExisting` is set or the document had none) or an appended one
+(`WriteAppended`).
+
+**WriteLevel(siblings, parent, before)**: every item has been given an object (`AssignReferences`, iterative, reusing
+the objects of an earlier write), so each item's dictionary can name its neighbors. For each sibling it writes `/Title`
+(`PdfString.FromText`: PDFDocEncoding when every character fits, else UTF-16BE with a byte order mark), `/Parent`,
+`/Prev` and `/Next`, `/Dest` (`PdfDestinationTarget.ToObject`), `/C` when a color is set, `/F` when a style is set, and,
+for an item with children, `/First`, `/Last`, and `/Count`. The recursion returns the number of items the parent shows
+when it is open — each sibling plus, for an open sibling, the items below it — so `/Count` is that number for an open
+item and its negative for a closed one, and the recursion depth is at most the 64 levels the builder allows.
+
+**WriteFresh**: stores the root (`/Type /Outlines`, `/First`, `/Last`, and `/Count` of the visible items) in the object
+the builder created for it and points the catalog's `/Outlines` at it; with no items it removes the entry when an
+existing outline is being replaced (or the builder wrote one earlier) and otherwise writes nothing.
+
+**WriteAppended**: writes the items with the existing last top-level item as the first new item's `/Prev`, sets that
+item's `/Next` to the first new item (or the root's `/First` when the outline had no items), the root's `/Last`, and the
+root's `/Count` to the existing count plus the visible new items. A later write with no items restores the existing
+entries. The existing items are edited in place, so an incremental save writes exactly the changed objects.
 
 #### Error Handling
 
@@ -74,16 +122,29 @@ before it. `NameTreeReader.TryResolve` turns `PdfException` into absence; `Objec
 distinct message is recorded once; at most 100 defects are kept, followed by one that says later ones are not recorded,
 while limit issues are always kept.
 
-**Approximations (the contract).** The snapshot does not follow later edits of the document. `/Last`, `/Prev`, and
-`/Parent` are not used, so an outline whose forward links are damaged is read as far as they lead. A destination is
-resolved once, when the outline is read, against the pages at that time. `/SE` (structure element) and the
-`/Count` of an item are not interpreted beyond the open state.
+The builder throws for invalid input before anything changes: `ArgumentNullException` for a missing title or
+destination, `ArgumentException` for a title longer than 4,096 characters or a destination whose page is not a page of
+the document, `ArgumentOutOfRangeException` for a style with an undefined bit, `ArgumentException` for a color that is
+not RGB, and `InvalidOperationException` for a 65th level or the 100,001st item. `Complete` can throw
+`InvalidOperationException` when no object number is left.
+
+**Approximations (the contract).** The snapshot does not follow later edits of the document, except that completing the
+builder discards it. `/Last`, `/Prev`, and `/Parent` are not used by the reader, so an outline whose forward links are
+damaged is read as far as they lead. A destination is resolved once, when the outline is read, against the pages at that
+time. `/SE` (structure element) and the `/Count` of an item are not interpreted beyond the open state. The builder's
+`IsOpen` has an effect only for an item with children (the `/Count` entry exists only for them), so a childless item
+reads back as closed. `ReplaceExisting` must be set before the first write; later changes only affect how the builder's
+own outline is rewritten. An existing outline whose items are direct objects, or whose list is broken before its end, is
+appended after the last item that could be reached by reference.
 
 #### Dependencies
 
 - **NameTreeReader** — the shared tolerant resolution; **PdfForm** — the shared `ReadEntry` helper;
   **PdfEmbeddedFiles** — the shared `Truncate` text helper.
 - **PdfAction** and **PdfDestination** — the action and destination readers, shared with link annotations.
+  **PdfDestinationTarget** (the `PdfAction` unit) — the destination writer the builder uses.
+- **PdfDocument** — the builder adds and replaces objects through it (the callbacks) and reads and edits its catalog;
+  **PdfColor** — the title color; **PdfOutlineItemStyles** — the style.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `PdfNumber`, `PdfArray`,
   `IPdfObjectResolver`; **PdfException** — the damage it tolerates; **PdfDocument** — resolves references, destinations,
   and pages.
@@ -93,5 +154,7 @@ resolved once, when the outline is read, against the pages at that time. `/SE` (
 
 #### Callers
 
-- **PdfDocument** — `Outline`; the `info` command of the tool — the outline summary.
-- Applications — read the table of contents, the headings of untagged documents, and their pages.
+- **PdfDocument** — `Outline` and `OutlineBuilder`; the save methods call the builder's `Complete`; the `info` command
+  of the tool — the outline summary.
+- Applications — read the table of contents, the headings of untagged documents, and their pages; write the bookmarks
+  of a generated document.

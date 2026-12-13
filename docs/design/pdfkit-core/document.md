@@ -73,7 +73,9 @@ consumer needs a single `using` directive for the common types. It contains twen
   consumers.
 - **PdfOutline** — the outline (bookmarks) of a document (`PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`): the
   tree of items with their titles, levels, resolved destinations, actions, open state, color, and style, read within
-  fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers.
+  fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers. The unit also writes outlines
+  (`PdfOutlineBuilder`, `PdfOutlineItemBuilder`), given by `PdfDocument.OutlineBuilder` and completed when the document
+  is saved.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
@@ -271,12 +273,14 @@ the document reports.
 **PdfOutline and its companions**: the outline (bookmarks) of a document.
 
 - *Type*: The sealed public classes `PdfOutline` (created only by `PdfDocument.Outline`, a read-only list of the
-  top-level items) and `PdfOutlineItem`, and the enumeration `PdfOutlineItemStyles`.
+  top-level items) and `PdfOutlineItem`, and the enumeration `PdfOutlineItemStyles`; and for writing the sealed public
+  classes `PdfOutlineBuilder` (created only by `PdfDocument.OutlineBuilder`) and `PdfOutlineItemBuilder`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access, under a lock, and cached (never null; without items when the catalog has
   no `/Outlines` dictionary) of the tree of items: each has its title (a PDF text string), level (0 for the top level),
   children, destination (its `/Dest` or that of a go-to action, resolved to a page index), action, open state, color,
-  and style, and `Descendants()` walks the items depth first in pre-order.
+  and style, and `Descendants()` walks the items depth first in pre-order. The builder writes what it holds when the
+  document is saved or its outline is read: appended after an existing outline, or replacing it when asked.
 - *Constraints*: Never throw for malformed data; each item is read once (a cycle or a shared item ends its list), at
   most 100,000 items, 64 levels, and 4,096 characters of title are kept; defects are `MetadataDefect` issues and limits
   `LimitReached` issues (`OutlineItems`, `OutlineDepth`) in `Issues`, with `IsTruncated`; `ObjectDisposedException` once
@@ -496,7 +500,9 @@ Metadata and annotations work as follows:
    a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
    identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items
    are numbered in document order, and resolves each destination with `PdfDestination.Read` (or that of a go-to action
-   read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`.
+   read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`. Outlines are written through
+   `PdfDocument.OutlineBuilder`: the builder collects the items, and every save (and every read of `Outline`) writes
+   them with their links and counts into the catalog, after the existing outline or in place of it.
 10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an

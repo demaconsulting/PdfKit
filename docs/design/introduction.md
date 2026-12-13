@@ -79,7 +79,7 @@ here.
       files, and the portfolio description
     - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
     - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
-      actions, read within bounds
+      actions, read within bounds, and the builder that writes it
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
@@ -364,10 +364,11 @@ src/
 │   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
 │   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabelRange.cs,
 │   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,
-│   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
+│   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfOutlineBuilder.cs,
+│   │                               PdfOutlineItemBuilder.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
-│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
-│   │                               NumberTreeReader.cs, TreeWriter.cs)
+│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
+│   │                               NameTreeReader.cs, NumberTreeReader.cs, TreeWriter.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)

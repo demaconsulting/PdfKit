@@ -88,3 +88,19 @@ sections:
                   - PdfAction_Destinations_Unresolvable_ReportedUnresolved
                   - PdfAction_PageWithoutDocument_DestinationsUnresolved
                   - PdfAction_GoTo_ExplicitDestinationKinds_ParametersAndPage
+
+              - id: PdfKitCore-PdfAction-DestinationWriting
+                title: >-
+                  The PdfAction unit shall describe a destination to write as a page with a view of each kind (fit, fit
+                  bounding box, position with magnification, fit width, fit height, fit bounding box width, fit bounding
+                  box height, and fit rectangle) or as a name, write the explicit destination array that the destination
+                  reader reads back with the same kind, page, and values, write a name as a text string, and refuse a
+                  missing page, a coordinate that is not finite, a negative magnification, an empty or too long name,
+                  and a page of another document.
+                justification: |
+                  Outlines, named destinations, and links all lead to a place in the document; one validated description
+                  of it keeps what is written equal to what the reader reads.
+                tests:
+                  - PdfDestinationTarget_Factories_WriteArraysTheReaderReadsBack
+                  - PdfDestinationTarget_Factories_InvalidArguments_Throw
+                  - PdfOutlineBuilder_Add_InvalidArguments_Throw

@@ -1019,6 +1019,16 @@ Opens a hand-written three-page document whose outline has the chapter `Introduc
 `Findings` (a named destination for page 3). Asserts the titles in document order, the levels `0 1 0`, the pages
 `0 1 2`, two top-level items and three in all, the open, bold, and red first chapter, and no issues.
 
+### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
+
+**Test**: `PdfKitCore_OutlineWriting_NestedBookmarks_ReadBackAfterFullAndIncrementalSave`
+
+Creates a three-page document and writes an outline with the open chapter `Chapter 1`, the section `Section 1.1` under
+it (a position view of page 2), and the bold chapter `Chapter 2`; saves and reopens; then appends the bookmark
+`Appendix` to the reopened file in an incremental update. Asserts the titles `Chapter 1`, `Section 1.1`, `Chapter 2`,
+the levels `0 1 0`, the pages `0 1 2`, the open and bold flags, the appended outline `Chapter 1`, `Chapter 2`,
+`Appendix`, that the original bytes are unchanged at the start of the update, and no issues.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`

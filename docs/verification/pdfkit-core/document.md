@@ -368,6 +368,13 @@ the levels `0 1 0`, the pages `0 1 1`, the name `end` of the third item's destin
 repeat, with the truncated flag not set. This scenario is tested by
 `DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations`.
 
+**DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack**: a two-page document with a bookmark
+`First` that has a child `First child` is saved. A copy of the saved file gets a second bookmark `Second` (a position
+view of page 2) through the outline builder and is saved as an incremental update; another copy has its outline
+replaced by the bookmark `Only` and is saved in full. The appended file lists `First` and `Second` with the pages `0 1`,
+keeps the child of `First`, and has no outline issues; the replaced file lists only `Only`. This scenario is tested by
+`DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

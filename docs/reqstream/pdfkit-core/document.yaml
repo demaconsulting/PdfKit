@@ -884,6 +884,26 @@ sections:
             tests:
               - DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations
 
+          - id: PdfKitCore-Document-OutlineWriting
+            title: >-
+              The Document subsystem shall write the outline (bookmarks) of a document from items added through the
+              document's outline builder, with titles, destinations (a page with a view, or a named destination), open
+              state, color, and style, as the catalog's outline tree with its links and counts, when the document is
+              saved in full or as an incremental update or its outline is read, appending to an outline the document
+              already has unless replacement is requested, so that the outline reader reads back what was written.
+            justification: |
+              Generated documents need a table of contents that viewers can navigate, and a document modified by a
+              program must keep the author's bookmarks unless told otherwise.
+            children:
+              - PdfKitCore-PdfAction-DestinationWriting
+              - PdfKitCore-PdfOutline-Writing
+              - PdfKitCore-PdfOutline-WritingLinks
+              - PdfKitCore-PdfOutline-WritingExisting
+              - PdfKitCore-PdfOutline-WritingArguments
+              - PdfKitCore-PdfDocument-OutlineBuilder
+            tests:
+              - DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —

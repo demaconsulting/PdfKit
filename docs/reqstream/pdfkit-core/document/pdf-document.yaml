@@ -612,6 +612,20 @@ sections:
                   - PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance
                   - PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached
 
+              - id: PdfKitCore-PdfDocument-OutlineBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that writes the document's outline, created on first
+                  access, write what it holds into the catalog before every full save and incremental update and before
+                  the outline is read (which then includes the written items), and throw the disposed-object exception
+                  once the document is disposed.
+                justification: |
+                  Generated documents add bookmarks through the document; completing the outline when the document is
+                  saved or read keeps the caller from ordering the work.
+                tests:
+                  - PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges
+                  - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
+                  - PdfOutlineBuilder_Add_InvalidArguments_Throw
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each
