@@ -289,25 +289,21 @@ The system exposes the following public API to external consumers:
   and `PdfPathSegmentKind`
 - **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device,
   `ExtractAnnotationAppearances` for annotation text), the text-under-region helpers (`PdfPageText.GetLettersIn` and
-  `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`),
-  `PdfTextExtractionOptions` (`IncludeInvisibleText`, `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`,
-  `MaxIssues`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`,
-  `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `AnnotationTexts`), `PdfLetter`
-  (text, `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked
-  content, replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
-  `IsInHiddenOptionalContent`, and `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`),
-  `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
-  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfExtractionIssue` (`Kind`, `Severity`, `Message`,
-  and optional page,
-  location,
-  font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and `PdfExtractionIssueSeverity`,
-  `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`, a content device),
-  `PdfImageExtractionOptions`
-  (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source, names, parameters, masks, `DecodeArray`,
-  `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and the hidden members of the letter; the
-  typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with `PdfColorSpaceFamily`, `SoftMaskImage`,
-  `StencilMaskImage`, `ColorKeyMask`, and `Matte`), and `PdfPageImageSource`
+  `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`), `PdfTextExtractionOptions` (`IncludeInvisibleText`,
+  `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`, `MaxIssues`, `HiddenText`, `MinimumVisibleFontSize`,
+  `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`,
+  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `AnnotationTexts`), `PdfLetter` (text,
+  `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked content,
+  replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
+  `IsInHiddenOptionalContent`, `VisibleFraction`, and `SourceAnnotation`, `SourceAnnotationIndex`, and
+  `SourceFieldName`), `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfExtractionIssue` (`Kind`, `Severity`, `Message`, and
+  optional page, location, font, object, limit, count, and `Context`) with `PdfExtractionIssueKind` and
+  `PdfExtractionIssueSeverity`, `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`,
+  a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source,
+  names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and
+  the hidden members of the letter; the typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with
+  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`), and `PdfPageImageSource`
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,

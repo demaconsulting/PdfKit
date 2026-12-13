@@ -64,11 +64,16 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>Hidden text.</b> Every letter reports why a reader cannot see it, if so
 ///         (<see cref="PdfLetter.HiddenReasons"/>: invisible render mode, zero alpha, clipped out, outside the crop
-///         box, in optional content that is off, zero size), and the page counts its hidden glyphs
+///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background,
+///         covered by a later opaque rectangle or image, soft masked, below the minimum size), and the page counts its
+///         hidden glyphs
 ///         (<see cref="PdfPageText.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
-///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them as
-///         <c>0.1.0-beta.1</c> did. Detection is conservative and from the content alone: text with the color of its
-///         background, text covered by other content, and soft-masked text are not detected.
+///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them. Detection is
+///         conservative and from the content alone, without rendering: text over images, shadings, patterns, or curved
+///         or translucent shapes, and text of low contrast, are not detected. Whether a glyph is covered by later
+///         content is known only when the page is done, so it is added when <see cref="GetResult"/> reads the letters
+///         (and with <see cref="PdfHiddenTextHandling.Exclude"/> the covered letters leave the result then).
+///         <see cref="PdfLetter.VisibleFraction"/> tells how much of a partly clipped letter can be seen.
 ///     </para>
 ///     <para>
 ///         <b>Annotation text.</b> The text of filled-in form fields, free text notes, and stamps is drawn by the
@@ -250,6 +255,10 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         PdfHiddenReason.OutsideCropBox,
         PdfHiddenReason.OptionalContentHidden,
         PdfHiddenReason.ZeroSize,
+        PdfHiddenReason.SameColorAsBackground,
+        PdfHiddenReason.Occluded,
+        PdfHiddenReason.SoftMasked,
+        PdfHiddenReason.BelowMinimumSize,
     ];
 
     /// <summary>
@@ -306,6 +315,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             throw new ArgumentOutOfRangeException(nameof(options), "The Unicode normalization form is not a defined value.");
         }
 
+        if (double.IsNaN(options.MinimumVisibleFontSize) || options.MinimumVisibleFontSize < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The minimum visible font size must be a number from 0 up.");
+        }
+
         if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The annotation appearance kinds contain an undefined flag.");
@@ -314,6 +328,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         _page = page;
         _options = options;
         _display = page.DisplayTransform;
+        _paint = new PaintTracker(page.CropBox, page.Resolver);
     }
 
     /// <summary>
@@ -390,6 +405,12 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// <returns>A snapshot of the letters, the plain text, and the issues; later events do not change it.</returns>
     public PdfPageText GetResult()
     {
+        // Occlusion is known only after the later content ran, so it is decided here, on a snapshot, without changing
+        // what the extractor recorded
+        var late = FindOccluded();
+        var hiddenCount = late?.HiddenCount ?? _hiddenCount;
+        var reasonCounts = late?.ReasonCounts ?? _hiddenReasonCounts;
+
         // The unmapped-glyph summaries are built here, one per font, so that every snapshot is consistent with the
         // letters it holds; they count against the issue budget like the other issues
         var issues = new List<PdfExtractionIssue>(_issues);
@@ -398,12 +419,12 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         AddGlyphSummaries(issues, ref budgeted, ref dropped);
         // The hidden-text summary, one per page, when the options ask for hidden text to be marked or excluded; it
         // counts against the issue budget like the other summaries
-        if (_options.HiddenText != PdfHiddenTextHandling.Include && _hiddenCount > 0)
+        if (_options.HiddenText != PdfHiddenTextHandling.Include && hiddenCount > 0)
         {
             if (budgeted < _options.MaxIssues)
             {
                 issues.Add(ExtractionIssueMapper.CreateHiddenText(
-                    _page.Index, _hiddenCount, _hiddenReasonCounts, _glyphsSeen, _options.HiddenText == PdfHiddenTextHandling.Exclude));
+                    _page.Index, hiddenCount, reasonCounts, _glyphsSeen, _options.HiddenText == PdfHiddenTextHandling.Exclude));
                 budgeted++;
             }
             else
@@ -431,14 +452,14 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         }
 
         return new PdfPageText(
-            [.. _letters],
-            Normalize(_text.ToString()),
+            late?.Letters ?? [.. _letters],
+            Normalize(late?.Text ?? _text.ToString()),
             _truncated,
             issues,
             new PdfPageText.GlyphTallies(
                 _unmappedCount,
-                _hiddenCount,
-                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
+                hiddenCount,
+                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(reasonCounts)),
                 _privateUseCount),
             [.. _annotationTexts],
             _page.DisplayTransform);
@@ -679,7 +700,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         // written, and a span whose letters were excluded as hidden does not bring its replacement text back
         if (_options.ApplyActualText && !_span.Written && !_span.HiddenExcluded && !_truncated && ChargeSpan(_span, e.Location))
         {
-            _text.Append(_span.Text);
+            AppendText(_span.Text, -1, -1);
         }
 
         _span = null;
@@ -703,6 +724,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var matrix = e.TextRenderingMatrix;
         var pointSize = double.Hypot(matrix.C, matrix.D);
         var hidden = ExtractionVisibility.Classify(e.State, e.Bounds, e.IsOptionalContentHidden, _page.CropBox, e.RenderingMode, pointSize <= double.Epsilon);
+        hidden |= ExtractionVisibility.ClassifyHeuristic(e, hidden, pointSize, _options.MinimumVisibleFontSize, _paint);
         _glyphsSeen++;
         if (IsExcludedAsHidden(hidden))
         {
@@ -751,6 +773,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             RenderingMode = e.RenderingMode,
             IsVertical = e.IsVertical,
             HiddenReasons = hidden,
+            VisibleFraction = ExtractionVisibility.ComputeVisibleFraction(e.State, e.Bounds, _page.CropBox),
             FillColor = e.State.FillColor,
             StrokeColor = e.State.StrokeColor,
             MarkedContent = e.MarkedContent,
@@ -763,6 +786,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
             SourceFieldName = _currentFieldName,
         };
         _letters.Add(letter);
+        _letterPaintCount.Add(_currentAnnotation is null ? _paint.Count : -1);
 
         // Count a glyph whose text is unknown, or private use text that gives no meaning, unless an applied replacement
         // text stands for it in the plain text
@@ -818,11 +842,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     {
         if (span is null || !_options.ApplyActualText)
         {
-            _text.Append(letter.Text ?? _options.UnmappedCharacter);
+            AppendText(letter.Text ?? _options.UnmappedCharacter, _letters.Count - 1, -1);
         }
         else if (!span.Written)
         {
-            _text.Append(span.Text);
+            AppendText(span.Text, -1, span.Index);
             span.Written = true;
         }
     }

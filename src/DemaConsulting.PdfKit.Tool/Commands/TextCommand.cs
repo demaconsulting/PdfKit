@@ -37,10 +37,14 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///     <c>--show-issues</c> the problems found while extracting the text (malformed content, font defects, glyphs
 ///     without Unicode text, limits that cut the text short) are written to stderr as warnings, one line each; they
 ///     do not change the text on stdout or the exit code. With <c>--hidden</c> the text a reader cannot see
-///     (invisible render mode, zero opacity, clipped away, outside the crop box, in a layer that is off, or of zero
-///     size) is kept (<c>include</c>, the default), kept and marked (<c>mark</c>: layout text wraps hidden parts as
-///     <c>[hidden: ...]</c>), or left out (<c>exclude</c>); for <c>mark</c> and <c>exclude</c> a page with hidden
-///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says. With <c>--annotations</c> the text of the
+///     (invisible render mode, zero opacity, clipped away, outside the crop box, in a layer that is off, of zero
+///     size, or, by heuristics, the same color as an opaque solid background, covered by a later opaque rectangle
+///     or image, under a soft mask, or below the minimum visible size) is kept (<c>include</c>, the default), kept
+///     and marked (<c>mark</c>: layout text wraps hidden parts as <c>[hidden: ...]</c>), or left out
+///     (<c>exclude</c>); for <c>mark</c> and <c>exclude</c> a page with hidden
+///     glyphs is also reported on stderr, whatever <c>--show-issues</c> says. The heuristics are conservative and
+///     miss text over non-solid backgrounds or covered by other shapes, so a page without a warning is not proof
+///     that all its text is visible. With <c>--annotations</c> the text of the
 ///     selected kinds of annotation (form field values, free text, stamps) follows each page's text as labeled lines
 ///     (<c>[field NAME] text</c>, <c>[FreeText] text</c>); with <c>--raw</c> it is one plain line per annotation.
 /// </remarks>
@@ -281,6 +285,10 @@ internal static class TextCommand
         PdfHiddenReason.OutsideCropBox => "outside the crop box",
         PdfHiddenReason.OptionalContentHidden => "hidden layer",
         PdfHiddenReason.ZeroSize => "zero size",
+        PdfHiddenReason.SameColorAsBackground => "same color as the background",
+        PdfHiddenReason.Occluded => "covered by later content",
+        PdfHiddenReason.SoftMasked => "soft masked",
+        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

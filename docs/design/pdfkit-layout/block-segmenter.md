@@ -135,3 +135,6 @@ tests for spanning columns (each test is linear in the blocks). `OperationCancel
 
 - The FigureDetector, ReadingOrderDetector, and HeaderFooterDetector units use blocks, items, and content keys.
 - The structure and analyzer units of PdfKitLayout segment lines into blocks, detect columns, and number items.
+- The GeometricRegions unit segments the lines of a table cell and of the text no region took with `Segment`, and merges
+  the blocks it made itself with them in the same order with `Order` (direction, top, start along the baseline, content
+  index).

@@ -337,7 +337,7 @@ public class PdfOutlineTests
     public async Task PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance()
     {
         // Arrange: a document with an outline, read from many threads at once
-        var document = AnnotationTestFile.CreateDocument(1);
+        using var document = AnnotationTestFile.CreateDocument(1);
         var only = Item(document, "Only");
         Link(null, only);
         SetRoot(document, only, only);

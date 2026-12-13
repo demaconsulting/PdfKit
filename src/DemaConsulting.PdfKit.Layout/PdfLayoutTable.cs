@@ -20,6 +20,14 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         rows inside wrappers other than <c>/THead</c>, <c>/TBody</c>, and <c>/TFoot</c>) reports what it can find,
 ///         and the items it cannot place are still in <see cref="PdfLayoutRegion.ContentItems"/>.
 ///     </para>
+///     <para>
+///         A table detected by geometry (<see cref="PdfLayoutRegion.Source"/> is
+///         <see cref="PdfLayoutRegionSource.Geometric"/>) has the same shape with no structure elements: its rows and
+///         cells have no <c>StructureElement</c>, <see cref="Summary"/> and <see cref="CaptionBlocks"/> are empty, and
+///         a first row whose texts are all bold above rows that are not is reported as a header row. A cell that
+///         spans rows or columns (a ruled grid where a ruling is missing) reports its spans, and the rows count what
+///         has content.
+///     </para>
 /// </remarks>
 public sealed class PdfLayoutTable : PdfLayoutRegion
 {
@@ -54,6 +62,30 @@ public sealed class PdfLayoutTable : PdfLayoutRegion
     }
 
     /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLayoutTable"/> class for a table detected by geometry.
+    /// </summary>
+    /// <param name="contentItems">The items of the table on the page, row by row.</param>
+    /// <param name="pageIndex">The page of the table.</param>
+    /// <param name="confidence">The confidence of the detection.</param>
+    /// <param name="path">The synthetic path that identifies the table.</param>
+    /// <param name="rows">The rows of the table on the page.</param>
+    /// <param name="columnCount">The number of columns of the grid.</param>
+    internal PdfLayoutTable(
+        IReadOnlyList<PdfLayoutItem> contentItems,
+        int pageIndex,
+        double confidence,
+        string path,
+        IReadOnlyList<PdfLayoutTableRow> rows,
+        int columnCount)
+        : base(PdfLayoutRegionKind.Table, contentItems, pageIndex, confidence, path)
+    {
+        CaptionBlocks = [];
+        Rows = rows;
+        RowCount = rows.Count;
+        ColumnCount = columnCount;
+    }
+
+    /// <summary>
     ///     Gets the rows of the table that have content on this page, in logical order.
     /// </summary>
     public IReadOnlyList<PdfLayoutTableRow> Rows { get; }
@@ -61,13 +93,13 @@ public sealed class PdfLayoutTable : PdfLayoutRegion
     /// <summary>
     ///     Gets the number of rows of the whole table, on all pages (rows without any content excluded).
     /// </summary>
-    public int RowCount { get; }
+    public int RowCount { get; internal set; }
 
     /// <summary>
     ///     Gets the number of columns of the grid of the whole table: the right edge of the rightmost cell, spans
     ///     included.
     /// </summary>
-    public int ColumnCount { get; }
+    public int ColumnCount { get; internal set; }
 
     /// <summary>
     ///     Gets the blocks of the table's caption (the <c>/Caption</c> element in the table) that are on this page;
@@ -101,6 +133,36 @@ public sealed class PdfLayoutTable : PdfLayoutRegion
     {
         ArgumentNullException.ThrowIfNull(id);
         return Rows.SelectMany(row => row.Cells).FirstOrDefault(cell => string.Equals(cell.Id, id, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Joins the parts of a geometric table that continues over several pages into the whole table: the rows of
+    ///     each part are numbered after the rows of the parts before it.
+    /// </summary>
+    /// <param name="parts">The parts on consecutive pages, in page order; at least one.</param>
+    internal static void Join(IReadOnlyList<PdfLayoutTable> parts)
+    {
+        // Number the rows of each part after the rows of the earlier parts
+        var total = 0;
+        foreach (var rows in parts.Select(part => part.Rows))
+        {
+            foreach (var row in rows)
+            {
+                row.Index += total;
+            }
+
+            total += rows.Count;
+        }
+
+        var columns = parts.Max(part => part.ColumnCount);
+        foreach (var part in parts)
+        {
+            part.RowCount = total;
+            part.ColumnCount = columns;
+            part.FirstPageIndex = parts[0].FirstPageIndex;
+            part.LastPageIndex = parts[^1].LastPageIndex;
+            part.StructurePath = parts[0].StructurePath;
+        }
     }
 
     /// <summary>

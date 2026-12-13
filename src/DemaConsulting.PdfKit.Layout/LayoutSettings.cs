@@ -75,4 +75,19 @@ internal sealed record LayoutSettings
     ///     <see cref="PdfLayoutOptions.StructuredRegions"/>).
     /// </summary>
     public bool StructuredRegions { get; init; } = true;
+
+    /// <summary>
+    ///     Gets which regions are reported (see <see cref="PdfLayoutOptions.RegionDetection"/>).
+    /// </summary>
+    public PdfLayoutRegionDetection RegionDetection { get; init; } = PdfLayoutRegionDetection.Tagged;
+
+    /// <summary>
+    ///     Gets the thresholds of geometric region detection.
+    /// </summary>
+    public PdfGeometricRegionOptions GeometricRegions { get; init; } = PdfGeometricRegionOptions.Default;
+
+    /// <summary>
+    ///     Gets a value indicating whether the pages laid out by geometry are searched for tables and lists.
+    /// </summary>
+    public bool DetectsGeometricRegions => RegionDetection != PdfLayoutRegionDetection.Tagged;
 }

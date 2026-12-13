@@ -1,0 +1,231 @@
+---
+# GeometricRegions Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the GeometricRegions unit of the PdfKitLayout system: finding the tables and lists of an
+#   untagged page from ruling lines, aligned whitespace, and label glyphs, reporting them as regions with their source
+#   and confidence, and joining the tables that continue on the next page, as an opt-in extension that leaves the
+#   default result unchanged
+
+sections:
+  - title: PdfKitLayout Requirements
+    sections:
+      - title: GeometricRegions Unit Requirements
+        requirements:
+          - id: PdfKitLayout-GeometricRegions-Rulings
+            title: >-
+              The GeometricRegions unit shall collect from the content of a page, in display space whatever the page
+              rotation, the horizontal and vertical lines it draws — the straight segments of stroked paths, the four
+              edges of stroked rectangles, and filled rectangles that are thin and at least twice as long as thick —
+              with their thickness, ignore curves, slanted lines, paths in optional content that is off, and large
+              filled rectangles, and keep at most the configured number of candidates, flagging the page when it had
+              more.
+            justification: |
+              Ruled tables are drawn with lines and rectangles that a text extraction never sees; the lines must be read
+              from the content in the space the words are in, and the work must be bounded on a page that draws
+              thousands of them.
+            tests:
+              - RulingCollector_Collect_RectangleStrokeAndBar_DisplaySpaceRulings
+              - RulingCollector_Collect_BeyondLimit_Truncated
+              - RuledTableDetector_Detect_TicksAndSlantedLines_Ignored
+
+          - id: PdfKitLayout-GeometricRegions-RuledTables
+            title: >-
+              The GeometricRegions unit shall report as a table the grid that crossing horizontal and vertical rulings
+              form — rulings snapped within a tolerance that is a ratio of the body font size, short strokes ignored —
+              when it has at least the minimum number of rows and columns, at least the minimum part of its cell edges
+              are drawn, and at least two cells have words, whether the grid is drawn with lines, with rectangles that
+              draw each shared edge twice, or with thin filled rectangles, give each word to the cell that holds its
+              center, and leave a box, a box with one divider, a grid with text in one cell, and a page-sized border
+              with a cross as ordinary blocks, with the words of a nested grid that is not a table staying in the larger
+              table that holds them.
+            justification: |
+              Lines are the most reliable sign of a table; the thresholds keep callout boxes, charts, forms, and page
+              borders from being reported as tables.
+            tests:
+              - RuledTableDetector_Detect_StrokedLines_TableWithRowsAndCells
+              - RuledTableDetector_Detect_RectanglesAndBars_SameTable
+              - RuledTableDetector_Detect_BoxesAndEmptyGrids_NoTable
+              - RuledTableDetector_Detect_RejectedNestedGrid_WordsStayInOuterTable
+              - RuledTableDetector_Detect_PageBorderWithCross_NoTable
+
+          - id: PdfKitLayout-GeometricRegions-TableShape
+            title: >-
+              The GeometricRegions unit shall give a ruled cell that has no drawn edge to an empty neighbor the span
+              over that neighbor (a header over columns, a label over rows) but never over a cell with text, report the
+              cells of a row with content including its empty cells, skip rows without any content, and mark a bold
+              first row above rows that are not bold as the header row.
+            justification: |
+              Rows and columns must survive a grid whose rulings are partly missing, and spans must never swallow text;
+              a header row is what a Markdown or HTML converter needs to write a table head.
+            tests:
+              - RuledTableDetector_Detect_MissingRuling_HeaderSpansEmptyColumns
+              - RuledTableDetector_Detect_EmptyRowAndCells_RowSkippedCellsKept
+              - RuledTableDetector_Detect_BoldFirstRow_HeaderRow
+
+          - id: PdfKitLayout-GeometricRegions-WhitespaceTables
+            title: >-
+              The GeometricRegions unit shall report as a table, on the text that no ruled table took, at least the
+              minimum number of consecutive rows of short texts (at least two lines per row, at most the maximum number
+              of words per line, row spacing at most a ratio of the font size and even within a ratio of the median)
+              whose lines fall into at least the minimum number of columns separated by whitespace channels and aligned
+              on a left, right, or center edge within a tolerance for at least the minimum part of each column, giving
+              each cell as a block, cutting a run where the row spacing jumps, trying a run again without a first or
+              last row that breaks the pattern, and reporting a confidence that grows with the alignment, the number of
+              rows, numeric right-aligned columns, and the fill of the grid.
+            justification: |
+              Many tables, such as exported reports and data sheets, have no ruling lines; the conservative thresholds
+              keep body text out while finding tables that are set in columns.
+            tests:
+              - WhitespaceTableDetector_Detect_AlignedColumns_Table
+              - WhitespaceTableDetector_Detect_RightAlignedNumbers_HigherConfidence
+              - WhitespaceTableDetector_Detect_TwoColumns_TableOnlyWhenAllowed
+              - WhitespaceTableDetector_Detect_TwoRows_NoTable
+              - WhitespaceTableDetector_Detect_SpacingJump_TwoTables
+              - WhitespaceTableDetector_Detect_RaggedLastRow_TableWithoutIt
+              - LineRow_Build_SameBaseline_OneRowLeftToRight
+
+          - id: PdfKitLayout-GeometricRegions-WhitespaceExclusions
+            title: >-
+              The GeometricRegions unit shall not report as a whitespace table multi-column body text, narrow columns
+              of running text (at least 30 percent of the cells of two or more words start with a lowercase letter),
+              justified paragraphs, or columns whose cells do not share an edge.
+            justification: |
+              A paragraph taken for a table costs the reader more than a table taken for a paragraph.
+            tests:
+              - WhitespaceTableDetector_Detect_BodyTextColumns_NoTable
+              - WhitespaceTableDetector_Detect_NarrowProseColumns_NoTable
+              - WhitespaceTableDetector_Detect_RaggedColumns_NoTable
+
+          - id: PdfKitLayout-GeometricRegions-Lists
+            title: >-
+              The GeometricRegions unit shall report as a list, on the text that no table took, at least the minimum
+              number of consecutive lines that start with a bullet glyph or an enumerator (a number, a letter, or a
+              roman numeral with a trailing period or bracket) at one left edge — one more for a hyphen, dash, or
+              asterisk — with continuation lines at the hanging indent, giving each item as a label block and a body
+              block, reading the numbering from the labels, ending the list at a label of another indent, a line that is
+              not at the indent, or a gap that is too wide, and not reporting a single labeled line, numbered
+              headings, or lines that start with a day and a month name.
+            justification: |
+              Untagged bullet and numbered lists flatten into plain lines; consumers need the items and their labels,
+              and must not mistake numbered headings or hyphenated sentences for lists.
+            tests:
+              - ListDetector_Detect_NumberedItemsWithHangingIndent_List
+              - ListDetector_Detect_Bullets_ListWithBulletNumbering
+              - ListDetector_Detect_LettersAndNumerals_ListWithNumbering
+              - ListDetector_Detect_HyphenMarkers_NeedThreeItems
+              - ListDetector_Detect_SingleItemAndHeadings_NoList
+              - ListDetector_Detect_DateLines_NoList
+              - ListDetector_Detect_NestedIndent_SeparateLists
+              - ListDetector_Detect_FarApartOrMisalignedContinuation_EndsList
+
+          - id: PdfKitLayout-GeometricRegions-Confidence
+            title: >-
+              The GeometricRegions unit shall state the source of every region (geometric for what it detects, tagged
+              for what the structure declares) and a confidence in (0, 1] — 1 for a tagged region and below 1 for a
+              geometric one, from the documented formula of each detection — and give a geometric region no structure
+              element and a path made of its page and position.
+            justification: |
+              The results are heuristic, and a consumer decides by the source and the confidence which regions to trust.
+            tests:
+              - RuledTableDetector_Detect_StrokedLines_TableWithRowsAndCells
+              - WhitespaceTableDetector_Detect_AlignedColumns_Table
+              - ListDetector_Detect_NumberedItemsWithHangingIndent_List
+              - WhitespaceTableDetector_Detect_RightAlignedNumbers_HigherConfidence
+              - PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode
+
+          - id: PdfKitLayout-GeometricRegions-Items
+            title: >-
+              The GeometricRegions unit shall group the words of a ruled cell, the line of a whitespace cell, and the
+              label and body of a list item as blocks that are items of the page, make the blocks of a region
+              consecutive in reading order (row by row, item by item, at the place of the region's first block)
+              numbering the items again, leave out of a region the blocks that header and footer detection took out of
+              the body, and never join a block of a region to a paragraph across a break.
+            justification: |
+              The same shape as the tagged regions lets a consumer read both alike; the cell text must not be mixed with
+              the text around the table.
+            tests:
+              - RuledTableDetector_Detect_StrokedLines_TableWithRowsAndCells
+              - WhitespaceTableDetector_Detect_AlignedColumns_Table
+              - ListDetector_Detect_NumberedItemsWithHangingIndent_List
+              - RegionAssembly_Apply_BreakAfterTable_CellsNotContinued
+
+          - id: PdfKitLayout-GeometricRegions-JoinedTables
+            title: >-
+              The GeometricRegions unit shall join a geometric table that ends a page with a geometric table that starts
+              the next analyzed page when their column counts are equal and at least two columns share an edge, so that
+              the parts report the same path, page range, row count, and column count and number their rows through the
+              pages, and shall not join tables with other columns, a table that does not start its page or end the
+              previous one, pages analyzed one by one, or when joining is switched off.
+            justification: |
+              A table that runs over a page break is one table to a reader; the rule is as strict as the tagged
+              structure's identity, since nothing but position says that two tables belong together.
+            tests:
+              - RegionAssembly_JoinTables_ContinuedTable_OneTableAcrossPages
+              - RegionAssembly_JoinTables_DifferentColumnsOrPositions_NotJoined
+
+          - id: PdfKitLayout-GeometricRegions-FigureCaptions
+            title: >-
+              The GeometricRegions unit shall keep the blocks of geometric tables and lists from being taken as the
+              caption of a figure.
+            justification: |
+              A cell whose text reads like a caption is not one; the rule of the tagged regions applies to the regions
+              found by geometry too.
+            tests:
+              - RegionAssembly_Apply_FigureAboveTable_CellIsNotACaption
+
+          - id: PdfKitLayout-GeometricRegions-Limits
+            title: >-
+              The GeometricRegions unit shall bound its work — the number of ruling candidates read, the segment pairs
+              tested for a crossing, the grids made, and the cells of a grid — and report each limit that cut the
+              detection short as a limit issue of the page that names it.
+            justification: |
+              A page may draw thousands of lines; the detection must finish and say what it left out.
+            tests:
+              - RuledTableDetector_Detect_LimitsReached_IssuesReported
+              - RuledTableDetector_Detect_BeyondTableLimit_StopsAndReportsLimit
+              - RuledTableDetector_Detect_AtTableLimit_NoLimitReported
+              - RuledTableDetector_Detect_DenseRulings_IntersectionTestsBounded
+
+          - id: PdfKitLayout-GeometricRegions-Switches
+            title: >-
+              The GeometricRegions unit shall let the detections of ruled tables, whitespace tables, and lists be
+              switched off one by one.
+            justification: |
+              A consumer that trusts one detection and not another selects the ones it wants, and saves the work of the
+              others (the ruled detection reads the page's paths in a second pass).
+            tests:
+              - RuledTableDetector_Detect_RuledTablesOff_NoRuledTable
+              - WhitespaceTableDetector_Detect_Disabled_NoTable
+              - ListDetector_Detect_Disabled_NoList
+
+          - id: PdfKitLayout-GeometricRegions-Default
+            title: >-
+              The GeometricRegions unit shall be off by default so that the items, blocks, and text of a page are
+              exactly what they were without it, shall report geometric regions only for pages laid out by geometry —
+              keeping the tagged regions of tagged pages in the mode that adds geometric regions, and reporting none of
+              them in the geometric mode — and shall read the paths of the page given when letters are analyzed apart.
+            justification: |
+              The published results must not change for a consumer that does not ask for the detection.
+            tests:
+              - PdfKitLayout_GeometricRegions_Default_NoRegionsAndItemsUnchanged
+              - PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode
+              - PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound
+
+          - id: PdfKitLayout-GeometricRegions-Options
+            title: >-
+              The GeometricRegions unit shall reject a region detection mode that is not defined and each threshold
+              outside its documented range, naming the option, and a null options record.
+            justification: |
+              Unusable options must fail clearly.
+            tests:
+              - PdfKitLayout_GeometricRegions_InvalidOptions_Throw
+
+          - id: PdfKitLayout-GeometricRegions-Cancellation
+            title: >-
+              The GeometricRegions unit shall poll a cancellation token while it reads the paths of a page and in the
+              loops of its detections, and throw the standard cancellation exception when it is cancelled.
+            justification: |
+              The detection may work on pages with very many lines; it must stop promptly when the caller cancels.
+            tests:
+              - PdfKitLayout_GeometricRegions_CancelledToken_Throws

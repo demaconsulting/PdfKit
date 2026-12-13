@@ -262,15 +262,24 @@ string, or unreadable.
 **Hidden text.** Each glyph event, after the glyphs of Type 3 procedures and (when asked) invisible glyphs are skipped
 and before the font warnings and the text limit are consulted, is classified with
 `ExtractionVisibility.Classify(state, bounds, event's IsOptionalContentHidden, page crop box, rendering mode, point size 0)`
-into `PdfHiddenReason` flags (see the subsystem design for the rules and for what is not detected) and counted:
+and `ExtractionVisibility.ClassifyHeuristic` (below the minimum size, soft masked, and the color of the background from
+the `PaintTracker` the content events feed; see the subsystem design) into `PdfHiddenReason` flags and counted:
 `_glyphsSeen`, `_hiddenCount`, and once per reason in `_hiddenReasonCounts`. With `PdfHiddenTextHandling.Exclude` a
 hidden glyph then returns, recorded nowhere but the tallies, and marks the open replacement-text span so that its
 replacement is not written at its end (`ActualTextSpan.ExcludeHidden`); a span in optional content that is off is not
-opened at all. Otherwise the letter keeps the reasons in `HiddenReasons`. `GetResult` adds, after the unmapped-glyph
-summaries and within the issue budget, the one `HiddenText` summary of `ExtractionIssueMapper.CreateHiddenText` for
-`Mark` and `Exclude` when something is hidden. The static `Extract` methods pass `options.OptionalContent` to the
-interpreter they create. The constructor refuses an undefined `HiddenText` with `ArgumentOutOfRangeException`, and an
-`AnnotationAppearances` with a bit outside `All` the same way.
+opened at all. Otherwise the letter keeps the reasons in `HiddenReasons`, with its `VisibleFraction`. The partial file
+`PdfTextExtractor.Painted.cs` holds the event overrides that feed the tracker (not for annotation appearances) and the
+late decision of `Occluded`: each kept letter remembers the tracker's record count when it was shown
+(`_letterPaintCount`), and `GetResult` asks `IsCoveredAfter` once per letter (`FindOccluded`). It does this on a
+snapshot, never changing the recorded letters or counts, so repeated reads agree: the letters found are copied with the
+extra reason, the hidden count and the count of the reason are adjusted, and with `Exclude` the letters are dropped and
+the text rebuilt from the pieces `AppendText` recorded (`_segments`, kept only for `Exclude`): a piece goes with its
+letter, and a replacement text with its span only when every letter of the span is gone; the text of annotations that
+follows the page's own text is kept as it is. `GetResult` adds, after the unmapped-glyph summaries and within the issue
+budget, the one `HiddenText` summary of `ExtractionIssueMapper.CreateHiddenText` for `Mark` and `Exclude` when something
+is hidden. The static `Extract` methods pass `options.OptionalContent` to the interpreter they create. The constructor
+refuses an undefined `HiddenText` with `ArgumentOutOfRangeException`, a negative or NaN `MinimumVisibleFontSize` the
+same way, and an `AnnotationAppearances` with a bit outside `All` the same way.
 
 **Annotation summary.** `GetResult` also adds, after the hidden-text summary and within the issue budget, one
 `AnnotationAppearance` information issue (`CreateAnnotationSkips`) when the pass skipped any annotation: `Count` is the

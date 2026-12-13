@@ -188,6 +188,20 @@ sections:
                   - PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly
                   - PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged
 
+              - id: PdfKitCore-PdfImageExtractor-HiddenOccluded
+                title: >-
+                  The PdfImageExtractor unit shall give a drawn image the reason Occluded, when its result is read, if
+                  one later opaque rectangle fill or opaque image (constant alpha 1, Normal blend mode, no soft mask in
+                  the graphics state, no /SMask, /Mask, or /SMaskInData entry for an image, an axis-aligned outline,
+                  rectangular clips only) contains its bounds, and not otherwise, repeatably across reads, and miss
+                  rather than guess when more than 4,096 paints were made.
+                justification: |
+                  A picture covered by a later opaque shape is not seen; the reason is decided from the bounds alone,
+                  never from pixels.
+                tests:
+                  - PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage
+                  - PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed
+
               - id: PdfKitCore-PdfImageExtractor-DecodeArray
                 title: >-
                   The PdfImageExtractor unit shall give the /Decode array of each image as numbers exactly as stored (an

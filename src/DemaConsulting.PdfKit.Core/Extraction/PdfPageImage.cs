@@ -326,14 +326,18 @@ public sealed class PdfPageImage
 
     /// <summary>
     ///     Gets the reasons the image is hidden from a reader (see <see cref="PdfHiddenReason"/>): fully transparent
-    ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, or placed
-    ///     with no area. <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
+    ///     (fill alpha 0), entirely clipped out or outside the crop box, in optional content that is off, placed
+    ///     with no area, or (<see cref="PdfHiddenReason.Occluded"/>) covered by a later opaque rectangle or image.
+    ///     <see cref="PdfHiddenReason.None"/> for a visible image and for an undrawn one.
     /// </summary>
     /// <remarks>
     ///     Images are always listed with their flags; <see cref="PdfTextExtractionOptions.HiddenText"/> concerns text
-    ///     only. Detection is conservative and from the content alone.
+    ///     only. Detection is conservative and from the content alone. Occlusion is known only after the later content
+    ///     ran, so the extractor adds it when its result is read (<see cref="PdfImageExtractor.GetResult"/>); the
+    ///     other reasons that apply to text only (same color as the background, soft mask, minimum size) are not
+    ///     reported for images.
     /// </remarks>
-    public PdfHiddenReason HiddenReasons { get; internal init; }
+    public PdfHiddenReason HiddenReasons { get; internal set; }
 
     /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.

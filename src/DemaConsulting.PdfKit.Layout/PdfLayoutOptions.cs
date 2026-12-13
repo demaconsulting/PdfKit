@@ -145,7 +145,9 @@ public sealed record PdfLayoutOptions
 
     /// <summary>
     ///     Gets how text that a reader cannot see (invisible render mode, zero opacity, clipped away, outside the crop
-    ///     box, in hidden optional content, or zero size; see <see cref="PdfHiddenReason"/>) is handled. Default
+    ///     box, in hidden optional content, zero size, or one of the heuristic reasons: the color of its background,
+    ///     covered by a later opaque shape, soft masked, below the minimum size; see <see cref="PdfHiddenReason"/>) is
+    ///     handled. Default
     ///     <see cref="PdfHiddenTextHandling.Include"/>.
     /// </summary>
     /// <remarks>
@@ -164,8 +166,9 @@ public sealed record PdfLayoutOptions
     ///         A value other than <see cref="PdfHiddenTextHandling.Include"/> overrides
     ///         <see cref="PdfTextExtractionOptions.HiddenText"/> of <see cref="Text"/>, and of the content options of
     ///         <see cref="Reading"/>, on both analysis paths. Images are not removed by this option: they carry
-    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: text of the
-    ///         color of its background or covered by other content is not detected.
+    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: low-contrast
+    ///         text and text over images or curved shapes are not detected. The minimum size is
+    ///         <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/> of <see cref="Text"/>.
     ///     </para>
     /// </remarks>
     public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
@@ -211,13 +214,46 @@ public sealed record PdfLayoutOptions
     ///     reported in <see cref="PdfLayoutPage.Regions"/>. Default <see langword="true"/>.
     /// </summary>
     /// <remarks>
-    ///     The regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
+    ///     The tagged regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
     ///     the default is on; set it to <see langword="false"/> to skip reporting them (their cost is linear in the
     ///     elements of the tables and lists on the page; a page with figures still builds them internally, so that a
     ///     caption never takes a block of a table or list). It has no effect on pages laid out by geometry, which have
-    ///     no regions.
+    ///     no tagged regions; see <see cref="RegionDetection"/> for the tables and lists detected from their geometry.
     /// </remarks>
     public bool StructuredRegions { get; init; } = true;
+
+    /// <summary>
+    ///     Gets which regions are reported in <see cref="PdfLayoutPage.Regions"/>: only the tagged tables and lists
+    ///     (the default, which changes nothing), or also the tables and lists detected from the geometry of the pages
+    ///     laid out by geometry. Default <see cref="PdfLayoutRegionDetection.Tagged"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Most real-world PDFs are untagged, so their tables flatten into words and their lists into lines of
+    ///         text. <see cref="PdfLayoutRegionDetection.TaggedThenGeometric"/> keeps the tagged regions of tagged
+    ///         pages and searches every other page for ruled tables, whitespace-aligned tables, and bullet or numbered
+    ///         lists; <see cref="PdfLayoutRegionDetection.Geometric"/> reports geometric regions only (see
+    ///         <see cref="PdfLayoutRegionDetection"/>). The thresholds are <see cref="GeometricRegions"/>.
+    ///     </para>
+    ///     <para>
+    ///         The detection is heuristic and reports its confidence (<see cref="PdfLayoutRegion.Confidence"/>). Unlike
+    ///         tagged regions, which only group items that are already there, a geometric region changes the items of
+    ///         its page: the words of a table cell become a block of their own, a list item's label and body become two
+    ///         blocks, and the blocks of a region are consecutive in reading order (see
+    ///         <see cref="PdfLayoutRegion"/>). With the default <see cref="PdfLayoutRegionDetection.Tagged"/> the
+    ///         result is exactly what it was without this option. Ruled tables need the paths of the page, which a
+    ///         second pass over its content reads; pages of
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         are read from the page given.
+    ///     </para>
+    /// </remarks>
+    public PdfLayoutRegionDetection RegionDetection { get; init; } = PdfLayoutRegionDetection.Tagged;
+
+    /// <summary>
+    ///     Gets the thresholds of geometric region detection. Default <see cref="PdfGeometricRegionOptions.Default"/>;
+    ///     used only when <see cref="RegionDetection"/> asks for geometric regions.
+    /// </summary>
+    public PdfGeometricRegionOptions GeometricRegions { get; init; } = PdfGeometricRegionOptions.Default;
 
     /// <summary>
     ///     Checks every value and resolves the settings of the analysis.
@@ -234,7 +270,9 @@ public sealed record PdfLayoutOptions
         RequireNotNull(Figures, nameof(Figures)).Validate();
         RequireNotNull(ReadingOrder, nameof(ReadingOrder)).Validate();
         RequireNotNull(HeadersFooters, nameof(HeadersFooters)).Validate();
+        RequireNotNull(GeometricRegions, nameof(GeometricRegions)).Validate();
         LayoutGeometry.RequireOption(Enum.IsDefined(Mode), Mode, nameof(Mode), "The layout mode is not defined.");
+        LayoutGeometry.RequireOption(Enum.IsDefined(RegionDetection), RegionDetection, nameof(RegionDetection), "The region detection is not defined.");
         LayoutGeometry.RequireOption(Enum.IsDefined(HiddenText), HiddenText, nameof(HiddenText), "The hidden text handling is not defined.");
         LayoutGeometry.RequireOption(MaxLettersPerPage >= 1, MaxLettersPerPage, nameof(MaxLettersPerPage), "The letter limit must be at least 1.");
         LayoutGeometry.RequireOption(
@@ -264,7 +302,9 @@ public sealed record PdfLayoutOptions
             HonorArtifacts = HonorArtifacts,
             MaxLetters = MaxLettersPerPage,
             HiddenText = handling,
-            StructuredRegions = StructuredRegions,
+            StructuredRegions = StructuredRegions && RegionDetection != PdfLayoutRegionDetection.Geometric,
+            RegionDetection = RegionDetection,
+            GeometricRegions = GeometricRegions,
             AnnotationAppearances = AnnotationAppearances != PdfAnnotationAppearanceKinds.None
                 ? AnnotationAppearances
                 : Text?.AnnotationAppearances ?? PdfAnnotationAppearanceKinds.None,

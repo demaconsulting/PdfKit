@@ -63,6 +63,10 @@ built in memory. They run on every target framework (`net8.0` to `net11.0`) and,
   and header flags, list items with labels, bodies, and nested lists), a table on two pages is reported on each with the
   same identity and its rows' positions in the whole table, and the items do not change.
 - The words and text under a region, a highlight, or a link follow the documented overlap rule, in reading order.
+- When asked, the tables (ruled, whitespace-aligned) and lists (bullets, enumerators) of pages laid out by geometry are
+  reported as regions with a source and a confidence below 1, their blocks consecutive in reading order, a table that
+  continues on the next page joined with its first part; by default nothing changes and tagged regions state source
+  tagged and confidence 1.
 
 ## Test Scenarios
 
@@ -257,6 +261,12 @@ others are entirely hidden), and one issue says "page 1 contains 46 invisible ch
 with the count. With `Exclude` the page text is the heading alone and the 46 glyphs are still counted. This scenario is
 tested by `PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded`.
 
+A page with a heading, white text on the white page (28 glyphs), and text under a later white rectangle (12 glyphs) is
+analyzed the same way. By default all text is read and the page counts 40 hidden glyphs without an issue; with `Mark`
+the two blocks are flagged with the reasons `SameColorAsBackground` and `Occluded`, and one issue says "page 1 contains
+40 hidden characters (same color as the background: 28, covered by later content: 12)"; with `Exclude` the page text is
+the heading. This scenario is tested by `PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and
@@ -291,6 +301,20 @@ that is not part of its body; a list inside a table cell is the cell's region an
 directly in a list is an item of its own. These scenarios are tested by
 `PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion` and
 `PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions`.
+
+### Geometric Regions: Default, Modes, and Letters
+
+A page with a ruled table, a table of aligned columns, and a bulleted list is analyzed by default, with `Tagged`, and
+with `TaggedThenGeometric`: the first two report no region and the same blocks, the third reports two tables and a list
+with source geometric and a confidence below 1, in reading order. A tagged page with a table keeps its tagged region
+(source tagged, confidence 1) with `TaggedThenGeometric`, has none with `Geometric`, and has one geometric table with
+`Geometric` and the geometry mode. The letters of a page with a ruled table analyzed apart find the table when asked.
+Invalid thresholds are rejected by name and a cancelled token stops the analysis. These scenarios are tested by
+`PdfKitLayout_GeometricRegions_Default_NoRegionsAndItemsUnchanged`,
+`PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode`,
+`PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound`, `PdfKitLayout_GeometricRegions_InvalidOptions_Throw`,
+and `PdfKitLayout_GeometricRegions_CancelledToken_Throws`; the detections are verified by the unit scenarios of
+GeometricRegions.
 
 ### Text Under a Region: Highlight and Link
 

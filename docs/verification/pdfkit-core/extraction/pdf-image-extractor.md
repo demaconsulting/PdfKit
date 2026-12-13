@@ -148,6 +148,17 @@ straddling the edge are not outside and one beyond is. This scenario is tested b
 one flattened to a line is zero-sized, and an opaque one is visible. This scenario is tested by
 `PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged`.
 
+**PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage**: of eight images, the one under a later opaque rectangle
+and the one under a later opaque image are occluded; those under half a rectangle, under an image with a soft mask,
+under a half transparent rectangle, drawn over a rectangle, and the covering images themselves are not; reading the
+result a second time gives the same reasons. This scenario is tested by
+`PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage`.
+
+**PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): an image under a rectangle painted
+within the first 4,096 paints is occluded; a second image followed by 4,100 small fills and then a covering rectangle
+is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by
+`PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed`.
+
 **PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues**: eight images give their decode arrays as stored
 (an inverted RGB array, the CMYK array `[1 0 1 0 1 0 1 0]`, a stencil mask's `[1 0]`, real numbers, a DeviceN array, and
 the array of an image whose component count is unknown), no array for an indexed image and for JPEG 2000 data without a

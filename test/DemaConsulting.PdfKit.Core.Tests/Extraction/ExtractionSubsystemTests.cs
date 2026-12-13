@@ -175,6 +175,66 @@ public class ExtractionSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the Extraction subsystem flags the text and images a person cannot see although they are painted:
+    ///     white text on the white page, text under a later opaque rectangle, text below a point, soft-masked text, and an
+    ///     image under a later opaque rectangle, and that Exclude leaves the flagged text out of the letters and the
+    ///     text while the visible text, a partly clipped letter, and text on a dark band stay.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded()
+    {
+        // Arrange: visible text, white text, covered text, tiny text, soft-masked text, a letter half outside the crop box,
+        // white text on a black band, and an image drawn before an opaque rectangle
+        using var document = OptionalContentTestFile.Open(
+            "BT /F1 10 Tf 72 700 Td (A) Tj ET BT /F1 10 Tf 1 g 72 650 Td (w) Tj ET 0 g BT /F1 10 Tf 72 600 Td (c) Tj ET 1 g 60 590 40 30 re f " +
+            "0 g BT /F1 0.5 Tf 72 550 Td (t) Tj ET q /Mask gs BT /F1 10 Tf 72 500 Td (s) Tj ET Q " +
+            "BT /F1 10 Tf 0 g 198 450 Td (p) Tj ET 0 g 50 390 100 30 re f BT /F1 10 Tf 1 g 72 400 Td (B) Tj ET " +
+            "q 50 0 0 50 100 100 cm /Im0 Do Q 0.5 g 90 90 70 70 re f",
+            resources: OptionalContentTestFile.StandardResources +
+                " /XObject << /Im0 12 0 R >> /ExtGState << /Mask << /SMask << /Type /Mask /S /Alpha /G 13 0 R >> >> >>",
+            pageEntries: "/CropBox [0 0 200 800]",
+            more: builder => builder
+                .Stream(12, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", [0])
+                .Stream(13, "/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Group << /S /Transparency >>", PdfTestFileBuilder.Latin1("1 g 0 0 612 792 re f")));
+        var page = document.Pages[0];
+
+        // Act: extract with each handling and list the images
+        var included = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var marked = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+        var images = PdfImageExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+
+        // Assert: by default all text, each flagged letter with its heuristic reason, partly visible p and band text B not
+        // hidden, and no issue
+        Assert.Equal("A w c t s p B", string.Join(' ', included.Text.AsEnumerable()));
+        Assert.Equal(
+            [
+                PdfHiddenReason.None,
+                PdfHiddenReason.SameColorAsBackground,
+                PdfHiddenReason.Occluded,
+                PdfHiddenReason.BelowMinimumSize,
+                PdfHiddenReason.SoftMasked,
+                PdfHiddenReason.None,
+                PdfHiddenReason.None,
+            ],
+            included.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(0.4, included.Letters[5].VisibleFraction, 6);
+        Assert.Equal(4, included.HiddenGlyphCount);
+        Assert.Empty(included.Issues);
+
+        // Assert: marking adds the warning that names the reasons; excluding keeps the visible text only
+        Assert.Equal(included.Text, marked.Text);
+        Assert.Equal(
+            "page 1 contains 4 hidden characters (same color as the background: 1, covered by later content: 1, soft masked: 1, below the minimum size: 1)",
+            Assert.Single(marked.Issues).Message);
+        Assert.Equal("ApB", excluded.Text);
+        Assert.Equal(4, excluded.HiddenGlyphCount);
+
+        // Assert: the image under the later rectangle is occluded
+        Assert.Equal(PdfHiddenReason.Occluded, Assert.Single(images).HiddenReasons);
+    }
+
+    /// <summary>
     ///     Proves that a damaged page with a CID font that has no ToUnicode map reports its defects, the unmapped glyphs
     ///     of the font, and its image defects, from the text and the image extractors, in the same terms.
     /// </summary>

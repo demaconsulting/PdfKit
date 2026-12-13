@@ -207,7 +207,8 @@ public static class PdfLayoutAnalyzer
                     LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
                     text.UnmappedGlyphCount,
                     (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts),
-                    text.PrivateUseCount),
+                    text.PrivateUseCount,
+                    ReadRulings(page, options, settings, cancellationToken)),
                 images,
                 settings,
                 logical.Page?.Coverage,
@@ -225,7 +226,12 @@ public static class PdfLayoutAnalyzer
             results[geometric[index].Slot] = FinishGeometry(geometric[index].Page, repeated[index], settings, cancellationToken);
         }
 
-        // Link the parts of paragraphs that column and page breaks cut
+        // Join the tables that continue on the next page, then link the parts of paragraphs that column and page breaks cut
+        if (settings.DetectsGeometricRegions && settings.GeometricRegions.JoinTablesAcrossPages)
+        {
+            RegionAssembly.JoinTables(results, settings.GeometricRegions, cancellationToken);
+        }
+
         BlockContinuation.Link(results, cancellationToken);
         return new PdfLayoutDocument(results, treeIssues.Document) { IsTagged = tree.IsTagged };
     }
@@ -382,7 +388,7 @@ public static class PdfLayoutAnalyzer
             : glyphIssues;
         var prepared = PrepareGeometry(
             page,
-            new PageExtraction(analyzed, false, issues, unmapped, hidden, privateUse),
+            new PageExtraction(analyzed, false, issues, unmapped, hidden, privateUse, ReadRulings(page, effective, settings, cancellationToken)),
             settings.IncludeImages ? images ?? [] : [],
             settings,
             null,
@@ -682,7 +688,7 @@ public static class PdfLayoutAnalyzer
         AnnotationLayout annotations,
         CancellationToken cancellationToken)
     {
-        var (letters, textTruncated, issues, unmappedGlyphCount, hidden, privateUseCount) = extraction;
+        var (letters, textTruncated, issues, unmappedGlyphCount, hidden, privateUseCount, rulings) = extraction;
         // Analyze the first letters up to the limit, and say so when letters were left out
         var isLetterLimitReached = letters.Count > settings.MaxLetters;
         var kept = isLetterLimitReached ? letters.Take(settings.MaxLetters).ToList() : letters;
@@ -700,9 +706,48 @@ public static class PdfLayoutAnalyzer
 
         // Words, lines, and blocks; with hidden text marked, a word never mixes hidden and visible letters
         var words = WordGrouper.Group(body, settings.Words, settings.MarkHidden, cancellationToken);
-        var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
-        return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount);
+        if (!settings.DetectsGeometricRegions)
+        {
+            var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
+            return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount);
+        }
+
+        // The words are also searched for tables and lists, which group their own blocks
+        var found = GeometricRegions.Detect(words, rulings, settings, cancellationToken);
+        if (found.LimitName is { } limitName)
+        {
+            pageIssues = [.. pageIssues, LayoutIssues.RegionLimit(limitName, LimitValue(limitName, settings), page.Index)];
+        }
+
+        return new GeometryPage(page, glyphs, found.Blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount, found.Plans);
     }
+
+    /// <summary>
+    ///     Reads the rulings of a page when ruled tables are to be detected.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="options">The layout options, whose optional content context is applied.</param>
+    /// <param name="settings">The settings of the analysis.</param>
+    /// <param name="cancellationToken">The token that cancels the pass.</param>
+    /// <returns>The rulings, or null when ruled tables are not detected.</returns>
+    private static PageRulings? ReadRulings(PdfPage page, PdfLayoutOptions options, LayoutSettings settings, CancellationToken cancellationToken) =>
+        settings.DetectsGeometricRegions && settings.GeometricRegions.DetectRuledTables
+            ? RulingCollector.Collect(page, settings.GeometricRegions.MaxRulings, options.OptionalContent, cancellationToken)
+            : null;
+
+    /// <summary>
+    ///     Gives the value of the limit that cut region detection short, for its issue.
+    /// </summary>
+    /// <param name="limitName">The name of the limit.</param>
+    /// <param name="settings">The settings of the analysis.</param>
+    /// <returns>The limit value.</returns>
+    private static int LimitValue(string limitName, LayoutSettings settings) => limitName switch
+    {
+        nameof(PdfGeometricRegionOptions.MaxRulings) => settings.GeometricRegions.MaxRulings,
+        nameof(PdfGeometricRegionOptions.MaxGridCells) => settings.GeometricRegions.MaxGridCells,
+        RuledTableDetector.TableLimitName => RuledTableDetector.MaxTables,
+        _ => RuledTableDetector.MaxIntersectionTests,
+    };
 
     /// <summary>
     ///     Finishes a page on the geometry path: columns, figures, and the reading order of blocks and figures.
@@ -722,9 +767,11 @@ public static class PdfLayoutAnalyzer
             ? FigureDetector.Detect(prepared.Images, prepared.Glyphs, body, page.DisplayWidth, page.DisplayHeight, settings.HonorArtifacts, settings.Figures, cancellationToken)
             : [];
 
-        // One reading order for text and images together
-        var (items, isApproximate) = ReadingOrderDetector.Order([.. body, .. figures], settings.ReadingOrder, cancellationToken);
-        FigureCaptions.Assign(items, []);
+        // One reading order for text and images together; the blocks of the regions found by geometry are then made
+        // consecutive, and a figure never takes the caption of a block of a region
+        var (ordered, isApproximate) = ReadingOrderDetector.Order([.. body, .. figures], settings.ReadingOrder, cancellationToken);
+        var (items, regions) = prepared.Regions is { Count: > 0 } plans ? RegionAssembly.Apply(plans, ordered, page.Index) : (ordered, []);
+        FigureCaptions.Assign(items, regions);
         var decorations = new List<PdfLayoutDecoration>([.. prepared.Decorations, .. repeated.Decorations]);
         var imageCoverage = PageContentClassifier.Coverage(prepared.Images, page.DisplayWidth, page.DisplayHeight);
         return new PdfLayoutPage(items)
@@ -746,6 +793,7 @@ public static class PdfLayoutAnalyzer
             HiddenGlyphCount = prepared.HiddenGlyphCount,
             HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
             AnnotationTexts = prepared.AnnotationTexts,
+            Regions = regions,
             DisplayTransform = page.DisplayTransform,
         };
     }
@@ -767,13 +815,15 @@ public static class PdfLayoutAnalyzer
     /// <param name="UnmappedGlyphCount">The number of letters without Unicode text.</param>
     /// <param name="Hidden">The number of hidden letters of the page and the count per single reason.</param>
     /// <param name="PrivateUseCount">The number of letters whose text is a private use character that no replacement text covers.</param>
+    /// <param name="Rulings">The rulings of the page when ruled tables are to be detected, otherwise null.</param>
     private sealed record PageExtraction(
         IReadOnlyList<PdfLetter> Letters,
         bool IsTruncated,
         IReadOnlyList<PdfExtractionIssue> Issues,
         int UnmappedGlyphCount,
         (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden,
-        int PrivateUseCount = 0);
+        int PrivateUseCount = 0,
+        PageRulings? Rulings = null);
 
     /// <summary>
     ///     A page on the geometry path between block segmentation and header and footer detection.
@@ -791,6 +841,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="HiddenGlyphReasonCounts">The number of hidden letters per single reason.</param>
     /// <param name="AnnotationTexts">The annotation texts of the page.</param>
     /// <param name="PrivateUseCount">The number of the page's letters whose text is a private use character.</param>
+    /// <param name="Regions">The tables and lists found by geometry, or null when region detection is off.</param>
     private sealed record GeometryPage(
         PdfPage Page,
         IReadOnlyList<LayoutGlyph> Glyphs,
@@ -804,5 +855,6 @@ public static class PdfLayoutAnalyzer
         int HiddenGlyphCount,
         IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts,
         IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts,
-        int PrivateUseCount = 0);
+        int PrivateUseCount = 0,
+        IReadOnlyList<RegionPlan>? Regions = null);
 }

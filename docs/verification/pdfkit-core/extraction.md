@@ -117,6 +117,14 @@ issue. This scenario is tested by `ExtractionSubsystem_HiddenText_FlaggedCounted
 out, outside the crop box, and flattened to a line) have the reasons none, optional content, clipped out, outside the
 crop box, and zero size. This scenario is tested by `ExtractionSubsystem_HiddenImages_FlaggedByReason`.
 
+**ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded**: a page with visible text, white text on the
+white page, text under a later white rectangle, text of half a point, text under a soft mask, a letter half outside the
+crop box, white text on a black band, and an image under a later opaque rectangle has the reasons none,
+`SameColorAsBackground`, `Occluded`, `BelowMinimumSize`, `SoftMasked`, none (visible fraction 0.4), and none, with four
+hidden glyphs and no issue by default; marking keeps the text and names the four reasons in the issue; excluding keeps
+"ApB"; the image has the reason `Occluded`. This scenario is tested by
+`ExtractionSubsystem_HiddenHeuristics_FlaggedCountedMarkedAndExcluded`.
+
 **ExtractionSubsystem_AnnotationText_FilledForm_OptInTaggedLetters**: a page with the text "Form", a text field whose
 appearance shows "AnnLee", a text field with a value and no appearance, and a hidden text field extracts as "Form" with
 no annotation text by default; with widgets selected it extracts as "Form", "AnnLee", and "Oslo" on separate lines, ten

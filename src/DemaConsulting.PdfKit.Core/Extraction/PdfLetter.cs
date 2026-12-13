@@ -172,11 +172,29 @@ public sealed record PdfLetter
     /// </summary>
     /// <remarks>
     ///     Computed for every letter, whatever <see cref="PdfTextExtractionOptions.HiddenText"/> says; the option only
-    ///     decides whether hidden letters are kept. Detection is conservative and from the content alone, so it does not
-    ///     cover text with the color of its background or text covered by other content. <see cref="IsInvisible"/>
+    ///     decides whether hidden letters are kept. Detection is conservative and from the content alone; the
+    ///     heuristic reasons (same color as the background, occluded, soft masked, below the minimum size) are
+    ///     described by <see cref="PdfHiddenReason"/>, and text over content that is not an opaque solid rectangle is
+    ///     not judged by color. <see cref="IsInvisible"/>
     ///     stays what it was (rendering mode 3); mode 7 also gives <see cref="PdfHiddenReason.InvisibleRenderMode"/>.
     /// </remarks>
     public PdfHiddenReason HiddenReasons { get; internal init; }
+
+    /// <summary>
+    ///     Gets the fraction of the glyph box that lies inside the clipping region and the page's crop box, from 0 to
+    ///     1: 1 for text that is fully inside, a value between for partly clipped or partly off-page text, and 0 for text
+    ///     that is entirely outside (and for a box that only touches the edge).
+    /// </summary>
+    /// <remarks>
+    ///     The fraction is the area of the glyph's axis-aligned page-space box (<see cref="Bounds"/>) inside the
+    ///     intersection of the crop box and the bounds of the clip (<see cref="PdfGraphicsState.ClipBounds"/>), divided
+    ///     by the box's area. The clip is represented by its bounds, so a non-rectangular clip can make the fraction larger
+    ///     than what is visible; the fraction is the most that can be seen. A box without area is 1 when it lies inside
+    ///     both regions and 0 otherwise. It does not make a letter hidden (<see cref="IsHidden"/>): a letter is hidden
+    ///     for being clipped or off the page only when nothing of it is inside (<see cref="PdfHiddenReason.ClippedOut"/>,
+    ///     <see cref="PdfHiddenReason.OutsideCropBox"/>). Occlusion and soft masks are not part of it.
+    /// </remarks>
+    public double VisibleFraction { get; internal init; } = 1.0;
 
     /// <summary>
     ///     Gets a value indicating whether the glyph is hidden for any reason (<see cref="HiddenReasons"/> is not

@@ -1,10 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     A structured region of a page: a table or a list the tagged structure declares, with the layout items that make
-///     it up grouped into rows and cells, or list items with their labels and bodies.
+///     A structured region of a page: a table or a list, declared by the tagged structure or detected from the page
+///     geometry, with the layout items that make it up grouped into rows and cells, or list items with their labels
+///     and bodies.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -16,9 +18,15 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         and uses <see cref="FirstItemIndex"/> to put each region where its first content is read:
 ///         iterate <see cref="PdfLayoutPage.Items"/>, emit the region when <see cref="PdfLayoutItem.ReadingIndex"/>
 ///         equals <see cref="FirstItemIndex"/>, and skip the items <see cref="PdfLayoutPage.GetRegionOf"/> reports as
-///         belonging to a region. Regions exist only for pages laid out from the tagged structure
-///         (<see cref="PdfLayoutSource.Structure"/>) and only while <see cref="PdfLayoutOptions.StructuredRegions"/> is
-///         set (the default); tables detected by geometry are not supported.
+///         belonging to a region. Tagged regions (<see cref="Source"/> <see cref="PdfLayoutRegionSource.Tagged"/>)
+///         exist only for pages laid out from the tagged structure (<see cref="PdfLayoutSource.Structure"/>) and only
+///         while <see cref="PdfLayoutOptions.StructuredRegions"/> is set (the default). Geometric regions
+///         (<see cref="PdfLayoutRegionSource.Geometric"/>) exist only when <see cref="PdfLayoutOptions.RegionDetection"/>
+///         asks for them, on pages laid out by geometry; they are heuristic and carry a <see cref="Confidence"/>
+///         below 1. The items of a geometric region are blocks the detection made (a table cell's words are grouped
+///         per cell, a list item's label and body per item), so <see cref="PdfLayoutPage.Items"/> of a page with
+///         geometric regions differ from the same page without them: the region's items are consecutive in reading
+///         order, row by row and item by item.
 ///     </para>
 ///     <para>
 ///         <b>Nesting.</b> <see cref="PdfLayoutPage.Regions"/> holds the outermost regions only. A table or list inside
@@ -29,7 +37,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <b>Across pages.</b> A region reports what is on its page: a table that continues on the next page is
 ///         reported on each page with that page's rows, and a list with that page's items. Every page's region carries
 ///         the same <see cref="StructureElementId"/> (when the element is an indirect object) and
-///         <see cref="StructurePath"/>, the same <see cref="FirstPageIndex"/> and <see cref="LastPageIndex"/>, and the
+///         <see cref="StructurePath"/> (a geometric table that is joined across pages shares the path of its first
+///         part), the same <see cref="FirstPageIndex"/> and <see cref="LastPageIndex"/>, and the
 ///         position of each row or item in the whole table or list, so the parts can be joined. This holds when all
 ///         pages of the document are analyzed together: a page analyzed alone
 ///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> or
@@ -60,6 +69,50 @@ public abstract class PdfLayoutRegion
         IReadOnlyList<PdfLayoutItem> contentItems,
         int firstPageIndex,
         int lastPageIndex)
+        : this(kind, element, contentItems, firstPageIndex, lastPageIndex, PdfLayoutRegionSource.Tagged, 1.0, ComputePath(element))
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLayoutRegion"/> class for a region detected by geometry.
+    /// </summary>
+    /// <param name="kind">The kind of the region.</param>
+    /// <param name="contentItems">The items of the region in reading order; must not be empty.</param>
+    /// <param name="pageIndex">The page of the region.</param>
+    /// <param name="confidence">The confidence of the detection, in (0, 1).</param>
+    /// <param name="path">The synthetic path that identifies the region.</param>
+    private protected PdfLayoutRegion(
+        PdfLayoutRegionKind kind,
+        IReadOnlyList<PdfLayoutItem> contentItems,
+        int pageIndex,
+        double confidence,
+        string path)
+        : this(kind, null, contentItems, pageIndex, pageIndex, PdfLayoutRegionSource.Geometric, confidence, path)
+    {
+    }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfLayoutRegion"/> class.
+    /// </summary>
+    /// <param name="kind">The kind of the region.</param>
+    /// <param name="element">The structure element of the region, or null for a geometric region.</param>
+    /// <param name="contentItems">The items of the region in reading order; must not be empty.</param>
+    /// <param name="firstPageIndex">The first page the region has content on.</param>
+    /// <param name="lastPageIndex">The last page the region has content on.</param>
+    /// <param name="source">Where the region comes from.</param>
+    /// <param name="confidence">The confidence of the region.</param>
+    /// <param name="path">The path that identifies the region.</param>
+    [SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters",
+        Justification = "A private constructor that takes the independent attributes of a region, which the factory methods compute; grouping them would only add a type that the factories fill in the same way.")]
+    private PdfLayoutRegion(
+        PdfLayoutRegionKind kind,
+        PdfLogicalElement? element,
+        IReadOnlyList<PdfLayoutItem> contentItems,
+        int firstPageIndex,
+        int lastPageIndex,
+        PdfLayoutRegionSource source,
+        double confidence,
+        string path)
     {
         Kind = kind;
         StructureElement = element;
@@ -68,7 +121,9 @@ public abstract class PdfLayoutRegion
         LastPageIndex = lastPageIndex;
         FirstItemIndex = contentItems.Min(item => item.ReadingIndex);
         DisplayBounds = LayoutGeometry.Union(contentItems.Select(item => item.DisplayBounds));
-        StructurePath = ComputePath(element);
+        Source = source;
+        Confidence = confidence;
+        StructurePath = path;
     }
 
     /// <summary>
@@ -78,23 +133,40 @@ public abstract class PdfLayoutRegion
     public PdfLayoutRegionKind Kind { get; }
 
     /// <summary>
-    ///     Gets the structure element of the region (the <c>/Table</c> or <c>/L</c> element).
+    ///     Gets where the region comes from: the tagged structure or the geometry of the page.
     /// </summary>
-    public PdfLogicalElement StructureElement { get; }
+    public PdfLayoutRegionSource Source { get; }
 
     /// <summary>
-    ///     Gets the identifier of the structure element's dictionary, or null when the element is a direct object.
-    ///     Equal on every page the region continues on, so the parts of a table or list that spans pages can be joined.
+    ///     Gets how sure the detection is that the region is what it says, in (0, 1]: 1 for a tagged region (the
+    ///     producer declared it), below 1 for a geometric one. The value is a heuristic score and not a probability
+    ///     (see the user guide for how it is computed); compare it with a threshold of your own to keep only the
+    ///     regions you trust.
     /// </summary>
-    public PdfObjectId? StructureElementId => StructureElement.Element.ObjectId;
+    public double Confidence { get; }
+
+    /// <summary>
+    ///     Gets the structure element of the region (the <c>/Table</c> or <c>/L</c> element), or null for a geometric
+    ///     region, which no structure element declares.
+    /// </summary>
+    public PdfLogicalElement? StructureElement { get; }
+
+    /// <summary>
+    ///     Gets the identifier of the structure element's dictionary, or null when the element is a direct object or
+    ///     the region is geometric. Equal on every page the region continues on, so the parts of a table or list that
+    ///     spans pages can be joined.
+    /// </summary>
+    public PdfObjectId? StructureElementId => StructureElement?.Element.ObjectId;
 
     /// <summary>
     ///     Gets the position of the structure element in the tree as the indexes of its ancestors and itself among
     ///     their parents, separated by slashes (for example <c>0/3/1</c>). Always set, equal on every page the region
     ///     continues on, and equal between separate analyses of the same document, so it identifies the region even
-    ///     when the element is a direct object.
+    ///     when the element is a direct object. For a geometric region it is <c>geometric/{page}/{n}</c>: the
+    ///     zero-based page of the region (the first page, for a table joined across pages) and the zero-based
+    ///     position of the region among the geometric regions of that page.
     /// </summary>
-    public string StructurePath { get; }
+    public string StructurePath { get; internal set; }
 
     /// <summary>
     ///     Gets the bounds of everything the region holds on this page, in display space (the union of the bounds of
@@ -112,12 +184,12 @@ public abstract class PdfLayoutRegion
     ///     Gets the zero-based index of the first page the region's structure element has content on, which is this
     ///     page for a region that does not continue from an earlier one.
     /// </summary>
-    public int FirstPageIndex { get; }
+    public int FirstPageIndex { get; internal set; }
 
     /// <summary>
     ///     Gets the zero-based index of the last page the region's structure element has content on.
     /// </summary>
-    public int LastPageIndex { get; }
+    public int LastPageIndex { get; internal set; }
 
     /// <summary>
     ///     Gets every item of the page that belongs to the region, nested regions included, in reading order

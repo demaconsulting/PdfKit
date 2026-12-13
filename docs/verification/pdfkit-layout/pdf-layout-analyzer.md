@@ -32,8 +32,10 @@ N/A - standard test environment; the documents are built in memory.
 - The annotation kinds option reports the selected annotations' text as separate items on both paths and for caller
   letters, leaves the body, the structure verdict, and the results unchanged, merges its issues into the page's, and by
   default reads no annotation.
-- Regions are reported next to the items (the option, on by default, switches them off), change none of the page's
-  items, and the words and text under a region or an annotation follow the overlap rule of the words' letters, in
+- Regions are reported next to the items (the option, on by default, switches them off); tagged regions, and every page
+  with the default region detection, change none of the page's items, whereas geometric regions (opt-in through
+  `RegionDetection`) rebuild the blocks of their cells and list items and make the blocks of a region consecutive. The
+  words and text under a region or an annotation follow the overlap rule of the words' letters, in
   reading order, with the body first and then the decorations, exactly for rotated text, regions, and pages.
 - Mark splits a word where visible letters meet hidden ones on the geometry path as on the others.
 - Private use letters are counted per page and document and reported once per font on every path, leaving the text

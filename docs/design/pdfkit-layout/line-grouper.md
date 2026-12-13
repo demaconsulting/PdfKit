@@ -97,3 +97,5 @@ each row of words it splits into lines. `OperationCanceledException` propagates 
 ### Callers
 
 - The block segmentation, structure, and analyzer units of PdfKitLayout group words into lines before forming blocks.
+- The GeometricRegions unit groups the words of table cells with `Group` and builds the line of a list label and of the
+  rest of an item from words that already belong together with `Build`, which classifies their scripts like `Group`.

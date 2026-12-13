@@ -11,7 +11,7 @@ extracts from a page into the structure a reader sees: words, lines, and blocks 
 columns, figures, running headers, footers, and page numbers, and one reading order in which text blocks and figures
 follow each other as a person reads them. A page of a tagged document whose structure PdfKitCore reports usable is laid
 out from that structure instead, keeping its structure types; every other page is laid out by geometry, and each page
-states which path produced it. The system is built only on the public API of PdfKitCore and consists of nine units, all
+states which path produced it. The system is built only on the public API of PdfKitCore and consists of ten units, all
 directly under the system:
 
 - **LayoutGeometry**: projects letters into the frame of their text direction (`LayoutGlyph`, `TextFrame`), finds font
@@ -30,6 +30,8 @@ directly under the system:
   into decorations
 - **StructureLayout**: lays out a page from the tagged structure: logical elements become blocks and figures in logical
   order with their structure types
+- **GeometricRegions**: the opt-in detection of tables (ruled, whitespace-aligned) and lists (bullets, enumerators) on
+  pages laid out by geometry, reported as regions with a source and a confidence
 - **PdfLayoutAnalyzer**: the public facade; chooses the path per page, extracts what the geometry path needs, chains the
   units, and reports the result
 
@@ -44,6 +46,8 @@ flowchart TD
     Extract --> Geometry[LayoutGeometry: glyphs per direction]
     Geometry --> Words[WordGrouper]
     Words --> Lines[LineGrouper]
+    Words -.->|opt-in| Regions[GeometricRegions: tables and lists]
+    Regions -.-> Blocks
     Lines --> Blocks[BlockSegmenter: blocks and columns]
     Blocks --> HeadersFooters[HeaderFooterDetector: across pages]
     HeadersFooters --> Figures[FigureDetector]
@@ -65,22 +69,23 @@ The system exposes the following public API to external consumers (namespace `De
   `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
   the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
-  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, and the step options `Words`, `Lines`,
-  `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`,
-  `PdfLineOptions`, `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and
-  `PdfBlockTextOptions` (`LineBreaks`, `Dehyphenate`, `ExpandLigatures`, `UnicodeNormalization`); `PdfLineOptions` also
-  takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and `ScriptMinShiftRatio`; the hidden text types
-  `PdfHiddenTextHandling`, `PdfHiddenReason`, and `PdfOptionalContentContext`, and the annotation types
-  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, belong to PdfKitCore
+  `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, `StructuredRegions`, `RegionDetection`,
+  `GeometricRegions`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),
+  `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfLayoutRegionDetection` (`Tagged`, `TaggedThenGeometric`, `Geometric`),
+  `PdfGeometricRegionOptions`, `PdfWordOptions`, `PdfLineOptions`, `PdfBlockOptions`, `PdfFigureOptions`,
+  `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions` (`LineBreaks`, `Dehyphenate`,
+  `ExpandLigatures`, `UnicodeNormalization`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`,
+  and `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
+  `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
+  belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
   `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`,
   `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`,
   `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `PrivateUseCount`,
   `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfLayoutAnnotationText`
-  (`Annotation`, `AnnotationIndex`,
-  `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of
-  PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutContentKind` (`Empty`, `Text`,
-  `ImageOnly`, `OcrLayer`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
+  (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the
+  `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`),
+  `PdfLayoutContentKind` (`Empty`, `Text`, `ImageOnly`, `OcrLayer`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
   `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind`
   (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`,
   `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`,
@@ -90,7 +95,9 @@ The system exposes the following public API to external consumers (namespace `De
   `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`, `HiddenReasons`), `PdfBaselineShift` (`None`,
   `Superscript`, `Subscript`), `PdfFontStatistics` (with `MonospaceRatio`, `IsMonospace`), `PdfLayoutColumn` (`Index`,
   `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and
-  `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
+  `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`), and the regions `PdfLayoutRegion`
+  (`Kind`, `Source`, `Confidence`, `StructureElement`, `StructurePath`, `ContentItems`, `FirstItemIndex`),
+  `PdfLayoutTable`, `PdfLayoutList`, `PdfLayoutRegionSource` (`Tagged`, `Geometric`), and `PdfLayoutRegionKind`
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
@@ -134,12 +141,15 @@ throw. These are design measures within the library, not segregated items.
 2. **Projection**: the first `MaxLettersPerPage` letters become glyphs in the frame of their text direction with their
    content index, font style, and artifact sequence
 3. **Artifacts**: glyphs inside `/Artifact` marked content become one decoration per sequence and leave the body
-4. **Grouping**: words (WordGrouper), lines (LineGrouper), and blocks (BlockSegmenter)
+4. **Grouping**: words (WordGrouper); with geometric region detection on, the words are searched for ruled tables, and
+   the lines of the others for whitespace tables and lists (GeometricRegions), which group their own lines and blocks;
+   the lines that remain are grouped into blocks (LineGrouper, BlockSegmenter)
 5. **Repetition**: across the analyzed geometric pages, blocks repeating near the page edges become header, footer,
    page number, or margin decorations (HeaderFooterDetector)
 6. **Columns and figures**: columns of the body blocks; figures among the images (FigureDetector)
-7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered; the figures get their caption
-   blocks (FigureDetector)
+7. **Order**: blocks and figures in one reading order (ReadingOrderDetector), numbered; with geometric region detection
+   on, the blocks of each region are made consecutive and numbered again, and the regions are built (GeometricRegions);
+   the figures get their caption blocks (FigureDetector), never taking a block of a region
 8. **Output**: a `PdfLayoutPage` with source `Geometry`, its issues (PdfKitCore's extraction issues with the image
    pass's limit issues not already reported, then the layout's own limits), and its unmapped and hidden glyph counts.
    With `HiddenText` `Exclude` the extraction leaves hidden letters out before step 1's letters reach the layout; with
@@ -284,8 +294,27 @@ default is on; `PdfLayoutOptions.StructuredRegions` skips the work. The reading-
 per page with that page's rows and the same `StructureElementId` and `StructurePath`, the same page range, and rows
 that know their index in the whole table; this is exact when the document's pages are analyzed together, and a page
 analyzed alone counts only what its own reading holds. Tables that producers tag as separate tables per page cannot be
-joined by the structure. Tables found by geometry (untagged ruled or aligned text) are out of scope for now: pages laid
-out by geometry have no regions, and a geometric detector would add regions of the same types.
+joined by the structure. Tables found by geometry (untagged ruled or aligned text) are the opt-in extension described
+below (*Geometric regions*); pages laid out by geometry have no regions unless it is asked for, and the geometric
+detector adds regions of the same types.
+
+**Geometric regions (decision).** The GeometricRegions unit finds ruled tables, whitespace-aligned tables, and bullet
+and numbered lists on pages laid out by geometry and reports them as the same `PdfLayoutTable` and `PdfLayoutList`
+regions, with `Source` (`Tagged` or `Geometric`) and `Confidence` (1 for tagged, below 1 for geometric) on every region.
+It is opt-in (`PdfLayoutOptions.RegionDetection`, default `Tagged`, which is exactly the beta.1 behavior) because it is
+heuristic and, unlike the tagged regions, it cannot only group items that are there: a table cell's words must be
+grouped per cell (a row of cells with small gaps would otherwise be one block, and the rows of a table with tight
+leading would chain into one paragraph), and a list item's label and body must be blocks of their own, as the tagged
+`/Lbl` and `/LBody` are. The unit therefore runs inside the geometry path, between the word grouping and the block
+segmentation: ruled tables take the words inside their grids, whitespace tables and lists take lines, and the lines
+that remain are segmented as before, so that a page without a region is segmented exactly as without the option. The
+blocks of a region are made consecutive in the reading order and `FirstItemIndex` states where it is read, so a
+consumer reads geometric and tagged regions the same way. Pages laid out from the structure keep their tagged regions
+and are never re-analyzed by geometry (a producer that tags a table as paragraphs is not corrected); combine
+`PdfLayoutMode.Geometry` with `RegionDetection.Geometric` to analyze a tagged document by geometry. A geometric region
+has no structure element, which makes the `StructureElement` of regions, rows, cells, and list items nullable (it was
+never null for the tagged regions that existed before), and a synthetic `StructurePath` of the form
+`geometric/{page}/{n}` that is shared by the parts of a table that is joined across pages.
 
 **Text under a region (decision).** `PdfLayoutPage.GetWordsIn` and `GetTextIn` and the annotation extensions apply
 PdfKitCore's overlap rule to the letters of each word instead of defining a word-level geometry, so one rule and one set

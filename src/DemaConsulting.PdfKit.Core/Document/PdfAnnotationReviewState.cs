@@ -78,8 +78,7 @@ public sealed class PdfAnnotationReviewState
 
         // The most recent change of either model: a dated change beats an undated one, the later date wins, and
         // the review wins a tie or when neither has a date
-        var markedIsLater = marked is not null &&
-            (review is null || (MarkedDate is { } markedDate && (ReviewDate is not { } reviewDate || markedDate > reviewDate)));
+        var markedIsLater = marked is not null && (review is null || IsLaterThanReview(MarkedDate, ReviewDate));
         Author = markedIsLater ? MarkedAuthor : ReviewAuthor;
         Date = markedIsLater ? MarkedDate : ReviewDate;
     }
@@ -140,4 +139,14 @@ public sealed class PdfAnnotationReviewState
     /// <returns>The review state and the marked state.</returns>
     public override string ToString() =>
         $"Review: {ReviewState ?? "(none)"}, Marked: {(Marked is { } marked ? marked.ToString() : "(none)")}";
+
+    /// <summary>
+    ///     Decides whether the marked change beats the review change: a dated change beats an undated one, and the
+    ///     later date wins.
+    /// </summary>
+    /// <param name="markedDate">The date of the marked change, or null.</param>
+    /// <param name="reviewDate">The date of the review change, or null.</param>
+    /// <returns>True when the marked change has a date and the review change has none or an earlier one.</returns>
+    private static bool IsLaterThanReview(DateTimeOffset? markedDate, DateTimeOffset? reviewDate) =>
+        markedDate is { } marked && (reviewDate is not { } review || marked > review);
 }

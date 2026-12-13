@@ -309,6 +309,91 @@ sections:
                   - PdfTextExtractor_Extract_VisibleText_NoReasonsOrIssues
                   - PdfTextExtractor_OwnInterpreter_HiddenReasonsReported
 
+              - id: PdfKitCore-PdfTextExtractor-HiddenSameColor
+                title: >-
+                  The PdfTextExtractor unit shall give a letter the reason SameColorAsBackground when every channel
+                  its rendering mode paints (fill, stroke, or both) has, after its constant alpha is composited, an RGB
+                  color within 0.03 per channel of its background: the color of the newest opaque solid rectangle fill
+                  painted before it that covers the whole glyph box, or the white of the page when nothing was painted
+                  over the box, reducing gray, RGB, CMYK, calibrated, ICC based, and indexed colors, and never flag a
+                  letter whose background or color is unknown (an image, a shading, a pattern, a curve, a rotated or
+                  translucent shape, a stroke, a partly covering fill, a separation or Lab color, or a blend mode other
+                  than Normal), nor one on a page whose paint exceeded the tracking limit.
+                justification: |
+                  White text on a white page is the commonest way to hide an instruction from a reader but not from a
+                  text extractor; a tolerance and an unknown outcome keep ordinary pages, whose text sits on
+                  backgrounds that are not understood, from being reported.
+                tests:
+                  - PdfTextExtractor_Extract_WhiteOnWhitePage_FlaggedSameColor
+                  - PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle
+                  - PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance
+                  - PdfTextExtractor_Extract_StrokeModes_UsePaintedChannels
+                  - PdfTextExtractor_Extract_FillInTranslucentGroup_NotOpaque
+                  - PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenOccluded
+                title: >-
+                  The PdfTextExtractor unit shall give a letter the reason Occluded when one later opaque rectangle
+                  fill (constant alpha 1, Normal blend mode, no soft mask, outside translucent or soft-masked groups,
+                  inside rectangular clips only) or opaque image (no soft mask, mask, or alpha, an axis-aligned
+                  outline) contains its whole glyph box, decide it when the result is read, on a snapshot that leaves
+                  the extractor unchanged, count it like the other reasons, leave out the occluded letters, their text,
+                  and a replacement text whose letters are all gone when hidden text is excluded, never occlude the
+                  letters of annotation appearances, charge text found occluded against the text limit when it is read
+                  (so a covering paint after the stop at the limit is never seen), and miss rather than guess when more
+                  than 4,096 paints were made.
+                justification: |
+                  Text drawn under a white box, or under a picture, is another way to show a person one thing and a
+                  program another; the later paint is known only at the end of the page, and excluding the text must
+                  leave the plain text and the letters consistent.
+                tests:
+                  - PdfTextExtractor_Extract_LaterRectangle_OccludesOnlyWhenOpaqueAndCovering
+                  - PdfTextExtractor_Extract_LaterRectangleInClip_RegionIsTheClipBounds
+                  - PdfTextExtractor_Extract_LaterRectangleFromLines_OccludesOtherShapesDoNot
+                  - PdfTextExtractor_Extract_LaterImage_OccludesOnlyWhenOpaque
+                  - PdfTextExtractor_Extract_FillInTranslucentGroup_NotOpaque
+                  - PdfTextExtractor_Extract_ExcludeWithOccludedText_LettersAndTextRebuilt
+                  - PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_SnapshotsDiffer
+                  - PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed
+                  - PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen
+                  - PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenSoftMaskAndSize
+                title: >-
+                  The PdfTextExtractor unit shall give a letter the reason SoftMasked when a soft mask is in the
+                  graphics state, or in that of the form drawn with one that contains it, without evaluating the mask,
+                  and the reason BelowMinimumSize when the size of the glyph on the page is above zero and below
+                  the minimum visible font size of the options (1 point by default, 0 for no check), leaving a size of
+                  zero to the reason ZeroSize, and refuse a minimum that is negative or not a number.
+                justification: |
+                  A soft mask can hide text and a sub-point size cannot be read; both are documented heuristics, so the
+                  threshold is an option and a mask is reported as possibly hiding.
+                tests:
+                  - PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden
+                  - PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked
+                  - PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold
+                  - PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException
+
+              - id: PdfKitCore-PdfTextExtractor-VisibleFraction
+                title: >-
+                  The PdfTextExtractor unit shall give each letter the fraction of its glyph box, from 0 to 1, that lies
+                  inside the crop box and the bounds of the clip, 1 for text fully inside and 0 for text with nothing
+                  inside, without hiding the letters that are partly visible.
+                justification: |
+                  Text half outside the page is half readable; a fraction lets a consumer apply its own threshold while
+                  the hidden reasons stay exact.
+                tests:
+                  - PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction
+
+              - id: PdfKitCore-PdfTextExtractor-HiddenWorkBounded
+                title: >-
+                  The PdfTextExtractor unit shall bound the work of the paint-dependent hidden reasons by a constant per
+                  glyph and a fixed number of tracked paints, whatever the number of glyphs and fills of the page.
+                justification: |
+                  Hostile content can paint and show millions of objects; detection must not turn extraction quadratic.
+                tests:
+                  - PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded
+
               - id: PdfKitCore-PdfTextExtractor-HiddenCounts
                 title: >-
                   The PdfTextExtractor unit shall count the hidden glyphs of a page it saw (each once) and the number

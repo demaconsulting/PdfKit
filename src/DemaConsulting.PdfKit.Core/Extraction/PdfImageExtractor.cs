@@ -65,6 +65,17 @@ public sealed class PdfImageExtractor : PdfContentDevice
     private readonly List<PdfPageImage> _images = [];
 
     /// <summary>
+    ///     The paint of the page's content recorded so far, which tells what covers a drawn image later.
+    /// </summary>
+    private readonly PaintTracker _paint;
+
+    /// <summary>
+    ///     For each image of <see cref="_images"/>, the number of paints recorded when it was painted (its own paint
+    ///     included; the paints with a higher index are later).
+    /// </summary>
+    private readonly List<int> _imagePaintCount = [];
+
+    /// <summary>
     ///     The resource dictionaries of the running contents, innermost on top.
     /// </summary>
     private readonly Stack<PdfDictionary?> _resources = new();
@@ -113,6 +124,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
         _page = page;
         _options = options ?? PdfImageExtractionOptions.Default;
         _display = page.DisplayTransform;
+        _paint = new PaintTracker(page.CropBox, page.Resolver);
     }
 
     /// <summary>
@@ -201,6 +213,9 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <returns>A new list: the drawn images in content order, then the undrawn ones when asked for.</returns>
     public IReadOnlyList<PdfPageImage> GetResult()
     {
+        // Occlusion is known only after the later content ran: decide it now for the images painted so far; a reason
+        // once found stays
+        MarkOccludedImages();
         var result = new List<PdfPageImage>(_images);
         if (_options.IncludeUndrawnImages)
         {
@@ -222,6 +237,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void BeginContent(in PdfContentScopeEvent e)
     {
+        _paint.BeginContent(e);
         var outer = _resources.Count > 0 ? _resources.Peek() : _page.Resources;
         var scope = e.Scope;
         PdfDictionary? resources;
@@ -260,11 +276,42 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="e">The event.</param>
     public override void EndContent(in PdfContentScopeEvent e)
     {
+        _paint.EndContent(e);
         if (_resources.Count > 0)
         {
             _resources.Pop();
         }
     }
+
+    /// <summary>
+    ///     Mirrors the graphics state stack for the exactness of the clip.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    public override void SaveState(in PdfStateEvent e) => _paint.SaveState(e);
+
+    /// <summary>
+    ///     Mirrors the graphics state stack for the exactness of the clip.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    public override void RestoreState(in PdfStateEvent e) => _paint.RestoreState(e);
+
+    /// <summary>
+    ///     Notes whether a clip is an axis-aligned rectangle.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    public override void Clip(in PdfClipEvent e) => _paint.Clip(e);
+
+    /// <summary>
+    ///     Records a painted path, which may cover an image painted before it.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    public override void PaintPath(in PdfPathEvent e) => _paint.PaintPath(e);
+
+    /// <summary>
+    ///     Records a painted shading, which may cover an image painted before it.
+    /// </summary>
+    /// <param name="e">The event.</param>
+    public override void PaintShading(in PdfShadingEvent e) => _paint.PaintShading(e);
 
     /// <summary>
     ///     Lists a drawn image.
@@ -275,6 +322,10 @@ public sealed class PdfImageExtractor : PdfContentDevice
         var resources = _resources.Count > 0 ? _resources.Peek() : _page.Resources;
         _images.Add(CreateImage(new ImageOrigin(e.Dictionary, e.Stream, e.EncodedData, resources, e.ResourceName, e.ObjectId), e));
 
+        // The image's own paint is recorded first, so that only paint after it can cover it
+        _paint.PaintImage(e);
+        _imagePaintCount.Add(_paint.Count);
+
         // Remember the XObject, so it is not listed again as undrawn
         if (e.Stream is { } stream)
         {
@@ -284,6 +335,29 @@ public sealed class PdfImageExtractor : PdfContentDevice
         if (e.ObjectId is { } id)
         {
             _drawnIds.Add(id);
+        }
+    }
+
+    /// <summary>
+    ///     Adds <see cref="PdfHiddenReason.Occluded"/> to the drawn images that a later opaque paint covers entirely.
+    /// </summary>
+    private void MarkOccludedImages()
+    {
+        if (_paint.Count == 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < _images.Count; index++)
+        {
+            var image = _images[index];
+            if (image.Bounds is { } bounds &&
+                (image.HiddenReasons & PdfHiddenReason.Occluded) == 0 &&
+                _imagePaintCount[index] < _paint.Count &&
+                _paint.IsCoveredAfter(PaintBox.From(bounds), _imagePaintCount[index]))
+            {
+                image.HiddenReasons |= PdfHiddenReason.Occluded;
+            }
         }
     }
 

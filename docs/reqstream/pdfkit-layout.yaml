@@ -443,7 +443,9 @@ sections:
       - id: PdfKitLayout-HiddenText
         title: >-
           The library shall let a consumer keep, mark, or leave out the text a reader cannot see (invisible render
-          mode, zero opacity, clipped away, outside the crop box, in a layer that is off, or of zero size) on both
+          mode, zero opacity, clipped away, outside the crop box, in a layer that is off, of zero size, or, by the
+          documented heuristics of PdfKitCore, of the color of its background, covered by a later opaque rectangle or
+          image, soft masked, or below a minimum size) on both
           analysis paths and for caller-extracted letters, report the hidden glyphs of each page and document by
           reason and the hidden words and blocks, and report a page with hidden glyphs by an issue when the text is
           marked or left out, keeping the results and issues unchanged by default.
@@ -460,6 +462,7 @@ sections:
           - PdfKitLayout-PdfLayoutAnalyzer-HiddenCallerLetters
         tests:
           - PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded
+          - PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded
 
       - id: PdfKitLayout-AnnotationText
         title: >-
@@ -498,6 +501,41 @@ sections:
           - PdfKitLayout_Regions_TableAcrossTwoPages_JoinedByElementIdentity
           - PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion
           - PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions
+
+      - id: PdfKitLayout-GeometricRegions
+        title: >-
+          The library shall, when asked, find the tables and lists of the pages laid out by geometry — tables drawn with
+          ruling lines, tables set in whitespace-aligned columns, and bullet and numbered lists — and report them in the
+          page's regions with the same shape as the tagged regions (rows and cells, items with label and body), their
+          source and a confidence below 1, the blocks of each region consecutive in reading order, a table that
+          continues on the next page joined with its first part, figure captions that never take a block of a region,
+          bounded work that reports its limits, and thresholds as options; and shall change nothing in the result by
+          default.
+        tags: [system]
+        justification: |
+          Most real-world PDFs are untagged, so their tables flatten into words and their lists into lines, the largest
+          loss of fidelity for a consumer that converts a document to Markdown; the detection is heuristic, so it is
+          opt-in and says how sure it is.
+        children:
+          - PdfKitLayout-GeometricRegions-Rulings
+          - PdfKitLayout-GeometricRegions-RuledTables
+          - PdfKitLayout-GeometricRegions-TableShape
+          - PdfKitLayout-GeometricRegions-WhitespaceTables
+          - PdfKitLayout-GeometricRegions-WhitespaceExclusions
+          - PdfKitLayout-GeometricRegions-Lists
+          - PdfKitLayout-GeometricRegions-Confidence
+          - PdfKitLayout-GeometricRegions-Items
+          - PdfKitLayout-GeometricRegions-JoinedTables
+          - PdfKitLayout-GeometricRegions-FigureCaptions
+          - PdfKitLayout-GeometricRegions-Limits
+          - PdfKitLayout-GeometricRegions-Switches
+          - PdfKitLayout-GeometricRegions-Default
+          - PdfKitLayout-GeometricRegions-Options
+          - PdfKitLayout-GeometricRegions-Cancellation
+        tests:
+          - PdfKitLayout_GeometricRegions_Default_NoRegionsAndItemsUnchanged
+          - PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode
+          - PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound
 
       - id: PdfKitLayout-TextUnderRegion
         title: >-

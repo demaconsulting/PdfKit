@@ -90,6 +90,14 @@ internal static partial class LineGrouper
     }
 
     /// <summary>
+    ///     Builds a line from words that already belong together, as the grouping does for the words of a row.
+    /// </summary>
+    /// <param name="words">The words of the line, ordered along the baseline; must not be empty.</param>
+    /// <param name="options">The line options.</param>
+    /// <returns>The line, with the baseline shift of its words classified.</returns>
+    internal static PdfLayoutLine Build(IEnumerable<PdfLayoutWord> words, PdfLineOptions options) => BuildLine([.. words], options);
+
+    /// <summary>
     ///     Splits the words of one direction into rows that share a band across the baseline.
     /// </summary>
     /// <remarks>

@@ -1335,12 +1335,14 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 > **Security: hidden text and prompt injection.** A PDF can carry text that a reader never sees but a text extractor
 > returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
 > text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text
-> with zero opacity or zero size. If the extracted text is passed to a language model, such text is an injection
-> vector. PdfKit's defaults keep the behavior of 0.1.0-beta.1 (all text included). Consumers that feed models should
-> use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check `HiddenGlyphCount`, and treat
-> any page with hidden glyphs as untrusted. PdfKit does **not** detect text with the same color as its background,
-> text covered by other content, or soft-masked text; do not treat an empty hidden-glyph count as proof that all text is
-> visible.
+> with zero opacity or zero size, text of the same color as its background (white on white), text covered by a later
+> opaque rectangle or image, text under a soft mask, and text smaller than a point. If the extracted text is passed to
+> a language model, such text is an injection vector. PdfKit's defaults keep all text included. Consumers that feed
+> models should use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check
+> `HiddenGlyphCount`, and treat any page with hidden glyphs as untrusted. The first six reasons are exact; the last
+> four are documented heuristics (see *Heuristic Reasons* below) that prefer a miss to a false alarm. Do not treat an
+> empty hidden-glyph count as proof that all text is visible: low-contrast text, text over a picture or a gradient, and
+> text hidden by shapes that are not axis-aligned opaque rectangles are not detected.
 
 ### Visibility Flags and Hidden Text Handling
 
@@ -1355,11 +1357,16 @@ Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` se
 | `OutsideCropBox` | Its bounds lie entirely outside the page's crop box |
 | `OptionalContentHidden` | It is in optional content (a layer) that is off |
 | `ZeroSize` | The font size is 0, or an image's quad has no area |
+| `SameColorAsBackground` | (Text, heuristic) Its color matches the background behind it, or the white page |
+| `Occluded` | (Heuristic) A later opaque rectangle or image covers its whole box |
+| `SoftMasked` | (Text, heuristic) A soft mask is in effect; the mask is not evaluated |
+| `BelowMinimumSize` | (Text) Its size on the page is above 0 and below `MinimumVisibleFontSize` (1 point) |
 
 The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
 letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one
 `HiddenText` issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to
-`MaxTextLength`) and adds the issue. The page counts them whatever the handling is:
+`MaxTextLength`, except text found `Occluded`, which is known only after the later content ran and so is charged while
+the page is read) and adds the issue. The page counts them whatever the handling is:
 
 ```csharp
 var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude });
@@ -1384,9 +1391,58 @@ the invisible render mode accounts for at least half of the glyphs of the page; 
 Clipping is judged by the axis-aligned bounds of the clip path (curve control points included, so a visible glyph is
 never reported as clipped out because of a curve); text partly inside the clip is visible. Glyph boxes are the
 interpreter's font-metric estimates, and a box that only touches the clip or the crop box counts as inside.
-`IsOutsideCropBox` assumes the identity initial transform that `Extract` uses. Not detected: text colored like its
-background, text covered by other content or behind an opaque shape, text hidden by a soft mask, and very small but
-non-zero font sizes.
+`IsOutsideCropBox` assumes the identity initial transform that `Extract` uses.
+
+#### Heuristic Reasons
+
+The four reasons added after `0.1.0-beta.2` are heuristics from the content alone: PdfKit does not render the page,
+decode images, or evaluate soft masks, so each rule is conservative and documented here with its thresholds. They are
+computed for every letter and add to the hidden counts and to what `Mark` and `Exclude` do, in the text extraction
+and in the layout (`PdfLayoutOptions.HiddenText`); the default `Include` keeps every letter. They also change
+`HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
+
+- **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
+  painted over the box, the background is the white page; if the newest paint over any part of the box is an opaque
+  solid rectangle fill of a known color that covers the whole box, that color is the background; anything else (an
+  image, a shading, a pattern, a curve or a rotated or half transparent shape, a stroke, a fill that covers the box only
+  in part) leaves the background unknown and the text is not flagged. The text matches when every RGB channel differs
+  by at most 0.03 (about 8 of 255 levels). Colors are reduced cheaply: DeviceGray, DeviceRGB, DeviceCMYK (as
+  `(1 − c)(1 − k)`), CalGray, CalRGB, ICC based (by its number of components, the profile is not evaluated), and indexed
+  colors; Lab, separation, DeviceN, and pattern colors are unknown and never match. Text with a constant alpha below 1
+  is composited over the background first. Text that only strokes uses the stroke color; text that fills and strokes
+  needs both to match. A blend mode other than Normal never matches. Glyphs that already have a certain reason are not
+  checked.
+- **`Occluded`** (text and images). One later paint whose region contains the whole glyph box (or image bounds) hides
+  it: a filled rectangle (a `re`, or four axis-aligned lines) or an image, painted after it, with constant alpha 1,
+  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended,
+  and inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`,
+  `/Mask`, or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are
+  used; pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle,
+  and a translucent one do not occlude. At most the first 4,096 paints of a page are tracked, and a glyph is checked
+  against at most 64 records per lookup, so a page with more paint than that can miss occlusion late in its content
+  (never the other way round). Paint of annotation appearances is not tracked, and their letters are never occluded.
+  Occlusion is known only after the later content ran, so the reason is added when the result is read; with `Exclude`
+  the occluded letters are then taken out of `Letters` and `Text`.
+- **`SoftMasked`** (text). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is painted, directly
+  or through the form that was drawn with one. The mask is not evaluated, so the text may still be visible: the reason
+  means "possibly hidden". `Exclude` drops such text, so use it knowing that.
+- **`BelowMinimumSize`** (text). `PdfLetter.PointSize` (the size on the page, after the text and graphics scales) is
+  above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by default; set it to 0 to turn the
+  check off or to a larger value to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of
+  exactly zero is `ZeroSize`.
+
+`PdfLetter.VisibleFraction` is a number from 0 to 1 for text that is partly clipped or partly outside the crop box:
+the area of the glyph's box inside the crop box and the clip bounds divided by the box's area. It does not make a
+letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`) and the clip is judged by its bounds,
+so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the new reasons in its warning, for
+example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`.
+
+```csharp
+foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
+{
+    Console.WriteLine($"'{letter.Text}' has the color of its background (visible fraction {letter.VisibleFraction:F2})");
+}
+```
 
 ### Optional Content
 
@@ -2907,10 +2963,11 @@ foreach (var block in page.Blocks.Where(block => block.Font.IsMonospace))
 
 A page laid out from its tags reports the tables and lists the producer declared as `PdfLayoutPage.Regions`, next to
 the items: the rows, cells, and list items that `Items` flattens into blocks (a `TH` or `TD` is one block; a `Lbl` and
-an `LBody` are two blocks). **The regions do not change `Items`, `Blocks`, or `GetText`**, so code that reads blocks
+an `LBody` are two blocks). **Tagged regions do not change `Items`, `Blocks`, or `GetText`** (the regions found from
+geometry on untagged pages are the opt-in exception, described below), so code that reads blocks
 works as before; a region only groups items that are already there. `PdfLayoutOptions.StructuredRegions` (default
 `true`) can be set to `false` to skip building them. Pages laid out by geometry (untagged, or poorly tagged) have no
-regions; finding tables from the positions of text or ruled lines is not supported yet.
+regions unless you ask for them: see *Tables and Lists on Untagged Pages* below.
 
 ```csharp
 var layout = PdfLayoutAnalyzer.Analyze(document);
@@ -2988,6 +3045,108 @@ not rows. The regions follow the tags as written: cells outside rows, and rows i
 and `TFoot`, are not placed in the table's grid, though their items stay in `ContentItems`. Nesting is read down to
 eight levels and the grid is cut at 1,024 columns.
 
+### Tables and Lists on Untagged Pages
+
+Most real-world PDFs (data sheets, exported reports, OCR output) are untagged, so their tables flatten into words and
+their lists into lines. Set `PdfLayoutOptions.RegionDetection` to find them from the geometry of the page. The detection
+reports the same `PdfLayoutTable` and `PdfLayoutList` regions as the tagged structure, in `PdfLayoutPage.Regions`:
+
+```csharp
+var options = new PdfLayoutOptions { RegionDetection = PdfLayoutRegionDetection.TaggedThenGeometric };
+var layout = PdfLayoutAnalyzer.Analyze(document, options);
+foreach (var region in layout.Pages.SelectMany(page => page.Regions))
+{
+    // Source says where the region comes from; Confidence says how sure the detection is (1 for tagged regions)
+    if (region.Source == PdfLayoutRegionSource.Geometric && region.Confidence >= 0.6)
+    {
+        Console.WriteLine($"{region.Kind} on page {region.FirstPageIndex}, confidence {region.Confidence:0.00}");
+    }
+}
+```
+
+| `RegionDetection` | Tagged pages | Pages laid out by geometry |
+| --- | --- | --- |
+| `Tagged` (default) | Tagged regions | No regions; the result is exactly what it was without this option |
+| `TaggedThenGeometric` | Tagged regions | Geometric regions |
+| `Geometric` | No regions | Geometric regions (use `Mode = PdfLayoutMode.Geometry` to detect on tagged documents too) |
+
+**The results are heuristic.** A geometric region has `Source` `Geometric` and a `Confidence` below 1 (tagged regions
+have `Source` `Tagged` and confidence 1); the score is not a probability, so choose a threshold of your own. A page
+laid out from the tags keeps its tagged regions and is never re-analyzed by geometry. A geometric region has no
+`StructureElement` (null on the region, its rows, cells, and list items); its `StructurePath` is
+`geometric/{page}/{n}`.
+
+**Unlike tagged regions, geometric regions change the items.** The words of a table cell become a block of their own, a
+list item's label and body become two blocks, and the blocks of a region are consecutive in `Items`, row by row and item
+by item (a region is read where its first block was read). `GetRegionOf(item)` and `FirstItemIndex` work as for tagged
+regions, and the shape is the same: a table has `Rows` of `Cells` with `Column`, `RowSpan`, `ColSpan`, `Blocks`, and
+`Text`; a list has `ListItems` with `LabelText`, `BodyBlocks`, and `BodyText` and a `ListNumbering` read from the labels
+(`/Decimal`, `/LowerAlpha`, `/UpperAlpha`, `/LowerRoman`, `/UpperRoman`, `/Disc`, `/Circle`, `/Square`, or
+`/Unordered`). A bold first row above rows that are not bold is reported as the header row. Geometric tables have no
+caption (`CaptionBlocks` is empty), and a figure never takes a block of a region as its caption.
+
+The detections run in this order, each on the text the earlier ones left, and each is switched on or off by
+`PdfGeometricRegionOptions` (`PdfLayoutOptions.GeometricRegions`). Distances are ratios of the page's body font size
+(the size most letters have; 10 points in the examples):
+
+1. **Ruled tables** (`DetectRuledTables`). The horizontal and vertical lines the page draws are read with a second pass
+   over its content: stroked line segments, the four edges of stroked rectangles, and filled rectangles that are at most
+   `MaxRulingThicknessRatio` (0.3, 3 points) thick and at least twice as long as thick; curves, slanted lines, and large
+   filled rectangles are ignored, and so are lines shorter than `MinRulingLengthRatio` (1.0, 10 points). Lines whose
+   positions differ by at most `RulingToleranceRatio` (0.2, 2 points) are one line, touching segments are one segment,
+   and segments that cross form a grid. A grid is a table when it has at least `MinRuledRows` (2) rows and
+   `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its cells are drawn, and at
+   least two cells have text. Each word belongs to the cell that holds its center; words outside every grid are not in
+   the table. A grid of at most four cells that spans at least 80 % of both the width and the height of the page is a
+   page border with a cross, not a table, and a nested grid that is not a table gives its words to the larger table that
+   holds them. A cell extends over its empty right and lower neighbors when the edge between them is not drawn (a header
+   over columns), but never over a cell with text; rows without any text are not reported and empty cells are. The
+   confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`, at most 0.95.
+2. **Whitespace tables** (`DetectWhitespaceTables`). Lines that share a baseline are a row; the line grouping has
+   already split a row at every gap wider than the font size, so each line is a candidate cell. A table is at least
+   `WhitespaceMinRows` (3) consecutive rows of at least two lines each with at most `MaxCellWords` (6) words, at most
+   `MaxRowSpacingRatio` (2.5) font sizes between baselines, and a spacing never more than `MaxRowSpacingVariation`
+   (1.75) times the median (a larger jump ends the table). The columns are the horizontal extents of the lines united
+   over all rows, separated by whitespace channels at least 0.75 font sizes wide that no line crosses; there must be at
+   least `WhitespaceMinColumns` (3) columns, with no row having two lines in one column, a cell in at least half of the
+   rows of every column, at most `MaxMeanCellWords` (3.0) words per cell on average, and in every column at least
+   `MinAlignedFraction` (0.75) of the cells within `AlignmentToleranceRatio` (0.5, 5 points) of a common left, right, or
+   center edge. These limits keep multi-column body text (five to eight words per line), justified paragraphs, and
+   ragged columns out, and so are narrow columns of running text, whose cells of two or more words start with a
+   lowercase letter in at least 30 % of the cases (the line continues a sentence). A first or last row that breaks the
+   pattern is left out and the rest is tried again. The confidence is
+   `0.3 + 0.25 x alignment + 0.15 x min(1, (rows - 3) / 5) + 0.1 x (part of the columns that are numbers aligned on the right) + 0.1 x (part of the grid with a cell)`,
+   at most 0.8. Wrapped cells (a cell with a second line in the next row) end a table; two-column tables are not found
+   unless `WhitespaceMinColumns` is 2.
+3. **Lists** (`DetectLists`). A line starts an item when its first word is a bullet (`•`, `◦`, `▪`, `▫`, `■`, `□`, `●`,
+   `○`, `‣`, `⁃`, `∙`, `·`, `†`, a private use glyph, or one of the ambiguous `-`, `–`, `—`, `*`) or an enumerator (one
+   to three digits, one letter, or two to six roman numeral letters, with a trailing `.` or `)` and an optional leading
+   `(`; `1.2` is a heading, not a label, and a number followed by a month name such as `12. March` is a date, not a
+   label) and is followed by text, on the same line or, when a wide gap set the label
+   apart, on the second line of its row. A list continues while the next row either starts an item of the same kind
+   whose label is within `AlignmentToleranceRatio` of the first label and at most `MaxListItemSpacingRatio` (3.0) font
+   sizes below the row before, or is a single line aligned with the item's text (the hanging indent, same tolerance) at
+   most `MaxListLineSpacingRatio` (2.0) font sizes below it. Any other row, including a label at another indent, ends
+   the list; nested lists are therefore not detected as nested: an indented sub-list is a list of its own (the reading
+   order, not the detection, decides where it is read). A list needs `MinListItems` (2) items, and three when it is
+   marked only by a hyphen, a dash, or an asterisk. The confidence is `0.5 + 0.2` (regular labels: the same bullet, or
+   numbers counting up by one) `+ 0.15` (the texts start at one indent) `+ 0.1` (three or more items) `- 0.1` (ambiguous
+   marker), at most 0.9.
+
+**Tables across pages.** When the pages are analyzed together (`Analyze`, not `AnalyzePage` or a single page index), a
+geometric table that ends a page (nothing of the body follows it) and a geometric table that starts the next page
+(nothing precedes it) with the same number of columns, at least two of which share a left, right, or center edge within
+`AlignmentToleranceRatio`, are parts of one table: both report the same `StructurePath`, `FirstPageIndex`,
+`LastPageIndex`, `RowCount`, and `ColumnCount`, and the rows of the later page continue the numbering. A heading,
+caption, or footer in the body between the table and the page edge keeps the parts apart, and a header row repeated on
+the next page is a row of its own. `JoinTablesAcrossPages` (default `true`) switches this off.
+
+**Bounded work.** At most `MaxRulings` (5 000) ruling candidates are read per page, at most 2 million pairs of lines are
+tested for a crossing, at most 64 grids (the sets with the most lines first) are made, and a grid of more than
+`MaxGridCells` (20 000) cells is skipped; the page then has a `LimitReached` issue that names the limit (`MaxRulings`,
+`RulingIntersections`, `MaxTables`, or `MaxGridCells`). The work of the whitespace and list detections is linear in the
+lines of the page. `AnalyzeLetters` reads the paths of the page you give it, though it reads no letters of its own.
+
 ### Text Under a Region in a Layout
 
 `PdfLayoutPage.GetWordsIn(region, rule)` and `GetTextIn(region, rule)` give the words and the text of the page under a
@@ -3034,6 +3193,8 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
 | `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
 | `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
+| `RegionDetection` | `Tagged` | Also detect tables and lists on untagged pages (`TaggedThenGeometric`, `Geometric`) |
+| `GeometricRegions` | defaults | Thresholds of that detection (`PdfGeometricRegionOptions`) |
 | `AnnotationAppearances` | `None` | The kinds of annotation whose text is reported apart from the body |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
@@ -5472,7 +5633,7 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
-`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
+`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), `double MinimumVisibleFontSize` (1), and
 `PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
 `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
 and `NFKC`).
@@ -5480,7 +5641,8 @@ and `NFKC`).
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
-`OptionalContentHidden`, and `ZeroSize`. `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
+`OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`.
+`PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
@@ -5489,7 +5651,8 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
-`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`.
+`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
+`PdfLetter` also has `double VisibleFraction`.
 `PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 
@@ -5816,10 +5979,13 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
 `bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `PdfHiddenTextHandling HiddenText` (`Include`),
 `PdfOptionalContentContext? OptionalContent` (null), `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
-`Words`, `Lines`, `Blocks`, `Figures`,
+`bool StructuredRegions` (`true`), `PdfLayoutRegionDetection RegionDetection` (`Tagged`),
+`PdfGeometricRegionOptions GeometricRegions` (`Default`), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+`public enum PdfLayoutRegionDetection`: `Tagged` (0), `TaggedThenGeometric` (1), and `Geometric` (2).
+`public enum PdfLayoutRegionSource`: `Tagged` (0) and `Geometric` (1).
 `public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
 ### PdfLayoutDocument and PdfLayoutPage
@@ -5835,7 +6001,7 @@ text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFo
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
 `int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
-`IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, outermost only; empty by geometry),
+`IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, and geometric ones when asked for; outermost only),
 `PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
 `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`
 (for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a `PdfRectangle`, or a `PdfDisplayRectangle`), and
@@ -5845,12 +6011,13 @@ text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFo
 PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(this PdfLinkAnnotation, PdfLayoutPage,
 rule)`.
 
-`public abstract class PdfLayoutRegion` (`Kind` of `PdfLayoutRegionKind` `Table` or `List`, `StructureElement`,
-`PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`, `FirstPageIndex`,
-`LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`,
-`CaptionText`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`,
-`DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`, `Scope`,
-`Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
+`public abstract class PdfLayoutRegion` (`Kind` of `PdfLayoutRegionKind` `Table` or `List`,
+`PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
+row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
+`FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
+`CaptionBlocks`, `CaptionText`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`,
+`Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`,
+`Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
 `ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`,
 `BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
 
@@ -5913,6 +6080,13 @@ Each is a `public sealed record` with `static Default`; ratios are of the font s
   (0.5), `SplitAtIndent` (`true`), `IndentRatio` (1.0), `MinColumnGap` (1.0), and `MaxColumnBlocks` (400).
 - `PdfFigureOptions`: `MinSizeRatio` (2.0), `MaxPageAreaRatio` (0.8), and `MaxTextCoverage` (0.5).
 - `PdfReadingOrderOptions`: `Tolerance` (0.5) and `MaxGraphItems` (400).
+- `PdfGeometricRegionOptions`: `DetectRuledTables`, `DetectWhitespaceTables`, `DetectLists`, and `JoinTablesAcrossPages`
+  (`true`), `RulingToleranceRatio` (0.2), `MaxRulingThicknessRatio` (0.3), `MinRulingLengthRatio` (1.0), `MaxRulings`
+  (5,000), `MaxGridCells` (20,000), `MinRuledRows` (2), `MinRuledColumns` (2), `MinRuledFraction` (0.5),
+  `WhitespaceMinRows` (3), `WhitespaceMinColumns` (3), `MaxCellWords` (6), `MaxMeanCellWords` (3.0),
+  `MaxRowSpacingRatio` (2.5), `MaxRowSpacingVariation` (1.75), `AlignmentToleranceRatio` (0.5), `MinAlignedFraction`
+  (0.75), `MinListItems` (2), `MaxListLineSpacingRatio` (2.0), and `MaxListItemSpacingRatio` (3.0); see *Tables and
+  Lists on Untagged Pages*.
 - `PdfHeaderFooterOptions`: `CandidatesPerEdge` (5), `Threshold` (0.5), `UseParity` (`true`), and `MaxCompareLength`
   (64).
 

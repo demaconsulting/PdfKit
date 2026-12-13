@@ -133,31 +133,31 @@ internal static partial class FigureCaptions
     {
         // The caption blocks of each parent element
         var byParent = new Dictionary<PdfStructureElement, List<PdfLayoutBlock>>(ReferenceEqualityComparer.Instance);
-        foreach (var block in blocks)
+        foreach (var (block, parent) in blocks.Select(block => (Block: block, Parent: CaptionParent(block))).Where(pair => pair.Parent is not null))
         {
-            if (block.StructureElement is { } element &&
-                element.StandardType?.Value == CaptionType &&
-                element.Element.Parent is { } parent)
+            if (!byParent.TryGetValue(parent!, out var list))
             {
-                if (!byParent.TryGetValue(parent, out var list))
-                {
-                    list = [];
-                    byParent[parent] = list;
-                }
-
-                list.Add(block);
+                list = [];
+                byParent[parent!] = list;
             }
+
+            list.Add(block);
         }
 
-        foreach (var figure in figures)
+        foreach (var figure in figures.Where(figure => figure.StructureElement is { } owner && byParent.ContainsKey(owner.Element)))
         {
-            if (figure.StructureElement is { } owner && byParent.TryGetValue(owner.Element, out var captions))
-            {
-                figure.CaptionBlocks = captions;
-                figure.CaptionSource = PdfLayoutSource.Structure;
-            }
+            figure.CaptionBlocks = byParent[figure.StructureElement!.Element];
+            figure.CaptionSource = PdfLayoutSource.Structure;
         }
     }
+
+    /// <summary>
+    ///     Gives the parent element of a block that comes from a <c>/Caption</c> element.
+    /// </summary>
+    /// <param name="block">The block.</param>
+    /// <returns>The parent of the caption element, or null when the block is not a caption or has no parent.</returns>
+    private static PdfStructureElement? CaptionParent(PdfLayoutBlock block) =>
+        block.StructureElement is { } element && element.StandardType?.Value == CaptionType ? element.Element.Parent : null;
 
     /// <summary>
     ///     Decides whether a block may be the caption of a figure on its own account.
