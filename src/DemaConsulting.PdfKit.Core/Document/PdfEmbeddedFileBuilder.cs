@@ -184,6 +184,54 @@ public sealed class PdfEmbeddedFileBuilder
     }
 
     /// <summary>
+    ///     Makes every file added through this builder an associated file with an embedded file stream that PDF/A-3
+    ///     accepts: a file without a relationship gets <c>/AFRelationship /Unspecified</c> and is listed in the catalog's
+    ///     <c>/AF</c> array, and its stream gets a media type and a modification date when it has none. Called when
+    ///     PDF/A output is enabled and before every save.
+    /// </summary>
+    /// <param name="modified">The modification date given to an embedded file stream without one.</param>
+    /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
+    internal void EnsureAssociated(DateTimeOffset modified)
+    {
+        foreach (var reference in _entries.Values)
+        {
+            if (_document.Resolve(reference) is not PdfDictionary specification)
+            {
+                continue;
+            }
+
+            if (!specification.ContainsKey("AFRelationship"))
+            {
+                specification["AFRelationship"] = new PdfName(PdfAssociatedFileRelationship.Unspecified.ToString());
+                FindAssociatedFiles(new PdfEmbeddedFileOptions()).Add(reference);
+            }
+
+            if (_document.Resolve((_document.Resolve(specification.Get("EF")) as PdfDictionary)?.Get("F")) is PdfStream stream)
+            {
+                CompleteStream(stream.Dictionary, modified);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Adds the media type and the modification date to an embedded file stream dictionary when they are missing.
+    /// </summary>
+    /// <param name="dictionary">The stream dictionary.</param>
+    /// <param name="modified">The modification date.</param>
+    private static void CompleteStream(PdfDictionary dictionary, DateTimeOffset modified)
+    {
+        if (!dictionary.ContainsKey(PdfName.Subtype))
+        {
+            dictionary[PdfName.Subtype] = new PdfName("application/octet-stream");
+        }
+
+        if (dictionary.Get("Params") is PdfDictionary parameters && !parameters.ContainsKey(PdfName.ModDate))
+        {
+            parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
+        }
+    }
+
+    /// <summary>
     ///     Checks a file name.
     /// </summary>
     /// <param name="fileName">The file name.</param>

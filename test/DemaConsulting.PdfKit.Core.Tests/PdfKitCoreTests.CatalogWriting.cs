@@ -191,4 +191,48 @@ public partial class PdfKitCoreTests
         Assert.Same(linkElement, tree.FindElement(read));
         Assert.Empty(PdfUaChecker.Check(reopened));
     }
+
+    /// <summary>
+    ///     Proves through the public API that a tagged report with its source embedded is written as PDF/A-3a and
+    ///     PDF/UA-1: the identification of both standards, the sRGB output intent, and the associated source file are read
+    ///     back, and the PDF/A and PDF/UA checkers find no problem.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked()
+    {
+        // Arrange: a tagged report with a title, a language, an author, and its Markdown source
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        var content = page.BeginContent();
+        var paragraph = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        using (content.Tag(paragraph))
+        {
+            content.BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Archived report").EndText();
+        }
+
+        content.Finish();
+        paragraph.End();
+        built.StructureBuilder.Language = "en-US";
+        built.Info.Author = "Jane Doe";
+        built.StructureBuilder.EnablePdfUa("Archived report");
+        built.EnablePdfA(PdfAConformance.A3a);
+        built.EmbeddedFileBuilder.Add("report.md", "# Archived report\n"u8.ToArray(), new PdfEmbeddedFileOptions
+        {
+            MediaType = "text/markdown",
+            Relationship = PdfAssociatedFileRelationship.Source,
+        });
+
+        // Act: save and reopen
+        using var document = PdfDocument.Open(built.ToArray());
+        var xmp = document.GetXmpInfo();
+        var intent = Assert.IsType<PdfDictionary>(document.Resolve(Assert.Single(Assert.IsType<PdfArray>(document.Resolve(document.Catalog["OutputIntents"])))));
+
+        // Assert
+        Assert.Equal(("A", 1), (xmp!.PdfA!.Conformance, xmp.PdfUaPart));
+        Assert.Equal(3, xmp.PdfA.Part);
+        Assert.Equal("GTS_PDFA1", ((PdfName)intent["S"]).Value);
+        Assert.Equal("Source", Assert.Single(document.EmbeddedFiles).Relationship);
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(PdfUaChecker.Check(document));
+    }
 }

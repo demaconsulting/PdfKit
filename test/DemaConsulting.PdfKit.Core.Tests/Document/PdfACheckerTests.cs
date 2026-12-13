@@ -1,0 +1,366 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
+
+namespace DemaConsulting.PdfKit.Core.Tests.Document;
+
+/// <summary>
+///     Unit tests for the PdfAChecker unit: <see cref="PdfAChecker"/>, <see cref="PdfAIssue"/>, and
+///     <see cref="PdfAIssueKind"/>.
+/// </summary>
+/// <remarks>
+///     Documents are built, saved, and reopened, so the checker reads what a consumer reads; defects are introduced
+///     through the public object model before saving or on the reopened document.
+/// </remarks>
+public class PdfACheckerTests
+{
+    /// <summary>
+    ///     Builds a saved one-page document that is enabled for PDF/A and drawn with an embedded font, changed before it
+    ///     is saved.
+    /// </summary>
+    /// <param name="conformance">The conformance level.</param>
+    /// <param name="configure">Changes the document before it is saved, or null.</param>
+    /// <returns>The saved document, opened again.</returns>
+    private static PdfDocument Build(PdfAConformance conformance = PdfAConformance.A3b, Action<PdfDocument>? configure = null)
+    {
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Text").EndText().Finish();
+        built.Info.Title = "Report";
+        built.EnablePdfA(conformance);
+        configure?.Invoke(built);
+        return PdfDocument.Open(built.ToArray());
+    }
+
+    /// <summary>
+    ///     Gets the kinds of the problems found in a document.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <returns>The kinds in report order.</returns>
+    private static List<PdfAIssueKind> Kinds(PdfDocument document) => PdfAChecker.Check(document).Select(issue => issue.Kind).ToList();
+
+    /// <summary>
+    ///     Adds a catalog entry with an object that the writer reaches from the catalog.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="key">The catalog key.</param>
+    /// <param name="value">The object.</param>
+    private static void AddToCatalog(PdfDocument document, string key, PdfObject value) => document.Catalog[key] = document.AddObject(value);
+
+    /// <summary>
+    ///     Proves that a clean document reports nothing and that a null document is refused.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_CleanDocument_ReportsNothing()
+    {
+        // Arrange and act
+        using var document = Build();
+
+        // Assert
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Throws<ArgumentNullException>(() => PdfAChecker.Check(null!));
+    }
+
+    /// <summary>
+    ///     Proves that a plain document with a standard font reports the missing identification, output intent, and
+    ///     embedded font, and that a document without metadata is told apart from one with metadata but no identification.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont()
+    {
+        // Arrange: a document without PDF/A, drawn with a standard font, and one with metadata but no identification
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4).BeginContent().BeginText().SetFont(PdfStandardFont.Helvetica, 12).MoveText(72, 700).ShowText("Plain").EndText().Finish();
+        using var plain = PdfDocument.Open(built.ToArray());
+        using var withMetadata = PdfDocument.Open(BuildWithMetadata("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>"));
+
+        // Act
+        var plainIssues = PdfAChecker.Check(plain);
+
+        // Assert
+        Assert.Equal([PdfAIssueKind.MissingIdentification, PdfAIssueKind.MissingOutputIntent, PdfAIssueKind.FontNotEmbedded], plainIssues.Select(issue => issue.Kind));
+        Assert.Contains("has no XMP metadata", plainIssues[0].Message);
+        Assert.Contains("Helvetica", plainIssues[2].Message);
+        Assert.Contains(PdfAChecker.Check(withMetadata), issue => issue.Kind == PdfAIssueKind.MissingIdentification && issue.Message.Contains("no pdfaid:part", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that a standard font and a font without a Unicode mapping are reported, the latter only for levels A and U.
+    /// </summary>
+    /// <param name="conformance">The conformance level.</param>
+    /// <param name="unicodeReported">Whether the missing Unicode mapping is reported.</param>
+    [Theory]
+    [InlineData(PdfAConformance.A3b, false)]
+    [InlineData(PdfAConformance.A3u, true)]
+    [InlineData(PdfAConformance.A3a, true)]
+    public void PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel(PdfAConformance conformance, bool unicodeReported)
+    {
+        // Arrange: a font dictionary that is neither embedded nor mapped, and a symbolic standard-encoded one
+        using var document = Build(conformance, built =>
+        {
+            AddToCatalog(built, "Probe", new PdfDictionary
+            {
+                [PdfName.Type] = new PdfName("Font"),
+                [PdfName.Subtype] = new PdfName("Type1"),
+                ["BaseFont"] = new PdfName("Probe"),
+            });
+        });
+
+        // Act
+        var kinds = Kinds(document);
+
+        // Assert
+        Assert.Contains(PdfAIssueKind.FontNotEmbedded, kinds);
+        Assert.Equal(unicodeReported, kinds.Contains(PdfAIssueKind.MissingUnicodeMapping));
+    }
+
+    /// <summary>
+    ///     Proves that level A needs a tagged document with a language, and that levels B and U do not.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_LevelA_NeedsTagsAndLanguage()
+    {
+        // Arrange and act
+        using var levelA = Build(PdfAConformance.A3a);
+        using var levelB = Build(PdfAConformance.A3b);
+        using var tagged = PdfDocument.Open(PdfAOutputTests.BuildTagged().ToArray());
+
+        // Assert
+        Assert.Equal([PdfAIssueKind.NotTagged, PdfAIssueKind.MissingLanguage], Kinds(levelA));
+        Assert.Empty(Kinds(levelB));
+        Assert.Empty(Kinds(tagged));
+    }
+
+    /// <summary>
+    ///     Proves that a wrong part or conformance is reported as a mismatch.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_WrongIdentification_ReportsMismatch()
+    {
+        // Arrange: part 2 with the conformance X, and part 3 with a lower-case letter
+        string Packet(string part, string conformance) =>
+            $"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>{part}</pdfaid:part><pdfaid:conformance>{conformance}</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta>";
+        using var part2 = PdfDocument.Open(BuildWithMetadata(Packet("2", "B")));
+        using var letter = PdfDocument.Open(BuildWithMetadata(Packet("3", "x")));
+
+        // Act and assert
+        Assert.Contains("part 2", Assert.Single(PdfAChecker.Check(part2), issue => issue.Kind == PdfAIssueKind.IdentificationMismatch).Message);
+        Assert.Contains("'x'", Assert.Single(PdfAChecker.Check(letter), issue => issue.Kind == PdfAIssueKind.IdentificationMismatch).Message);
+    }
+
+    /// <summary>
+    ///     Builds a saved document with an output intent and the given metadata text, which PDF/A output is not enabled for.
+    /// </summary>
+    /// <param name="packet">The XMP packet.</param>
+    /// <returns>The saved bytes.</returns>
+    private static byte[] BuildWithMetadata(string packet)
+    {
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.SetXmpMetadata(packet);
+        return built.ToArray();
+    }
+
+    /// <summary>
+    ///     Proves that schemas without an extension schema description are reported, including the PDF/UA identification
+    ///     in metadata that was not written by PdfKit, and that a described schema is accepted.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed()
+    {
+        // Arrange: metadata with the PDF/UA identification and a private schema, then the same with the private schema described
+        const string Head = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" xmlns:my=\"urn:example:my\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><pdfuaid:part>1</pdfuaid:part><my:Value>1</my:Value>";
+        const string Tail = "</rdf:Description></rdf:RDF></x:xmpmeta>";
+        const string Described = "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>urn:example:my</pdfaSchema:namespaceURI></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+        using var bare = PdfDocument.Open(BuildWithMetadata(Head + Tail));
+        using var described = PdfDocument.Open(BuildWithMetadata(Head + Described + Tail));
+
+        // Act
+        var messages = PdfAChecker.Check(bare).Where(issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema).Select(issue => issue.Message).ToList();
+
+        // Assert
+        Assert.Equal(2, messages.Count);
+        Assert.Contains(messages, message => message.Contains("pdfua/ns/id", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("urn:example:my", StringComparison.Ordinal));
+        var remaining = PdfAChecker.Check(described).Where(issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema).ToList();
+        Assert.Contains("pdfua/ns/id", Assert.Single(remaining).Message);
+    }
+
+    /// <summary>
+    ///     Proves that information that differs from the XMP metadata, or is missing there, is reported entry by entry,
+    ///     with dates compared as instants.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry()
+    {
+        // Arrange: a synchronized document, then changes on the reopened document
+        using var document = Build(configure: built => built.Info.CreationDate = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.FromHours(2)));
+        Assert.Empty(PdfAChecker.Check(document));
+        var created = document.Info.CreationDate!.Value;
+
+        // Act: the same instant in another offset is equal; other values differ
+        document.Info.CreationDate = created.ToOffset(TimeSpan.FromHours(-3));
+        var same = PdfAChecker.Check(document);
+        document.Info.Title = "Changed";
+        document.Info.Author = "Someone";
+        document.Info.Subject = "Subject";
+        document.Info.ModificationDate = created.AddDays(1);
+        var messages = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.InformationMismatch).Select(issue => issue.Message).ToList();
+
+        // Assert
+        Assert.Empty(same);
+        Assert.Equal(4, messages.Count);
+        Assert.All(new[] { "/Title", "/Author", "/Subject", "/ModDate" }, entry => Assert.Contains(messages, message => message.Contains(entry, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
+    ///     Proves that output intent problems are reported: no intent, an intent of another subtype, a missing identifier,
+    ///     a missing or invalid profile, a mismatching component count, and two different profiles.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_OutputIntents_ProblemsDescribed()
+    {
+        // Arrange and act: one document per defect
+        List<PdfAIssue> Issues(Action<PdfDocument, PdfDictionary> damage)
+        {
+            using var document = Build();
+            var intents = (PdfArray)document.Resolve(document.Catalog["OutputIntents"]);
+            damage(document, (PdfDictionary)document.Resolve(intents[0]));
+            return PdfAChecker.Check(document).Where(issue => issue.Kind is PdfAIssueKind.MissingOutputIntent or PdfAIssueKind.InvalidOutputIntent).ToList();
+        }
+
+        var none = Issues((document, _) => document.Catalog.Remove("OutputIntents"));
+        var otherSubtype = Issues((_, intent) => intent["S"] = new PdfName("GTS_PDFX"));
+        var noIdentifier = Issues((_, intent) => intent.Remove("OutputConditionIdentifier"));
+        var noProfile = Issues((_, intent) => intent.Remove("DestOutputProfile"));
+        var badProfile = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create("not a profile"u8, null, new PdfDictionary { ["N"] = new PdfInteger(3) })));
+        var wrongCount = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary { ["N"] = new PdfInteger(1) })));
+        var noCount = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary())));
+        var two = Issues((built, _) =>
+        {
+            var array = (PdfArray)built.Resolve(built.Catalog["OutputIntents"]);
+            array.Add(new PdfDictionary
+            {
+                ["S"] = new PdfName("GTS_PDFA1"),
+                ["OutputConditionIdentifier"] = PdfString.FromText("Other"),
+                ["DestOutputProfile"] = built.AddObject(PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary { ["N"] = new PdfInteger(3) })),
+            });
+        });
+
+        // Assert
+        Assert.Equal(PdfAIssueKind.MissingOutputIntent, Assert.Single(none).Kind);
+        Assert.Equal(PdfAIssueKind.MissingOutputIntent, Assert.Single(otherSubtype).Kind);
+        Assert.Contains("OutputConditionIdentifier", Assert.Single(noIdentifier).Message);
+        Assert.Contains("DestOutputProfile", Assert.Single(noProfile).Message);
+        Assert.Contains("shorter than the 128-byte ICC header", Assert.Single(badProfile).Message);
+        Assert.Contains("/N 1", Assert.Single(wrongCount).Message);
+        Assert.Contains("no /N", Assert.Single(noCount).Message);
+        Assert.Contains("different ICC profiles", Assert.Single(two).Message);
+    }
+
+    /// <summary>
+    ///     Proves that encryption and a header version after 1.7 are reported, and that the encryption of an opened file
+    ///     is found.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_EncryptionAndVersion_Reported()
+    {
+        // Arrange
+        using var encrypted = PdfDocument.Open(FixtureLoader.Load("encrypted-rc4-128-r3-user-password.pdf"), "user-secret");
+        using var versioned = Build(configure: built => built.Version = new Version(2, 0));
+
+        // Act and assert
+        Assert.Contains(PdfAIssueKind.Encrypted, Kinds(encrypted));
+        Assert.Equal([PdfAIssueKind.VersionNotSupported], Kinds(versioned));
+    }
+
+    /// <summary>
+    ///     Proves that content PDF/A forbids is reported once per kind: LZW and crypt filters, external streams, scripts and
+    ///     other forbidden actions, named actions, additional actions of the catalog, form flags, automatic optional
+    ///     content states, transfer functions, and annotation types.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_ForbiddenContent_Reported()
+    {
+        // Arrange: a document with every kind of forbidden content added to objects the catalog reaches
+        using var document = Build(configure: built =>
+        {
+            var lzw = new PdfStream(new PdfDictionary { [PdfName.Filter] = new PdfName("LZWDecode") }, new byte[] { 1 });
+            var external = new PdfStream(new PdfDictionary { ["F"] = PdfString.FromText("file.bin") }, new byte[] { 1 });
+            AddToCatalog(built, "Probe", new PdfArray
+            {
+                built.AddObject(lzw),
+                built.AddObject(external),
+                new PdfDictionary { ["S"] = new PdfName("JavaScript"), ["JS"] = PdfString.FromText("app.alert(1)") },
+                new PdfDictionary { ["S"] = new PdfName("Launch") },
+                new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("Print") },
+                new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("NextPage") },
+                new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR"] = new PdfDictionary() },
+                new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR2"] = new PdfName("Default") },
+                new PdfDictionary { [PdfName.Type] = new PdfName("Annot"), [PdfName.Subtype] = new PdfName("Movie") },
+            });
+            built.Catalog["AA"] = new PdfDictionary();
+            built.Catalog["AcroForm"] = new PdfDictionary { ["NeedAppearances"] = PdfBoolean.True, ["XFA"] = new PdfArray() };
+            built.Catalog["OCProperties"] = new PdfDictionary { ["OCGs"] = new PdfArray(), ["D"] = new PdfDictionary { ["AS"] = new PdfArray() } };
+        });
+
+        // Act
+        var issues = PdfAChecker.Check(document);
+        var messages = issues.Select(issue => issue.Message).ToList();
+
+        // Assert
+        Assert.Equal(6, issues.Count(issue => issue.Kind == PdfAIssueKind.ForbiddenFeature));
+        Assert.Contains(messages, message => message.Contains("additional actions (/AA)", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("/NeedAppearances", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("XFA", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("/AS", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("JavaScript action", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("Launch action", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("Named Print", StringComparison.Ordinal));
+        Assert.DoesNotContain(messages, message => message.Contains("NextPage", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("Movie annotations", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("1 stream(s) use the LZWDecode", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("1 stream(s) refer to external content", StringComparison.Ordinal));
+        Assert.Contains(messages, message => message.Contains("1 graphics state(s) set a transfer function", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that embedded files without a relationship, a media type, or a place in the associated files are
+    ///     reported, and that PDF/A-3 transparency is not.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles()
+    {
+        // Arrange: a document that is not enabled for PDF/A, with a plain attachment and transparency
+        using var built = PdfDocument.Create();
+        var page = built.AddPage(PdfPageSize.A4);
+        page.BeginContent().BeginText().SetFont(PdfEmbeddedFont.Load(FontFixtures.OpenSans()), 12).MoveText(72, 700).ShowText("Text").EndText().Finish();
+        built.EmbeddedFileBuilder.Add("notes.txt", "notes"u8.ToArray());
+        built.EmbeddedFileBuilder.Add("ok.txt", "ok"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data });
+        page.Resources["ExtGState"] = new PdfDictionary { ["GS1"] = new PdfDictionary { ["CA"] = new PdfReal(0.5), ["ca"] = new PdfReal(0.5), ["BM"] = new PdfName("Multiply") } };
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act
+        var issues = PdfAChecker.Check(document).Where(issue => issue.Kind == PdfAIssueKind.EmbeddedFileNotAssociated).ToList();
+
+        // Assert
+        var issue = Assert.Single(issues);
+        Assert.Contains("'notes.txt' has no /AFRelationship, has no media type", issue.Message);
+        Assert.Contains("is not listed in an /AF array", issue.Message);
+        Assert.DoesNotContain(PdfAChecker.Check(document), item => item.Kind == PdfAIssueKind.ForbiddenFeature);
+    }
+
+    /// <summary>
+    ///     Proves that the issue record and the kinds are values: records with equal members are equal.
+    /// </summary>
+    [Fact]
+    public void PdfAChecker_Issue_RecordEquality_ByValue()
+    {
+        // Arrange and act
+        var first = new PdfAIssue(PdfAIssueKind.Encrypted, "Message");
+        var second = new PdfAIssue(PdfAIssueKind.Encrypted, "Message");
+
+        // Assert
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, new PdfAIssue(PdfAIssueKind.FontNotEmbedded, "Message"));
+    }
+}

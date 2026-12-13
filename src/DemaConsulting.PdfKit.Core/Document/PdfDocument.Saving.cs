@@ -192,6 +192,7 @@ public sealed partial class PdfDocument
     /// <exception cref="InvalidOperationException">Thrown when no object number is left for an object to write.</exception>
     private void CompleteCatalogWriters()
     {
+        CompletePdfA();
         _outlineBuilder?.Complete();
         _namedDestinationBuilder?.Complete();
         _embeddedFileBuilder?.Complete();

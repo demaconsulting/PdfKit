@@ -1921,4 +1921,27 @@ public class DocumentSubsystemTests
 
         Assert.True(incremental.AsSpan(0, original.Length).SequenceEqual(original));
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes PDF/A-3 end to end: a tagged document with an embedded source file
+    ///     is enabled for PDF/A-3a and PDF/UA-1, and the saved file carries the identification, the output intent with the
+    ///     embedded profile, the extension schema, the associated file, and passes both checkers.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked()
+    {
+        // Arrange and act: build, save, and reopen
+        using var built = PdfAOutputTests.BuildTagged();
+        built.EmbeddedFileBuilder.Add("source.md", "# Report"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/markdown", Relationship = PdfAssociatedFileRelationship.Source });
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Assert
+        var identification = document.GetXmpInfo();
+        Assert.Equal(new PdfAIdentification(3, "A", null, null), identification!.PdfA);
+        Assert.Equal(1, identification.PdfUaPart);
+        Assert.Equal("Source", Assert.Single(document.EmbeddedFiles).Relationship);
+        Assert.Single(Assert.IsType<PdfArray>(document.Resolve(document.Catalog["OutputIntents"])));
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(PdfUaChecker.Check(document));
+    }
 }
