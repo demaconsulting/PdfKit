@@ -103,6 +103,11 @@ refused at 6; a part with an unknown filter after the limit is reached is never 
 reported rather than `PdfUnsupportedFeatureException`; a negative limit is refused. The limit overload, now public,
 keeps the test small. This scenario is tested by `PdfPage_GetContentData_ContentBeyondLimit_ThrowsPdfFormatException`.
 
+**PdfPage_GetContentData_BombBeyondLimit_AllocatesNearLimit** (regression, not linked to a requirement): refusing a
+Flate stream of 32 MiB of zeros at an 8 MiB limit allocates less than 1.5 times the limit plus 256 KiB on the current
+thread, and a stream of 2 MiB is still returned. This scenario is tested by
+`PdfPage_GetContentData_BombBeyondLimit_AllocatesNearLimit`.
+
 **PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException** (error path): a Flate stream that
 inflates to 8 MiB of spaces ending in `q` and `Q` is refused with a 1 MiB limit by `GetContentData(long)`,
 `GetContentOperations(long)`, and `GetContentOperations(long, out issues)`, each message naming the limit, and is read

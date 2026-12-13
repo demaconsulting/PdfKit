@@ -51,6 +51,112 @@ public class PdfContentDeviceTests
     }
 
     /// <summary>
+    ///     A device that keeps the image events it receives.
+    /// </summary>
+    private sealed class ImageCollector : PdfContentDevice
+    {
+        /// <summary>
+        ///     Gets the image events, in painting order.
+        /// </summary>
+        public List<PdfImageEvent> Images { get; } = [];
+
+        /// <summary>
+        ///     Keeps the event.
+        /// </summary>
+        /// <param name="e">The event.</param>
+        public override void PaintImage(in PdfImageEvent e) => Images.Add(e);
+    }
+
+    /// <summary>
+    ///     Proves that an image event gives the typed model of the image it paints (color space, soft mask with its
+    ///     matte, stencil mask, color-key mask, inline image through the content's color space resources), the same as
+    ///     the extractor lists, and that every event of one image shares one description.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_ImageEvent_GetImage_TypedInfoOfPaintedImage()
+    {
+        // Arrange: an RGB image with a soft mask that has a matte, drawn twice; an indexed image with a stencil mask; an
+        // image with a color-key mask; and an inline image naming a color space of the page resources
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im0 Do /Im1 Do /Im2 Do BI /W 1 /H 1 /BPC 8 /CS /Cs1 ID \0 EI",
+            "/XObject << /Im0 5 0 R /Im1 7 0 R /Im2 9 0 R >> /ColorSpace << /Cs1 [/Indexed /DeviceRGB 1 <000000FFFFFF>] >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask 6 0 R", new byte[48])
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Matte [0.5 0.25 0]", new byte[4])
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>] /BitsPerComponent 8 /Mask 8 0 R", [0])
+                .Stream(8, "/Type /XObject /Subtype /Image /Width 8 /Height 8 /ImageMask true", new byte[8])
+                .Stream(9, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Mask [250 255 0 5 0 5]", [0, 0, 0]));
+        var collector = new ImageCollector();
+
+        // Act: run the page into the collector, and list the same images with the extractor
+        new PdfContentInterpreter(collector).Run(document.Pages[0]);
+        var listed = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var first = collector.Images[0].GetImage();
+
+        // Assert: the typed members of the first image and its soft mask
+        Assert.Equal(5, collector.Images.Count);
+        Assert.Equal(PdfColorSpaceFamily.DeviceRgb, first.ColorSpaceInfo!.Family);
+        Assert.Equal((4, 4, 8), (first.Width, first.Height, first.BitsPerComponent));
+        Assert.Equal([0.5, 0.25, 0], first.SoftMaskImage!.Matte);
+        Assert.Null(first.StencilMaskImage);
+        Assert.Null(first.ColorKeyMask);
+        Assert.False(first.IsDrawn);
+
+        // Assert: the stencil mask, the color-key mask, and the inline image's color space from the page resources
+        Assert.True(collector.Images[2].GetImage().StencilMaskImage!.IsImageMask);
+        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[2].GetImage().ColorSpaceInfo!.Family);
+        Assert.Equal([250, 255, 0, 5, 0, 5], collector.Images[3].GetImage().ColorKeyMask);
+        Assert.Equal(PdfColorSpaceFamily.Indexed, collector.Images[4].GetImage().ColorSpaceInfo!.Family);
+
+        // Assert: one description for every event of the same image, and the same values as the extractor lists
+        Assert.Same(first, collector.Images[1].GetImage());
+        for (var index = 0; index < collector.Images.Count; index++)
+        {
+            var image = collector.Images[index].GetImage();
+            Assert.Equal(listed[index].ColorSpaceInfo?.Family, image.ColorSpaceInfo?.Family);
+            Assert.Equal(listed[index].SoftMaskImage?.Matte, image.SoftMaskImage?.Matte);
+            Assert.Equal(listed[index].StencilMaskImage?.Width, image.StencilMaskImage?.Width);
+            Assert.Equal(listed[index].ColorKeyMask, image.ColorKeyMask);
+        }
+    }
+
+    /// <summary>
+    ///     Proves that an image event that no interpreter made still describes the direct entries of its dictionary,
+    ///     and that its visible fraction follows the clip and the crop box it is given.
+    /// </summary>
+    [Fact]
+    public void PdfContentDevice_ImageEvent_DetachedEvent_DescribesDirectEntriesAndVisibleFraction()
+    {
+        // Arrange: an event with a direct dictionary, bounds of 10 by 10, and a clip over its left half
+        var dictionary = new PdfDictionary
+        {
+            ["Width"] = new PdfInteger(2),
+            ["Height"] = new PdfInteger(3),
+            ["ColorSpace"] = new PdfName("DeviceGray"),
+            ["BitsPerComponent"] = new PdfInteger(8),
+        };
+        var state = PdfGraphicsState.Initial with { ClipBounds = new PdfRectangle(0, 0, 5, 10) };
+        var image = new PdfImageEvent
+        {
+            Dictionary = dictionary,
+            State = state,
+            Quad = PdfQuadrilateral.FromRectangle(new PdfRectangle(0, 0, 10, 10), PdfMatrix.Identity),
+        };
+
+        // Act: describe it, and ask for the visible fraction with two crop boxes
+        var described = image.GetImage();
+        var half = image.GetVisibleFraction(new PdfRectangle(0, 0, 612, 792));
+        var quarter = image.GetVisibleFraction(new PdfRectangle(0, 0, 612, 5));
+
+        // Assert: the direct entries are read, and the fraction is the visible area over the area
+        Assert.Equal((2, 3, 8), (described.Width, described.Height, described.BitsPerComponent));
+        Assert.Equal(PdfColorSpaceFamily.DeviceGray, described.ColorSpaceInfo!.Family);
+        Assert.Same(dictionary, described.Dictionary);
+        Assert.Equal(0.5, half, 9);
+        Assert.Equal(0.25, quarter, 9);
+    }
+
+    /// <summary>
     ///     Proves that every method of the base class does nothing by default, so a device overrides only what it needs.
     /// </summary>
     [Fact]

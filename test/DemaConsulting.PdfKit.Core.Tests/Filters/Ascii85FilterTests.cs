@@ -160,6 +160,26 @@ public class Ascii85FilterTests
     }
 
     /// <summary>
+    ///     Proves that refusing a <c>z</c> bomb allocates about the limit once, not a multiple of it.
+    /// </summary>
+    [Fact]
+    public void Ascii85Filter_Decode_BombBeyondLimit_AllocatesNearLimit()
+    {
+        // Arrange: three million 'z' characters expand to twelve million bytes; the limit is 4 MiB
+        const int limit = 4 * 1024 * 1024;
+        var encoded = new byte[3_000_000];
+        Array.Fill(encoded, (byte)'z');
+
+        // Act: refuse the bomb, measuring the bytes this thread allocates
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfFormatException>(() => Ascii85Filter.Decode(encoded, limit));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: well under the two times the limit that a doubling buffer allocates
+        Assert.True(allocated < (limit * 3L / 2) + (256 * 1024), $"Allocated {allocated} bytes for a limit of {limit}.");
+    }
+
+    /// <summary>
     ///     Proves that output of exactly the limit is accepted.
     /// </summary>
     [Fact]

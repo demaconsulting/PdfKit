@@ -234,6 +234,53 @@ public class FlateFilterTests
     }
 
     /// <summary>
+    ///     Proves that refusing a decompression bomb allocates about the limit once, not a multiple of it.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_BombBeyondLimit_AllocatesNearLimit()
+    {
+        // Arrange: 32 MiB of zeros compresses to a few kilobytes; the limit is 8 MiB
+        const int limit = 8 * 1024 * 1024;
+        var compressed = TestEncoders.ZlibCompress(new byte[32 * 1024 * 1024]);
+
+        // Act: refuse the bomb, measuring the bytes this thread allocates
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfFormatException>(() => FlateFilter.Decode(compressed, limit));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: well under the two times the limit that a doubling buffer allocates
+        Assert.True(allocated < (limit * 3L / 2) + (256 * 1024), $"Allocated {allocated} bytes for a limit of {limit}.");
+    }
+
+    /// <summary>
+    ///     Proves that output spanning several buffer chunks, with back-references near the chunk boundaries,
+    ///     decodes to the original data.
+    /// </summary>
+    [Fact]
+    public void FlateFilter_Decode_OutputSpanningChunks_RoundTrips()
+    {
+        // Arrange: about 3.5 MiB of words from a small vocabulary, so matches of every distance occur
+        var random = new Random(33);
+        var words = Enumerable.Range(0, 64)
+            .Select(_ => new string(Enumerable.Range(0, random.Next(3, 12)).Select(_ => (char)('a' + random.Next(26))).ToArray()))
+            .ToArray();
+        var text = new StringBuilder();
+        while (text.Length < 3_500_000)
+        {
+            text.Append(words[random.Next(words.Length)]).Append(' ');
+        }
+
+        var data = Encoding.ASCII.GetBytes(text.ToString());
+        var compressed = TestEncoders.ZlibCompress(data);
+
+        // Act: decode with room to spare
+        var decoded = FlateFilter.Decode(compressed, data.Length + 1000L);
+
+        // Assert: identical to the original
+        Assert.True(data.AsSpan().SequenceEqual(decoded));
+    }
+
+    /// <summary>
     ///     Proves that a negative limit is rejected.
     /// </summary>
     [Fact]

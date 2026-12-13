@@ -36,7 +36,7 @@ order, where the top-left sort interleaves columns) are recorded in the implemen
 ## Test Environment
 
 The tests run on the standard xUnit test runner with no external services, files, or configuration: every document is
-built in memory. They run on every target framework (`net8.0` to `net11.0`) and, in CI, on Windows, Linux, and macOS.
+built in memory. They run on every target framework (`net10.0` and `net11.0`) and, in CI, on Windows, Linux, and macOS.
 
 ## Acceptance Criteria
 
@@ -344,4 +344,4 @@ scenario is tested by `PdfKitLayout_Cancellation_Analyze_Honored`.
 ### Platform Support
 
 The single-column and two-column scenarios also provide the platform evidence (`windows@`, `ubuntu@`, `macos@`, and
-`net8.0@` to `net11.0@` source filters) for the platform requirements.
+`net10.0@` and `net11.0@` source filters) for the platform requirements.

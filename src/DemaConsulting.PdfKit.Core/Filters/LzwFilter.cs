@@ -53,11 +53,6 @@ internal static class LzwFilter
     private const int MaxCodeWidth = 12;
 
     /// <summary>
-    ///     The smallest initial output-buffer size, in bytes.
-    /// </summary>
-    private const int InitialBufferBytes = 4096;
-
-    /// <summary>
     ///     Decodes LZW-compressed data up to its end-of-data code, tolerating truncation and invalid codes.
     /// </summary>
     /// <param name="data">The compressed data; may be empty.</param>
@@ -86,9 +81,8 @@ internal static class LzwFilter
 
         var table = new CodeTable(earlyChange);
 
-        // The output grows on demand, in proportion to the bytes actually produced
-        var output = new byte[(int)Math.Min(maxOutputBytes, Math.Max(InitialBufferBytes, data.Length * 4L))];
-        var count = 0;
+        // The output is collected in pooled chunks, in proportion to the bytes actually produced
+        using var output = new DecodeOutput("LZWDecode", maxOutputBytes, data.Length * 4L);
         var oldCode = -1;
         var reader = new BitReader(data);
 
@@ -114,50 +108,18 @@ internal static class LzwFilter
                 break;
             }
 
-            EnsureRoom(ref output, count, sequenceLength, maxOutputBytes);
-            table.WriteSequence(code, oldCode, output, count, sequenceLength);
+            // Refuse a sequence beyond the limit before it is written, then write it in place
+            var destination = output.GetSpan(sequenceLength);
+            table.WriteSequence(code, oldCode, destination);
 
             // Add the previous sequence plus this sequence's first byte to the table, widening the codes
-            table.AddEntry(oldCode, output[count]);
-            count += sequenceLength;
+            table.AddEntry(oldCode, destination[0]);
+            output.Advance(sequenceLength);
             oldCode = code;
         }
 
-        return Trim(output, count);
+        return output.ToArray();
     }
-
-    /// <summary>
-    ///     Enforces the output limit before a sequence is written, growing the output buffer when needed.
-    /// </summary>
-    /// <param name="output">The output buffer; replaced by a larger copy when it is too small.</param>
-    /// <param name="count">The number of bytes already written.</param>
-    /// <param name="sequenceLength">The number of bytes about to be written.</param>
-    /// <param name="maxOutputBytes">The output limit.</param>
-    /// <exception cref="PdfFormatException">Thrown when the sequence would exceed the limit.</exception>
-    private static void EnsureRoom(ref byte[] output, int count, int sequenceLength, long maxOutputBytes)
-    {
-        // Refuse before writing so that a decompression bomb never grows the output past the limit
-        if (sequenceLength > maxOutputBytes - count)
-        {
-            throw new PdfFormatException(
-                $"The LZWDecode data expands beyond the limit of {maxOutputBytes} bytes.");
-        }
-
-        if (count + sequenceLength > output.Length)
-        {
-            var capacity = Math.Min(maxOutputBytes, Math.Max(count + (long)sequenceLength, output.Length * 2L));
-            Array.Resize(ref output, (int)capacity);
-        }
-    }
-
-    /// <summary>
-    ///     Returns the meaningful part of the output buffer.
-    /// </summary>
-    /// <param name="output">The output buffer.</param>
-    /// <param name="count">The number of bytes written.</param>
-    /// <returns>The output itself when it is exactly full; otherwise a copy of the first bytes.</returns>
-    private static byte[] Trim(byte[] output, int count) =>
-        count == output.Length ? output : output.AsSpan(0, count).ToArray();
 
     /// <summary>
     ///     Reads codes of a given width from a byte sequence, most significant bit first.
@@ -321,21 +283,19 @@ internal static class LzwFilter
         /// </summary>
         /// <param name="code">The code (not the clear or end code), already validated by <see cref="GetSequenceLength"/>.</param>
         /// <param name="oldCode">The previous code, or -1 directly after a clear code or at the start.</param>
-        /// <param name="output">The output buffer, already large enough.</param>
-        /// <param name="start">The index of the sequence's first byte.</param>
-        /// <param name="length">The sequence's length.</param>
-        public void WriteSequence(int code, int oldCode, byte[] output, int start, int length)
+        /// <param name="destination">Receives the sequence; exactly as long as the sequence.</param>
+        public void WriteSequence(int code, int oldCode, Span<byte> destination)
         {
             // The code being defined right now is the previous sequence plus its own first byte (the classic
             // "KwKwK" case)
             if (oldCode >= 0 && code == NextCode)
             {
-                WriteEntry(oldCode, output, start, length - 1);
-                output[start + length - 1] = output[start];
+                WriteEntry(oldCode, destination[..^1]);
+                destination[^1] = destination[0];
             }
             else
             {
-                WriteEntry(code, output, start, length);
+                WriteEntry(code, destination);
             }
         }
 
@@ -368,20 +328,18 @@ internal static class LzwFilter
         ///     Writes the full byte sequence of a table code into the output, back to front.
         /// </summary>
         /// <param name="code">The table code (a literal below 256, or an entry from 258).</param>
-        /// <param name="output">The output buffer, already large enough.</param>
-        /// <param name="start">The index of the sequence's first byte.</param>
-        /// <param name="length">The sequence's length.</param>
-        private void WriteEntry(int code, byte[] output, int start, int length)
+        /// <param name="destination">Receives the sequence; exactly as long as the sequence.</param>
+        private void WriteEntry(int code, Span<byte> destination)
         {
-            var position = start + length - 1;
+            var position = destination.Length - 1;
             var current = code;
             while (current >= FirstCode)
             {
-                output[position--] = _suffixOf[current];
+                destination[position--] = _suffixOf[current];
                 current = _prefixOf[current];
             }
 
-            output[position] = (byte)current;
+            destination[position] = (byte)current;
         }
     }
 }

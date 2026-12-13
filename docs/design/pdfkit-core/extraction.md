@@ -87,8 +87,9 @@ structure tree is not applied (marked-content `/ActualText` is).
   parameters, masks, decode array, component count, rendering intent, data, placement, bounds, location, and marked
   content, and `Decode()`.
   `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false) and `OptionalContent` (null, viewing). `PdfPageImage`
-  also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`; images are
-  always listed, hidden or not.
+  also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
+  `VisibleFraction` (0 to 1; the same axis-aligned approximation as `PdfLetter.VisibleFraction`, 1 for an undrawn
+  image); images are always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
   `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
   an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.

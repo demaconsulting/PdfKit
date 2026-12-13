@@ -23,10 +23,12 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     <para>
 ///         A table detected by geometry (<see cref="PdfLayoutRegion.Source"/> is
 ///         <see cref="PdfLayoutRegionSource.Geometric"/>) has the same shape with no structure elements: its rows and
-///         cells have no <c>StructureElement</c>, <see cref="Summary"/> and <see cref="CaptionBlocks"/> are empty, and
+///         cells have no <c>StructureElement</c> and <see cref="Summary"/> is null, <see cref="CaptionBlocks"/> comes
+///         from the position and text of the blocks around the table (see there), and
 ///         a first row whose texts are all bold above rows that are not is reported as a header row. A cell that
 ///         spans rows or columns (a ruled grid where a ruling is missing) reports its spans, and the rows count what
-///         has content.
+///         has content. Geometric regions are flat: a list inside a table cell is not detected as a list, and its
+///         lines are part of the cell's blocks.
 ///     </para>
 /// </remarks>
 public sealed class PdfLayoutTable : PdfLayoutRegion
@@ -54,7 +56,7 @@ public sealed class PdfLayoutTable : PdfLayoutRegion
         : base(PdfLayoutRegionKind.Table, element, contentItems, firstPageIndex, lastPageIndex)
     {
         CaptionBlocks = captionBlocks;
-        CaptionText = captionBlocks.Count > 0 ? string.Join('\n', captionBlocks.Select(block => block.Text)) : null;
+        CaptionSource = captionBlocks.Count > 0 ? PdfLayoutSource.Structure : null;
         Rows = rows;
         RowCount = rowCount;
         ColumnCount = columnCount;
@@ -102,16 +104,51 @@ public sealed class PdfLayoutTable : PdfLayoutRegion
     public int ColumnCount { get; internal set; }
 
     /// <summary>
-    ///     Gets the blocks of the table's caption (the <c>/Caption</c> element in the table) that are on this page;
-    ///     empty when the table has none here.
+    ///     Gets the blocks of the table's caption that are on this page, in reading order; empty when the table has
+    ///     none here. Never null.
     /// </summary>
-    public IReadOnlyList<PdfLayoutBlock> CaptionBlocks { get; }
+    /// <remarks>
+    ///     <para>
+    ///         The caption blocks are items of <see cref="PdfLayoutPage.Items"/> too (nothing is taken out of the
+    ///         reading order), as the caption of a <see cref="PdfLayoutFigure"/> is; this property only says which
+    ///         blocks they are. <see cref="CaptionSource"/> says how they were found.
+    ///     </para>
+    ///     <para>
+    ///         <b>Tagged.</b> For a table from the structure, the <c>/Caption</c> element in the table
+    ///         (<see cref="PdfLayoutSource.Structure"/>); the structure is authoritative and no geometric caption is
+    ///         looked for.
+    ///     </para>
+    ///     <para>
+    ///         <b>Geometric.</b> A table detected by geometry gets the body block that lies directly below it, or else
+    ///         directly above it (<see cref="PdfLayoutSource.Geometry"/>), by the rule of
+    ///         <see cref="PdfLayoutFigure.CaptionBlocks"/> with a table label in place of the figure label: the block
+    ///         is upright, outside the tables and lists of the page, overlaps the table's horizontal extent by at least
+    ///         half of the narrower of the two, is at most 1.5 times its line size from the table, and starts with a
+    ///         table label and a number (<c>Table 3</c>, <c>Tab. 3</c>, <c>Table A-1</c>, <c>Tabelle 3</c>,
+    ///         <c>Tabla</c>, <c>Tableau</c>, <c>Tabela</c>, <c>Tabella</c>, <c>Tabell</c>, <c>Tabel</c>,
+    ///         <c>Tabulka</c>, and the Chinese and Japanese <c>表</c> followed by a number; case ignored) with at most
+    ///         four lines, or, below the table only, is in the distinct caption style (at most three lines, a dominant
+    ///         font size of at most 92 % of the page's body font size, bold or italic). A block is the caption of at
+    ///         most one figure or table, and a block with a label wins over one with only the style. The rule is a
+    ///         heuristic: a paragraph that begins with "Table 3 shows" right below a table is taken for its caption.
+    ///         A geometric table that continues on the next page is captioned on the page where the caption is.
+    ///     </para>
+    /// </remarks>
+    public IReadOnlyList<PdfLayoutBlock> CaptionBlocks { get; internal set; }
 
     /// <summary>
-    ///     Gets the text of the caption (the blocks' texts, separated by line feeds), or null when there is none on
-    ///     this page.
+    ///     Gets the text of the caption (the blocks' texts, separated by line feeds), or null when the table has no
+    ///     caption on this page.
     /// </summary>
-    public string? CaptionText { get; }
+    public string? CaptionText =>
+        CaptionBlocks.Count > 0 ? string.Join('\n', CaptionBlocks.Select(block => block.Text)) : null;
+
+    /// <summary>
+    ///     Gets how the caption was found: <see cref="PdfLayoutSource.Structure"/> for the <c>/Caption</c> element of a
+    ///     tagged table, <see cref="PdfLayoutSource.Geometry"/> for a block found by its position and text; null when
+    ///     the table has no caption on this page.
+    /// </summary>
+    public PdfLayoutSource? CaptionSource { get; internal set; }
 
     /// <summary>
     ///     Gets the summary of the table (<c>/Table /Summary</c>, PDF 2.0), or null.

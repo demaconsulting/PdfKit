@@ -12,7 +12,7 @@ filter entries of a stream dictionary into decoded bytes, and, for writing, enco
 leave PdfKit.
 
 The subsystem lives in the internal `DemaConsulting.PdfKit.Filters` namespace and the `Filters/` source folder. It
-contains seven units:
+contains eight units:
 
 - **FilterPipeline** — interprets `/Filter` and `/DecodeParms`, applies the filters in order, stops before image
   filters, and enforces the output limit; it also encodes data for a list of filters and removes crypt filters with
@@ -23,6 +23,8 @@ contains seven units:
 - **AsciiHexFilter** — the hexadecimal decoder and encoder.
 - **Ascii85Filter** — the ASCII base-85 decoder and encoder.
 - **RunLengthFilter** — the run-length (PackBits) decoder.
+- **DecodeOutput** — the bounded, pooled, chunked output buffer that `FlateFilter`, `LzwFilter`, `Ascii85Filter`, and
+  `RunLengthFilter` write into.
 
 The subsystem does not decode the image compression filters (`DCTDecode`, `JPXDecode`, `CCITTFaxDecode`,
 `JBIG2Decode`), whose output is pixels for an image library, and it does not decrypt: streams are decrypted when they
@@ -110,15 +112,19 @@ Damage handling is a deliberate, uniform policy so that the subsystem reads what
 - **Reported as malformed input** — data that cannot belong to its filter at all (a character outside the ASCII
   alphabets), undefined or hostile predictor parameters, and filter entries of the wrong type.
 
-Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an
-output limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot
-expand its input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer
-allocated first. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and never produces more
-bytes than it receives. Data that no filter changes (no `/Filter`, or only `Crypt`) is returned as given without
-allocating, so a caller that bounds the final size of a stream checks the length of the result. A `/Filter` array may
-name at most 16 filters (`FilterPipeline.MaxFilters`), so a chain cannot multiply the work of one decode, and a caller
-that decodes many streams for one task passes a `FilterPipeline.DecodeBudget`, which every filter output of all its
-decodes is charged to (the content interpreter bounds the content streams of a run this way).
+Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Filter`, `RunLengthFilter`) takes an output
+limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot expand its
+input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer allocated
+first. The expanding filters (`FlateFilter`, `LzwFilter`, `Ascii85Filter`, `RunLengthFilter`) collect their output in a
+`DecodeOutput`, which rents pooled arrays instead of doubling a `byte[]`: a decompression bomb refused at the limit
+allocates about the limit once (it allocated two to three times the limit before; a 64 MiB limit cost 163 MiB), and a
+successful decode allocates only its exact-size result. `PdfPage.GetContentData` returns the single array of a
+one-stream page without another copy. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and
+never produces more bytes than it receives. Data that no filter changes (no `/Filter`, or only `Crypt`) is returned as
+given without allocating, so a caller that bounds the final size of a stream checks the length of the result. A
+`/Filter` array may name at most 16 filters (`FilterPipeline.MaxFilters`), so a chain cannot multiply the work of one
+decode, and a caller that decodes many streams for one task passes a `FilterPipeline.DecodeBudget`, which every filter
+output of all its decodes is charged to (the content interpreter bounds the content streams of a run this way).
 
 The following diagram shows the flow of data through the pipeline for a typical image stream:
 

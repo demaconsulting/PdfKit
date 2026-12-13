@@ -340,6 +340,25 @@ public sealed class PdfPageImage
     public PdfHiddenReason HiddenReasons { get; internal set; }
 
     /// <summary>
+    ///     Gets the fraction of the image's bounds that lies inside the clipping region and the page's crop box, from 0
+    ///     to 1: 1 for an image that is fully inside, a value between for a partly clipped or partly off-page image, and
+    ///     0 for an image that is entirely outside (and for bounds that only touch the edge). 1 for an image that is not
+    ///     drawn, which has no geometry.
+    /// </summary>
+    /// <remarks>
+    ///     The same approximation as <see cref="PdfLetter.VisibleFraction"/>: the area of the image's axis-aligned
+    ///     page-space bounds (<see cref="Bounds"/>) inside the intersection of the crop box and the bounds of the clip
+    ///     (<see cref="PdfGraphicsState.ClipBounds"/>), divided by the area of <see cref="Bounds"/>. A rotated or skewed
+    ///     image is judged by its bounding box, not its outline, and a non-rectangular clip is represented by its
+    ///     bounds, so the fraction is the most of the image that can be seen. Bounds without area are 1 when they lie
+    ///     inside both regions and 0 otherwise. It does not make an image hidden (<see cref="IsHidden"/>): an image is
+    ///     hidden for being clipped or off the page only when nothing of it is inside
+    ///     (<see cref="PdfHiddenReason.ClippedOut"/>, <see cref="PdfHiddenReason.OutsideCropBox"/>). Transparency,
+    ///     optional content, occlusion, and soft masks are not part of it.
+    /// </remarks>
+    public double VisibleFraction { get; internal init; } = 1.0;
+
+    /// <summary>
     ///     Gets a value indicating whether the image is hidden for any reason.
     /// </summary>
     public bool IsHidden => HiddenReasons != PdfHiddenReason.None;

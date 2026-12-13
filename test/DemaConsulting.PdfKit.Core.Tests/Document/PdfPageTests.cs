@@ -248,6 +248,31 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that refusing a Flate bomb through the public content method allocates about the limit once, not a
+    ///     multiple of it, and that content within the limit is still returned.
+    /// </summary>
+    [Fact]
+    public void PdfPage_GetContentData_BombBeyondLimit_AllocatesNearLimit()
+    {
+        // Arrange: a stream inflating to 32 MiB of zeros, and one inflating to 2 MiB, with a limit of 8 MiB
+        const int limit = 8 * 1024 * 1024;
+        var resolver = new TestObjectResolver();
+        var flate = new PdfName("FlateDecode");
+        var bomb = CreatePage(resolver, resolver.Add(4, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(new byte[32 * 1024 * 1024]))));
+        var small = CreatePage(resolver, resolver.Add(5, new PdfStream(new PdfDictionary { [PdfName.Filter] = flate }, TestEncoders.ZlibCompress(new byte[2 * 1024 * 1024]))));
+
+        // Act: refuse the bomb, then read the small content, measuring the bytes this thread allocates
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfFormatException>(() => bomb.GetContentData(limit));
+        var refused = GC.GetAllocatedBytesForCurrentThread() - before;
+        var content = small.GetContentData(limit);
+
+        // Assert: the refusal costs well under the two times the limit that a doubling buffer allocates
+        Assert.True(refused < (limit * 3L / 2) + (256 * 1024), $"Allocated {refused} bytes for a limit of {limit}.");
+        Assert.Equal(2 * 1024 * 1024, content.Length);
+    }
+
+    /// <summary>
     ///     Proves that the public content methods refuse a Flate bomb beyond an explicit limit without inflating it,
     ///     and accept the same page with a larger limit.
     /// </summary>

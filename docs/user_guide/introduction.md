@@ -111,7 +111,7 @@ Install the library using the .NET CLI:
 dotnet add package DemaConsulting.PdfKit.Core
 ```
 
-The package targets .NET 8, 9, 10, and 11, so it runs on .NET 8 or later. It is tested on .NET 8 to 11 on Windows,
+The package targets .NET 10 and 11, so it runs on .NET 10 or later. It is tested on .NET 10 and 11 on Windows,
 Linux, and macOS.
 
 For layout analysis (see *Layout Analysis*), also install the layout library. It has the same targets and depends on
@@ -794,9 +794,11 @@ commented `% 3 0 obj`, or a string holding a header is never taken for an object
 by a comment (`3 0 % note` then `obj`) is found. When the file holds several trailers, `/Encrypt` and `/ID` are taken
 only from the trailer that supplied `/Root`: a plain newest revision is no longer decrypted with the settings of an
 older trailer (a behavior change from 0.1.0-beta.1, which could return garbage for such files). A later definition of an
-object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at
-the first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and
-a comment between the data and `endstream` no longer defeats a correct `/Length`.
+object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at the
+first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and a
+comment between the data and `endstream` no longer defeats a correct `/Length`. A real `endstream` glued to the data
+(with no whitespace before it) after a false `endstream` also ends the stream when it is followed by `endobj` and the
+next object has a stream of its own, so the stream does not swallow the next object.
 
 ### Document Issues and Damaged Files
 
@@ -1437,6 +1439,19 @@ letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`
 so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the new reasons in its warning, for
 example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`.
 
+`PdfPageImage.VisibleFraction` is the same number for an image: the area of the image's axis-aligned page-space bounds
+inside the crop box and the clip bounds divided by the area of the bounds, 1 for an image the content does not draw. A
+rotated or skewed image is judged by its bounding box and a non-rectangular clip by its bounds, so it is the most of the
+image that can be seen; transparency, layers, occlusion, and soft masks are not part of it (they are the hidden
+reasons). Images are hidden as `ClippedOut` or `OutsideCropBox` only when the fraction is 0.
+
+```csharp
+foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFraction < 0.5))
+{
+    Console.WriteLine($"Image {image.ResourceName} is only {image.VisibleFraction:P0} visible");
+}
+```
+
 ```csharp
 foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
 {
@@ -1621,10 +1636,11 @@ An `Indexed` space has its `Base`, its `HighValue` (0 to 255), and its `Lookup` 
 decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range`, and `GetProfileBytes()`, which
 decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
 `PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
-function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored; PdfKit does not
-evaluate functions. `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with `WhitePoint`,
-`BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the standard where
-the entry is absent.
+function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored, and
+`TintTransformFunction`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
+function is not supported or is damaged). `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with
+`WhitePoint`, `BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the
+standard where the entry is absent.
 
 A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
 with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
@@ -1636,6 +1652,111 @@ with), which is `null` unless the dictionary has one. `StencilMaskImage` is an e
 image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and
 a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
 mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
+
+A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
+from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
+`e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
+matching of the event to the page-level list by `ObjectId` or `ResourceName`. The image is read when you call
+`GetImage()` (an event that is never asked costs nothing), once for each image dictionary: every event of an image
+returns the same instance, so the color space is read once however often the image is painted. The returned image is
+undrawn (`IsDrawn` is `false`; its `Placement`, `Bounds`, `Location`, and `HiddenReasons` are not set), because the
+event already has where and how the image is painted; `e.GetVisibleFraction(page.CropBox)` gives the `VisibleFraction`
+of the painted image. Malformed entries are ignored as in the page-level list, without an issue.
+
+```csharp
+public override void PaintImage(in PdfImageEvent e)
+{
+    var info = e.GetImage();
+    if (info.ColorSpaceInfo is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
+    {
+        // draw the image from info.EncodedData with its palette and soft mask at e.Placement
+    }
+}
+```
+
+### Converting Samples to the Alternate Space
+
+`PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
+alternate space in one call, so a decoder does not repeat the tint transform and palette logic. It works on component
+values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate`
+span must be (`null` for a space that has no alternate).
+
+- **Separation, DeviceN**: `components` are the tints, one for each colorant (0 to 1); `alternate` receives the
+  components of `Alternate`, by the tint transform function.
+- **Indexed**: `components` is the index (rounded, clipped to 0 to `HighValue`); `alternate` receives the palette entry
+  in the `Base` space, each byte scaled to the component's range (0 to 1; Lab: `L` 0 to 100, `a` and `b` by its `Range`;
+  an ICC `Range` when it has one).
+- **ICCBased**: `components` are the `N` components; `alternate` receives the same `N` components (the profile is not
+  read; they are those of `Alternate`, or of the device space with that many components).
+- **Any other space**: nothing is converted and `TryToAlternate` is `false`.
+
+The method returns `false` instead of throwing when the conversion cannot be done: a tint transform that does not load,
+has a different number of inputs than colorants or outputs than the alternate space has components, or fails; a palette
+that does not hold the entry; an index that is NaN; or a span that is too short. The `alternate` span then holds no
+color.
+
+```csharp
+if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
+{
+    Span<double> alternate = stackalloc double[count];
+    if (space.TryToAlternate([0.75], alternate))
+    {
+        Console.WriteLine($"A 75 % tint is {string.Join(' ', alternate.ToArray())} in the alternate space");
+    }
+}
+```
+
+## PDF Functions
+
+PDF functions (ISO 32000-2 §7.10) map numbers to numbers. Documents use them for the tint transforms of separation and
+DeviceN color spaces, the gradients of shadings, transfer functions, and halftones. `PdfFunction` reads and evaluates
+them, so that no consumer needs a copy of the evaluator. It handles component values only: no pixels, no color
+management.
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("report.pdf");
+
+// A tint transform of a color space
+if (image.ColorSpaceInfo is PdfSeparationColorSpace { TintTransformFunction: { } tint })
+{
+    Span<double> alternate = stackalloc double[tint.OutputCount];
+    if (tint.Evaluate([0.75], alternate))                 // 75 % tint -> alternate-space components
+    {
+        Console.WriteLine(string.Join(' ', alternate.ToArray()));
+    }
+}
+
+// Any function object: a shading's /Function entry may be one function or an array of one-output functions
+IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Get("Function"));
+```
+
+- **`PdfFunction.Load(resolver, object)`** loads a function dictionary or stream (direct or by reference) and returns
+  `null` for anything that is not a function or is damaged; it never throws for damage. Pass the `PdfDocument` as the
+  resolver. **`LoadAll`** also accepts an array of functions, as a shading holds them (`/Function [f1 f2 f3]`: evaluate
+  each at the same input and take one output from each, in order); at most 32; one function that cannot be loaded makes
+  the whole entry `null`.
+- Types **0** (sampled), **2** (exponential interpolation), **3** (stitching), and **4** (PostScript calculator) are
+  supported; `FunctionType` tells which. A sampled function is evaluated by multilinear interpolation, which is exact
+  for `/Order 1`; for `/Order 3` (cubic splines) it is also linear, so results between the samples can differ slightly
+  from a viewer that uses splines. All operators of §7.10.5 are supported in type 4.
+- **`Evaluate(input, output)`** needs at least `InputCount` inputs and room for `OutputCount` outputs (otherwise it
+  throws `ArgumentException`), clips each input to `Domain` (a NaN input is the lower bound) and each output to `Range`
+  (`null` for type 2 and 3 functions without one), and allocates nothing. It returns `false`, with outputs of 0 clipped
+  to the range, when the function fails at run time: a PostScript program that underflows its stack, divides by zero, or
+  leaves a boolean, a sample table shorter than it declares, or a result that is NaN or infinite. Check the result
+  before using a color.
+- A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
+- **Limits** (not options): a function has at most 32 inputs and 32 outputs; a sampled function at most 8 inputs and
+  4,194,304 samples (`product(Size) × outputs`; at most 16 MiB of decoded data); a stitching function nests at most 16
+  deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256
+  KiB and 8,192 instructions with blocks at most 16 deep, uses a stack of 100 values, and runs at most 65,536
+  instructions. Anything beyond a limit is `null`.
+
+The hidden-text check `SameColorAsBackground` is unchanged by the functions: it still treats Separation and DeviceN
+colors as unknown (see *Hidden Text and Optional Content*).
 
 ## Content Operations
 
@@ -1771,7 +1892,9 @@ with the transformation, colors, line style, text state, font, and transparency 
   (see *Saving and restoring the state* and *Text clips* below).
 - `SaveState` and `RestoreState` (`PdfStateEvent`): the graphics state is saved or restored, as the interpreter did it.
 - `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page
-  space; the data is not decoded. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
+  space; the data is not decoded. `e.GetImage()` returns the typed `PdfPageImage` of the image (color space, soft mask
+  with matte, stencil mask, color-key mask; see *Listing Images*), read when you ask, so a device that
+  does not ask pays nothing. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
@@ -2653,6 +2776,14 @@ most four lines; below the figure only, a block of at most three lines that is b
 body font size also counts. Each block is the caption of one figure, a label beating a style, then the smaller gap.
 This is a heuristic: a paragraph that begins "Figure 3 shows" right below a figure is taken for its caption.
 
+A table detected by geometry (see *Geometric Regions*) is captioned by the same rule: `PdfLayoutTable.CaptionBlocks`,
+`CaptionText`, and `CaptionSource` (`Geometry`) give the upright body block directly above or below the table, with a
+table label and a number ("Table 3: ...", "Tab. 3", "Table A-1", "Tabelle 3", and the labels *Tabla*, *Tableau*,
+*Tabela*, *Tabella*, *Tabell*, *Tabel*, *Tabulka*, and 表) in at most four lines, or, below the table only, a short bold
+or italic block of at most 92 % of the body font size. A block is the caption of one figure or table, never both, and
+the table label of a block never makes it the caption of a figure; a table of a tagged page keeps its `/Caption`
+(`CaptionSource` is `Structure`). A paragraph that begins "Table 3 shows" right below a table is taken for its caption.
+
 ```csharp
 foreach (var figure in layout.Pages.SelectMany(page => page.Figures))
 {
@@ -3028,7 +3159,8 @@ cells are all empty has no page and is not reported.
 **Lists.** A `PdfLayoutList` has `ListNumbering` (`/Decimal`, `/Disc`, and so on; `/None` when not stated), `ListItems`,
 and `ItemCount`. A `PdfLayoutListItem` has `LabelBlocks` and `LabelText` (the bullet or number, null when the item has
 no `Lbl`), `BodyItems`, `BodyBlocks`, and `BodyText` (the `LBody`, or the item's own content when it has none),
-`Regions` (nested lists, which are not part of the body), `Index`, and `DisplayBounds`.
+`Regions` (nested lists, which are not part of the body; tagged regions only, geometric regions are flat), `Index`, and
+`DisplayBounds`.
 
 **Where a region is read.** Every region has `FirstItemIndex`, the reading index of its first item, `DisplayBounds`, and
 `ContentItems`, all its items (nested regions' included) in reading order. `PdfLayoutPage.GetRegionOf(item)` returns the
@@ -3082,8 +3214,14 @@ by item (a region is read where its first block was read). `GetRegionOf(item)` a
 regions, and the shape is the same: a table has `Rows` of `Cells` with `Column`, `RowSpan`, `ColSpan`, `Blocks`, and
 `Text`; a list has `ListItems` with `LabelText`, `BodyBlocks`, and `BodyText` and a `ListNumbering` read from the labels
 (`/Decimal`, `/LowerAlpha`, `/UpperAlpha`, `/LowerRoman`, `/UpperRoman`, `/Disc`, `/Circle`, `/Square`, or
-`/Unordered`). A bold first row above rows that are not bold is reported as the header row. Geometric tables have no
-caption (`CaptionBlocks` is empty), and a figure never takes a block of a region as its caption.
+`/Unordered`). A bold first row above rows that are not bold is reported as the header row. A geometric table gets a
+caption by position (`CaptionBlocks`, `CaptionText`, and `CaptionSource` of `Geometry`, as a figure does; see
+*Captions*), and a figure never takes a block of a region as its caption.
+
+**Geometric regions are flat.** A list inside a table cell is not detected as a list (its lines stay part of the cell's
+blocks, and the cell's `Regions` is empty), and a table inside a list item is not reported as nested (if the detection
+finds it at all, it is a region of its own beside the list). Every geometric region in `PdfLayoutPage.Regions` is
+outermost; only tagged regions nest.
 
 The detections run in this order, each on the text the earlier ones left, and each is switched on or off by
 `PdfGeometricRegionOptions` (`PdfLayoutOptions.GeometricRegions`). Distances are ratios of the page's body font size
@@ -5555,7 +5693,11 @@ glyph; every open content run still ends, no issue is reported, and the next run
   `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`: the glyphs of a text clip, `null` for other kinds).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
   `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
-  `IsImageMask`.
+  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpaceInfo`,
+  `SoftMaskImage` with its `Matte`, `StencilMaskImage`, `ColorKeyMask`, and the other parameters of the page-level
+  list, shared by every event of the same image dictionary; `IsDrawn` is `false`, so read where it is painted from the
+  event) and `double GetVisibleFraction(PdfRectangle cropBox)` (`PdfPageImage.VisibleFraction` for this event's
+  bounds and clip, with the crop box you give, normally `page.CropBox`).
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
@@ -5652,7 +5794,7 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
 `PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
-`PdfLetter` also has `double VisibleFraction`.
+`PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
 `PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 
@@ -5713,10 +5855,20 @@ sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int Hig
 `PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
 and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
 `IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
-stored), and `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
-`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none). The members of
+stored, and `PdfFunction? TintTransformFunction`, the same function as a typed model, loaded on first use), and
+`PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
+`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none).
+`PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
+`bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
 `PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
 `PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
+
+`public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
+calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
+`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`,
+`bool Evaluate(ReadOnlySpan<double> input, Span<double> output)`,
+`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`, and
+`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` (see *PDF Functions*).
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 
@@ -6015,11 +6167,11 @@ rule)`.
 `PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
 row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
 `FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
-`CaptionBlocks`, `CaptionText`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`,
-`Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`,
-`Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
-`ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`,
-`BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
+`CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`,
+`IsHeader`, `Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`,
+`IsHeader`, `Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList`
+(`ListNumbering`, `ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`,
+`BodyBlocks`, `BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
 
 `public sealed class PdfLayoutAnnotationText`: `PdfAnnotation Annotation`, `int AnnotationIndex`, `string? FieldName`,
 `PdfAnnotationTextSource Source` (`Appearance` or `FormValue`), `string Text`, `IReadOnlyList<PdfLayoutWord> Words`

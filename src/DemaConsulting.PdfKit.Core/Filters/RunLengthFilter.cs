@@ -39,9 +39,8 @@ internal static class RunLengthFilter
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxOutputBytes);
 
-        // Start with room for the input; repeat runs grow the buffer on demand
-        var output = new byte[(int)Math.Min(Math.Min(maxOutputBytes, Array.MaxLength), data.Length)];
-        var count = 0;
+        // The output is collected in pooled chunks; repeat runs grow it on demand, never past the limit
+        using var output = new DecodeOutput("RunLengthDecode", maxOutputBytes, data.Length);
 
         var i = 0;
         while (i < data.Length)
@@ -56,47 +55,18 @@ internal static class RunLengthFilter
             {
                 // A literal run; copy whatever part of it is present
                 var runLength = Math.Min(length + 1, data.Length - i);
-                EnsureRoom(ref output, count, runLength, maxOutputBytes);
-                data.Slice(i, runLength).CopyTo(output.AsSpan(count));
-                count += runLength;
+                output.Write(data.Slice(i, runLength));
                 i += runLength;
             }
             else if (i < data.Length)
             {
                 // A repeat run of the next byte
                 var runLength = 257 - length;
-                EnsureRoom(ref output, count, runLength, maxOutputBytes);
-                output.AsSpan(count, runLength).Fill(data[i++]);
-                count += runLength;
+                output.GetSpan(runLength).Fill(data[i++]);
+                output.Advance(runLength);
             }
         }
 
-        return output.AsSpan(0, count).ToArray();
-    }
-
-    /// <summary>
-    ///     Enforces the output limit before a run is written, growing the output buffer when needed.
-    /// </summary>
-    /// <param name="output">The output buffer; replaced by a larger copy when it is too small.</param>
-    /// <param name="count">The number of bytes already written.</param>
-    /// <param name="length">The number of bytes about to be written.</param>
-    /// <param name="maxOutputBytes">The output limit.</param>
-    /// <exception cref="PdfFormatException">Thrown when the run would exceed the limit.</exception>
-    private static void EnsureRoom(ref byte[] output, int count, int length, long maxOutputBytes)
-    {
-        // Refuse before writing so that a sequence of repeat runs never grows the buffer past the limit
-        if (length > maxOutputBytes - count)
-        {
-            throw new PdfFormatException(
-                $"The RunLengthDecode data expands beyond the limit of {maxOutputBytes} bytes.");
-        }
-
-        // Grow by doubling, capped at the limit
-        if (count + length > output.Length)
-        {
-            var limit = Math.Min(maxOutputBytes, Array.MaxLength);
-            var capacity = Math.Min(limit, Math.Max(count + (long)length, output.Length * 2L));
-            Array.Resize(ref output, (int)capacity);
-        }
+        return output.ToArray();
     }
 }

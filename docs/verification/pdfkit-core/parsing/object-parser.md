@@ -146,6 +146,17 @@ wrong length and no `endobj`, a plain object followed by an object with a genuin
 `endstream` as the end of the first stream. This scenario is tested by
 `ObjectParser_ParseIndirectObject_MissingEndobjBeforePlainThenStreamObject_KeepsFirstEndstream`.
 
+**ObjectParser_ParseIndirectObject_GluedEndstreamAfterFalseEndstream_EndsBeforeNextObject** (error path): with a wrong
+length (and a duplicate `/Length` key), a false `endstream` followed by an optional decoy object and then an
+`endstream` glued to the data and followed by `endobj` ends the stream at the glued keyword when the next object has a
+stream of its own. This scenario is tested by
+`ObjectParser_ParseIndirectObject_GluedEndstreamAfterFalseEndstream_EndsBeforeNextObject`.
+
+**ObjectParser_ParseIndirectObject_GluedEndstreamInsidePayload_KeepsRealEndstream** (boundary): a glued `endstream` and
+`endobj` inside the data, with plain text after them, does not end the stream; the data runs to the token-start
+`endstream`. This scenario is tested by
+`ObjectParser_ParseIndirectObject_GluedEndstreamInsidePayload_KeepsRealEndstream`.
+
 **ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException** (error path): a truncated stream
 is reported at the start of its data. This scenario is tested by
 `ObjectParser_ParseIndirectObject_StreamWithoutEndstream_ThrowsPdfFormatException`.

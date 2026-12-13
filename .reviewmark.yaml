@@ -365,6 +365,21 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Filters/RunLengthFilter.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Filters/RunLengthFilterTests.cs"  # unit tests
 
+  # PdfKitCore-Filters-DecodeOutput Review (one per unit)
+  - id: PdfKitCore-Filters-DecodeOutput
+    title: Review that PdfKitCore Filters DecodeOutput Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/filters.md"
+      - "docs/reqstream/pdfkit-core/filters.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/filters/decode-output.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/filters/decode-output.md"                  # unit design
+      - "docs/verification/pdfkit-core/filters/decode-output.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Filters/DecodeOutput.cs"            # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Filters/DecodeOutputTests.cs"  # unit tests
+
   # PdfKitCore-Parsing Review (one per subsystem)
   - id: PdfKitCore-Parsing
     title: Review that PdfKitCore Parsing Satisfies Subsystem Requirements
@@ -530,6 +545,54 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Security/PdfEncryptionInfo.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Security/PdfEncryptionEnums.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Security/PdfEncryptionInfoTests.cs"  # unit tests
+
+  # PdfKitCore-Functions Review (one per subsystem)
+  - id: PdfKitCore-Functions
+    title: Review that PdfKitCore Functions Satisfies Subsystem Requirements
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/functions.yaml"                          # subsystem requirements
+      - "docs/design/pdfkit-core/functions.md"                               # subsystem design
+      - "docs/verification/pdfkit-core/functions.md"                         # subsystem verification
+      - "test/DemaConsulting.PdfKit.Core.Tests/Functions/FunctionsSubsystemTests.cs"  # subsystem tests
+
+  # PdfKitCore-Functions-PdfFunction Review (one per unit)
+  - id: PdfKitCore-Functions-PdfFunction
+    title: Review that PdfKitCore Functions PdfFunction Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/functions.md"
+      - "docs/reqstream/pdfkit-core/functions.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/functions/pdf-function.yaml"             # unit requirements
+      - "docs/design/pdfkit-core/functions/pdf-function.md"                  # unit design
+      - "docs/verification/pdfkit-core/functions/pdf-function.md"            # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Functions/PdfFunction.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Functions/FunctionLoader.cs"         # unit source (loader)
+      - "src/DemaConsulting.PdfKit.Core/Functions/PdfSampledFunction.cs"     # unit source (type 0)
+      - "src/DemaConsulting.PdfKit.Core/Functions/PdfExponentialFunction.cs"  # unit source (type 2)
+      - "src/DemaConsulting.PdfKit.Core/Functions/PdfStitchingFunction.cs"   # unit source (type 3)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Functions/PdfFunctionTests.cs"  # unit tests
+
+  # PdfKitCore-Functions-PostScriptFunction Review (one per unit)
+  - id: PdfKitCore-Functions-PostScriptFunction
+    title: Review that PdfKitCore Functions PostScriptFunction Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/functions.md"
+      - "docs/reqstream/pdfkit-core/functions.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/functions/post-script-function.yaml"     # unit requirements
+      - "docs/design/pdfkit-core/functions/post-script-function.md"          # unit design
+      - "docs/verification/pdfkit-core/functions/post-script-function.md"    # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs"     # unit source (interpreter)
+      - "src/DemaConsulting.PdfKit.Core/Functions/PostScriptCompiler.cs"     # unit source (compiler)
+      - "src/DemaConsulting.PdfKit.Core/Functions/PostScriptInstruction.cs"  # unit source (instructions)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Functions/PostScriptFunctionTests.cs"  # unit tests
 
   # PdfKitCore-Document Review (one per subsystem)
   - id: PdfKitCore-Document
@@ -1765,6 +1828,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ImageDescriber.cs"       # unit source (shared with image events)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ImageInfoSource.cs"      # unit source (image events)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs"  # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs"    # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs"  # unit source (typed color spaces)

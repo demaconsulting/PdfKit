@@ -67,4 +67,8 @@ package PdfKitCore_PdfContentDevice {
 
     // The resource lookup of a scope catches the exceptions of resolving damaged objects
     dependency PdfContentDevice to PdfException;
+
+    // An image event describes its image as a page image of the extractor, read by the extractor's image describer
+    // (the qualified name avoids a cyclic import: the extractor is itself a device)
+    dependency PdfContentDevice to PdfKitCore_PdfImageExtractor::PdfImageExtractor;
 }

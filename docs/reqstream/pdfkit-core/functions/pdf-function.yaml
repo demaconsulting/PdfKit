@@ -1,0 +1,99 @@
+# PdfFunction Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfFunction unit of the Functions subsystem: the public function model, its loader,
+#   and the sampled, exponential, and stitching functions
+
+---
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Functions Subsystem Requirements
+        sections:
+          - title: PdfFunction Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfFunction-Exponential
+                title: >-
+                  The PdfFunction unit shall evaluate a type 2 function as C0 plus the input to the power N times the
+                  difference of C1 and C0 for each output, with the defaults of [0] for C0 and [1] for C1 and the
+                  optional range.
+                justification: |
+                  Exponential interpolation is the tint transform of nearly every separation color space and a piece of
+                  most gradients.
+                tests:
+                  - PdfFunction_Evaluate_Exponential_BlendsClipsAndDefaults
+
+              - id: PdfKitCore-PdfFunction-Sampled
+                title: >-
+                  The PdfFunction unit shall evaluate a type 0 function by multilinear interpolation between the
+                  samples of its table, with the first input varying fastest, Encode and Decode applied with their
+                  defaults, sample widths of 1, 2, 4, 8, 12, 16, 24, and 32 bits, stream filters decoded, and
+                  cubic spline interpolation (Order 3) evaluated linearly.
+                justification: |
+                  A sampled function is the general tint transform of ICC-derived DeviceN spaces and of arbitrary
+                  transfer functions; the table must be read exactly as the standard packs it.
+                tests:
+                  - PdfFunction_Evaluate_SampledOneInput_InterpolatesBetweenSamples
+                  - PdfFunction_Evaluate_SampledBitsPerSample_ReadsTheStoredValue
+                  - PdfFunction_Evaluate_SampledTwoInputs_MultilinearInterpolation
+                  - PdfFunction_Evaluate_SampledEncodeDecodeAndFilters_Applied
+                  - PdfFunction_Load_SampledOrder_ThreeEvaluatedLinearlyOtherRejected
+
+              - id: PdfKitCore-PdfFunction-Stitching
+                title: >-
+                  The PdfFunction unit shall evaluate a type 3 function by choosing the piece of the subdomain that
+                  holds the input (the last piece including the end of the domain), rescaling the input to the piece's
+                  Encode pair, and evaluating the piece, also for nested and shared pieces, and shall accept a single
+                  piece without its empty Bounds.
+                justification: |
+                  Stitching builds the piecewise gradients of axial and radial shadings from simple pieces.
+                tests:
+                  - PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode
+                  - PdfFunction_Load_StitchingNestedAndShared_Evaluates
+
+              - id: PdfKitCore-PdfFunction-Clipping
+                title: >-
+                  The PdfFunction unit shall clip each input to its domain (a NaN input to the lower bound), clip each
+                  output to its range, report a result that is NaN or infinite as a failed evaluation with outputs of 0
+                  clipped to the range, and reject an input or output buffer that is too short with an
+                  ArgumentException.
+                justification: |
+                  The clipping is part of the semantics of every function in ISO 32000-2 §7.10; a NaN must never travel
+                  into a color, and a short buffer is a defect of the caller that must not read or write out of range.
+                tests:
+                  - PdfFunction_Evaluate_NonFiniteResult_FailsWithZeroOutputs
+                  - PdfFunction_Evaluate_NanInfinityAndShortBuffers_ClippedOrRejected
+
+              - id: PdfKitCore-PdfFunction-Load
+                title: >-
+                  The PdfFunction unit shall load a function from a dictionary or stream, direct or by reference,
+                  load a single function or an array of functions as a list in order (a function that cannot be loaded
+                  making the whole entry unusable), return null for a missing object, an object that is not a function,
+                  and an unsupported type, reject a null resolver with an ArgumentNullException, and give a function
+                  that stays usable after the document is disposed and from many threads.
+                justification: |
+                  A shading holds its functions as one function or an array, a color space holds one tint transform, and
+                  consumers decide what to do about a function that is not there.
+                tests:
+                  - PdfFunction_Load_NotAFunction_NullAndArgumentsChecked
+                  - PdfFunction_LoadAll_SingleAndArray_ListInOrder
+                  - PdfFunction_Evaluate_AfterDisposalAndConcurrently_Works
+
+              - id: PdfKitCore-PdfFunction-Limits
+                title: >-
+                  The PdfFunction unit shall not load a sampled function with a missing or malformed entry (an optional
+                  entry that is present but malformed included; an absent one takes its default), an
+                  unsupported sample width or order, more than 8 inputs, more than 4,194,304 samples, or a table
+                  shorter than its size says, nor a stitching function with bad bounds, a piece with another number
+                  of inputs or outputs, a mismatched encoding or range, more than 1,024 pieces, a nesting deeper than
+                  16, or a function that contains itself.
+                justification: |
+                  The entries come from untrusted content; every dimension that sets the memory, the time, or the
+                  recursion of a function is bounded, and a damaged function is reported as absent.
+                tests:
+                  - PdfFunction_Load_DamagedSampledFunctions_Null
+                  - PdfFunction_Load_DamagedStitching_Null
+                  - PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault
+                  - PdfFunction_Load_DanglingOptionalEntries_NullWhileExplicitNullDefaults
+                  - PdfFunction_Load_CyclicAndTooDeepStitching_NullWithoutRecursionFailure
+                  - PdfFunction_Load_MoreFunctionsThanTheLimit_Null

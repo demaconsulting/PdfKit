@@ -38,11 +38,7 @@ public sealed class PdfCertificateSigner : IPdfSigner
     /// <summary>
     ///     Serializes the use of a separate private key object, which need not be thread-safe.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _keyLock = new();
-#else
-    private readonly object _keyLock = new();
-#endif
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfCertificateSigner"/> class for a certificate that holds its

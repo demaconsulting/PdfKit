@@ -250,6 +250,7 @@ sections:
             children:
               - PdfKitCore-PdfContentDevice-DefaultNoOp
               - PdfKitCore-PdfContentDevice-Events
+              - PdfKitCore-PdfContentDevice-ImageInfo
               - PdfKitCore-PdfContentInterpreter-Run
               - PdfKitCore-PdfContentInterpreter-Passthrough
               - PdfKitCore-PdfContentInterpreter-Arguments

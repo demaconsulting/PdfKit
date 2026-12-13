@@ -1,6 +1,7 @@
 package PdfKitCore_Ascii85Filter {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfException::*;
+    private import PdfKitCore_DecodeOutput::*;
 
     part def Ascii85Filter {
         doc /* Decoder for ASCII85Decode data that tolerates loosely marked data ends and bounds the output size, and encoder of base-85 data for writing. */
@@ -16,4 +17,7 @@ package PdfKitCore_Ascii85Filter {
 
     // Reports malformed data or output beyond the size limit
     dependency Ascii85Filter to PdfException;
+
+    // Collects the decoded output within the limit
+    dependency Ascii85Filter to DecodeOutput;
 }

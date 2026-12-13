@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using DemaConsulting.PdfKit.Content;
 using DemaConsulting.PdfKit.Objects;
 
@@ -746,7 +747,18 @@ public sealed partial class PdfPage
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
-        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeCompletely(_resolver, room), out var length, null);
+        var parts = DecodeContentParts(maxBytes, (stream, room) => stream.DecodeToArray(_resolver, room), out var length, null);
+
+        // A single part is an array this call owns (unfiltered data was copied), so it needs no second copy
+        if (parts.Count == 1 &&
+            MemoryMarshal.TryGetArray(parts[0], out var segment) &&
+            segment.Array is { } single &&
+            segment.Offset == 0 &&
+            segment.Count == single.Length)
+        {
+            return single;
+        }
+
         return JoinContent(parts, length);
     }
 

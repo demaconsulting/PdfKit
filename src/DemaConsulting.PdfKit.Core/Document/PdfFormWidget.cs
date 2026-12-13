@@ -59,11 +59,7 @@ public sealed class PdfFormWidget
     /// <summary>
     ///     Guards the lazily resolved page index.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _pageLock = new();
-#else
-    private readonly object _pageLock = new();
-#endif
 
     /// <summary>
     ///     Whether <see cref="_pageIndex"/> has been resolved.

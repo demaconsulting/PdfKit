@@ -127,7 +127,7 @@
   <text class="cmd prompt" x="78" y="503">$</text>
   <text class="cmd" x="108" y="503">dotnet add package</text>
   <text class="cmd file" x="138" y="539">DemaConsulting.PdfKit.Core</text>
-  <text class="note" x="58" y="604">.NET 8 to 11 &#183; Windows, Linux, macOS</text>
+  <text class="note" x="58" y="604">.NET 10 and 11 &#183; Windows, Linux, macOS</text>
 
   <!-- Input cards -->
   <g>

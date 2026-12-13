@@ -10,11 +10,7 @@ public sealed partial class PdfDocument
     /// <summary>
     ///     Guards <see cref="_outline"/>.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _outlineLock = new();
-#else
-    private readonly object _outlineLock = new();
-#endif
 
     /// <summary>
     ///     The outline snapshot, read on first access.

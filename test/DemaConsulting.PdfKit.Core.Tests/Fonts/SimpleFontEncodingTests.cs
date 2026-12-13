@@ -183,6 +183,8 @@ public class SimpleFontEncodingTests
     [InlineData("Adieresis", "\u00C4")]
     [InlineData("a.sc", "a")]
     [InlineData("f_f_i", "ffi")]
+    [InlineData("_f__i_", "fi")]
+    [InlineData("__", null)]
     [InlineData("T_h.liga", "Th")]
     [InlineData("dalethatafpatah", "\u05D3\u05B2")]
     [InlineData("uni0041", "A")]
@@ -205,6 +207,31 @@ public class SimpleFontEncodingTests
 
         // Assert: the text the Adobe Glyph List Specification gives
         Assert.Equal(expected, text);
+    }
+
+    /// <summary>
+    ///     Proves that mapping a single-component glyph name (the case of nearly every name of a font program, which
+    ///     a new interpreter maps when it loads a font) does not allocate the delegates and iterators of a LINQ
+    ///     chain: a regression test for the allocation each new interpreter paid for them.
+    /// </summary>
+    [Fact]
+    public void GlyphNames_ToUnicode_SingleComponentName_AllocatesOnlyTheResult()
+    {
+        // Arrange: warm up the glyph list so that its one-time construction is not measured
+        const int calls = 1000;
+        GlyphNames.ToUnicode("A", zapfDingbats: false, producerConventions: false);
+
+        // Act: map the name many times, measuring the bytes this thread allocates
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < calls; i++)
+        {
+            GlyphNames.ToUnicode("A", zapfDingbats: false, producerConventions: false);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: no more than the result string (at most 64 bytes) per call
+        Assert.True(allocated < calls * 64L, $"Allocated {allocated} bytes for {calls} calls.");
     }
 
     /// <summary>

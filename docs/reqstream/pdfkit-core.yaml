@@ -232,6 +232,7 @@ sections:
           - PdfKitCore_Repair_WrongOffsetsAndLaterTrailerWithoutEncrypt_ReadsPlainContent
           - PdfKitCore_Repair_WrongOffsetOfContentAndLaterTrailerWithoutEncrypt_ReadsPlainContent
           - PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent
+          - PdfKitCore_Repair_GluedEndstreamAfterFalseEndstream_KeepsPageContent
           - PdfKitCore_Repair_LongUnterminatedStringRun_OpensWithPage
           - PdfKitCore_Repair_DecoyObjectText_KeepsPageContent
 
@@ -1466,6 +1467,27 @@ sections:
           - PdfKitCore-Extraction-UndrawnImages
         tests:
           - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
+
+      - id: PdfKitCore-PdfFunctions
+        title: >-
+          The library shall read the PDF functions of a document — sampled, exponential interpolation, stitching, and
+          PostScript calculator functions, and the array of functions of a shading — into a typed model that evaluates
+          with the domain and range clipping of the standard without allocating, with bounded loading and run-time
+          failures reported without exceptions; and shall give the tint transform of a separation or DeviceN color space
+          as such a function and convert the components of a sample of a separation, DeviceN, indexed, or ICC-based
+          color space to its alternate space, component values only.
+        tags: [system]
+        justification: |
+          Every consumer that turns Separation or DeviceN samples into colors, samples a shading, or applies a transfer
+          function needs the same PDF semantics, with the same hardening; one implementation in PdfKit serves them all
+          instead of a copy in each consumer, and PdfKit still decodes no pixels and manages no colors.
+        children:
+          - PdfKitCore-Functions-Evaluate
+          - PdfKitCore-Functions-Load
+          - PdfKitCore-Functions-Hardening
+          - PdfKitCore-Extraction-AlternateColors
+        tests:
+          - PdfKitCore_Functions_SeparationImage_TintTransformEvaluatedToAlternate
 
       - id: PdfKitCore-DisplaySpace
         title: >-

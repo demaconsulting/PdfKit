@@ -110,7 +110,7 @@ and by timeouts on the tests whose input could make a careless reader loop.
 ## Test Environment
 
 - **Framework**: xUnit v3 running on Microsoft.Testing.Platform under the .NET SDK
-- **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline, on every target framework (`net8.0` to
+- **Execution**: `dotnet test` invoked by `build.ps1` and the CI pipeline, on every target framework (`net10.0` and
   `net11.0`) and on Windows, Linux, and macOS
 - **Dependencies**: No external services, databases, or network access required
 - **Files**: The fixtures are embedded resources of the test assembly; the file path tests write a temporary file
@@ -257,6 +257,15 @@ load at their offsets, and asserts that the document is still repaired, not encr
 Opens the issue's 396-byte repro with an indirect length that resolves to nothing usable, and the same file with a
 direct length beyond the data; in both, object 4 holds a false `endstream` and a decoy `3 0 obj`, and the test asserts
 one page with the content `10 10 40 40 re f` and no `ReplacedObject` issue.
+
+### Repair: Glued Endstream After a False Endstream
+
+**Test**: `PdfKitCore_Repair_GluedEndstreamAfterFalseEndstream_KeepsPageContent`
+
+Opens the issue's S3b repro (direct `/Length 9999`, a false `endstream`, a decoy `7 0 obj`, and a real `endstream` glued
+to the data (the keyword follows the data with no whitespace between them) and the variant without the decoy object,
+where the page content object has a duplicate `/Length` key; asserts one page with the content `10 10 40 40 re f` and no
+`ReplacedObject` issue.
 
 ### Repair: Long Run of Unclosed Parentheses
 
@@ -1084,6 +1093,12 @@ per reason (11 same color, 7 occluded, 4 below the minimum size; 22 hidden), the
 `HiddenText` issue that names the three reasons when marking, and only the heading and the band text when excluding.
 
 ### Extract Images: Built and Other Producer Files
+
+**Test**: `PdfKitCore_Functions_SeparationImage_TintTransformEvaluatedToAlternate`
+
+Opens a one-page file whose image has a separation color space with a PostScript calculator tint transform, converts a
+full tint and an empty tint to CMYK with `TryToAlternate`, and loads a shading-style array of two functions. Asserts the
+components `[0 0 0 1]` and `[0 0 0 0]` and a list of two functions.
 
 **Test**: `PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData`
 

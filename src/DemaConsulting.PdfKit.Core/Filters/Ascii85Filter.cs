@@ -157,9 +157,8 @@ internal static class Ascii85Filter
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxOutputBytes);
 
-        // Five digits make four bytes, so the input length is a good first capacity; 'z' groups may need more
-        var output = new byte[(int)Math.Min(Math.Min(maxOutputBytes, Array.MaxLength), data.Length)];
-        var count = 0;
+        // The output is collected in pooled chunks; 'z' groups may expand the input, never past the limit
+        using var output = new DecodeOutput("ASCII85Decode", maxOutputBytes, data.Length);
         Span<byte> group = stackalloc byte[GroupDigits];
         var digits = 0;
 
@@ -182,7 +181,7 @@ internal static class Ascii85Filter
 
             if (b == ZeroGroup)
             {
-                count = WriteZeroGroup(ref output, count, digits, i, maxOutputBytes);
+                WriteZeroGroup(output, digits, i);
                 continue;
             }
 
@@ -195,8 +194,7 @@ internal static class Ascii85Filter
             group[digits++] = (byte)(b - FirstDigit);
             if (digits == GroupDigits)
             {
-                EnsureRoom(ref output, count, 4, maxOutputBytes);
-                count += WriteGroup(group, 4, output.AsSpan(count), i);
+                output.Advance(WriteGroup(group, 4, output.GetSpan(4), i));
                 digits = 0;
             }
         }
@@ -206,24 +204,20 @@ internal static class Ascii85Filter
         if (digits >= 2)
         {
             group[digits..].Fill(LastDigit - FirstDigit);
-            EnsureRoom(ref output, count, digits - 1, maxOutputBytes);
-            count += WriteGroup(group, digits - 1, output.AsSpan(count), data.Length);
+            output.Advance(WriteGroup(group, digits - 1, output.GetSpan(digits - 1), data.Length));
         }
 
-        return output.AsSpan(0, count).ToArray();
+        return output.ToArray();
     }
 
     /// <summary>
     ///     Writes the four zero bytes that a <c>z</c> character abbreviates.
     /// </summary>
-    /// <param name="output">The output buffer; replaced by a larger copy when it is too small.</param>
-    /// <param name="count">The number of bytes already written.</param>
+    /// <param name="output">The output buffer.</param>
     /// <param name="digits">The number of digits collected for the current group; must be 0.</param>
     /// <param name="offset">The input position of the <c>z</c>, to report when it is invalid.</param>
-    /// <param name="maxOutputBytes">The output limit.</param>
-    /// <returns>The number of bytes written once the zero group is added.</returns>
     /// <exception cref="PdfFormatException">Thrown when the <c>z</c> is inside a group or the output limit is exceeded.</exception>
-    private static int WriteZeroGroup(ref byte[] output, int count, int digits, int offset, long maxOutputBytes)
+    private static void WriteZeroGroup(DecodeOutput output, int digits, int offset)
     {
         // 'z' abbreviates a whole zero group, so it may only stand between groups
         if (digits != 0)
@@ -231,35 +225,8 @@ internal static class Ascii85Filter
             throw new PdfFormatException("The ASCII85Decode data has 'z' inside a group.", offset);
         }
 
-        EnsureRoom(ref output, count, 4, maxOutputBytes);
-        output.AsSpan(count, 4).Clear();
-        return count + 4;
-    }
-
-    /// <summary>
-    ///     Enforces the output limit before bytes are written, growing the output buffer when needed.
-    /// </summary>
-    /// <param name="output">The output buffer; replaced by a larger copy when it is too small.</param>
-    /// <param name="count">The number of bytes already written.</param>
-    /// <param name="length">The number of bytes about to be written.</param>
-    /// <param name="maxOutputBytes">The output limit.</param>
-    /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the limit.</exception>
-    private static void EnsureRoom(ref byte[] output, int count, int length, long maxOutputBytes)
-    {
-        // Refuse before writing so that a run of 'z' characters never grows the buffer past the limit
-        if (length > maxOutputBytes - count)
-        {
-            throw new PdfFormatException(
-                $"The ASCII85Decode data expands beyond the limit of {maxOutputBytes} bytes.");
-        }
-
-        // Grow by doubling, capped at the limit
-        if (count + length > output.Length)
-        {
-            var limit = Math.Min(maxOutputBytes, Array.MaxLength);
-            var capacity = Math.Min(limit, Math.Max(count + (long)length, output.Length * 2L));
-            Array.Resize(ref output, (int)capacity);
-        }
+        output.GetSpan(4).Clear();
+        output.Advance(4);
     }
 
     /// <summary>

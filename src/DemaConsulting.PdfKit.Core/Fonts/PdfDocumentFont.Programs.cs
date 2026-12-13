@@ -416,10 +416,15 @@ public sealed partial class PdfDocumentFont
     {
         if (_symbolCmap is { HasMappings: true } symbol)
         {
-            var glyphId = SymbolCodeRanges.Select(range => symbol.GetGlyphId(range | code)).FirstOrDefault(candidate => candidate > 0);
-            if (glyphId > 0)
+            // A plain loop: this runs for every glyph code, so a LINQ chain here would allocate a closure and
+            // iterators each time
+            for (var i = 0; i < SymbolCodeRanges.Length; i++)
             {
-                return glyphId;
+                var glyphId = symbol.GetGlyphId(SymbolCodeRanges[i] | code);
+                if (glyphId > 0)
+                {
+                    return glyphId;
+                }
             }
         }
 

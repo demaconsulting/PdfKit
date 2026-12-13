@@ -152,3 +152,8 @@ the page's named ICC based space, and an RGB image with a soft mask that has a m
 its palette bytes, and an ICC based base of three components, the second a soft mask image of 1 by 1 samples with the
 matte `[0 0 0]` while the image itself has none. This scenario is tested by
 `ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed`.
+
+**ExtractionSubsystem_SeparationIndexedAndIccImages_ConvertedToAlternate**: a hand-written page draws a separation image
+(exponential tint transform to CMYK), an indexed RGB image, and an ICC based image; the separation space gives a typed
+function of type 2, and a 50 % tint, the index 1, and an ICC sample convert to the expected CMYK, RGB, and ICC
+components. This scenario is tested by `ExtractionSubsystem_SeparationIndexedAndIccImages_ConvertedToAlternate`.

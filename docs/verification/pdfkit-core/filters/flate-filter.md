@@ -76,3 +76,11 @@ data, and highly compressible text each encode and decode back exactly. This sce
 **FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream**: repetitive content encodes to less than a tenth of its
 size and the platform `ZLibStream` decompresses it to the content. This scenario is tested by
 `FlateFilter_Encode_CompressibleData_WritesSmallerZlibStream`.
+
+**FlateFilter_Decode_BombBeyondLimit_AllocatesNearLimit** (regression, not linked to a requirement): refusing 32 MiB of
+zeros at an 8 MiB limit allocates less than 1.5 times the limit plus 256 KiB on the current thread (a doubling buffer
+allocated about twice the limit). This scenario is tested by `FlateFilter_Decode_BombBeyondLimit_AllocatesNearLimit`.
+
+**FlateFilter_Decode_OutputSpanningChunks_RoundTrips** (boundary): 3.5 MiB of words from a small vocabulary, compressed
+by the platform compressor, decodes to the original across several buffer chunks. This scenario is tested by
+`FlateFilter_Decode_OutputSpanningChunks_RoundTrips`.

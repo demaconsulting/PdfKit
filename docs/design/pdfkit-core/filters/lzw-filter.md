@@ -15,7 +15,8 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/LzwFilter.cs`.
 The unit is a static class with no shared state. Each call holds a table of up to 4096 entries in three parallel
 arrays: `prefixOf` (the entry it extends), `suffixOf` (its last byte), and `lengthOf` (its total length). Entries 0 to
 255 are the literal bytes, 256 is the clear code, 257 the end-of-data code, and 258 the first assigned entry. The
-output buffer starts at four times the input size (at least 4 KiB, at most the limit) and doubles on demand.
+output is collected in a `DecodeOutput`, which sizes itself at four times the input size and grows by renting pooled
+arrays.
 
 #### Key Methods
 
@@ -27,7 +28,8 @@ output buffer starts at four times the input size (at least 4 KiB, at most the l
   3. Every other code is validated against the table state (`GetSequenceLength`): directly after a clear only a
      literal is valid; otherwise an existing entry, or the entry being defined right now (the "KwKwK" case: the
      previous sequence plus its own first byte).
-  4. The sequence is written back to front by following the prefix links (`WriteSequence`).
+  4. The sequence is written back to front, directly into room reserved in the output (`GetSpan`), by following the
+     prefix links (`WriteSequence`).
   5. A new entry (previous sequence plus this sequence's first byte) is added while the table has room; when the next
      entry would no longer fit the width, the width grows, up to 12 bits. With `earlyChange` the width grows one entry
      earlier, as the PDF default and TIFF do.
@@ -47,6 +49,7 @@ cases, to match the tolerance of `FlateFilter`.
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
+- **DecodeOutput** — the bounded output buffer.
 
 #### Callers
 

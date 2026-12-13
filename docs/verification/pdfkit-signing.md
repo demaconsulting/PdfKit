@@ -39,7 +39,7 @@ implementation report.
 The tests run on the standard xUnit test runner with no external services or configuration: certificates and keys are
 created in memory with `CertificateRequest` for each test run (never written to disk), documents are generated in
 memory, the pyHanko fixtures are embedded resources, and no network is used. They run on every target framework
-(`net8.0` to `net11.0`) and, in CI, on Windows, Linux, and macOS.
+(`net10.0` and `net11.0`) and, in CI, on Windows, Linux, and macOS.
 
 ## Acceptance Criteria
 

@@ -545,6 +545,51 @@ public class ObjectParserTests
     }
 
     /// <summary>
+    ///     Proves that a real <c>endstream</c> glued to the data after a false <c>endstream</c> (with or without a
+    ///     decoy object between) ends a stream whose length cannot be used, so the next object is not swallowed.
+    /// </summary>
+    /// <param name="between">The text between the false <c>endstream</c> and the glued data.</param>
+    [Theory]
+    [InlineData("7 0 obj\n<< /Bogus (decoy) >>\nendobj\n")]
+    [InlineData("")]
+    public void ObjectParser_ParseIndirectObject_GluedEndstreamAfterFalseEndstream_EndsBeforeNextObject(string between)
+    {
+        // Arrange: a false endstream, optional decoy object, a glued real endstream, then an object with a stream
+        var data = $"XXXXX\nendstream\n{between}YYYY";
+        var parser = CreateParser(
+            $"4 0 obj\n<< /Length 9999 /Length 9999 >>\nstream\n{data}endstream\nendobj\n" +
+            "5 0 obj\n<< /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n");
+
+        // Act: parse the first object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the whole payload up to the glued keyword, repaired, and the next header is next
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.True(parsed.IsStreamLengthRepaired);
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
+    ///     Proves that a glued <c>endstream</c> followed by <c>endobj</c> inside the payload is not taken when no
+    ///     stream object follows it before the real <c>endstream</c>.
+    /// </summary>
+    [Fact]
+    public void ObjectParser_ParseIndirectObject_GluedEndstreamInsidePayload_KeepsRealEndstream()
+    {
+        // Arrange: a payload with a glued "endstream endobj" text, then plain text, then the real endstream
+        const string data = "abc not" + "endstream\nendobj\ndef";
+        var parser = CreateParser(
+            $"4 0 obj\n<< /Length 9999 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj\n<< /Length 1 >>\nstream\nx\nendstream\nendobj\n");
+
+        // Act: parse the first object
+        var parsed = parser.ParseIndirectObject();
+
+        // Assert: the whole payload, and the next header is next
+        Assert.Equal(data, Encoding.Latin1.GetString(Assert.IsType<PdfStream>(parsed.Value).EncodedData.Span));
+        Assert.Equal(5L, parser.Lexer.NextToken().IntegerValue);
+    }
+
+    /// <summary>
     ///     Proves that a stream whose own <c>endobj</c> is missing keeps its first <c>endstream</c> when a plain
     ///     object and then a genuine stream object follow it.
     /// </summary>

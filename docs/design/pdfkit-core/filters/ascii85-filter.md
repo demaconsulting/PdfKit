@@ -12,8 +12,8 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/Ascii85Filter.cs`.
 
 #### Data Model
 
-The unit is a static class with no shared state. Each call holds a five-digit group buffer and an output array that
-starts at the input length (five digits make four bytes) and doubles when `z` groups need more, capped at the limit.
+The unit is a static class with no shared state. Each call holds a five-digit group buffer and a `DecodeOutput` (a
+pooled, chunked buffer that grows when `z` groups need more, never past the limit).
 
 **GroupBytes** (4) and **GroupDigits** (5): `int` constants, the sizes of a group. **LineLength**: `int` constant,
 75 — the number of characters per encoded line, well under the 255-character line length ISO 32000-2 §7.2.3
@@ -42,8 +42,8 @@ recommends.
 - *Postconditions*: Returns a new array of ASCII bytes; empty data encodes to `~>`; a partial group of zero bytes is
   never abbreviated. `Decode` restores the data exactly.
 
-**WriteGroup**: evaluates a group as a base-85 number and writes its leading bytes. **EnsureRoom**: checks the limit
-before writing and grows the buffer.
+**WriteGroup**: evaluates a group as a base-85 number and writes its leading bytes into room reserved in the output,
+which checks the limit before the write.
 
 #### Error Handling
 
@@ -56,6 +56,7 @@ writing, when the output would exceed `maxOutputBytes` (each `z` expands one cha
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
+- **DecodeOutput** — the bounded output buffer.
 
 #### Callers
 

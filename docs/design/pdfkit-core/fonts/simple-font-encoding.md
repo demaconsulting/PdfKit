@@ -44,7 +44,11 @@ Adobe Glyph List, its sequence entries, a small first-party table of Unicode spa
 `uni` followed by groups of four uppercase hexadecimal digits (no surrogates),
 `u` followed by four to six uppercase hexadecimal digits (a Unicode scalar value), and, when allowed, `gXX`/`GXX` (two
 hexadecimal digits) and `cDD`/`CDD`/`cidDD` (two or three decimal digits) for characters 0x20 to 0xFF. Unmapped
-components are dropped; an empty result is null.
+components are dropped; an empty result is null. The scan walks the name once with `IndexOf` and builds a
+`StringBuilder` only when a second component maps, so mapping a single-component name (nearly every glyph name of a
+font program, all of which a new interpreter maps when it loads a font) allocates nothing but the result. An earlier
+LINQ form of this method allocated a delegate, a closure, and three iterators per name and cost each new interpreter
+about 175 KiB on a document with a TrueType font.
 
 **GlyphNames.GetName(codePoint)**: the reverse list's name, else `uniXXXX` (or `uXXXXX` beyond the Basic Multilingual
 Plane). The supplementary names are not used in this direction, so names the library writes stay stable.

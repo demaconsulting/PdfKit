@@ -14,8 +14,10 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/FlateFilter.cs`.
 
 The unit is a static class with no shared mutable state. Each call creates:
 
-- **OutputBuffer** — a growable byte array with the output limit. It starts at four times the input size (at least
-  4 KiB, at most the limit) and doubles on demand, so memory follows the bytes really produced.
+- **DecodeOutput** — the pooled, chunked output buffer with the output limit (see the *DecodeOutput* unit). It starts
+  at four times the input size (at least 4 KiB, at most 1 MiB) and grows by renting arrays, so memory follows the
+  bytes really produced and a refused bomb allocates about the limit once. A back-reference reads one contiguous array
+  because each chunk begins with a copy of the last 32 KiB of output.
 - **Inflater** — a `ref struct` holding the input span, the read position, and a 32-bit bit buffer read least
   significant bit first.
 - **HuffmanCode** — an immutable canonical Huffman code: the number of codes of each length (1 to 15) and the symbols
@@ -39,7 +41,7 @@ static, read-only arrays.
   3. Huffman symbols are decoded canonically one bit at a time, as in the zlib reference decoder "puff": the codes of
      each length form a contiguous range, so the bits read so far either identify a symbol or the walk moves to the
      next length.
-  4. Back-references copy byte by byte, since source and destination may overlap.
+  4. Back-references are copied by the output buffer, byte by byte when source and destination overlap.
   5. Anything after the final block (the Adler-32 checksum) is ignored.
 - *Preconditions*: `maxOutputBytes` is between 0 and the maximum array length.
 - *Postconditions*: Returns a new array of at most `maxOutputBytes` bytes: the complete data, or the bytes decoded
@@ -75,6 +77,7 @@ written. `ArgumentOutOfRangeException` is thrown for an invalid limit. `Encode` 
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
+- **DecodeOutput** — the bounded output buffer.
 - **.NET BCL** — `System.IO.Compression.ZLibStream` for encoding.
 
 #### Callers

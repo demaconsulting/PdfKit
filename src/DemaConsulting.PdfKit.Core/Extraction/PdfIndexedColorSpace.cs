@@ -43,4 +43,55 @@ public sealed class PdfIndexedColorSpace : PdfColorSpaceInfo
     ///     holds them or the lookup stream holds them after decoding.
     /// </summary>
     public ReadOnlyMemory<byte> Lookup { get; }
+
+    /// <inheritdoc/>
+    internal override int? GetAlternateComponentCount() => Base.ComponentCount;
+
+    /// <inheritdoc/>
+    internal override bool ConvertToAlternate(ReadOnlySpan<double> components, Span<double> alternate)
+    {
+        // The base space must have components, the index must be a number, and both spans must have room
+        if (Base.ComponentCount is not { } count ||
+            components.Length < 1 ||
+            double.IsNaN(components[0]) ||
+            alternate.Length < count)
+        {
+            return false;
+        }
+
+        // The entry: the index rounded and clipped to the palette; the palette must hold all of its bytes
+        var index = (int)Math.Clamp(Math.Round(components[0], MidpointRounding.AwayFromZero), 0, HighValue);
+        var entry = Lookup.Span;
+        if ((long)(index + 1) * count > entry.Length)
+        {
+            return false;
+        }
+
+        // Scale each byte to the range of its component of the base space
+        for (var component = 0; component < count; component++)
+        {
+            var (minimum, maximum) = ComponentRange(Base, component);
+            alternate[component] = minimum + (entry[(index * count) + component] / 255.0 * (maximum - minimum));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     Gets the range a palette byte is scaled to for one component of a base space: 0 to 1, except the <c>L</c>
+    ///     of Lab (0 to 100), the <c>a</c> and <c>b</c> of Lab (its <c>/Range</c>), and the components of an ICC-based
+    ///     space that has a <c>/Range</c>.
+    /// </summary>
+    /// <param name="space">The base space.</param>
+    /// <param name="component">The component, from 0.</param>
+    /// <returns>The value of a byte of 0 and of a byte of 255.</returns>
+    private static (double Minimum, double Maximum) ComponentRange(PdfColorSpaceInfo space, int component) => space switch
+    {
+        PdfCalibratedColorSpace { Family: PdfColorSpaceFamily.Lab } when component == 0 => (0.0, 100.0),
+        PdfCalibratedColorSpace { Family: PdfColorSpaceFamily.Lab, Range: { Count: >= 4 } labRange } =>
+            (labRange[2 * (component - 1)], labRange[(2 * (component - 1)) + 1]),
+        PdfIccBasedColorSpace { Range: { } iccRange } when iccRange.Count >= 2 * (component + 1) =>
+            (iccRange[2 * component], iccRange[(2 * component) + 1]),
+        _ => (0.0, 1.0),
+    };
 }

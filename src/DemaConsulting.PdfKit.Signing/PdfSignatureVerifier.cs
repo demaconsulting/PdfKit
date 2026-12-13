@@ -39,7 +39,6 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     using DemaConsulting.PdfKit.Signing;
 ///
 ///     // Trust only the organization's root certificate (for timestamp authorities too, unless TimestampChainPolicy is set)
-///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
 ///     using var root = X509CertificateLoader.LoadCertificateFromFile("root.cer");
 ///     var chainPolicy = new X509ChainPolicy
 ///     {

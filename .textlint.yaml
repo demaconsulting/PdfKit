@@ -204,6 +204,20 @@ words:
   - xmpmeta
   - xobject
   - xpacket
+  # PostScript calculator operators and the interpolation term of the function evaluator
+  - bitshift
+  - idiv
+  - multilinear
+  - multilinearly
+  - unloadable
+  # Caption keywords of other languages that the layout analysis recognizes (data, not English)
+  - Tabel
+  - Tabela
+  - Tabell
+  - Tabella
+  - Tabelle
+  - Tabulka
+  - Teileliste
   - Cehi
   - Hzre
   - Tczkc

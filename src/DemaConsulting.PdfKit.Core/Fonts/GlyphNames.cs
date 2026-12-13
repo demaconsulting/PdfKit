@@ -79,20 +79,51 @@ internal static class GlyphNames
             return null;
         }
 
-        // Drop the suffix after the first period, then map each underscore-separated component
+        // Drop the suffix after the first period, then map each underscore-separated component. A plain scan keeps
+        // the common single-component name (and every glyph name of a font program is mapped) free of the arrays,
+        // delegates, and iterators that Split and LINQ would allocate for each name
         var period = glyphName.IndexOf('.', StringComparison.Ordinal);
         var stem = period >= 0 ? glyphName[..period] : glyphName;
-        var text = new StringBuilder();
-        var mappedComponents = stem.Split('_')
-            .Where(component => component.Length > 0)
-            .Select(component => MapComponent(component, zapfDingbats, producerConventions))
-            .OfType<string>();
-        foreach (var mapped in mappedComponents)
+        string? result = null;
+        StringBuilder? text = null;
+        var start = 0;
+        while (start <= stem.Length)
         {
-            text.Append(mapped);
+            var end = stem.IndexOf('_', start);
+            end = end < 0 ? stem.Length : end;
+            if (end > start)
+            {
+                var component = start == 0 && end == stem.Length ? stem : stem[start..end];
+                if (MapComponent(component, zapfDingbats, producerConventions) is { Length: > 0 } mapped)
+                {
+                    (result, text) = Append(result, text, mapped);
+                }
+            }
+
+            start = end + 1;
         }
 
-        return text.Length > 0 ? text.ToString() : null;
+        return text?.ToString() ?? result;
+    }
+
+    /// <summary>
+    ///     Adds a mapped component to the text built so far, creating the builder only when a second component
+    ///     arrives.
+    /// </summary>
+    /// <param name="result">The first component's text, or null when none has been mapped yet.</param>
+    /// <param name="text">The builder holding two or more components, or null while there are fewer.</param>
+    /// <param name="mapped">The component's text; not empty.</param>
+    /// <returns>The updated first text and builder.</returns>
+    private static (string? Result, StringBuilder? Text) Append(string? result, StringBuilder? text, string mapped)
+    {
+        if (result is null)
+        {
+            return (mapped, null);
+        }
+
+        text ??= new StringBuilder(result);
+        text.Append(mapped);
+        return (result, text);
     }
 
     /// <summary>

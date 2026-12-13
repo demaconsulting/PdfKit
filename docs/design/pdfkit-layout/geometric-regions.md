@@ -171,8 +171,15 @@ share a left, right, or center edge within `AlignmentToleranceRatio` x the body 
 rows of their own; a heading, a caption, or a footer that stays in the body keeps the parts apart. Pages analyzed alone
 are never joined.
 
-**Figure captions and paragraph continuation**: `FigureCaptions.Assign` is given the regions of the page, so their
-blocks are not caption candidates; `BlockContinuation` does not treat a block of a geometric region as a body paragraph.
+**Figure and table captions and paragraph continuation**: `FigureCaptions.Assign` is given the regions of the page, so
+their blocks are not caption candidates, and it also gives each geometric table without a caption its caption (see
+*Captions* in the *FigureDetector* design: the same rule with a table label, resolved together with the figures so that
+a block is never the caption of both). `BlockContinuation` does not treat a block of a geometric region as a body
+paragraph.
+
+**Regions are flat**: the detections run on the page's lines and never inside a region they already built, so a list
+inside a table cell and a table inside a list item are not reported as nested regions (the lines of the first stay in
+the cell's block; `Regions` of a geometric cell or item is empty). Nested regions exist only for tagged pages.
 
 ### Error Handling
 

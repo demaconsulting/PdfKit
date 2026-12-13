@@ -1045,4 +1045,39 @@ public partial class PdfKitCoreTests
 
         Assert.Equal(3, compileOnly.Length);
     }
+
+    /// <summary>
+    ///     Proves through the public API on a whole file that a separation image's tint transform loads as a typed
+    ///     function that maps a tint to the alternate space, and that a function array loads for a shading.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_Functions_SeparationImage_TintTransformEvaluatedToAlternate()
+    {
+        // Arrange: a one-page file whose image has a separation color space with a PostScript calculator tint
+        // transform (a 100 % tint is black in CMYK and a 0 % tint is white), and a shading-style function array
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/Separation /Black /DeviceCMYK 20 0 R]", [255])
+                .Stream(20, "/FunctionType 4 /Domain [0 1] /Range [0 1 0 1 0 1 0 1]", PdfTestFileBuilder.Latin1("{ 0 0 0 4 -1 roll }"))
+                .Object(21, "[22 0 R 22 0 R]")
+                .Object(22, "<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [1] /N 1 >>"));
+
+        // Act: list the image, convert a full and an empty tint, and load the function array
+        var image = Assert.Single(PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken));
+        var space = Assert.IsType<PdfSeparationColorSpace>(image.ColorSpaceInfo);
+        var full = new double[4];
+        var none = new double[4];
+        var fullConverted = space.TryToAlternate([1.0], full);
+        var noneConverted = space.TryToAlternate([0.0], none);
+        var array = PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(21, 0)));
+
+        // Assert: the tint becomes the K component, and the array holds two functions
+        Assert.True(fullConverted);
+        Assert.True(noneConverted);
+        Assert.Equal([0.0, 0.0, 0.0, 1.0], full);
+        Assert.Equal([0.0, 0.0, 0.0, 0.0], none);
+        Assert.Equal(2, array!.Count);
+    }
 }

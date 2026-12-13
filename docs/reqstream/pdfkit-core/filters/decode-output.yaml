@@ -1,0 +1,48 @@
+---
+# DecodeOutput Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the DecodeOutput unit of the Filters subsystem: the bounded, chunked output buffer the
+#   expanding decoding filters write into
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Filters Subsystem Requirements
+        sections:
+          - title: DecodeOutput Unit Requirements
+            requirements:
+              - id: PdfKitCore-DecodeOutput-Collect
+                title: >-
+                  The DecodeOutput unit shall collect decoded bytes written one at a time, as spans, in place, and as
+                  back-references to earlier output (repeating the most recent bytes when the copy overlaps itself),
+                  and return them in order as one exact-size array, however many buffer chunks they span.
+                justification: |
+                  The Flate, LZW, ASCII base-85, and run-length decoders each produce output in these ways; the
+                  buffer holds large output in several pooled chunks, so a back-reference near a chunk boundary must
+                  still find the bytes it refers to.
+                tests:
+                  - DecodeOutput_ToArray_WrittenBytesSpansAndReservedSpans_ReturnsAllInOrder
+                  - DecodeOutput_Copy_OverlappingAndNonOverlapping_RepeatsEarlierOutput
+                  - DecodeOutput_Copy_AcrossChunkBoundaries_MatchesReference
+
+              - id: PdfKitCore-DecodeOutput-OutputLimit
+                title: >-
+                  The DecodeOutput unit shall accept output of exactly a caller-specified limit and refuse more, before
+                  writing it, with an error that names the filter and the limit.
+                justification: |
+                  A few kilobytes of compressed data can expand to gigabytes; refusing before the write keeps a
+                  decompression bomb from growing the buffer past the limit.
+                tests:
+                  - DecodeOutput_Write_AtAndBeyondLimit_AcceptsLimitAndRefusesMore
+
+              - id: PdfKitCore-DecodeOutput-Release
+                title: >-
+                  The DecodeOutput unit shall return the arrays it rents from the shared pool when it is disposed, and
+                  tolerate being disposed more than once.
+                justification: |
+                  Rented arrays that are never returned would be allocated again by the next decode, which defeats
+                  the pooling that keeps a refused bomb from costing a multiple of its limit; a decoder disposes its
+                  output in a finally path, so a second disposal must be harmless.
+                tests:
+                  - DecodeOutput_Dispose_CalledTwice_DoesNotThrow

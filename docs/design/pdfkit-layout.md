@@ -314,7 +314,11 @@ and are never re-analyzed by geometry (a producer that tags a table as paragraph
 `PdfLayoutMode.Geometry` with `RegionDetection.Geometric` to analyze a tagged document by geometry. A geometric region
 has no structure element, which makes the `StructureElement` of regions, rows, cells, and list items nullable (it was
 never null for the tagged regions that existed before), and a synthetic `StructurePath` of the form
-`geometric/{page}/{n}` that is shared by the parts of a table that is joined across pages.
+`geometric/{page}/{n}` that is shared by the parts of a table that is joined across pages. A geometric table is given
+a caption by the figure caption rule with a table label (`PdfLayoutTable.CaptionSource` `Geometry`). Geometric regions
+are flat by decision: the detections run on the page's lines, each line is claimed by at most one region, and nesting
+(a list inside a table cell, a table inside a list item) is left to the tagged structure, because a second pass inside
+a region would need the cell's geometry again and has no reliable signal that a bullet in a cell is a list.
 
 **Text under a region (decision).** `PdfLayoutPage.GetWordsIn` and `GetTextIn` and the annotation extensions apply
 PdfKitCore's overlap rule to the letters of each word instead of defining a word-level geometry, so one rule and one set
@@ -360,8 +364,6 @@ The library targets the following frameworks, covering the supported modern .NET
 
 | Target Framework | Runtime / Environment |
 | --- | --- |
-| `net8.0` | .NET 8 LTS |
-| `net9.0` | .NET 9 |
 | `net10.0` | .NET 10 LTS |
 | `net11.0` | .NET 11 |
 

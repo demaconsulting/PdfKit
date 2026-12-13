@@ -487,6 +487,163 @@ public class PdfColorSpaceInfoTests
     }
 
     /// <summary>
+    ///     Proves that the typed tint transform function of a separation or DeviceN space is loaded on first use,
+    ///     evaluates to the alternate space, is shared by concurrent first reads, and is null when the transform is not
+    ///     a supported function.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared()
+    {
+        // Arrange: a separation space with a type 2 function, a DeviceN space with a PostScript calculator function,
+        // and a separation space whose function type is unknown
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace [/Separation /Spot /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>]", [0])
+                .Stream(6, $"{Image} /ColorSpace [/DeviceN [/Cyan /Black] /DeviceRGB 20 0 R]", [0, 0])
+                .Stream(7, $"{Image} /ColorSpace [/Separation /Odd /DeviceGray << /FunctionType 9 /Domain [0 1] >>]", [0])
+                .Stream(20, "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 1 exch sub exch 1 exch sub exch 0.5 }"u8.ToArray()));
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
+        var deviceN = Assert.IsType<PdfSeparationColorSpace>(images[1].ColorSpaceInfo);
+        var unknown = Assert.IsType<PdfSeparationColorSpace>(images[2].ColorSpaceInfo);
+
+        // Act: read the typed functions, concurrently for one of them, and evaluate them
+        var shared = new PdfFunction?[16];
+        Parallel.For(0, shared.Length, index => shared[index] = separation.TintTransformFunction);
+        var cmyk = new double[4];
+        var rgb = new double[3];
+        var firstEvaluated = separation.TintTransformFunction!.Evaluate([0.75], cmyk);
+        var secondEvaluated = deviceN.TintTransformFunction!.Evaluate([0.25, 0.75], rgb);
+
+        // Assert: the types, the shared instance, the evaluated alternate components, and the unloadable transform
+        Assert.Equal((2, 1, 4), (separation.TintTransformFunction.FunctionType, separation.TintTransformFunction.InputCount, separation.TintTransformFunction.OutputCount));
+        Assert.All(shared, function => Assert.Same(shared[0], function));
+        Assert.True(firstEvaluated);
+        Assert.Equal([0.0, 0.75, 0.375, 0.0], cmyk);
+        Assert.True(secondEvaluated);
+        Assert.Equal([0.75, 0.25, 0.5], rgb);
+        Assert.Equal((2, 3), (deviceN.TintTransformFunction.InputCount, deviceN.TintTransformFunction.OutputCount));
+        Assert.Null(unknown.TintTransformFunction);
+        Assert.Same(separation.TintTransformFunction, separation.TintTransformFunction);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfColorSpaceInfo.TryToAlternate"/> maps a separation or DeviceN sample through the
+    ///     tint transform, and fails for a transform that does not fit the color space, an unloadable one, or a span that
+    ///     is too short.
+    /// </summary>
+    [Fact]
+    public void PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform()
+    {
+        // Arrange: a separation space, a DeviceN space of two colorants, a separation space whose function has two
+        // inputs, one whose function gives three outputs to a four-component alternate space, and an unloadable one
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R /Im4 9 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace [/Separation /Spot /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>]", [0])
+                .Stream(6, $"{Image} /ColorSpace [/DeviceN [/Cyan /Black] /DeviceRGB 20 0 R]", [0, 0])
+                .Stream(7, $"{Image} /ColorSpace [/Separation /Spot /DeviceRGB 20 0 R]", [0])
+                .Stream(8, $"{Image} /ColorSpace [/Separation /Spot /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 1 1] /N 1 >>]", [0])
+                .Stream(9, $"{Image} /ColorSpace [/Separation /Odd /DeviceGray << /FunctionType 9 /Domain [0 1] >>]", [0])
+                .Stream(20, "/FunctionType 4 /Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 1 exch sub exch 1 exch sub exch 0.5 }"u8.ToArray()));
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var spaces = images.Select(image => image.ColorSpaceInfo!).ToArray();
+        var cmyk = new double[4];
+        var rgb = new double[3];
+
+        // Act / Assert: the separation sample and the DeviceN sample are converted
+        Assert.Equal(4, spaces[0].AlternateComponentCount);
+        Assert.True(spaces[0].TryToAlternate([0.75], cmyk));
+        Assert.Equal([0.0, 0.75, 0.375, 0.0], cmyk);
+        Assert.Equal(3, spaces[1].AlternateComponentCount);
+        Assert.True(spaces[1].TryToAlternate([0.25, 0.75], rgb));
+        Assert.Equal([0.75, 0.25, 0.5], rgb);
+
+        // Assert: a tint beyond the domain is clipped, and a NaN counts as 0
+        Assert.True(spaces[0].TryToAlternate([5.0], cmyk));
+        Assert.Equal([0.0, 1.0, 0.5, 0.0], cmyk);
+        Assert.True(spaces[0].TryToAlternate([double.NaN], cmyk));
+        Assert.Equal([0.0, 0.0, 0.0, 0.0], cmyk);
+
+        // Assert: spans that are too short, a function with the wrong number of inputs or outputs, and an unloadable
+        // function are failures that do not throw
+        Assert.False(spaces[0].TryToAlternate([], cmyk));
+        Assert.False(spaces[0].TryToAlternate([0.5], new double[3]));
+        Assert.False(spaces[1].TryToAlternate([0.5], rgb));
+        Assert.False(spaces[2].TryToAlternate([0.5], rgb));
+        Assert.False(spaces[3].TryToAlternate([0.5], cmyk));
+        Assert.False(spaces[4].TryToAlternate([0.5], new double[1]));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfColorSpaceInfo.TryToAlternate"/> looks up the palette entry of an indexed space in
+    ///     the base space (rounding and clipping the index, scaling the bytes to the range of the component), copies
+    ///     the components of an ICC-based space, and fails for the color spaces that have no alternate.
+    /// </summary>
+    [Fact]
+    public void PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse()
+    {
+        // Arrange: an indexed space over RGB, one over Lab, one with a palette that is too short, an ICC-based space,
+        // a device space, and a pattern
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do /Im5 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R /Im4 9 0 R /Im5 10 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace [/Indexed /DeviceRGB 2 <FF0000 00FF00 000080>]", [0])
+                .Stream(6, $"{Image} /ColorSpace [/Indexed [/Lab << /WhitePoint [1 1 1] /Range [-50 50 -100 100] >>] 1 <FF00FF 000000>]", [0])
+                .Stream(7, $"{Image} /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00>]", [0])
+                .Stream(8, $"{Image} /ColorSpace [/ICCBased 20 0 R]", [0, 0, 0])
+                .Stream(9, $"{Image} /ColorSpace /DeviceRGB", [0, 0, 0])
+                .Stream(10, $"{Image} /ColorSpace /Pattern", [0])
+                .Stream(20, "/N 3", [0]));
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var spaces = images.Select(image => image.ColorSpaceInfo!).ToArray();
+        var rgb = new double[3];
+
+        // Act / Assert: the entry of the index, rounded, scaled to 0 to 1, and clipped to the palette
+        Assert.Equal(3, spaces[0].AlternateComponentCount);
+        Assert.True(spaces[0].TryToAlternate([1.0], rgb));
+        Assert.Equal([0.0, 1.0, 0.0], rgb);
+        Assert.True(spaces[0].TryToAlternate([2.0], rgb));
+        Assert.Equal(128 / 255.0, rgb[2], 6);
+        Assert.True(spaces[0].TryToAlternate([0.4], rgb));
+        Assert.Equal([1.0, 0.0, 0.0], rgb);
+        Assert.True(spaces[0].TryToAlternate([1.4], rgb));
+        Assert.Equal([0.0, 1.0, 0.0], rgb);
+        Assert.True(spaces[0].TryToAlternate([1.6], rgb));
+        Assert.Equal(128 / 255.0, rgb[2], 6);
+        Assert.True(spaces[0].TryToAlternate([9.0], rgb));
+        Assert.Equal(128 / 255.0, rgb[2], 6);
+        Assert.True(spaces[0].TryToAlternate([-3.0], rgb));
+        Assert.Equal([1.0, 0.0, 0.0], rgb);
+
+        // Assert: Lab scales L to 0 to 100 and a and b to their range
+        Assert.True(spaces[1].TryToAlternate([0.0], rgb));
+        Assert.Equal([100.0, -50.0, 100.0], rgb);
+
+        // Assert: failures that do not throw: NaN, a palette that is too short, spans that are too short
+        Assert.False(spaces[0].TryToAlternate([double.NaN], rgb));
+        Assert.False(spaces[0].TryToAlternate([], rgb));
+        Assert.False(spaces[0].TryToAlternate([0.0], new double[2]));
+        Assert.True(spaces[2].TryToAlternate([1.0], rgb));
+        Assert.False(spaces[2].TryToAlternate([2.0], rgb));
+
+        // Assert: an ICC-based space copies its components, and the others have no alternate
+        Assert.Equal(3, spaces[3].AlternateComponentCount);
+        Assert.True(spaces[3].TryToAlternate([0.1, 0.2, 0.3], rgb));
+        Assert.Equal([0.1, 0.2, 0.3], rgb);
+        Assert.False(spaces[3].TryToAlternate([0.1, 0.2], rgb));
+        Assert.False(spaces[3].TryToAlternate([0.1, 0.2, 0.3], new double[2]));
+        Assert.Null(spaces[4].AlternateComponentCount);
+        Assert.False(spaces[4].TryToAlternate([0.1, 0.2, 0.3], rgb));
+        Assert.Null(spaces[5].AlternateComponentCount);
+        Assert.False(spaces[5].TryToAlternate([0.1], rgb));
+    }
+
+    /// <summary>
     ///     Proves that the mask image of an image that is drawn twice is shared by both draws.
     /// </summary>
     [Fact]

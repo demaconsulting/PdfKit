@@ -23,7 +23,7 @@ run one after the other, because they share the process-wide registry of provide
 The tests run on the standard xUnit test runner with no external services or configuration: documents are generated in
 memory and the code pages come from the .NET shared framework. The unit tests read the imported data files from the
 repository (found by walking up from the test output folder to `src/DemaConsulting.PdfKit.CJK/thirdparty`), so they run
-from a repository checkout. They run on every target framework (`net8.0` to `net11.0`) and, in CI, on Windows, Linux,
+from a repository checkout. They run on every target framework (`net10.0` and `net11.0`) and, in CI, on Windows, Linux,
 and macOS.
 
 ## Acceptance Criteria

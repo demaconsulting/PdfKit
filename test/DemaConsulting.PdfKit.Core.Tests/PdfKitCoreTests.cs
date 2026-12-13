@@ -501,6 +501,36 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a real <c>endstream</c> glued to the data after a false <c>endstream</c> ends a stream
+    ///     whose length cannot be used, so the next object (the page content) is not swallowed (the repro of
+    ///     issue 33 item 1, and the variant without the decoy object).
+    /// </summary>
+    /// <param name="between">The text between the false <c>endstream</c> and the glued data.</param>
+    [Theory]
+    [InlineData("7 0 obj\n<< /Bogus (decoy) >>\nendobj\n")]
+    [InlineData("")]
+    public void PdfKitCore_Repair_GluedEndstreamAfterFalseEndstream_KeepsPageContent(string between)
+    {
+        // Arrange: object 4 holds a false endstream, an optional decoy, and a glued real endstream
+        var data = PdfTestFileBuilder.Latin1(
+            "%PDF-1.7\n" +
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /Contents 5 0 R >>\nendobj\n" +
+            $"4 0 obj\n<< /Length 9999 >>\nstream\nXXXXX\nendstream\n{between}YYYY" + "endstream\nendobj\n" +
+            "5 0 obj\n<< /Length 16 /Length 16 >>\nstream\n10 10 40 40 re f\nendstream\nendobj\n" +
+            "trailer\n<< /Root 1 0 R /Size 8 >>\n%%EOF\n");
+
+        // Act: open the file and read the page content
+        using var document = PdfDocument.Open(data);
+
+        // Assert: the content is intact
+        Assert.Equal(1, document.PageCount);
+        Assert.Equal("10 10 40 40 re f", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.DoesNotContain(document.Issues, issue => issue.Kind == PdfExtractionIssueKind.ReplacedObject);
+    }
+
+    /// <summary>
     ///     Proves that a file with a long run of unclosed parentheses after its objects opens with its page (the
     ///     repro of the issue, whose cost was proportional to the run length times the look-ahead window).
     /// </summary>

@@ -104,6 +104,16 @@ blocks, which stay among the page's items (as the caption blocks of a table do).
 The rule is deliberately conservative and documented as a heuristic: a body paragraph that starts "Figure 3 shows" right
 below a figure is taken for its caption, and a caption in an unusual style without a label is missed.
 
+*Geometric tables.* `Assign` also captions the geometric tables of the page that have no caption (`PdfLayoutTable` with
+`Source = Geometric`; `PdfLayoutTable.CaptionBlocks` is `internal set`, `CaptionText` is computed, and `CaptionSource`
+is `internal set`; a tagged table's `CaptionSource` is `Structure` when it has caption blocks). Figures and tables are
+private `Target` records (display bounds, reading index, whether a table, and a claim action) so that one candidate
+search serves both. The rule is the one above with the table's `DisplayBounds` (the union of its cell blocks) and the
+label `^\s*(table|tab|tabelle|tabla|tableau|tabela|tabella|tabell|tabel|tabulka)\.?\s*[A-Za-z]?[-.]?\d` (case ignored;
+also `表` followed by a number); the caption style (below only) is the same. All pairs of figures and tables compete in
+one resolution (label first, then gap, then reading index), so a block is never the caption of both, and a block with
+a table label can never be paired with a figure, nor a figure label with a table.
+
 ### Error Handling
 
 `ArgumentNullException` for null images, glyphs, blocks, options, or image entries; `ArgumentOutOfRangeException` naming

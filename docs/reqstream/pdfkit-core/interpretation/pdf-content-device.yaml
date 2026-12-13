@@ -31,6 +31,22 @@ sections:
                 tests:
                   - PdfContentDevice_Events_CarryPayloadLocationStateAndMarkedContent
 
+              - id: PdfKitCore-PdfContentDevice-ImageInfo
+                title: >-
+                  The PdfContentDevice unit shall let an image event describe the image it paints, on demand, as the
+                  typed image model the image extractor lists (color space, soft mask with its matte, stencil mask,
+                  color-key mask, and the other image parameters), sharing one description between the events of the
+                  same image dictionary and reading nothing until asked, describe the direct entries of an event that
+                  no interpreter made, and give the fraction of the image bounds inside the clip and a crop box.
+                justification: |
+                  A renderer driven by interpreter events needs the interpreted image parameters at paint time and
+                  should not have to match the events to the page-level images by object identifier or resource name;
+                  reading on demand costs nothing for a device that does not ask, and sharing one description makes an
+                  image painted many times cost one read.
+                tests:
+                  - PdfContentDevice_ImageEvent_GetImage_TypedInfoOfPaintedImage
+                  - PdfContentDevice_ImageEvent_DetachedEvent_DescribesDirectEntriesAndVisibleFraction
+
               - id: PdfKitCore-PdfContentDevice-Locations
                 title: >-
                   The PdfContentDevice unit shall describe where content runs as a chain of scopes, each with its kind,

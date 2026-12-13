@@ -86,4 +86,20 @@ public sealed class PdfIccBasedColorSpace : PdfColorSpaceInfo
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a filter of the stream is unknown.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
     public byte[] GetProfileBytes() => Profile.GetDecodedData(_resolver, MaxProfileBytes);
+
+    /// <inheritdoc/>
+    internal override int? GetAlternateComponentCount() => N;
+
+    /// <inheritdoc/>
+    internal override bool ConvertToAlternate(ReadOnlySpan<double> components, Span<double> alternate)
+    {
+        // The components are the alternate space's as they are (the profile is not read)
+        if (components.Length < N || alternate.Length < N)
+        {
+            return false;
+        }
+
+        components[..N].CopyTo(alternate);
+        return true;
+    }
 }
