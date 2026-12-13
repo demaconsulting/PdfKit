@@ -53,4 +53,22 @@ internal static class ExtractionTestFile
         $"<< /Type /Font /Subtype /Type1 /BaseFont /TestFont /Encoding /WinAnsiEncoding /FirstChar 0 /LastChar 255 " +
         $"/Widths [{string.Join(' ', Enumerable.Repeat(width, 256))}] " +
         "/FontDescriptor << /Type /FontDescriptor /FontName /TestFont /Flags 32 /Ascent 800 /Descent -200 >> >>";
+
+    /// <summary>
+    ///     Builds and opens a one-page document whose font <c>/F</c> maps the codes A, B, and C by a ToUnicode map to the
+    ///     ligature U+FB01, the private use character U+F0B7, and a letter e with a combining acute accent.
+    /// </summary>
+    /// <param name="content">The content-stream text.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    public static PdfDocument OpenLigatureFont(string content)
+    {
+        const string CMap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+                            "endcodespacerange 3 beginbfchar <41> <FB01> <42> <F0B7> <43> <00650301> endbfchar endcmap end end";
+        return Open(
+            content,
+            "/Font << /F 5 0 R >>",
+            objects: builder => builder
+                .Object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>")
+                .Stream(6, string.Empty, PdfTestFileBuilder.Latin1(CMap)));
+    }
 }

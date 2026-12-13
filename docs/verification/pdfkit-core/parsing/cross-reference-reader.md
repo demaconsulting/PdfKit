@@ -26,6 +26,8 @@ N/A - standard test environment.
 - The offset correction is reported: the junk length for header-relative offsets, and 0 for a normal file and for
   junk-prefixed data whose offsets are physical.
 - Malformed `startxref` values, tables, trailers, and streams are reported as `PdfFormatException`.
+- The limit on the entries of a section is a parameter: a classic table and a stream with as many entries as the limit
+  are read, one with more is refused, and the default is 8,388,608.
 
 #### Test Scenarios
 
@@ -113,3 +115,13 @@ are reported (six cases). This scenario is tested by
 at the largest 64-bit integer with two entries, whose last object number would wrap around in a naive range check, is
 reported as an invalid `/Index`. This scenario is tested by
 `CrossReferenceReader_Read_IndexStartNearInt64Max_ThrowsPdfFormatException`.
+
+**CrossReferenceReader_Read_EntryLimitParameter_RefusesOnlyBeyondLimit** (boundary): a classic table of three entries
+and a cross-reference stream of three entries are read with an entry limit of 3 and refused with a limit of 2 ("too many
+entries"); the default limit is 8,388,608 and reads the table. This scenario is tested by
+`CrossReferenceReader_Read_EntryLimitParameter_RefusesOnlyBeyondLimit`.
+
+**CrossReferenceReader_Read_DuplicateRowsBeyondLimit_ThrowsPdfFormatException** (boundary): a classic table of five rows
+for three object numbers, in two subsections, is read with a limit of 5 and refused with a limit of 4, because the limit
+counts rows, not unique object numbers. This scenario is tested by
+`CrossReferenceReader_Read_DuplicateRowsBeyondLimit_ThrowsPdfFormatException`.

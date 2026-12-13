@@ -83,6 +83,10 @@ are:
   opened with `PdfDocument`: a book with Roman front matter and a decimal body, and a PDF/A-2b file with element-form
   metadata. Expected values are the labels and the properties written. The tests reside in
   `PdfKitCoreTests.Metadata.cs`.
+- **Outline**: a hand-written three-page file from the `PdfTestFileBuilder` (written in PDF syntax, so each outline
+  entry is visible in the test), opened with `PdfDocument`: a chapter with a section under it and a chapter that names a
+  destination. Expected values are the titles, levels, and pages written. The test resides in
+  `PdfKitCoreTests.Metadata.cs`.
 - **Annotation appearances and annotation text**: hand-written one-page files from the `AppearanceTestFile` helper
   (written in PDF syntax by the independent `PdfTestFileBuilder`), opened with `PdfDocument`: check boxes in each state,
   a button whose state comes from its field's value, a stamp with a form turned by a quarter turn, and a page with text
@@ -997,6 +1001,15 @@ Opens a hand-written six-page document whose labels are lowercase Roman numerals
 numbers from the third, and one without labels. Asserts the labels `i ii 1 2 3 4` read from the pages, the label `2`
 found at index 3 and `ii` at index 1, the decimal labels `1 2`, and no page label snapshot for the plain document.
 
+### Outline: Bookmarks Read as a Table of Contents
+
+**Test**: `PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages`
+
+Opens a hand-written three-page document whose outline has the chapter `Introduction` (open, bold, red, leading to page
+1 through an explicit destination) with the section `Background` under it (a go-to action to page 2), and the chapter
+`Findings` (a named destination for page 3). Asserts the titles in document order, the levels `0 1 0`, the pages
+`0 1 2`, two top-level items and three in all, the open, bold, and red first chapter, and no issues.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`
@@ -1088,6 +1101,16 @@ an unknown operator, with the default options and again with a text length limit
 of 3 with letters that tell the mapped glyph from the three that are not, a `ContentOperation` issue at operation 6, one
 `UnmappedGlyphs` issue with count 3 and font name `CidFont`, and a result that is not truncated; and that the cut result
 is truncated and holds a `LimitReached` issue naming `MaxTextLength` and the value 2.
+
+### Text Quality: Ligatures, Private Use Characters, and Normalization
+
+**Test**: `PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied`
+
+Extracts a hand-written page that shows the codes A, B, and C of a font whose ToUnicode map gives a ligature, a private
+use character, and a letter with a combining accent, with the default options and with ligature expansion and form KC.
+Asserts that the default text is exactly what the font maps, that one private use glyph is counted and reported by one
+`PrivateUseCharacters` issue, and that the normalized text is "fi", the private use character, and the composed letter
+with the same count.
 
 ### Cancellation: Extraction and Structure Reading Honor the Token
 

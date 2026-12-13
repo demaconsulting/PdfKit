@@ -38,6 +38,16 @@ public sealed class PdfPageImage
     private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
+    ///     Guards the creation of the typed color space, so concurrent first reads share one instance.
+    /// </summary>
+    private readonly object _colorSpaceLock = new();
+
+    /// <summary>
+    ///     The typed color space, read on first use; written only while holding <see cref="_colorSpaceLock"/>.
+    /// </summary>
+    private volatile PdfColorSpaceInfo? _colorSpaceInfo;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfPageImage"/> class.
     /// </summary>
     /// <param name="resolver">The document of the image.</param>
@@ -115,6 +125,43 @@ public sealed class PdfPageImage
     public PdfName? ColorSpaceName { get; internal init; }
 
     /// <summary>
+    ///     Gets the color space as a typed model: its <see cref="PdfColorSpaceInfo.Family"/> and number of components,
+    ///     and for an indexed, ICC-based, separation, DeviceN, or CIE-based space the parameters a decoder needs
+    ///     (<see cref="PdfIndexedColorSpace"/>, <see cref="PdfIccBasedColorSpace"/>,
+    ///     <see cref="PdfSeparationColorSpace"/>, and <see cref="PdfCalibratedColorSpace"/>). Null when
+    ///     <see cref="ColorSpace"/> is null (stencil masks, JPEG 2000, an inline resource name that is not defined).
+    /// </summary>
+    /// <remarks>
+    ///     Read from <see cref="ColorSpace"/> on first use, through the <c>/ColorSpace</c> resources in
+    ///     <see cref="Resources"/> for names nested in the color space (and for any other name that is not a device
+    ///     space), and then kept; it never throws for a damaged color space (see <see cref="PdfColorSpaceInfo"/>), but
+    ///     needs the document to be open. Pixels are not decoded and colors not converted.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public PdfColorSpaceInfo? ColorSpaceInfo
+    {
+        get
+        {
+            if (ColorSpace is null)
+            {
+                return null;
+            }
+
+            // Double-checked creation: a failed read (a disposed document) leaves nothing cached
+            var info = _colorSpaceInfo;
+            if (info is not null)
+            {
+                return info;
+            }
+
+            lock (_colorSpaceLock)
+            {
+                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(ColorSpace);
+            }
+        }
+    }
+
+    /// <summary>
     ///     Gets the filters of the data in the order they are applied when decoding (<c>/Filter</c>); empty for
     ///     unfiltered data.
     /// </summary>
@@ -142,6 +189,50 @@ public sealed class PdfPageImage
     ///     of color-key ranges; null when absent.
     /// </summary>
     public PdfObject? Mask { get; internal init; }
+
+    /// <summary>
+    ///     Gets the soft mask (<c>/SMask</c>) as an image of its own, with its own <see cref="Width"/>,
+    ///     <see cref="Height"/>, <see cref="BitsPerComponent"/>, <see cref="DecodeArray"/>, <see cref="Filters"/>, and
+    ///     data, and with its <see cref="Matte"/> when it states one; null when the image has no soft mask.
+    /// </summary>
+    /// <remarks>
+    ///     The mask image is listed as an undrawn image XObject (<see cref="IsDrawn"/> false, no placement) that shares
+    ///     the <see cref="Resources"/> of the image; its own masks are not read (its <see cref="SoftMaskImage"/> and
+    ///     <see cref="StencilMaskImage"/> are null). Its samples give the alpha of the image, scaled to the image's
+    ///     area, and are decoded by the consumer like any gray image; <see cref="SoftMask"/> has the raw stream.
+    /// </remarks>
+    public PdfPageImage? SoftMaskImage { get; internal init; }
+
+    /// <summary>
+    ///     Gets the explicit mask (<c>/Mask</c> as a stream) as an image of its own: a stencil mask with
+    ///     <see cref="IsImageMask"/> true, its own size, decode array, and filters, and 1 bit per component unless it
+    ///     states otherwise; null when <see cref="Mask"/> is not a stream.
+    /// </summary>
+    /// <remarks>
+    ///     Listed like <see cref="SoftMaskImage"/>, without masks of its own. Where its sample is 1 (after
+    ///     <see cref="DecodeArray"/>), the image's sample is masked out (not painted).
+    /// </remarks>
+    public PdfPageImage? StencilMaskImage { get; internal init; }
+
+    /// <summary>
+    ///     Gets the color-key mask: when <see cref="Mask"/> is an array, its integers, a minimum and a maximum for each
+    ///     color component, <c>2 × ComponentCount</c> values in all; a sample whose components all lie within their
+    ///     ranges is masked out. Null when <see cref="Mask"/> is not an array or the array is not usable (an
+    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported for an unusable one).
+    /// </summary>
+    public IReadOnlyList<int>? ColorKeyMask { get; internal init; }
+
+    /// <summary>
+    ///     Gets the matte color (<c>/Matte</c>) of a soft mask image: the color the image's samples were already
+    ///     blended with, one number for each color component of the image the mask belongs to; null unless the
+    ///     dictionary has a usable array.
+    /// </summary>
+    /// <remarks>
+    ///     Read only for a soft mask image (<see cref="SoftMaskImage"/>). An array that does not have one finite
+    ///     number for each color component of the image the mask belongs to is ignored, and an
+    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported.
+    /// </remarks>
+    public IReadOnlyList<double>? Matte { get; internal init; }
 
     /// <summary>
     ///     Gets a value indicating whether the image asks to be interpolated when scaled (<c>/Interpolate true</c>).

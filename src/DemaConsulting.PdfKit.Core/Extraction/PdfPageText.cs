@@ -42,6 +42,7 @@ public sealed class PdfPageText
         IsTruncated = isTruncated;
         Issues = issues ?? [];
         UnmappedGlyphCount = tallies.Unmapped;
+        PrivateUseCount = tallies.PrivateUse;
         HiddenGlyphCount = tallies.Hidden;
         HiddenGlyphReasonCounts = tallies.HiddenReasons ?? EmptyReasonCounts;
         AnnotationTexts = annotationTexts ?? [];
@@ -54,7 +55,12 @@ public sealed class PdfPageText
     /// <param name="Unmapped">The number of letters without Unicode text that no replacement text covers.</param>
     /// <param name="Hidden">The number of hidden glyphs seen.</param>
     /// <param name="HiddenReasons">The number of hidden glyphs per single reason; null for none.</param>
-    internal readonly record struct GlyphTallies(int Unmapped, int Hidden, IReadOnlyDictionary<PdfHiddenReason, int>? HiddenReasons);
+    /// <param name="PrivateUse">The number of letters whose text is a private use character that no replacement text covers.</param>
+    internal readonly record struct GlyphTallies(
+        int Unmapped,
+        int Hidden,
+        IReadOnlyDictionary<PdfHiddenReason, int>? HiddenReasons,
+        int PrivateUse = 0);
 
     /// <summary>
     ///     Gets the display transformation of the page the text comes from, or null when it is not known.
@@ -77,7 +83,10 @@ public sealed class PdfPageText
     ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> when unknown), with each replacement-text span
     ///     written once in place of its letters when <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set. When
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> selects annotations, the text of each annotation
-    ///     that gave text follows the page's text on a line of its own (see <see cref="AnnotationTexts"/>).
+    ///     that gave text follows the page's text on a line of its own (see <see cref="AnnotationTexts"/>). With
+    ///     <see cref="PdfTextExtractionOptions.ExpandLigatures"/> or
+    ///     <see cref="PdfTextExtractionOptions.UnicodeNormalization"/> set, the whole text is then rewritten as those
+    ///     options say; the letters keep their own text.
     /// </summary>
     public string Text { get; }
 
@@ -125,6 +134,22 @@ public sealed class PdfPageText
     ///     affected fonts are named by issues of kind <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/>.
     /// </remarks>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of letters whose text is a private use character (<see cref="PdfLetter.IsPrivateUse"/>) and
+    ///     whose text no applied replacement text supplies.
+    /// </summary>
+    /// <remarks>
+    ///     Private use code points (U+E000 to U+F8FF and the supplementary planes) have no standard meaning: the
+    ///     plain text holds a character that a reader cannot interpret without the font, much as it holds
+    ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for an unmapped glyph. Symbol fonts commonly map
+    ///     bullets and icons to this range. The affected fonts are named by issues of kind
+    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/>. Like <see cref="UnmappedGlyphCount"/>, only
+    ///     recorded letters are counted, and a glyph inside a replacement-text span is not counted when
+    ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> is set. Normalization
+    ///     (<see cref="PdfTextExtractionOptions.UnicodeNormalization"/>) does not change the count.
+    /// </remarks>
+    public int PrivateUseCount { get; }
 
     /// <summary>
     ///     Gets the number of hidden glyphs the extraction saw on the page (see <see cref="PdfHiddenReason"/>), whether

@@ -361,6 +361,13 @@ metadata with a title gives the labels `i`, `Ch-7`, and `Ch-8`, the page of `Ch-
 issues, the language, the identification `PDF/A-2b`, the title, and no metadata issues. This scenario is tested by
 `DocumentSubsystem_PageLabelsAndXmp_Document_Read`.
 
+**DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations**: a hand-written two-page document whose
+outline has a chapter titled with a UTF-16 string (`Café`) with a section under it, a chapter that names a destination
+in `/Dests`, and a section whose `/Next` lists the first chapter again gives the titles `Café`, `Section`, and `End`,
+the levels `0 1 0`, the pages `0 1 1`, the name `end` of the third item's destination, and one `MetadataDefect` for the
+repeat, with the truncated flag not set. This scenario is tested by
+`DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

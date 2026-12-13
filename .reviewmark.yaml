@@ -566,6 +566,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Form.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.EmbeddedFiles.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.PageLabels.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfDocument.Outline.cs"      # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfOpenOptions.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfRevision.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentTests.cs"  # unit tests
@@ -744,14 +745,20 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-annotation.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Appearance.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotation.Review.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationReviewState.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearance.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAppearanceKind.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfLinkAnnotation.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextMarkupAnnotation.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPopupAnnotation.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextAnnotation.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfFreeTextAnnotation.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfTextJustification.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationReviewTests.cs"  # unit tests (review state)
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
 
   # PdfKitCore-Document-PdfOptionalContent Review (one per unit)
@@ -835,6 +842,24 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelRange.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelStyle.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfOutline Review (one per unit)
+  - id: PdfKitCore-Document-PdfOutline
+    title: Review that PdfKitCore Document PdfOutline Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-outline.yaml"                # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-outline.md"                     # unit design
+      - "docs/verification/pdfkit-core/document/pdf-outline.md"               # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutline.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutline.Reader.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItem.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfOutlineItemStyles.cs"     # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfOutlineTests.cs"   # unit tests
 
   # PdfKitCore-Document-PdfXmpInfo Review (one per unit)
   - id: PdfKitCore-Document-PdfXmpInfo
@@ -1703,6 +1728,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextNormalizer.cs"      # unit source (normalization)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfUnicodeNormalization.cs"  # unit source (normalization)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
@@ -1712,6 +1739,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextNormalizationTests.cs"  # unit tests (normalization)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
@@ -1733,8 +1761,16 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs"    # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIccBasedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfSeparationColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfCalibratedColorSpace.cs"  # unit source (typed color spaces)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ColorSpaceReader.cs"     # unit source (typed color spaces)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceInfoTests.cs"  # unit tests (color spaces, masks)
 
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure
@@ -1974,6 +2010,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"           # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs"  # unit tests (text normalization)
 
   # PdfKitLayout-FigureDetector Review (one per unit)
   - id: PdfKitLayout-FigureDetector
@@ -1987,9 +2024,11 @@ reviews:
       - "docs/verification/pdfkit-layout/figure-detector.md"                # unit verification
       - "src/DemaConsulting.PdfKit.Layout/FigureDetector.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Layout/FigureExclusion.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/FigureCaptions.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutFigure.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfFigureOptions.cs"              # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/FigureDetectorTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/FigureCaptionTests.cs"     # unit tests (captions)
 
   # PdfKitLayout-ReadingOrderDetector Review (one per unit)
   - id: PdfKitLayout-ReadingOrderDetector
@@ -2060,6 +2099,9 @@ reviews:
       - "docs/verification/pdfkit-layout/pdf-layout-analyzer.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnalyzer.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Layout/AnnotationLayout.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/BlockContinuation.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PageContentClassifier.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutContentKind.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Layout/LayoutIssues.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutOptions.cs"              # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutAnnotationText.cs"       # unit source
@@ -2071,6 +2113,9 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutPage.Text.cs"            # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs"  # unit tests (paragraph continuation)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutTextQualityTests.cs"  # unit tests (private use, ActualText)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutPageContentTests.cs"  # unit tests (content kind)
 
   # PdfKitSigning-Architecture Review (one per system)
   - id: PdfKitSigning-Architecture

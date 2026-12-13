@@ -63,6 +63,19 @@ public sealed record PdfLetter
     public bool HasUnicode => Text is not null;
 
     /// <summary>
+    ///     Gets a value indicating whether the glyph's <see cref="Text"/> holds a private use character (U+E000 to
+    ///     U+F8FF, or a character of the supplementary private use planes): a code point that has no standard meaning,
+    ///     so a reader without the font cannot tell what the glyph stands for (a symbol, an icon, or a glyph of a
+    ///     symbol font such as a bullet).
+    /// </summary>
+    /// <remarks>
+    ///     Such letters are counted in <see cref="PdfPageText.PrivateUseCount"/> and summarized by an issue of kind
+    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/>. A letter whose text is null is unmapped, not
+    ///     private use. Costs the length of <see cref="Text"/>.
+    /// </remarks>
+    public bool IsPrivateUse => Text is { } text && PdfTextNormalizer.ContainsPrivateUse(text);
+
+    /// <summary>
     ///     Gets the character code shown.
     /// </summary>
     public int Code { get; internal init; }

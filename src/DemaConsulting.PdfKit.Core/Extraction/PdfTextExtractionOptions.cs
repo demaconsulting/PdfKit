@@ -124,4 +124,36 @@ public sealed record PdfTextExtractionOptions
     ///     </para>
     /// </remarks>
     public PdfAnnotationAppearanceKinds AnnotationAppearances { get; init; } = PdfAnnotationAppearanceKinds.None;
+
+    /// <summary>
+    ///     Gets a value indicating whether <see cref="PdfPageText.Text"/> expands the ligature characters U+FB00 to
+    ///     U+FB06 and the Armenian ligatures U+FB13 to U+FB17 into their letters (U+FB01 becomes "fi"); false by default,
+    ///     which keeps whatever the fonts map their ligature glyphs to.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Applies to the plain text of the page, replacement texts of <c>/ActualText</c> and the text of annotation
+    ///         appearances that follows the page's text included, as <see cref="PdfTextNormalizer.ExpandLigatures"/>
+    ///         does. <see cref="PdfPageText.Letters"/> keep the text of their glyphs as the fonts map it (a ligature glyph
+    ///         is one letter whose <see cref="PdfLetter.Text"/> may have one character or several), and so do
+    ///         <see cref="PdfPageText.AnnotationTexts"/>. The text length limit (<see cref="MaxTextLength"/>) counts the
+    ///         text as extracted, before this option is applied. With <see cref="UnicodeNormalization"/> set to
+    ///         <see cref="PdfUnicodeNormalization.NFKC"/> the ligatures are expanded whatever this value, together with
+    ///         the other compatibility characters.
+    ///     </para>
+    /// </remarks>
+    public bool ExpandLigatures { get; init; }
+
+    /// <summary>
+    ///     Gets the Unicode normalization form applied to <see cref="PdfPageText.Text"/>;
+    ///     <see cref="PdfUnicodeNormalization.None"/> by default, which keeps the text exactly as extracted. Must be a
+    ///     defined value (the extractor's constructor refuses another).
+    /// </summary>
+    /// <remarks>
+    ///     The form is applied after <see cref="ExpandLigatures"/>, to the whole plain text (so a base letter and a
+    ///     combining accent that follow each other compose, whichever glyphs drew them); letters, annotation texts, and
+    ///     the length limit are not affected (see <see cref="ExpandLigatures"/>). A text that holds an unpaired
+    ///     surrogate cannot be normalized and is kept as it is.
+    /// </remarks>
+    public PdfUnicodeNormalization UnicodeNormalization { get; init; } = PdfUnicodeNormalization.None;
 }

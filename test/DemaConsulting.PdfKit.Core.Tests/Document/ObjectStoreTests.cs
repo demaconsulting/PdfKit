@@ -669,6 +669,40 @@ public class ObjectStoreTests
     }
 
     /// <summary>
+    ///     Proves that the limits of a document are given to the store as a set: the limit on one object stream's
+    ///     decoded size refuses a stream beyond it, the limit on the entries of a cross-reference section makes the
+    ///     table be rebuilt by repair, and a negative limit is refused.
+    /// </summary>
+    [Fact]
+    public void ObjectStore_Open_LimitsSet_StreamSizeAndSectionEntriesApply()
+    {
+        // Arrange: a file with one object stream of three integer objects and a cross-reference stream
+        var data = BuildIntegerObjectStreams(streams: 1, perStream: 3);
+        var streamSize = MeasureObjectStreams(data, streams: 1)[0];
+        var defaults = ObjectStore.Limits.Default;
+
+        // Act: open with the defaults, with a stream limit one byte below the stream, with a stream limit equal to
+        // it, and with an entry limit below the number of entries
+        var normal = ObjectStore.Open(data, null, defaults);
+        var tooSmall = ObjectStore.Open(data, null, defaults with { StreamBytes = streamSize - 1 });
+        var exact = ObjectStore.Open(data, null, defaults with { StreamBytes = streamSize });
+        var repaired = ObjectStore.Open(data, null, defaults with { SectionEntries = 2 });
+
+        // Assert: the defaults are the documented limits and the stream limit decides which objects load
+        Assert.Equal((536_870_912L, 4_294_967_296L, 16_777_216L, 536_870_912L, 8_388_608), (defaults.CacheBytes, defaults.TotalDecodeBytes, defaults.ParsedValueLimit, defaults.StreamBytes, defaults.SectionEntries));
+        Assert.Equal(30, Integer(normal.GetObject(new PdfObjectId(3, 0))));
+        Assert.Throws<PdfFormatException>(() => tooSmall.GetObject(new PdfObjectId(3, 0)));
+        Assert.Equal(30, Integer(exact.GetObject(new PdfObjectId(3, 0))));
+
+        // Assert: too many entries are repaired, which still finds the compressed objects
+        Assert.False(normal.IsRepaired);
+        Assert.True(repaired.IsRepaired);
+        Assert.Equal(30, Integer(repaired.GetObject(new PdfObjectId(3, 0))));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectStore.Open(data, null, defaults with { StreamBytes = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ObjectStore.Open(data, null, defaults with { SectionEntries = -1 }));
+    }
+
+    /// <summary>
     ///     Proves that the cache keeps the most recently used object stream, evicting the least recently used one
     ///     and returning its header entries to the value budget, so the objects of one stream read in sequence
     ///     decode it once.

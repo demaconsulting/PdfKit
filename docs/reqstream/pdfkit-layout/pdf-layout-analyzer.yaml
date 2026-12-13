@@ -84,6 +84,68 @@ sections:
               - PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText
               - PdfLayoutAnalyzer_Analyze_PathSelection_PerPageVerdict
 
+          - id: PdfKitLayout-PdfLayoutAnalyzer-Continuation
+            title: >-
+              The PdfLayoutAnalyzer unit shall link the blocks of a paragraph that a column break or a page break cuts:
+              from the earlier block to the later one and back, with the page index of each block, for a structure
+              element with content on two consecutive analyzed pages (authoritative, whatever the text), and otherwise
+              for the last body block of a column or page and the next body block in reading order when the first does
+              not end in terminal punctuation (or ends in a hyphen) and the second starts with a lowercase letter and
+              both are body-sized and alike in size and style, linking pages by their indexes and never two different
+              structure elements, and leave a page analyzed alone without links to other pages.
+            justification: |
+              A paragraph split by a page or column break would otherwise be read as two paragraphs and a sentence cut
+              in half; a conservative, documented rule keeps a wrongly joined paragraph rare.
+            tests:
+              - BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked
+              - BlockContinuation_Link_PageIndexes_NeighborsOnly
+              - BlockContinuation_Link_HyphenAndTerminalPunctuation_EndingDecides
+              - BlockContinuation_Link_CapitalStartOrDifferentStyle_NotLinked
+              - BlockContinuation_Link_ColumnBreak_PartsLinkedByColumns
+              - BlockContinuation_Link_TaggedParagraph_StructureDecides
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-ContentKind
+            title: >-
+              The PdfLayoutAnalyzer unit shall tell for each page, on both paths and for letters a caller extracted,
+              whether its content is text, the invisible text layer of a scan (at least half of the letters seen are
+              invisible, by the rule the hidden text issue uses), a page-sized image without text (the largest
+              drawn, visible image covers at least half of the page), or nothing, report whether the page is probably
+              scanned, and keep the hidden text issue.
+            justification: |
+              Consumers must act on scanned pages (recognize their text, or trust their text layer less) and need a
+              property for that, not a message to parse; the verdict and the message must come from one rule.
+            tests:
+              - PdfLayoutPage_ContentKind_TextAndEmptyPages_TextOrEmpty
+              - PdfLayoutPage_ContentKind_PageSizedImageWithoutText_ImageOnly
+              - PdfLayoutPage_ContentKind_MostlyInvisibleLetters_OcrLayerLikeTheIssue
+              - PdfLayoutPage_ContentKind_ExcludedAndDroppedInvisibleText_ConsistentKinds
+              - PageContentClassifier_IsOcrTextLayer_HalfOfLettersSeen_Boundary
+              - PageContentClassifier_Coverage_LargestClippedDrawnVisibleImage
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-PrivateUse
+            title: >-
+              The PdfLayoutAnalyzer unit shall report for each page and for the document the number of letters whose
+              text is a private use character and that no applied replacement text supplies, with one information issue
+              per font that names the font, on the extraction path, the structure path, and for letters a caller
+              extracted, leaving the text of the layout unchanged.
+            justification: |
+              Pages whose symbol-font characters cannot be read without the font must be recognizable.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_PrivateUseLetters_CountAndIssue
+              - PdfLayoutAnalyzer_AnalyzeLetters_PrivateUseLetters_CountAndIssue
+
+          - id: PdfKitLayout-PdfLayoutAnalyzer-ActualText
+            title: >-
+              The PdfLayoutAnalyzer unit shall write the replacement text of a marked-content span once into the words
+              of the layout, and so into its lines, blocks, and page and document text, only when both the word options
+              and the text extraction options apply replacement text (both do by default), and otherwise keep the text
+              of the span's letters.
+            justification: |
+              A caller who turns replacement text off for the extraction expects the layout's text to follow; the
+              switches must be documented and consistent.
+            tests:
+              - PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff
+
           - id: PdfKitLayout-PdfLayoutAnalyzer-CallerLetters
             title: >-
               The PdfLayoutAnalyzer unit shall analyze letters and optional images a caller extracted from a page by

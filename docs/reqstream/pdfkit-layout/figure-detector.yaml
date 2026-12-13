@@ -89,6 +89,28 @@ sections:
               - FigureDetector_Classify_CustomOptions_LimitsFollowOptions
               - FigureDetector_Detect_InvalidArguments_Throws
 
+          - id: PdfKitLayout-FigureDetector-Captions
+            title: >-
+              The FigureDetector unit shall tie each figure to its caption blocks: the blocks of the /Caption children
+              of a tagged figure's structure element (their text a block of its own, not part of the figure's text), and
+              for a figure without one the upright body block directly below it, or above it, that starts with a figure
+              label and a number or, below only, is a short bold or italic block smaller than the body text, each block
+              serving one figure, with the caption blocks staying among the page's blocks and the source of the caption
+              reported.
+            justification: |
+              A consumer labels each image with the most direct text the document offers, and a caption is usually the
+              best source after the alternate description; the caption is a block of the reading order that must not
+              be lost.
+            tests:
+              - FigureCaptions_Assign_LabeledBlockBelow_CaptionOfFigure
+              - FigureCaptions_Assign_LabeledBlockAbove_CaptionOfFigure
+              - FigureCaptions_Assign_SmallItalicBlock_CaptionOnlyBelow
+              - FigureCaptions_Assign_NoCandidate_NoCaption
+              - FigureCaptions_Assign_BlockBetweenTwoFigures_CaptionOfTheCloser
+              - FigureCaptions_Assign_TaggedCaptionChild_CaptionBlockAfterFigure
+              - FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure
+              - FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions
+
           - id: PdfKitLayout-FigureDetector-Cancellation
             title: >-
               The FigureDetector unit shall poll a cancellation token before it starts and before each image it

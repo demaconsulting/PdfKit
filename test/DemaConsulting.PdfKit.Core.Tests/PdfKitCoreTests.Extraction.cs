@@ -926,6 +926,33 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a page whose fonts map glyphs to a ligature, a private use character, and a decomposed letter is
+    ///     extracted as the fonts map it by default, is normalized on request, and reports the private use glyphs.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied()
+    {
+        // Arrange: a page that shows the ligature fi, a symbol font bullet, and an e with a combining accent
+        using var document = ExtractionTestFile.OpenLigatureFont("BT /F 10 Tf (ABC) Tj ET");
+        var page = document.Pages[0];
+        var token = TestContext.Current.CancellationToken;
+
+        // Act: extract with the defaults, and with the ligatures expanded and normalization form KC
+        var text = PdfTextExtractor.Extract(page, null, token);
+        var clean = PdfTextExtractor.Extract(
+            page, new PdfTextExtractionOptions { ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFKC }, token);
+
+        // Assert: the default is what the font maps; the private use glyph is counted and reported
+        Assert.Equal("\uFB01\uF0B7e\u0301", text.Text);
+        Assert.Equal(1, text.PrivateUseCount);
+        Assert.Single(text.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters);
+
+        // Assert: the normalized text has the letters; the count does not change
+        Assert.Equal("fi\uF0B7\u00E9", clean.Text);
+        Assert.Equal(1, clean.PrivateUseCount);
+    }
+
+    /// <summary>
     ///     Proves that a caller can cancel extraction of a page and reading of the structure: a token that is already
     ///     cancelled stops each entry point with <see cref="OperationCanceledException"/>, while the same calls with a
     ///     live token succeed.

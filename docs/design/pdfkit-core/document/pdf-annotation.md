@@ -5,10 +5,12 @@
 #### Purpose
 
 The `PdfAnnotation` unit reads the annotations of a page (ISO 32000-2 §12.5) into typed, read-only snapshots: links,
-text markup (highlight, underline, squiggly, strikeout), popups, and every other type generically. It gives each
+text markup (highlight, underline, squiggly, strikeout), popups, text notes (sticky notes and review state changes),
+free text, and every other type generically. It gives each
 annotation's rectangle in page space and in the page's display space, its common and markup entries, the
 quadrilaterals of links and text markup in a known orientation, and the popup and reply relationships among the
-annotations of the page, and it reports the entries it cannot read instead of failing. It exists so that conversion,
+annotations of the page, resolves the review state of an annotation from the state-change replies that refer to it,
+and it reports the entries it cannot read instead of failing. It exists so that conversion,
 indexing, and review tools can place notes, highlights, and links next to the extracted text without interpreting
 annotation dictionaries themselves. New in PdfKit. It also selects the appearance stream an annotation shows and maps it
 into the annotation's rectangle (ISO 32000-2 §12.5.5), so that the text of widgets, free text, and stamps — which is in
@@ -16,8 +18,10 @@ their appearance streams, not in the page content — can be rendered or extract
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAnnotation.cs` (the base class, the internal page
 reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the appearance selection and mapping),
+`PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
-`PdfPopupAnnotation.cs`, `PdfAnnotationFlag.cs`, and `PdfAnnotationIssue.cs`.
+`PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
+`PdfAnnotationFlag.cs`, and `PdfAnnotationIssue.cs`.
 
 #### Data Model
 
@@ -25,12 +29,24 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
   (`PdfObjectId?`, when the `/Annots` entry is a reference), `Index` (position in `/Annots`), `Rectangle`
   (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`), `ModifiedText`
   (`/M` as written) and `Modified` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags` (`PdfAnnotationFlag`),
-  `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`), `ReplyType` (`/RT`), and the
-  linked `Popup` (`PdfPopupAnnotation?`) and `InReplyTo` (`PdfAnnotation?`), set once when the page is read. All values
+  `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`), `ReplyType` (`/RT`),
+  `CreationDateText` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), and
+  the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
+  (`IReadOnlyList<PdfAnnotation>`, the inverse of `InReplyTo`, in `/Annots` order), set once when the page is read, and
+  `GetReviewState()`. All values
   are read when the instance is created; only `Dictionary` is live (the document's own mutable object).
 - **PdfLinkAnnotation**: `Action` (`PdfAction?`), `Destination` (`PdfDestination?`), `QuadPoints`.
 - **PdfTextMarkupAnnotation**: `QuadPoints` (`IReadOnlyList<PdfQuadrilateral>`).
 - **PdfPopupAnnotation**: `ParentId`, `Parent` (linked), `IsOpen` (`/Open`).
+- **PdfTextAnnotation**: `IsOpen` (`/Open`, false by default), `Icon` (`/Name`, `Note` by default), `State` (`/State`),
+  and `StateModel` (`/StateModel`; with a state and no model, `Marked` for `Marked` and `Unmarked` and otherwise
+  `Review`, as ISO 32000-2 §12.5.6.4 implies).
+- **PdfFreeTextAnnotation**: `DefaultAppearance` (`/DA`), `RichText` (`/RC` as a string, or a stream decoded to at most
+  4 MiB as UTF-8 or as UTF-16 with a byte order mark), `Intent` (`/IT`), and `Justification` (`PdfTextJustification`
+  from `/Q`: `Left` by default and for an out-of-range value, `Center`, `Right`).
+- **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`,
+  `ReviewDate`, `Marked` (`bool?`), `MarkedAuthor`, `MarkedDate`, `Author` and `Date` (of the most recent change of
+  either model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
 - **PdfAnnotationFlag** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
@@ -57,11 +73,24 @@ increase in list order; `Popup`, `InReplyTo`, and `Parent` are never the annotat
    `PdfRectangle.TryRead`; map it with the page's `DisplayTransform` through `PdfQuadrilateral.TryCreate` and
    `PdfDisplayRectangle.TryCreate`. A failed step, or a `PdfException` while loading, skips the entry with an issue
    that names the reason.
-3. Choose the class by `/Subtype`: `Link`, `Popup`, the four text markup subtypes, or the base class for every other
+3. Choose the class by `/Subtype`: `Link`, `Popup`, `Text`, `FreeText`, the four text markup subtypes, or the base class
+   for every other
    (or a missing) subtype; the constructors read their entries through `AnnotationSource`, where every entry that is
    missing, of the wrong type, or cannot be loaded reads as absent.
 4. Link relationships: map the annotations with identifiers by identifier (first wins), then set `Popup` (only when the
-   target is a popup), `InReplyTo`, and each popup's `Parent`, never to the annotation itself.
+   target is a popup), `InReplyTo`, and each popup's `Parent`, never to the annotation itself. Then group the
+   annotations that have an `InReplyTo` by it, once for the page (linear in the number of annotations), and set each
+   target's `Replies` in `/Annots` order.
+
+**GetReviewState()** (public, `PdfAnnotation.Review.cs`): scans `Replies` once. A reply that is a `PdfTextAnnotation`
+with a `State` is a candidate of its `StateModel`: `Review` or `Marked`; other models are ignored. Candidates are
+visited in `/Annots` order and the candidate replaces the current latest of its model unless both have a date and the
+candidate's is earlier; the date of a change is its `/M`, else its `/CreationDate`. So the later date wins, and a
+missing or equal date falls back to the later position. The result keeps the state as written (`Accepted`,
+`Rejected`, `Cancelled`, `Completed`, `None`, or any other text); `Marked` is true for `Marked`, false for `Unmarked`,
+and null for another text. `Author` and `Date` are those of the later of the two changes (the review change when only
+one has a date, or on a tie). An annotation without such replies gets the shared empty state (`HasState` false). The
+cost is the number of replies, so resolving every annotation of a page is linear.
 
 **ReadQuadPoints(source)** (private protected, used by links and text markup): reads groups of eight numbers, skipping
 a group with a non-number and a trailing partial group. Each group's four points are oriented: the first two give the
@@ -138,7 +167,7 @@ geometry that overflows is a problem); it throws `ArgumentOutOfRangeException` f
   joined text.
 - **TextPositioner** — the overflow-refusing matrix construction and product.
 - **NameTreeReader** — the shared tolerant resolution.
-- **PdfDate** — the modification date.
+- **PdfDate** — the modification and creation dates.
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfNumber`, `PdfInteger`,
   `PdfBoolean`, `PdfReference`, `PdfStream`, `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — the damage it
   tolerates.

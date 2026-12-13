@@ -2,7 +2,9 @@
 
 ### Verification Approach
 
-`BlockSegmenter` is verified with unit tests in `BlockSegmenterTests.cs`. Blocks are tested on lines grouped by the
+`BlockSegmenter` is verified with unit tests in `BlockSegmenterTests.cs` (and, for the ligature and normalization
+options of the block text, `BlockTextNormalizationTests.cs`, whose pages use a font with a ToUnicode map that gives some
+codes the text of ligatures and of a letter with a combining accent). Blocks are tested on lines grouped by the
 LineGrouper and WordGrouper units from letters of synthetic pages built with the PdfKitCore content builder, saved,
 reopened, extracted with the PdfKitCore text extractor, and projected by the LayoutGeometry unit, all documented
 dependencies. Soft hyphens, hostile input, the content-order key, and item numbering also use glyphs stated with the
@@ -20,7 +22,8 @@ N/A - standard test environment; the synthetic pages are built in memory.
 - Paragraph lines (also tightly leaded) form one block; paragraph gaps, indented starts, headings of another size,
   column boundaries, full-width lines above and below columns, and other directions separate blocks.
 - Block properties, columns (with spanning blocks in none), the column limit, block text with line breaks, joined
-  text, soft-hyphen removal, and de-hyphenation behave as specified.
+  text, soft-hyphen removal, and de-hyphenation behave as specified; ligature expansion and normalization apply to the
+  joined text on request only.
 - Content keys order images before the text drawn after them, and numbering sets reading and content indexes.
 - Every line lands in exactly one block, also on hostile input; shuffled input gives the same blocks; invalid options
   are rejected naming the option.
@@ -108,6 +111,17 @@ space after the free-standing dash, and the lines as drawn while line breaks are
 **PdfLayoutBlock_GetText_SoftHyphen_RemovedWhenJoined**: a line ending in a soft hyphen followed by "ation done" joins
 to "hyphenation done" and keeps the soft hyphen with line breaks. This scenario is tested by
 `PdfLayoutBlock_GetText_SoftHyphen_RemovedWhenJoined`.
+
+**PdfLayoutBlock_GetText_LigatureOptions_ExpandedOnRequestOnly**: a block of the lines "o", the ligature ff, "ice" and
+the ligature fi, "xed" has by default (and in `Text`) the ligatures; `ExpandLigatures` and form KC give "office" and
+"fixed" on two lines, form C keeps the ligatures; joined into one paragraph the expansion gives "office fixed"; the page
+and the document texts follow the options. This scenario is tested by
+`PdfLayoutBlock_GetText_LigatureOptions_ExpandedOnRequestOnly`.
+
+**PdfLayoutBlock_GetText_NormalizationForm_ComposesAndRefusesUndefined**: a block with a letter e and a combining accent
+keeps the two code points by default, gives the composed letter with form C and form KC, and an undefined form throws
+`ArgumentOutOfRangeException`. This scenario is tested by
+`PdfLayoutBlock_GetText_NormalizationForm_ComposesAndRefusesUndefined`.
 
 **LayoutContentKey_CompareTo_ImageBeforeTextAtSameSlot**: two image keys before letter 5 sort by rank before the text
 starting at letter 5, which sorts before the text at letter 6, with consistent comparison operators. This scenario is

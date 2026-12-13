@@ -147,6 +147,19 @@ sections:
             tests:
               - ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported
 
+          - id: PdfKitCore-Extraction-ImageModel
+            title: >-
+              The Extraction subsystem shall give each image its color space as a typed model (family, components, and
+              the parameters of indexed, ICC based, separation, DeviceN, and CIE based spaces) and its soft mask,
+              stencil mask, matte, and color-key ranges as typed values, without decoding pixels or converting colors.
+            justification: |
+              An image decoder needs the parameters PDF object semantics define, and every consumer re-reading the raw
+              color space arrays and mask streams would duplicate that knowledge and drift apart.
+            children:
+              - PdfKitCore-PdfImageExtractor-ColorSpaceModel
+              - PdfKitCore-PdfImageExtractor-MaskModel
+            tests:
+              - ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed
           - id: PdfKitCore-Extraction-Limits
             title: >-
               The Extraction subsystem shall bound the text it keeps for a page by a configurable text length limit
@@ -218,6 +231,22 @@ sections:
               - PdfKitCore-PdfDocumentFont-UnmappedReason
             tests:
               - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported
+
+          - id: PdfKitCore-Extraction-TextQuality
+            title: >-
+              The Extraction subsystem shall, on request, expand the ligature characters of a page's plain text into
+              letters and apply Unicode normalization form C or KC to it, keeping the letters and the default text as
+              the fonts map them, and shall mark each letter whose text is a private use character, count them per
+              page, and report for each affected font one information issue with the number of its glyphs.
+            justification: |
+              Ligature glyphs, presentation forms, and private use characters are typesetting artifacts that are
+              meaningless or harmful to search, indexing, and language models; callers need to clean the text and to
+              find the pages and fonts that cannot be read without the font.
+            children:
+              - PdfKitCore-PdfTextExtractor-PrivateUse
+              - PdfKitCore-PdfTextExtractor-Normalization
+            tests:
+              - ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported
 
           - id: PdfKitCore-Extraction-Cancellation
             title: >-

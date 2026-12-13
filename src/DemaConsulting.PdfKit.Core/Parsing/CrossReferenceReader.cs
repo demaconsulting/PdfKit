@@ -106,12 +106,16 @@ internal static class CrossReferenceReader
     ///     Reads the cross-reference data of a file.
     /// </summary>
     /// <param name="data">The complete file data.</param>
+    /// <param name="maxEntriesPerSection">
+    ///     The largest number of entries one section may define; the default is <see cref="MaxEntriesPerSection"/>.
+    /// </param>
     /// <returns>The merged entries, the newest trailer, and the sections oldest first.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when <c>startxref</c> is missing, an offset is outside the file, or a section, its trailer, or a
-    ///     cross-reference stream is malformed. The caller should then repair the table by scanning.
+    ///     cross-reference stream is malformed or defines more than <paramref name="maxEntriesPerSection"/> entries.
+    ///     The caller should then repair the table by scanning.
     /// </exception>
-    public static CrossReferenceTable Read(ReadOnlyMemory<byte> data)
+    public static CrossReferenceTable Read(ReadOnlyMemory<byte> data, int maxEntriesPerSection = MaxEntriesPerSection)
     {
         // Locate the newest section, correcting all offsets by the header position when junk precedes it
         var startXref = FindStartXref(data);
@@ -129,7 +133,7 @@ internal static class CrossReferenceReader
         long? offset = startXref + offsetBase;
         while (offset is { } current && visited.Add(current))
         {
-            var section = ReadSection(data, current, offsetBase);
+            var section = ReadSection(data, current, offsetBase, maxEntriesPerSection);
             newestFirst.Add(section);
 
             // An entry from a newer section always wins over the same object number in an older one
@@ -179,9 +183,10 @@ internal static class CrossReferenceReader
     /// <param name="data">The file data.</param>
     /// <param name="offset">The physical offset of the section.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
+    /// <param name="maxEntries">The largest number of entries the section may define.</param>
     /// <returns>The section.</returns>
     /// <exception cref="PdfFormatException">Thrown when the offset is outside the file or the section is malformed.</exception>
-    private static CrossReferenceSection ReadSection(ReadOnlyMemory<byte> data, long offset, long offsetBase)
+    private static CrossReferenceSection ReadSection(ReadOnlyMemory<byte> data, long offset, long offsetBase, int maxEntries)
     {
         if (offset < 0 || offset >= data.Length)
         {
@@ -190,8 +195,8 @@ internal static class CrossReferenceReader
 
         var lexer = new Lexer(data, (int)offset);
         return lexer.PeekToken().IsKeyword("xref")
-            ? ReadClassicSection(data, lexer, offset, offsetBase)
-            : ReadStreamSection(data, offset, offsetBase);
+            ? ReadClassicSection(data, lexer, offset, offsetBase, maxEntries)
+            : ReadStreamSection(data, offset, offsetBase, maxEntries);
     }
 
     /// <summary>
@@ -201,18 +206,20 @@ internal static class CrossReferenceReader
     /// <param name="lexer">A lexer positioned at the <c>xref</c> keyword.</param>
     /// <param name="offset">The physical offset of the section.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
+    /// <param name="maxEntries">The largest number of entries the section may define.</param>
     /// <returns>The section.</returns>
     /// <exception cref="PdfFormatException">Thrown when the table, trailer, or hybrid stream is malformed.</exception>
     private static CrossReferenceSection ReadClassicSection(
         ReadOnlyMemory<byte> data,
         Lexer lexer,
         long offset,
-        long offsetBase)
+        long offsetBase,
+        int maxEntries)
     {
         // Read the subsections up to the trailer keyword, then the trailer dictionary
         lexer.NextToken();
         var entries = new Dictionary<int, CrossReferenceEntry>();
-        ReadClassicSubsections(lexer, offsetBase, entries);
+        ReadClassicSubsections(lexer, offsetBase, entries, maxEntries);
         if (new ObjectParser(lexer).ParseObject() is not PdfDictionary trailer)
         {
             throw new PdfFormatException("The trailer is not a dictionary.", offset);
@@ -229,7 +236,7 @@ internal static class CrossReferenceReader
                 throw new PdfFormatException($"The /XRefStm offset {hybrid} is outside the file.");
             }
 
-            var hybridSection = ReadStreamSection(data, hybrid, offsetBase);
+            var hybridSection = ReadStreamSection(data, hybrid, offsetBase, maxEntries);
             foreach (var (number, entry) in hybridSection.Entries)
             {
                 if (!entries.TryGetValue(number, out var existing) || existing.Type == CrossReferenceEntryType.Free)
@@ -255,13 +262,16 @@ internal static class CrossReferenceReader
     /// <param name="lexer">A lexer positioned after the <c>xref</c> keyword.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
     /// <param name="entries">The entries to add to; the first entry for an object number wins.</param>
+    /// <param name="maxEntries">The largest number of entries the section may define.</param>
     /// <exception cref="PdfFormatException">Thrown when a subsection header or entry is malformed.</exception>
     private static void ReadClassicSubsections(
         Lexer lexer,
         long offsetBase,
-        Dictionary<int, CrossReferenceEntry> entries)
+        Dictionary<int, CrossReferenceEntry> entries,
+        int maxEntries)
     {
         var isFirst = true;
+        long rows = 0;
         while (true)
         {
             // Each subsection starts with its first object number and entry count
@@ -278,7 +288,8 @@ internal static class CrossReferenceReader
                 throw new PdfFormatException("Malformed cross-reference subsection header.", start.Offset);
             }
 
-            ReadClassicEntries(lexer, start.IntegerValue, count.IntegerValue, isFirst, offsetBase, entries);
+            // Count the rows read, not the unique object numbers, so duplicate rows cannot evade the limit
+            rows += ReadClassicEntries(lexer, start.IntegerValue, count.IntegerValue, isFirst, offsetBase, entries, maxEntries - rows);
             isFirst = false;
         }
     }
@@ -292,23 +303,27 @@ internal static class CrossReferenceReader
     /// <param name="isFirstSubsection">Whether this is the first subsection of the table.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
     /// <param name="entries">The entries to add to.</param>
+    /// <param name="remainingRows">The number of rows the section may still define.</param>
+    /// <returns>The number of rows read.</returns>
     /// <exception cref="PdfFormatException">Thrown when an entry is malformed or the section is too large.</exception>
-    private static void ReadClassicEntries(
+    private static long ReadClassicEntries(
         Lexer lexer,
         long start,
         long count,
         bool isFirstSubsection,
         long offsetBase,
-        Dictionary<int, CrossReferenceEntry> entries)
+        Dictionary<int, CrossReferenceEntry> entries,
+        long remainingRows)
     {
-        for (long i = 0; i < count; i++)
+        long i = 0;
+        for (; i < count; i++)
         {
             // Tolerate a subsection that ends early: stop at the trailer keyword and leave it to the caller
             var offsetToken = lexer.NextToken();
             if (offsetToken.IsKeyword("trailer"))
             {
                 lexer.Position = offsetToken.Offset;
-                return;
+                return i;
             }
 
             // Each entry is a ten-digit offset, a five-digit generation, and n or f
@@ -324,7 +339,7 @@ internal static class CrossReferenceReader
             }
 
             var number = start + i;
-            if (number > int.MaxValue || entries.Count >= MaxEntriesPerSection)
+            if (number > int.MaxValue || i >= remainingRows)
             {
                 throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset);
             }
@@ -336,6 +351,8 @@ internal static class CrossReferenceReader
                 : CrossReferenceEntry.Free(generation);
             entries.TryAdd((int)number, entry);
         }
+
+        return i;
     }
 
     /// <summary>
@@ -372,12 +389,13 @@ internal static class CrossReferenceReader
     /// <param name="data">The file data.</param>
     /// <param name="offset">The physical offset of the stream's object header.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
+    /// <param name="maxEntries">The largest number of entries the section may define.</param>
     /// <returns>The section.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when the offset does not hold a stream object, the stream has another <c>/Type</c>, or its
     ///     entries cannot be decoded.
     /// </exception>
-    private static CrossReferenceSection ReadStreamSection(ReadOnlyMemory<byte> data, long offset, long offsetBase)
+    private static CrossReferenceSection ReadStreamSection(ReadOnlyMemory<byte> data, long offset, long offsetBase, int maxEntries)
     {
         // Parse the stream object without a resolver: an indirect /Length is replaced by the endstream search
         var parsed = new ObjectParser(new Lexer(data, (int)offset)).ParseIndirectObject();
@@ -399,7 +417,7 @@ internal static class CrossReferenceReader
             GetOffset(dictionary, PdfName.Prev, offsetBase),
             FindRevisionEnd(data, parsed.EndOffset, offset - offsetBase),
             dictionary,
-            DecodeStreamEntries(stream, offset, offsetBase));
+            DecodeStreamEntries(stream, offset, offsetBase, maxEntries));
     }
 
     /// <summary>
@@ -408,6 +426,7 @@ internal static class CrossReferenceReader
     /// <param name="stream">The cross-reference stream.</param>
     /// <param name="offset">The offset of the stream, for error reports.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
+    /// <param name="maxEntries">The largest number of entries the section may declare.</param>
     /// <returns>The entries keyed by object number.</returns>
     /// <exception cref="PdfFormatException">
     ///     Thrown when <c>/W</c>, <c>/Index</c>, or <c>/Size</c> is invalid, the data cannot be decoded or is
@@ -416,7 +435,8 @@ internal static class CrossReferenceReader
     private static Dictionary<int, CrossReferenceEntry> DecodeStreamEntries(
         PdfStream stream,
         long offset,
-        long offsetBase)
+        long offsetBase,
+        int maxEntries)
     {
         // Read the field widths and the subsection ranges, and check the declared size against the data
         var dictionary = stream.Dictionary;
@@ -431,7 +451,7 @@ internal static class CrossReferenceReader
         var data = decoded.Data.Span;
         var entryWidth = widths[0] + widths[1] + widths[2];
         var total = ranges.Sum(range => range.Count);
-        if (total > MaxEntriesPerSection)
+        if (total > maxEntries)
         {
             throw new PdfFormatException("The cross-reference stream declares too many entries.", offset);
         }

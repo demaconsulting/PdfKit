@@ -127,6 +127,13 @@ one `UnmappedGlyphs` summary per font with a count and the reason from `PdfDocum
 text has `Text` null (`HasUnicode` false) and counts in `UnmappedGlyphCount`, unless an applied `/ActualText` supplies
 the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
 
+**Text quality.** A glyph whose text is a private use character (`PdfLetter.IsPrivateUse`) is as little readable as an
+unmapped glyph, so it is counted in `PdfPageText.PrivateUseCount` under the same rule (an applied `/ActualText` covers
+it) and summarized per font by an information issue of kind `PrivateUseCharacters`. Cleaning the text is opt in:
+`PdfTextExtractionOptions.ExpandLigatures` and `UnicodeNormalization` (`None`, `NFC`, `NFKC`) rewrite `PdfPageText.Text`
+with the public `PdfTextNormalizer` and leave the letters, the annotation texts, the text limit, and the default
+output unchanged.
+
 **Hidden content.** Text a reader does not see is still returned by every text extractor, which makes it an injection
 vector for programs that read the text (a language model, for example) as well as the normal home of the text layer of
 a scanned page. Each glyph and each drawn image is classified with the same rules (`ExtractionVisibility.Classify`) into

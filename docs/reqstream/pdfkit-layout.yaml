@@ -144,6 +144,45 @@ sections:
           - PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_SeparatesColumnBands
           - PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures
 
+      - id: PdfKitLayout-FigureCaptions
+        title: >-
+          The library shall report for each figure the caption blocks the document gives it: the caption children of a
+          tagged figure, and for other figures the labeled or caption-styled block directly below or above it, with
+          the caption blocks staying among the items of the page and the source of the caption stated.
+        tags: [system]
+        justification: |
+          A consumer labels an image with the most direct text the document offers, and a caption is usually the best
+          source after the alternate description; the caption text must stay in the reading order.
+        children:
+          - PdfKitLayout-FigureDetector-Captions
+        tests:
+          - PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept
+
+      - id: PdfKitLayout-BlockContinuation
+        title: >-
+          The library shall link the blocks of a paragraph that a column break or a page break cuts, in both
+          directions with the partner's page, by the tagged structure element where there is one and otherwise by a
+          documented conservative rule on the end and start of the text and the style of the blocks.
+        tags: [system]
+        justification: |
+          A sentence cut in half by a page break is two paragraphs to a consumer unless the parts are linked.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-Continuation
+        tests:
+          - PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked
+
+      - id: PdfKitLayout-ScannedPages
+        title: >-
+          The library shall tell for each page of a layout whether it is text, the invisible text layer of a scan, an
+          image without text, or empty, and whether it is probably scanned, next to the issue that says so.
+        tags: [system]
+        justification: |
+          A consumer that needs reliable text must find the scanned pages without parsing an issue message.
+        children:
+          - PdfKitLayout-PdfLayoutAnalyzer-ContentKind
+        tests:
+          - PdfKitLayout_Analyze_ScannedAndTextPages_ContentKindAndIssue
+
       - id: PdfKitLayout-BlockText
         title: >-
           The library shall give a block's text with line breaks or joined into one paragraph, removing soft hyphens
@@ -158,6 +197,25 @@ sections:
           - PdfKitLayout-BlockSegmenter-Dehyphenate
         tests:
           - PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated
+
+      - id: PdfKitLayout-TextQuality
+        title: >-
+          The library shall let a caller clean the text of a layout of typesetting artifacts on request (expanding
+          ligature characters into letters and applying Unicode normalization form C or KC to the text of blocks, pages,
+          and the document), count the letters of each page and of the document whose text is a private use character
+          with one issue per affected font, and apply the replacement text of marked content to the words, lines, and
+          blocks only when both the text extraction options and the word options allow it, keeping the default text
+          unchanged.
+        tags: [system]
+        justification: |
+          Text for search, indexing, and language models must not hold ligature glyphs or symbol-font characters
+          unnoticed, and a caller must know whether replacement text reaches the text of the layout.
+        children:
+          - PdfKitLayout-BlockSegmenter-TextNormalization
+          - PdfKitLayout-PdfLayoutAnalyzer-PrivateUse
+          - PdfKitLayout-PdfLayoutAnalyzer-ActualText
+        tests:
+          - PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported
 
       - id: PdfKitLayout-HeadersFooters
         title: >-

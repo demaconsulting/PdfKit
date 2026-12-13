@@ -273,7 +273,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     public override void PaintImage(in PdfImageEvent e)
     {
         var resources = _resources.Count > 0 ? _resources.Peek() : _page.Resources;
-        _images.Add(CreateImage(e.Dictionary, e.Stream, e.EncodedData, resources, e.ResourceName, e.ObjectId, e));
+        _images.Add(CreateImage(new ImageOrigin(e.Dictionary, e.Stream, e.EncodedData, resources, e.ResourceName, e.ObjectId), e));
 
         // Remember the XObject, so it is not listed again as undrawn
         if (e.Stream is { } stream)
@@ -316,53 +316,55 @@ public sealed class PdfImageExtractor : PdfContentDevice
     private static bool IsDeviceSpace(PdfName name) => name.Value is "DeviceGray" or "DeviceRGB" or "DeviceCMYK" or "Pattern";
 
     /// <summary>
-    ///     Creates the description of an image.
+    ///     Creates the page image for an image dictionary.
     /// </summary>
-    /// <param name="dictionary">The image dictionary (expanded for inline images).</param>
-    /// <param name="stream">The image XObject, or null for an inline image.</param>
-    /// <param name="data">The encoded data.</param>
-    /// <param name="resources">The resources of the content stream the image came from, or null.</param>
-    /// <param name="name">The resource name, or null.</param>
-    /// <param name="objectId">The object identifier, or null.</param>
+    /// <param name="origin">Where the image comes from.</param>
     /// <param name="drawn">The paint event, or null for an undrawn image.</param>
     /// <returns>The image.</returns>
-    private PdfPageImage CreateImage(
-        PdfDictionary dictionary,
-        PdfStream? stream,
-        ReadOnlyMemory<byte> data,
-        PdfDictionary? resources,
-        PdfName? name,
-        PdfObjectId? objectId,
-        PdfImageEvent? drawn)
+    private PdfPageImage CreateImage(ImageOrigin origin, PdfImageEvent? drawn)
     {
         // Read the image parameters once per image dictionary (and, for an inline image, the resources that define
         // its color space names), so an image drawn many times shares one description
-        var key = new DescriptionKey(dictionary, stream is null ? resources : null);
+        var key = new DescriptionKey(origin.Dictionary, origin.Stream is null ? origin.Resources : null);
         if (!_descriptions.TryGetValue(key, out var description))
         {
-            description = Describe(dictionary, key.Resources, name, objectId);
+            description = Describe(origin, key.Resources, origin.Name is null ? "the inline image" : $"image {origin.Name}", readMasks: true);
             _descriptions.Add(key, description);
         }
 
-        var quad = drawn?.Quad;
-        PdfDisplayRectangle? displayBounds = quad is { } outline && PdfDisplayRectangle.TryCreate(_display, outline, out var bounds) ? bounds : null;
-
-        // Why a reader cannot see the image: only a drawn image can be hidden
-        var hidden = PdfHiddenReason.None;
+        // Where the image is drawn and why a reader cannot see it: only a drawn image has either
+        DrawnPart? part = null;
         if (drawn is { } paint)
         {
-            hidden = ExtractionVisibility.Classify(
-                paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(paint.Quad));
+            var quad = paint.Quad;
+            PdfDisplayRectangle? displayBounds = PdfDisplayRectangle.TryCreate(_display, quad, out var bounds) ? bounds : null;
+            part = new DrawnPart(
+                paint,
+                quad.GetBounds(),
+                displayBounds,
+                ExtractionVisibility.Classify(
+                    paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(quad)));
         }
 
-        return new PdfPageImage(_page.Resolver)
+        return CreatePageImage(origin, description, part);
+    }
+
+    /// <summary>
+    ///     Creates the page image for an origin and the description of its dictionary.
+    /// </summary>
+    /// <param name="origin">Where the image comes from.</param>
+    /// <param name="description">The parameters of the image dictionary.</param>
+    /// <param name="part">Where the image is drawn, or null for an undrawn image.</param>
+    /// <returns>The image.</returns>
+    private PdfPageImage CreatePageImage(ImageOrigin origin, ImageDescription description, DrawnPart? part) =>
+        new(_page.Resolver)
         {
-            Source = stream is null ? PdfPageImageSource.Inline : PdfPageImageSource.XObject,
-            ResourceName = name,
-            ObjectId = objectId,
-            Stream = stream,
-            Dictionary = dictionary,
-            Resources = resources,
+            Source = origin.Stream is null ? PdfPageImageSource.Inline : PdfPageImageSource.XObject,
+            ResourceName = origin.Name,
+            ObjectId = origin.ObjectId,
+            Stream = origin.Stream,
+            Dictionary = origin.Dictionary,
+            Resources = origin.Resources,
             Width = description.Width,
             Height = description.Height,
             BitsPerComponent = description.BitsPerComponent,
@@ -373,38 +375,57 @@ public sealed class PdfImageExtractor : PdfContentDevice
             IsImageMask = description.IsImageMask,
             SoftMask = description.SoftMask,
             Mask = description.Mask,
+            SoftMaskImage = description.SoftMaskImage,
+            StencilMaskImage = description.StencilMaskImage,
+            ColorKeyMask = description.ColorKeyMask,
+            Matte = description.Matte,
             Interpolate = description.Interpolate,
             DecodeArray = description.DecodeArray,
             ComponentCount = description.ComponentCount,
             Intent = description.Intent,
-            EncodedData = data,
-            IsDrawn = drawn is not null,
-            Placement = drawn?.Placement,
-            Quad = quad,
-            Bounds = quad?.GetBounds(),
-            DisplayBounds = displayBounds,
-            Location = drawn?.Location,
-            MarkedContent = drawn?.MarkedContent,
-            HiddenReasons = hidden,
+            EncodedData = origin.Data,
+            IsDrawn = part is not null,
+            Placement = part?.Event.Placement,
+            Quad = part?.Event.Quad,
+            Bounds = part?.Bounds,
+            DisplayBounds = part?.DisplayBounds,
+            Location = part?.Event.Location,
+            MarkedContent = part?.Event.MarkedContent,
+            HiddenReasons = part?.Hidden ?? PdfHiddenReason.None,
         };
-    }
 
     /// <summary>
     ///     Reads the parameters of an image dictionary.
     /// </summary>
-    /// <param name="dictionary">The image dictionary (expanded for inline images).</param>
-    /// <param name="resources">
+    /// <param name="origin">Where the image comes from; the dictionary is expanded for inline images.</param>
+    /// <param name="nameResources">
     ///     The resources that define the color space names of an inline image, or null for an XObject.
     /// </param>
-    /// <param name="name">The resource name, or null for an inline image, for messages.</param>
-    /// <param name="objectId">The object identifier, or null, for messages.</param>
+    /// <param name="label">The description of the image, for messages: <c>image /Im0</c> or <c>the inline image</c>.</param>
+    /// <param name="readMasks">
+    ///     Whether to read the masks of the image as page images of their own; false for a mask image, whose own masks
+    ///     are not read.
+    /// </param>
+    /// <param name="isStencilMask">Whether the image is a stencil mask whatever its <c>/ImageMask</c> entry says.</param>
+    /// <param name="matteComponents">
+    ///     For a soft mask image, the number of color components of the image it belongs to, or -1 when that is
+    ///     unknown; null for every other image, which has no matte.
+    /// </param>
     /// <returns>The parameters.</returns>
-    private ImageDescription Describe(PdfDictionary dictionary, PdfDictionary? resources, PdfName? name, PdfObjectId? objectId)
+    private ImageDescription Describe(
+        ImageOrigin origin,
+        PdfDictionary? nameResources,
+        string label,
+        bool readMasks,
+        bool isStencilMask = false,
+        int? matteComponents = null)
     {
         // Resolve references and an inline image's color space resource name
-        var isMask = Resolve(dictionary.Get("ImageMask")) is PdfBoolean { Value: true };
-        var (colorSpace, colorSpaceName) = ReadColorSpace(dictionary, resources);
+        var dictionary = origin.Dictionary;
+        var isMask = isStencilMask || Resolve(dictionary.Get("ImageMask")) is PdfBoolean { Value: true };
+        var (colorSpace, colorSpaceName) = ReadColorSpace(dictionary, nameResources);
         var components = GetComponentCount(colorSpace, isMask);
+        var mask = Resolve(dictionary.Get("Mask"));
         return new ImageDescription
         {
             Width = Math.Max(ReadInteger(Resolve(dictionary.Get("Width"))) ?? 0, 0),
@@ -416,26 +437,135 @@ public sealed class PdfImageExtractor : PdfContentDevice
             DecodeParms = Resolve(dictionary.Get("DecodeParms")),
             IsImageMask = isMask,
             SoftMask = Resolve(dictionary.Get("SMask")) as PdfStream,
-            Mask = Resolve(dictionary.Get("Mask")),
+            Mask = mask,
+            SoftMaskImage = readMasks ? ReadMaskImage(dictionary.Get("SMask"), origin, $"the soft mask of {label}", false, components ?? -1) : null,
+            StencilMaskImage = readMasks && mask is PdfStream ? ReadMaskImage(dictionary.Get("Mask"), origin, $"the stencil mask of {label}", true, null) : null,
+            ColorKeyMask = readMasks ? ReadColorKeyMask(mask, components, label, origin.ObjectId) : null,
+            Matte = matteComponents is { } expected ? ReadMatte(dictionary, expected, label, origin.ObjectId) : null,
             Interpolate = Resolve(dictionary.Get("Interpolate")) is PdfBoolean { Value: true },
-            DecodeArray = ReadDecodeArray(dictionary, components, name, objectId),
+            DecodeArray = ReadDecodeArray(dictionary, components, label, origin.ObjectId),
             ComponentCount = components,
             Intent = Resolve(dictionary.Get("Intent")) as PdfName,
         };
     }
 
     /// <summary>
+    ///     Reads a mask image (the <c>/SMask</c> or an explicit <c>/Mask</c> stream) as a page image of its own.
+    /// </summary>
+    /// <param name="entry">The <c>/SMask</c> or <c>/Mask</c> entry of the image dictionary, possibly a reference.</param>
+    /// <param name="parent">The image the mask belongs to, whose resources the mask image shares.</param>
+    /// <param name="label">The description of the mask, for messages.</param>
+    /// <param name="isStencilMask">Whether the mask is a stencil mask.</param>
+    /// <param name="matteComponents">
+    ///     For a soft mask, the number of color components of the parent image, or -1 when unknown; null for a stencil mask.
+    /// </param>
+    /// <returns>The mask image, undrawn and without masks of its own; null when the entry is not a stream.</returns>
+    private PdfPageImage? ReadMaskImage(PdfObject? entry, ImageOrigin parent, string label, bool isStencilMask, int? matteComponents)
+    {
+        if (Resolve(entry) is not PdfStream stream)
+        {
+            return null;
+        }
+
+        var origin = new ImageOrigin(
+            stream.Dictionary,
+            stream,
+            stream.EncodedData,
+            parent.Resources,
+            null,
+            (entry as PdfReference)?.Id);
+        return CreatePageImage(origin, Describe(origin, null, label, readMasks: false, isStencilMask, matteComponents), null);
+    }
+
+    /// <summary>
+    ///     Reads the color-key ranges of an image, an array in <c>/Mask</c>, and reports them when they cannot be used.
+    /// </summary>
+    /// <param name="mask">The resolved <c>/Mask</c> entry, or null.</param>
+    /// <param name="components">The number of color components of the image, or null when unknown.</param>
+    /// <param name="label">The description of the image, for the message.</param>
+    /// <param name="objectId">The object identifier, or null, for the issue.</param>
+    /// <returns>
+    ///     The minimum and maximum of each component; null when the entry is not an array or the array is not usable
+    ///     (an <see cref="PdfExtractionIssueKind.ImageDefect"/> is recorded then).
+    /// </returns>
+    private ReadOnlyCollection<int>? ReadColorKeyMask(PdfObject? mask, int? components, string label, PdfObjectId? objectId)
+    {
+        if (mask is not PdfArray array)
+        {
+            return null;
+        }
+
+        // Every value must be an integer, and a pair is needed for each color component
+        var values = new List<int>(array.Count);
+        foreach (var item in array)
+        {
+            if (ReadInteger(Resolve(item)) is not { } value)
+            {
+                break;
+            }
+
+            values.Add(value);
+        }
+
+        if (values.Count == array.Count && values.Count > 0 && values.Count % 2 == 0 && (components is null || values.Count == 2 * components))
+        {
+            return values.AsReadOnly();
+        }
+
+        ReportImageDefect($"The /Mask array of {label} is not a list of integer ranges, a minimum and a maximum for each color component; it is ignored.", objectId);
+        return null;
+    }
+
+    /// <summary>
+    ///     Reads the <c>/Matte</c> color of an image, which a soft mask image gives.
+    /// </summary>
+    /// <param name="dictionary">The soft mask image dictionary.</param>
+    /// <param name="components">The number of color components of the image the mask belongs to, or -1 when unknown.</param>
+    /// <param name="label">The description of the mask, for the message.</param>
+    /// <param name="objectId">The object identifier of the mask, or null, for the issue.</param>
+    /// <returns>
+    ///     The numbers; null when the entry is absent, or is not an array of one finite number for each component of
+    ///     the parent image (an <see cref="PdfExtractionIssueKind.ImageDefect"/> is recorded then).
+    /// </returns>
+    private ReadOnlyCollection<double>? ReadMatte(PdfDictionary dictionary, int components, string label, PdfObjectId? objectId)
+    {
+        var entry = Resolve(dictionary.Get("Matte"));
+        if (entry is null)
+        {
+            return null;
+        }
+
+        var numbers = entry is PdfArray { Count: > 0 } array && (components < 0 || array.Count == components)
+            ? ReadFiniteNumbers(array)
+            : null;
+        if (numbers is null)
+        {
+            ReportImageDefect($"The /Matte entry of {label} is not an array of one finite number for each color component of the image; it is ignored.", objectId);
+        }
+
+        return numbers?.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     Records an image defect for the page.
+    /// </summary>
+    /// <param name="problem">The message.</param>
+    /// <param name="objectId">The object identifier of the image, or null.</param>
+    private void ReportImageDefect(string problem, PdfObjectId? objectId) =>
+        _issues.Add(ExtractionIssueMapper.CreateImageDefect(problem) with { PageIndex = _page.Index, ObjectId = objectId });
+
+    /// <summary>
     ///     Reads the <c>/Decode</c> array of an image, and reports it when it cannot be used.
     /// </summary>
     /// <param name="dictionary">The image dictionary.</param>
     /// <param name="components">The number of color components of the image, or null when unknown.</param>
-    /// <param name="name">The resource name, or null for an inline image, for the message.</param>
+    /// <param name="image">The description of the image, for the message.</param>
     /// <param name="objectId">The object identifier, or null, for the issue.</param>
     /// <returns>
     ///     The numbers, as stored; null when the entry is absent or not usable (one <see cref="PdfExtractionIssueKind.ImageDefect"/>
     ///     is recorded then).
     /// </returns>
-    private ReadOnlyCollection<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, PdfName? name, PdfObjectId? objectId)
+    private ReadOnlyCollection<double>? ReadDecodeArray(PdfDictionary dictionary, int? components, string image, PdfObjectId? objectId)
     {
         var entry = Resolve(dictionary.Get("Decode"));
         if (entry is null)
@@ -443,7 +573,6 @@ public sealed class PdfImageExtractor : PdfContentDevice
             return null;
         }
 
-        var image = name is null ? "the inline image" : $"image {name}";
         var problem = entry is PdfArray array
             ? CheckDecodeShape(array, components, image)
             : $"The /Decode entry of {image} is not an array; it is ignored.";
@@ -458,7 +587,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             problem = $"The /Decode array of {image} has a value that is not a finite number; it is ignored.";
         }
 
-        _issues.Add(ExtractionIssueMapper.CreateImageDefect(problem) with { PageIndex = _page.Index, ObjectId = objectId });
+        ReportImageDefect(problem, objectId);
         return null;
     }
 
@@ -595,7 +724,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
                 continue;
             }
 
-            result.Add(CreateImage(stream.Dictionary, stream, stream.EncodedData, resources, name, objectId, null));
+            result.Add(CreateImage(new ImageOrigin(stream.Dictionary, stream, stream.EncodedData, resources, name, objectId), null));
         }
     }
 
@@ -622,6 +751,36 @@ public sealed class PdfImageExtractor : PdfContentDevice
             return null;
         }
     }
+
+    /// <summary>
+    ///     Where an image comes from: its dictionary, stream, data, and the resources of the content it is in.
+    /// </summary>
+    /// <param name="Dictionary">The image dictionary (expanded for an inline image).</param>
+    /// <param name="Stream">The image XObject stream, or null for an inline image.</param>
+    /// <param name="Data">The encoded data.</param>
+    /// <param name="Resources">The resources of the content stream the image came from, or null.</param>
+    /// <param name="Name">The resource name, or null.</param>
+    /// <param name="ObjectId">The object identifier, or null.</param>
+    private readonly record struct ImageOrigin(
+        PdfDictionary Dictionary,
+        PdfStream? Stream,
+        ReadOnlyMemory<byte> Data,
+        PdfDictionary? Resources,
+        PdfName? Name,
+        PdfObjectId? ObjectId);
+
+    /// <summary>
+    ///     What is known of a drawn image besides its description: the paint event, its bounds, and why it is hidden.
+    /// </summary>
+    /// <param name="Event">The paint event.</param>
+    /// <param name="Bounds">The axis-aligned bounds of the image in page space.</param>
+    /// <param name="DisplayBounds">The bounds in display space, or null when out of range.</param>
+    /// <param name="Hidden">The reasons a reader does not see the image.</param>
+    private readonly record struct DrawnPart(
+        PdfImageEvent Event,
+        PdfRectangle Bounds,
+        PdfDisplayRectangle? DisplayBounds,
+        PdfHiddenReason Hidden);
 
     /// <summary>
     ///     The key of an image description: an image dictionary and, for an inline image, the resources of the content
@@ -701,6 +860,26 @@ public sealed class PdfImageExtractor : PdfContentDevice
         ///     Gets the resolved mask, or null.
         /// </summary>
         public required PdfObject? Mask { get; init; }
+
+        /// <summary>
+        ///     Gets the soft mask as an image of its own, or null.
+        /// </summary>
+        public required PdfPageImage? SoftMaskImage { get; init; }
+
+        /// <summary>
+        ///     Gets the stencil mask as an image of its own, or null.
+        /// </summary>
+        public required PdfPageImage? StencilMaskImage { get; init; }
+
+        /// <summary>
+        ///     Gets the color-key ranges, or null.
+        /// </summary>
+        public required IReadOnlyList<int>? ColorKeyMask { get; init; }
+
+        /// <summary>
+        ///     Gets the matte color, or null.
+        /// </summary>
+        public required IReadOnlyList<double>? Matte { get; init; }
 
         /// <summary>
         ///     Gets a value indicating whether the image is interpolated.

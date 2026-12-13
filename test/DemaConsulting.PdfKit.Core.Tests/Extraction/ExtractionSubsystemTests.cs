@@ -18,6 +18,32 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that the Extraction subsystem reports the private use glyphs of a page, and normalizes its text on
+    ///     request while the letters keep the text of their glyphs, with the page text, count, and issues agreeing.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported()
+    {
+        // Arrange: a page with a ligature, a private use glyph, and a decomposed letter, drawn twice
+        using var document = ExtractionTestFile.OpenLigatureFont("BT /F 10 Tf (ABC) Tj (ABC) Tj ET");
+        var page = document.Pages[0];
+
+        // Act: extract with the defaults and with the ligatures expanded and normalization form C
+        var raw = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var composed = PdfTextExtractor.Extract(
+            page, new PdfTextExtractionOptions { ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC }, TestContext.Current.CancellationToken);
+
+        // Assert: both glyph runs count, in one issue for the font; the letters are the same either way
+        Assert.Equal(2, raw.PrivateUseCount);
+        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(raw.Letters.Select(letter => letter.Text), composed.Letters.Select(letter => letter.Text));
+
+        // Assert: the text is rewritten as asked
+        Assert.Equal("\uFB01\uF0B7e\u0301\uFB01\uF0B7e\u0301", raw.Text);
+        Assert.Equal("fi\uF0B7\u00E9fi\uF0B7\u00E9", composed.Text);
+    }
+
+    /// <summary>
     ///     Proves that the Extraction subsystem selects the letters under regions by an overlap rule on a page with
     ///     tilted text: a tilted quadrilateral selects exactly its letter, the axis-aligned bounds of that letter reach
     ///     the next, and a display-space region on a rotated page finds the letters the same way.
@@ -528,5 +554,40 @@ public class ExtractionSubsystemTests
         Assert.Equal(3, images[1].ComponentCount);
         var issue = Assert.Single(extractor.Issues);
         Assert.Equal((PdfExtractionIssueKind.ImageDefect, 0), (issue.Kind, issue.PageIndex));
+    }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem gives the typed image model: an indexed image over an ICC based space
+    ///     with its palette, and an image with a soft mask and a stencil mask image, read through the page's resources.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed()
+    {
+        // Arrange: an indexed image whose base is a named space of the page, and an RGB image with a soft mask that has
+        // a matte
+        var data = new byte[] { 0, 0, 0 };
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do",
+            "/ColorSpace << /Cs0 [/ICCBased 20 0 R] >> /XObject << /Im0 5 0 R /Im1 6 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed /Cs0 1 <000000FFFFFF>]", [1])
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB /SMask 7 0 R", data)
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Matte [0 0 0]", [255])
+                .Stream(20, "/N 3", data));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the indexed palette over the ICC based space the page's resources name
+        var indexed = Assert.IsType<PdfIndexedColorSpace>(images[0].ColorSpaceInfo);
+        Assert.Equal(1, indexed.HighValue);
+        Assert.Equal(new byte[] { 0, 0, 0, 255, 255, 255 }, indexed.Lookup.ToArray());
+        Assert.Equal(3, Assert.IsType<PdfIccBasedColorSpace>(indexed.Base).N);
+
+        // Assert: the soft mask is an image of its own with its matte, which the image itself does not have
+        var soft = images[1].SoftMaskImage!;
+        Assert.Equal((1, 1), (soft.Width, soft.Height));
+        Assert.Equal([0.0, 0, 0], soft.Matte);
+        Assert.Null(images[1].Matte);
     }
 }

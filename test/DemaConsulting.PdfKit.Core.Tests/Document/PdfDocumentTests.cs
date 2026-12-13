@@ -2242,6 +2242,186 @@ public class PdfDocumentTests
     }
 
     /// <summary>
+    ///     Proves that the default limits of the options are the limits of the library, that setting one leaves the
+    ///     others, and that options with different limits are different values.
+    /// </summary>
+    [Fact]
+    public void PdfOpenOptions_Limits_Defaults_AreTheLibraryLimits()
+    {
+        // Arrange / Act: the default options, and the options with one limit set
+        var defaults = new PdfOpenOptions();
+        var changed = defaults with { MaxParsedValues = 1000 };
+
+        // Assert: the documented defaults
+        Assert.Equal(16_777_216L, defaults.MaxParsedValues);
+        Assert.Equal(536_870_912L, defaults.MaxObjectStreamCacheBytes);
+        Assert.Equal(4_294_967_296L, defaults.MaxDecodedObjectStreamBytes);
+        Assert.Equal(536_870_912L, defaults.MaxObjectStreamBytes);
+        Assert.Equal(8_388_608, defaults.MaxCrossReferenceEntries);
+
+        // Assert: one limit changed, the rest as they were, and the records differ
+        Assert.Equal(1000L, changed.MaxParsedValues);
+        Assert.Equal(defaults.MaxObjectStreamCacheBytes, changed.MaxObjectStreamCacheBytes);
+        Assert.NotEqual(defaults, changed);
+        Assert.Equal(defaults, new PdfOpenOptions());
+    }
+
+    /// <summary>
+    ///     Proves that each limit is validated when it is set: the smallest and the largest documented values are
+    ///     accepted, and one below the smallest or above the largest throws.
+    /// </summary>
+    /// <param name="limit">The name of the limit.</param>
+    /// <param name="minimum">The smallest documented value.</param>
+    /// <param name="maximum">The largest documented value.</param>
+    [Theory]
+    [InlineData("MaxParsedValues", 1L, 1_073_741_824L)]
+    [InlineData("MaxObjectStreamCacheBytes", 0L, 17_179_869_184L)]
+    [InlineData("MaxDecodedObjectStreamBytes", 0L, 274_877_906_944L)]
+    [InlineData("MaxObjectStreamBytes", 1L, 2_000_000_000L)]
+    [InlineData("MaxCrossReferenceEntries", 1L, 67_108_864L)]
+    public void PdfOpenOptions_Limits_OutOfRange_ThrowsArgumentOutOfRangeException(string limit, long minimum, long maximum)
+    {
+        // Arrange / Act: set the boundaries of the range
+        var atMinimum = WithLimit(limit, minimum);
+        var atMaximum = WithLimit(limit, maximum);
+
+        // Assert: the boundaries are accepted, and the values beyond them are refused
+        Assert.NotNull(atMinimum);
+        Assert.NotNull(atMaximum);
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithLimit(limit, minimum - 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithLimit(limit, maximum + 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithLimit(limit, long.MinValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WithLimit(limit, long.MaxValue));
+    }
+
+    /// <summary>
+    ///     Proves that the limit on parsed values chosen in the options reaches the object store through every
+    ///     overload: a document whose catalog holds 1000 numbers does not open under a limit of 500, opens under a
+    ///     limit of 5000 and under the default, and the failure is reported as malformed input.
+    /// </summary>
+    /// <param name="source">The kind of source: path, array, memory, or stream.</param>
+    [Theory]
+    [InlineData("path")]
+    [InlineData("array")]
+    [InlineData("memory")]
+    [InlineData("stream")]
+    public void PdfDocument_Open_ParsedValueLimit_HostChoosesWhatOpens(string source)
+    {
+        // Arrange: a document with a large catalog entry, and a source for each overload
+        var data = LargeCatalogFile(1000);
+        using var workspace = ScratchDirectory.Create("pdfkit-test-");
+        workspace.Scope.WriteFile("document.pdf", data);
+        PdfDocument Open(PdfOpenOptions options)
+        {
+            using var stream = new MemoryStream(data);
+            return source switch
+            {
+                "path" => PdfDocument.Open(workspace.PathOf("document.pdf"), null, options),
+                "array" => PdfDocument.Open(data, null, options),
+                "memory" => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, options),
+                _ => PdfDocument.Open(stream, null, options),
+            };
+        }
+
+        // Act / Assert: the lower limit refuses the document, the higher limit and the default open it
+        Assert.Throws<PdfFormatException>(() => Open(new PdfOpenOptions { MaxParsedValues = 500 }));
+        using var raised = Open(new PdfOpenOptions { MaxParsedValues = 5000 });
+        using var defaults = Open(new PdfOpenOptions());
+        Assert.Equal(1, raised.PageCount);
+        Assert.Equal(1000, Assert.IsType<PdfArray>(raised.Catalog["Big"]).Count);
+        Assert.Equal(1, defaults.PageCount);
+    }
+
+    /// <summary>
+    ///     Proves that the object stream limits chosen in the options apply: a document whose catalog is in an object
+    ///     stream does not open when the limit on one object stream or on all decodes is too small, and opens, reading
+    ///     the same pages, with the defaults and with no cache.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_ObjectStreamLimits_HostChoosesWhatOpens()
+    {
+        // Arrange: a document whose catalog, page tree, and page are in one object stream
+        var data = ObjectStreamFile();
+
+        // Act: open with the defaults, with no cache, and with limits that are too small
+        using var defaults = PdfDocument.Open(data, null, new PdfOpenOptions());
+        using var uncached = PdfDocument.Open(data, null, new PdfOpenOptions { MaxObjectStreamCacheBytes = 0 });
+        var streamTooSmall = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data, null, new PdfOpenOptions { MaxObjectStreamBytes = 10 }));
+        var decodesTooSmall = Assert.Throws<PdfFormatException>(() => PdfDocument.Open(data, null, new PdfOpenOptions { MaxDecodedObjectStreamBytes = 0 }));
+
+        // Assert: the defaults and the uncached document read the page, and the small limits refuse the document
+        Assert.Equal(1, defaults.PageCount);
+        Assert.Equal(1, uncached.PageCount);
+        Assert.NotNull(streamTooSmall);
+        Assert.NotNull(decodesTooSmall);
+    }
+
+    /// <summary>
+    ///     Proves that the limit on the entries of a cross-reference section chosen in the options applies: a table
+    ///     that defines more entries than the limit is rebuilt by repair, which the document reports, and a limit equal
+    ///     to the entries, or the default, reads the table.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Open_CrossReferenceEntryLimit_RepairsWhenExceeded()
+    {
+        // Arrange: a well-formed file whose table has four entries (the free head and three objects)
+        var data = SimpleFile();
+
+        // Act: open with a limit below, at, and above the number of entries
+        using var below = PdfDocument.Open(data, null, new PdfOpenOptions { MaxCrossReferenceEntries = 3 });
+        using var at = PdfDocument.Open(data, null, new PdfOpenOptions { MaxCrossReferenceEntries = 4 });
+        using var defaults = PdfDocument.Open(data, null, new PdfOpenOptions());
+
+        // Assert: only the document that exceeds the limit is repaired, and all of them read the page
+        Assert.True(below.IsRepaired);
+        Assert.False(at.IsRepaired);
+        Assert.False(defaults.IsRepaired);
+        Assert.Equal([1, 1, 1], new[] { below.PageCount, at.PageCount, defaults.PageCount });
+    }
+
+    /// <summary>
+    ///     Sets one limit of the options by name.
+    /// </summary>
+    /// <param name="limit">The name of the limit.</param>
+    /// <param name="value">The value.</param>
+    /// <returns>The options.</returns>
+    private static PdfOpenOptions WithLimit(string limit, long value) => limit switch
+    {
+        "MaxParsedValues" => new PdfOpenOptions { MaxParsedValues = value },
+        "MaxObjectStreamCacheBytes" => new PdfOpenOptions { MaxObjectStreamCacheBytes = value },
+        "MaxDecodedObjectStreamBytes" => new PdfOpenOptions { MaxDecodedObjectStreamBytes = value },
+        "MaxObjectStreamBytes" => new PdfOpenOptions { MaxObjectStreamBytes = value },
+        _ => new PdfOpenOptions { MaxCrossReferenceEntries = (int)Math.Clamp(value, int.MinValue, int.MaxValue) },
+    };
+
+    /// <summary>
+    ///     Builds a one-page file whose catalog holds an array of numbers.
+    /// </summary>
+    /// <param name="count">The number of numbers.</param>
+    /// <returns>The file bytes.</returns>
+    private static byte[] LargeCatalogFile(int count) =>
+        new PdfTestFileBuilder()
+            .Object(1, $"<< /Type /Catalog /Pages 2 0 R /Big [{string.Join(' ', Enumerable.Range(0, count))}] >>")
+            .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>")
+            .Object(3, "<< /Type /Page /Parent 2 0 R >>")
+            .ClassicXref("/Root 1 0 R")
+            .Build();
+
+    /// <summary>
+    ///     Builds a one-page file whose catalog, page tree, and page are in one object stream.
+    /// </summary>
+    /// <returns>The file bytes.</returns>
+    private static byte[] ObjectStreamFile() =>
+        new PdfTestFileBuilder()
+            .ObjectStream(
+                5,
+                (1, "<< /Type /Catalog /Pages 2 0 R >>"),
+                (2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>"),
+                (3, "<< /Type /Page /Parent 2 0 R >>"))
+            .StreamXref(6, "/Root 1 0 R")
+            .Build();
+
+    /// <summary>
     ///     Proves that replacing an object discards the page tree issues and the content check, so that the tree is
     ///     walked again.
     /// </summary>

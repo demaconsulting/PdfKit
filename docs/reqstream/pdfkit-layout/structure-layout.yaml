@@ -39,7 +39,8 @@ sections:
             title: >-
               The StructureLayout unit shall lay out each figure-like element (figures, formulas, and form fields) as
               one figure with its first drawn image, its alternate description, and the text and letters tagged inside
-              it, and each image under another element as a figure of that element, leaving images out when images are
+              it (except the text of its caption children, which is a block of its own beside the figure), and each
+              image under another element as a figure of that element, leaving images out when images are
               not included, and key the images of the page by one page-wide ranking so that images of different
               figures in the same slot have distinct content keys.
             justification: |

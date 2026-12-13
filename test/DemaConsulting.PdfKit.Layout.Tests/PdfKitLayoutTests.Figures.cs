@@ -77,6 +77,30 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
+    ///     Proves that a figure is tied to the caption block below it through the public analyzer, and that the
+    ///     caption stays among the page's blocks and its text.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept()
+    {
+        // Arrange: a figure with a labeled caption below it, between two paragraphs
+        using var document = LayoutTestDocuments.Build(content => content
+            .Paragraph(PdfStandardFont.Helvetica, Size, 72, 700, 400, Leading, "ABOVE " + LayoutTestDocuments.Filler(90, 30))
+            .Picture(72, 480, 200, 120)
+            .TextLines(PdfStandardFont.Helvetica, Size, 72, 468, Leading, "Fig. 7 Block diagram")
+            .Paragraph(PdfStandardFont.Helvetica, Size, 72, 400, 400, Leading, "BELOW " + LayoutTestDocuments.Filler(91, 30)));
+
+        // Act: analyze the document
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: the caption is the figure's caption and is read among the blocks
+        var figure = Assert.Single(page.Figures);
+        Assert.Equal(("Fig. 7 Block diagram", PdfLayoutSource.Geometry), (figure.CaptionText, figure.CaptionSource));
+        Assert.Contains("Fig. 7 Block diagram", page.GetText(), StringComparison.Ordinal);
+        Assert.Equal(["ABOVE", "FIGURE", "Fig.", "BELOW"], Sequence(page));
+    }
+
+    /// <summary>
     ///     Proves that tiny decorative images, a page background, and a background behind text are not figures, while
     ///     a real figure is.
     /// </summary>

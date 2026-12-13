@@ -21,11 +21,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfDocument.cs` (opening,
 `Document/PdfDocument.Editing.cs` (adding and replacing objects, page operations, and import with its options),
 `Document/PdfDocument.Saving.cs` (saving), `Document/PdfDocument.Metadata.cs` (XMP metadata),
 `Document/PdfDocument.Destinations.cs` (page and named destination lookups), `Document/PdfDocument.Structure.cs` (the
-structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues,
-`ValidatePages`, and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and
-`Document/PdfRevision.cs`, `Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and
-`Document/PdfDocument.PageLabels.cs` (the page labels members). The `PdfDocument`
-files are one partial class.
+structure builder and its completion at save), `Document/PdfDocument.Issues.cs` (document-level issues, `ValidatePages`,
+and the `Open` overloads with options), `Document/PdfOpenOptions.cs`, and `Document/PdfRevision.cs`,
+`Document/PdfDocument.EmbeddedFiles.cs` (the embedded files member), and `Document/PdfDocument.PageLabels.cs` (the page
+labels members), and `Document/PdfDocument.Outline.cs` (the outline member). The `PdfDocument` files are one partial
+class.
 
 #### Data Model
 
@@ -121,13 +121,28 @@ keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitRea
 `Issues`.
 
 **Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
-**Open(Stream, ...)** (options overloads, all additive): each rejects null options, calls the matching overload
-without options, and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages` before returning, so `Issues` is
+**Open(Stream, ...)** (options overloads, all additive): each rejects null options, opens the data like the matching
+overload without options but with the limits of the options (see below), and when `PdfOpenOptions.ValidatePages` is set
+calls `ValidatePages` before returning, so `Issues` is
 complete at once. The `Stream` overload also honors `PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the other
 overloads ignore it, since they already read their data without a further copy. There are no two-argument overloads with
 options: `Open(path, null)` would become ambiguous with the existing `Open(string, string?)`. The first release has
 only the overloads with an optional password, so no call shape of it binds to a three-argument overload, and a test
 compiles every first-release call shape.
+
+**Resource limits (`PdfOpenOptions`).** The record holds the document-level object-model limits, each an `init` property
+whose setter validates the documented range and throws `ArgumentOutOfRangeException`; the defaults are the values of the
+library, so the overloads without options and options that set none behave as before. `MaxParsedValues` (16,777,216
+units; 1 to 1,073,741,824), `MaxObjectStreamCacheBytes` (512 MiB; 0 to 16 GiB), `MaxDecodedObjectStreamBytes` (4 GiB; 0
+to 256 GiB), `MaxObjectStreamBytes` (512 MiB; 1 to 2,000,000,000), and `MaxCrossReferenceEntries` (8,388,608; 1 to
+67,108,864). The maximums are what the library can honor safely: the decoded data of one stream is held in one array,
+and the budgets stay bounded so that a mistaken value cannot ask for unbounded memory. Internally every options overload
+calls the private `OpenWithLimits(data, password, limits)`, the body the plain `Open(ReadOnlyMemory&lt;byte&gt;)` also
+uses with `ObjectStore.Limits.Default`, so the path, array, memory, and stream overloads apply the limits alike;
+`CopyToMemory` is the stream copy of `Open(Stream)`. The nesting depth of arrays and dictionaries (64), the depth of
+nested loads (32), and the limits of the individual readers (forms, optional content, structure, and so on) stay fixed:
+they bound the stack or are not document-level, and the content limits are chosen per call. A limit that is exceeded is
+the store's `PdfFormatException`, except an entry limit, which makes the store repair the table.
 
 **InsertPage(index, mediaBox)** and **AddPage(mediaBox)** (at the end): find the insertion point with
 `PageEditor.FindInsertionPoint` first, so a refused insertion adds no object; add a new page dictionary
@@ -282,6 +297,11 @@ access reads the catalog with `PdfPageLabels.Read` and caches the result, which 
 one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
 is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
 
+**Outline** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; under a lock, on
+first access reads the catalog with `PdfOutline.Read` and caches the result, so concurrent first accesses share one
+instance; the result is never null (an outline without items when the catalog has no `/Outlines` dictionary), and a
+`PdfException` while loading the catalog gives an outline without items.
+
 **Language** (property, in `PdfDocument.Metadata.cs`): throws `ObjectDisposedException` when disposed; resolves the
 catalog's `/Lang` and returns its text (`PdfString.ToText`) when it is a non-empty string; absent, empty, or non-string
 values and a `PdfException` while loading the catalog give null. The value is read on each call and not checked to be a
@@ -347,6 +367,7 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
+- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own).
 - **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
   creates (both report their defects as `MetadataDefect` issues of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`

@@ -8,16 +8,20 @@ package PdfKitLayout_FigureDetector {
     private import PdfKitCore_PdfPage::*;
 
     part def FigureDetector {
-        doc /* Turns the images drawn on a page into figure regions of the reading order, as an extension of the published reading-order methods that order text blocks only: leaves out images that are not drawn, drawn as artifacts when artifacts are honored, outside the page, smaller than a ratio of the body font size (bullets, icons, rules), covering most of the page (page backgrounds), or mostly covered by text blocks lying on them (text backgrounds); clips the others to the page; and gives each a content-order key comparable with the keys of text blocks by merging the content locations of the images with those of the letters; with its options and the public figure item; polls a cancellation token before each image. */
+        doc /* Turns the images drawn on a page into figure regions of the reading order, as an extension of the published reading-order methods that order text blocks only: leaves out images that are not drawn, drawn as artifacts when artifacts are honored, outside the page, smaller than a ratio of the body font size (bullets, icons, rules), covering most of the page (page backgrounds), or mostly covered by text blocks lying on them (text backgrounds); clips the others to the page; and gives each a content-order key comparable with the keys of text blocks by merging the content locations of the images with those of the letters; ties each figure to its caption blocks (the tagged /Caption children, or the labelled or caption-styled block directly below or above it); with its options and the public figure item; polls a cancellation token before each image. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Layout/FigureDetector.cs",
                 "src/DemaConsulting.PdfKit.Layout/FigureExclusion.cs",
+                "src/DemaConsulting.PdfKit.Layout/FigureCaptions.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfLayoutFigure.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfFigureOptions.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Layout.Tests/FigureDetectorTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Layout.Tests/FigureDetectorTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/FigureCaptionTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-layout/figure-detector.md");
             verificationFiles = ("docs/verification/pdfkit-layout/figure-detector.md");
             requirementFiles = ("docs/reqstream/pdfkit-layout/figure-detector.yaml");

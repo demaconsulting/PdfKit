@@ -10,8 +10,10 @@ image resources that are never drawn. It is a content device run by the content 
 defects of the run as `PdfExtractionIssue` values and honors a cancellation token.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, `PdfPageImage.cs`,
-`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`; the issue types and `ExtractionIssueMapper.cs` belong to
-the *PdfTextExtractor* unit.
+`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`, and for the typed color space model
+`PdfColorSpaceFamily.cs`, `PdfColorSpaceInfo.cs`, `PdfIndexedColorSpace.cs`, `PdfIccBasedColorSpace.cs`,
+`PdfSeparationColorSpace.cs`, `PdfCalibratedColorSpace.cs`, and `ColorSpaceReader.cs`; the issue types and
+`ExtractionIssueMapper.cs` belong to the *PdfTextExtractor* unit.
 
 #### Data Model
 
@@ -35,7 +37,19 @@ resource name), `ColorSpaceName` (the family: the name, or the array's first ele
 written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray`, `ComponentCount`,
 `Intent`, `EncodedData`, `IsDrawn`,
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived `Mcid`; the placement
-values are null for undrawn images.
+values are null for undrawn images. The typed members are additive to the raw ones: `ColorSpaceInfo` (read from
+`ColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and `StencilMaskImage` (page images of the mask
+streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the numbers of `/Matte`).
+
+`PdfColorSpaceInfo` (public class with an internal constructor): `Family` (`PdfColorSpaceFamily`: `Unknown`,
+`DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`, `Indexed`, `Separation`, `DeviceN`,
+`Pattern`), `ComponentCount` (null for a pattern and an unknown or damaged space), and `Definition` (the resolved
+object). Its sealed subclasses carry the parameters: `PdfIndexedColorSpace` (`Base`, `HighValue` 0 to 255, `Lookup`
+bytes), `PdfIccBasedColorSpace` (`N`, `Profile`, `Alternate`, `Range`, and `GetProfileBytes()`, which decodes the
+profile stream on each call with a limit of 64 MiB), `PdfSeparationColorSpace` for both separation and DeviceN
+(`Colorants`, `Alternate`, `TintTransform`, the function object as stored, since PdfKit has no function model), and
+`PdfCalibratedColorSpace` for CalGray, CalRGB, and Lab (`WhitePoint`, `BlackPoint`, `Gamma`, `Matrix`, `Range`, with the
+defaults of ISO 32000-2 applied and members that the family lacks null). `ColorSpaceReader` (internal) builds them.
 
 `PdfImageExtractionOptions` (public sealed record): `IncludeUndrawnImages` (false) and `Default`.
 
@@ -71,12 +85,14 @@ page's) resources.
 become `PdfPageImage.Resources` (inline-image `/CS` names resolve through them, and a consumer that decodes the image
 reads the same dictionary), and remembers an XObject's stream and object identifier.
 
-**CreateImage(dictionary, stream, data, resources, name, objectId, drawn)**: gets the image's description from the
-cache, or reads it once with `Describe`, passes `resources` through as `Resources` (for an undrawn image, the resource
-dictionary it was listed from), and adds, for a drawn image, the placement, outline, bounds, display bounds
-(through `PdfDisplayRectangle.TryCreate`, null when out of range), location, and marked content. **Describe(dictionary,
-resources, name, objectId)** reads the parameters, resolving references without throwing (an unreadable entry is
-absent); the color space through `ReadColorSpace`, its component count, the decode array, and the intent; and the
+**CreateImage(origin, drawn)**: an `ImageOrigin` (private record struct: dictionary, stream, data, resources, resource
+name, object identifier) gets its description from the cache, or reads it once with `Describe`, and becomes a page image
+with `CreatePageImage`, which passes the origin's resources through as `Resources` (for an undrawn image, the resource
+dictionary it was listed from); for a drawn image it adds, in a `DrawnPart` (private record struct), the placement,
+outline, bounds, display bounds (through `PdfDisplayRectangle.TryCreate`, null when out of range), location, marked
+content, and hidden reasons. **Describe(origin, nameResources, label, readMasks, isStencilMask)** reads the parameters,
+resolving references without throwing (an unreadable entry is absent); the color space through `ReadColorSpace`, its
+component count, the decode array, the intent, the masks (below), and the matte; and the
 filters as names (a name or the names of an array, as written, even beyond the
 decoding limit of 16 filters, which `Decode` refuses). The dictionary of an inline image is already expanded by the
 interpreter (`PdfContentOperation.GetExpandedInlineImageParameters`: every Table 91 key, and the Table 92 color space
@@ -87,7 +103,7 @@ and filter names, also inside arrays), so `Describe` only reads full keys and na
 profile stream (`[/ICCBased ref]`) when it is 1, 3, or 4, and the number of names of the colorants array of `DeviceN`;
 null for no color space, a pattern, an undefined resource name, or a damaged entry.
 
-**ReadDecodeArray(dictionary, components, name, objectId)**: null when `/Decode` is absent. Otherwise the array is
+**ReadDecodeArray(dictionary, components, image, objectId)**: null when `/Decode` is absent. Otherwise the array is
 checked before its elements are read: it must be an array; with a known component count it must have exactly twice as
 many values, and with an unknown one an even number from 2 to 64 (`MaxUnknownDecodeValues`); each element, resolved,
 must be a finite number. A usable array is returned as a read-only list of the numbers as stored (so a CMYK JPEG's
@@ -98,6 +114,32 @@ name.
 **ReadColorSpace(dictionary, resources)**: for an inline image whose `/ColorSpace` is a name other than a device space
 or `/Pattern`, the entry of the resources' `/ColorSpace` dictionary (absent: null with the name kept); otherwise the
 resolved value. The family is the name or the array's first element.
+
+**ReadMaskImage(entry, parent, label, isStencilMask)**: when the `/SMask` or `/Mask` entry resolves to a stream, the
+stream's own page image: an undrawn XObject (the reference's object identifier) that shares the parent's resources,
+described with `Describe(origin, null, label, readMasks: false, isStencilMask)`, so a mask's own masks are never read (a
+mask that refers to itself cannot recurse) and a stencil mask is an image mask with 1 bit and one component whether or
+not it says `/ImageMask`. The mask image is part of the cached description, so every draw of the image shares it; its
+`/Decode` problems are reported with the label `the soft mask of image /Im0` (or `the stencil mask of …`).
+**ReadColorKeyMask(mask, components, label, objectId)**: the integers of a `/Mask` array when it has an even, non-zero
+number of integers (exactly two for each component when the component count is known); otherwise null and one
+`ImageDefect` warning. **ReadMatte(dictionary, components, label, objectId)**: read only for a soft mask image; the
+finite numbers of a `/Matte` array with one number for each color component of the parent image (any non-empty array
+when that count is unknown), else null with an `ImageDefect` warning.
+
+**ColorSpaceReader.Read(colorSpace)** (`PdfPageImage.ColorSpaceInfo` creates a reader with the document and the image's
+resources): the device names, `/Pattern`, and any other name looked up in the resources' `/ColorSpace` dictionary
+(undefined: unknown); arrays by their first name: `Indexed` (needs the base, a highest index from 0 to 255, and a string
+or stream palette; a stream is decoded with a limit of 1 MiB and an undecodable one is an empty palette), `ICCBased`
+(needs the profile stream and an `/N` of 1, 3, or 4; the `/Alternate` and a `/Range` of exactly 2 × `/N` numbers are
+optional), `Separation` and `DeviceN` (need the colorant name or names, the alternate space, and a dictionary or stream
+as tint transform), and `CalGray`, `CalRGB`, and `Lab` (need a dictionary with a `/WhitePoint` of three numbers; the
+other entries take the specification's defaults when absent or unusable). A damaged definition is
+`PdfColorSpaceFamily.Unknown` with its object as `Definition`. Nesting is limited to `MaxDepth` (8) levels counted for
+every base, alternate, and resource name, and an array being read is remembered by identity, so a space that contains
+itself, directly or through its alternates, ends in an unknown space; nothing is thrown for damage, only
+`ObjectDisposedException` for a disposed document. The abbreviations of an inline image's color spaces (`I`, `G`, `RGB`,
+`CMYK`) are already expanded in the inline image's dictionary, nested ones included, so the reader sees full names.
 
 **GetResult()**: a new list of the drawn images, followed, with `IncludeUndrawnImages`, by the image streams of the
 page's `/XObject` resources and then of each drawn form's, skipping non-images, drawn ones (by stream or object

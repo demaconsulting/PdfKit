@@ -494,19 +494,8 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfFormatException">Thrown when the data cannot be read as a PDF document.</exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(Stream stream, string? password = null)
-    {
-        ArgumentNullException.ThrowIfNull(stream);
-        if (!stream.CanRead)
-        {
-            throw new ArgumentException("The stream must be readable.", nameof(stream));
-        }
-
-        // Copy the rest of the stream; the caller keeps ownership of the stream itself
-        using var buffer = new MemoryStream();
-        stream.CopyTo(buffer);
-        return Open(new ReadOnlyMemory<byte>(buffer.GetBuffer(), 0, (int)buffer.Length), password);
-    }
+    public static PdfDocument Open(Stream stream, string? password = null) =>
+        Open(CopyToMemory(stream), password);
 
     /// <summary>
     ///     Opens a document from a file.
@@ -566,19 +555,8 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </exception>
     /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
-    public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null)
-    {
-        try
-        {
-            // Check the header first, so that a file of another format is rejected quickly
-            var headerVersion = ReadHeaderVersion(data.Span);
-            return new PdfDocument(ObjectStore.Open(data, password), headerVersion);
-        }
-        catch (Exception exception) when (ObjectStore.IsUnexpectedFailure(exception))
-        {
-            throw new PdfFormatException("The data cannot be read as a PDF document.", exception);
-        }
-    }
+    public static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null) =>
+        OpenWithLimits(data, password, ObjectStore.Limits.Default);
 
     /// <summary>
     ///     Loads an indirect object.
@@ -650,6 +628,55 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         _info = null;
         _optionalContent = null;
         DiscardPageIssues();
+    }
+
+    /// <summary>
+    ///     Reads the rest of a stream into memory.
+    /// </summary>
+    /// <param name="stream">The stream holding the PDF file; must be readable.</param>
+    /// <returns>The bytes from the stream's current position to its end.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="stream"/> is not readable.</exception>
+    /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
+    private static ReadOnlyMemory<byte> CopyToMemory(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanRead)
+        {
+            throw new ArgumentException("The stream must be readable.", nameof(stream));
+        }
+
+        // Copy the rest of the stream; the caller keeps ownership of the stream itself
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        return new ReadOnlyMemory<byte>(buffer.GetBuffer(), 0, (int)buffer.Length);
+    }
+
+    /// <summary>
+    ///     Opens a document from memory with chosen resource limits.
+    /// </summary>
+    /// <param name="data">The PDF file data.</param>
+    /// <param name="password">The user or owner password of an encrypted document; null for none.</param>
+    /// <param name="limits">The resource limits of the document's object model.</param>
+    /// <returns>The opened document.</returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the data has no <c>%PDF-</c> header with a version in its first 1024 bytes, or neither its
+    ///     cross-reference data nor a scan of the file leads to a catalog dictionary, or a limit is exceeded.
+    /// </exception>
+    /// <exception cref="PdfPasswordException">Thrown when the document is encrypted and the password is wrong or missing.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the document uses unsupported encryption.</exception>
+    private static PdfDocument OpenWithLimits(ReadOnlyMemory<byte> data, string? password, ObjectStore.Limits limits)
+    {
+        try
+        {
+            // Check the header first, so that a file of another format is rejected quickly
+            var headerVersion = ReadHeaderVersion(data.Span);
+            return new PdfDocument(ObjectStore.Open(data, password, limits), headerVersion);
+        }
+        catch (Exception exception) when (ObjectStore.IsUnexpectedFailure(exception))
+        {
+            throw new PdfFormatException("The data cannot be read as a PDF document.", exception);
+        }
     }
 
     /// <summary>

@@ -64,6 +64,13 @@ public abstract class PdfLayoutItem
     public int ContentIndex { get; private set; } = -1;
 
     /// <summary>
+    ///     Gets the zero-based index of the page the item is on (<see cref="PdfLayoutPage.PageIndex"/>), which tells
+    ///     where a partner block of a continued paragraph is (see <see cref="PdfLayoutBlock.NextPart"/>); -1 until the
+    ///     item is placed on a page.
+    /// </summary>
+    public int PageIndex { get; internal set; } = -1;
+
+    /// <summary>
     ///     Gets the standard structure type of the element the item comes from (such as <c>P</c>, <c>H1</c>, or
     ///     <c>Figure</c>), or null on a page analyzed by geometry.
     /// </summary>

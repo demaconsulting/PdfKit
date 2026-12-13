@@ -494,8 +494,9 @@ internal static class CommandTestSupport
     /// <param name="xmp">The text of the XMP metadata stream; null for the identification of PDF/A-2b and PDF/UA-1.</param>
     /// <param name="language">The text of the <c>/Lang</c> string in PDF literal string syntax; null for <c>en-US</c>.</param>
     /// <param name="associatedEntries">The number of entries of the catalog's <c>/AF</c> array, each naming the second attachment.</param>
+    /// <param name="outline">Whether the document has an outline of two top-level items, the first with one child (three items).</param>
     /// <returns>The bytes of the document.</returns>
-    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null, string? language = null, int associatedEntries = 0)
+    public static byte[] CreateFeaturesDocument(bool portfolio = false, string? pageLabels = null, int pageCount = 5, string? xmp = null, string? language = null, int associatedEntries = 0, bool outline = false)
     {
         // The objects: catalog, page tree, the pages, then the metadata and the two attachments
         language ??= "en-US";
@@ -510,7 +511,7 @@ internal static class CommandTestSupport
         var objects = new List<string>
         {
             $"<< /Type /Catalog /Pages 2 0 R /Lang ({language}) /PageLabels << /Nums [{pageLabels}] >> /Metadata {metadata} 0 R " +
-                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{associated}{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)} >>",
+                $"/Names << /EmbeddedFiles << /Names [(data.csv) {metadata + 1} 0 R] >> >>{associated}{(portfolio ? " /Collection << /Type /Collection /View /D >>" : string.Empty)}{(outline ? $" /Outlines {metadata + 6} 0 R" : string.Empty)} >>",
             $"<< /Type /Pages /Kids [{string.Join(' ', Enumerable.Range(3, pageCount).Select(number => $"{number} 0 R"))}] /Count {pageCount} /MediaBox [0 0 612 792] >>",
         };
         for (var page = 0; page < pageCount; page++)
@@ -525,6 +526,15 @@ internal static class CommandTestSupport
         objects.Add($"<< /Type /Annot /Subtype /FileAttachment /Rect [10 10 30 30] /FS {metadata + 4} 0 R /Name /PushPin >>");
         objects.Add($"<< /Type /Filespec /F (notes.txt) /UF (notes.txt) /EF << /F {metadata + 5} 0 R >> >>");
         objects.Add($"<< /Type /EmbeddedFile /Length {Data.Length} >>\nstream\n{Data}\nendstream");
+        if (outline)
+        {
+            // The root, two top-level items (the first with a child), and the child
+            objects.Add($"<< /Type /Outlines /First {metadata + 7} 0 R /Last {metadata + 8} 0 R /Count 3 >>");
+            objects.Add($"<< /Title (Chapter 1) /Parent {metadata + 6} 0 R /Next {metadata + 8} 0 R /First {metadata + 9} 0 R /Last {metadata + 9} 0 R /Count 1 /Dest [3 0 R /Fit] >>");
+            objects.Add($"<< /Title (Chapter 2) /Parent {metadata + 6} 0 R /Prev {metadata + 7} 0 R /Dest [4 0 R /Fit] >>");
+            objects.Add($"<< /Title (Section 1.1) /Parent {metadata + 7} 0 R /Dest [3 0 R /Fit] >>");
+        }
+
         return BuildRawPdf([.. objects]);
     }
 

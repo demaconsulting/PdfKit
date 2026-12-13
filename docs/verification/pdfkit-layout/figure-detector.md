@@ -2,7 +2,8 @@
 
 ### Verification Approach
 
-`FigureDetector` is verified with unit tests in `FigureDetectorTests.cs`. Figures are tested on real images drawn with
+`FigureDetector` is verified with unit tests in `FigureDetectorTests.cs` and, for the captions of figures, in
+`FigureCaptionTests.cs`. Figures are tested on real images drawn with
 the PdfKitCore content builder (`PdfImage.FromPixels` scaled with `DrawImage`) in saved and reopened synthetic pages,
 found by the PdfKitCore image extractor, next to blocks segmented by the BlockSegmenter unit from the extracted
 letters, all documented dependencies. The classification of regions and the content keys are also tested on display
@@ -21,6 +22,9 @@ N/A - standard test environment; the synthetic pages are built in memory.
   are left out; a chart with a label stays a figure; the limits follow the options.
 - Figure content keys interleave with the content order of the text.
 - Invalid options and arguments are rejected naming the option or argument.
+- A figure is tied to its tagged `/Caption` blocks, or else to the labeled or caption-styled block directly below or
+  above it; far, beside, and ordinary blocks give no caption; each block serves one figure; the caption blocks stay
+  among the page's blocks.
 
 ### Test Scenarios
 
@@ -79,3 +83,36 @@ This scenario is tested by `FigureDetector_Detect_InvalidArguments_Throws`.
 **FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled**: the image of a page is classified with a cancelled
 token (throws), and with a list that cancels a source at its first read (throws); a token that is not cancelled finds
 the figure. This scenario is tested by `FigureDetector_Detect_CancelledToken_ThrowsOperationCanceled`.
+
+**FigureCaptions_Assign_LabeledBlockBelow_CaptionOfFigure**: a paragraph, a figure, the line "Figure 3: Timing diagram"
+5 points below it, and a body paragraph further down give the figure that one block as its caption (text, caption text,
+source `Geometry`), and the page still has three blocks. This scenario is tested by
+`FigureCaptions_Assign_LabeledBlockBelow_CaptionOfFigure`.
+
+**FigureCaptions_Assign_LabeledBlockAbove_CaptionOfFigure**: the line "Abbildung 2. Zeitdiagramm" above a figure is its
+caption. This scenario is tested by `FigureCaptions_Assign_LabeledBlockAbove_CaptionOfFigure`.
+
+**FigureCaptions_Assign_SmallItalicBlock_CaptionOnlyBelow**: an 8-point italic line without a label directly below a
+figure is its caption, and the same line directly above it is not. This scenario is tested by
+`FigureCaptions_Assign_SmallItalicBlock_CaptionOnlyBelow`.
+
+**FigureCaptions_Assign_NoCandidate_NoCaption**: a labeled block beside the figure, a labeled block far below it, and
+an ordinary line directly below it give no caption (empty blocks, null text and source). This scenario is tested by
+`FigureCaptions_Assign_NoCandidate_NoCaption`.
+
+**FigureCaptions_Assign_BlockBetweenTwoFigures_CaptionOfTheCloser**: a labeled line within reach of two figures is
+the caption of the closer one only. This scenario is tested by
+`FigureCaptions_Assign_BlockBetweenTwoFigures_CaptionOfTheCloser`.
+
+**FigureCaptions_Assign_TaggedCaptionChild_CaptionBlockAfterFigure**: a tagged `Figure` element with an image and a
+`Caption` child gives a figure and a `Caption` block after it; the block is the figure's caption with source
+`Structure`, and the figure's own text and letters are empty. This scenario is tested by
+`FigureCaptions_Assign_TaggedCaptionChild_CaptionBlockAfterFigure`.
+
+**FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure**: a `Caption` that is the first child of the
+figure element is read before the figure and is its caption. This scenario is tested by
+`FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure`.
+
+**FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions**: a table cell whose text reads like a
+caption, right below a figure, is not the figure's caption, whether `StructuredRegions` is on or off. This scenario is
+tested by `FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions`.

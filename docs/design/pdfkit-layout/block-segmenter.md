@@ -29,7 +29,8 @@ Source files: `src/DemaConsulting.PdfKit.Layout/BlockSegmenter.cs`, `BlockSegmen
 | `MinColumnGap` | 1.0 | > 0 | Smallest column gutter, of the body font size |
 | `MaxColumnBlocks` | 400 | ≥ 1 | Largest block count for which columns are detected |
 
-`PdfBlockTextOptions` (public sealed record, `Default`): `LineBreaks` (true) and `Dehyphenate` (false).
+`PdfBlockTextOptions` (public sealed record, `Default`): `LineBreaks` (true), `Dehyphenate` (false), `ExpandLigatures`
+(false), and `UnicodeNormalization` (`PdfUnicodeNormalization.None`, a type of PdfKitCore).
 
 `PdfLayoutItemKind` (public enum): `Block`, `Figure`.
 
@@ -91,10 +92,15 @@ numbered from 0; its blocks get its index; spanning blocks and other directions 
 
 **GetText(options)**: with `LineBreaks`, the non-empty line texts joined with `\n`. Otherwise joined into one paragraph:
 a trailing soft hyphen (U+00AD) is removed and the next line joined without a space; a trailing hyphen (U+002D or
-U+2010) after a letter followed by a line starting with a letter is joined without a space, the hyphen removed only
-with `Dehyphenate` and a lowercase continuation; any other line end gets one space. De-hyphenation is off by default
-because the rule also joins compound words broken at their own hyphen ("well-" and "known"); without it a hyphenated
-break still never gets a space ("under-stand"). `Dehyphenate` has no effect with `LineBreaks`.
+U+2010) after a letter followed by a line starting with a letter is joined without a space, the hyphen removed only with
+`Dehyphenate` and a lowercase continuation; any other line end gets one space. De-hyphenation is off by default because
+the rule also joins compound words broken at their own hyphen ("well-" and "known"); without it a hyphenated break still
+never gets a space ("under-stand"). `Dehyphenate` has no effect with `LineBreaks`. The joining is done by a private
+`Join`; afterwards, when `ExpandLigatures` is set or `UnicodeNormalization` is not `None`, the joined text is passed to
+`PdfTextNormalizer.Normalize` of PdfKitCore (ligatures first, then the form), so hyphens and spaces are decided on the
+text as the fonts map it, and with the defaults the text is the joined string itself. The words, lines, and letters are
+not changed, and `PdfLayoutBlock.Text` is always `GetText` with the defaults. An undefined `UnicodeNormalization` makes
+`GetText` throw `ArgumentOutOfRangeException`.
 
 **Alternatives considered**: Docstrum (O'Gorman 1993) clusters connected components by nearest-neighbor angles and
 distances, which suits skewed scans but needs page-wide neighbor statistics and merges columns separated by narrow

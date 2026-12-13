@@ -124,6 +124,76 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     public int? Column { get; internal set; }
 
     /// <summary>
+    ///     Gets the block this block continues, when a paragraph is broken by a column or page break and this block is
+    ///     its later part; null when the block does not continue an earlier block.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The two parts of a broken paragraph are two blocks (the text of a block is the text of one column or page
+    ///         part). Layout links them, in reading order, when
+    ///         <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> or the other analysis methods find
+    ///         them: <see cref="PreviousPart"/> and <see cref="NextPart"/> reach the partner (its page is
+    ///         <see cref="PdfLayoutItem.PageIndex"/>), and <see cref="ContinuesFromPrevious"/> and
+    ///         <see cref="ContinuesOnNext"/> say whether there is one. A paragraph that is broken twice is three
+    ///         blocks in a chain. The text of the blocks is not changed: join the parts yourself (a part that ends in a
+    ///         hyphen joins the next one without a space, see <see cref="PdfBlockTextOptions.Dehyphenate"/>).
+    ///     </para>
+    ///     <para>
+    ///         <b>Tagged.</b> When both blocks come from the tagged structure, the structure is authoritative: a
+    ///         <c>P</c>, <c>BlockQuote</c>, <c>Note</c>, or <c>FENote</c> element that has content on two consecutive
+    ///         analyzed pages continues across them (the last block of the element on the first page and its first
+    ///         block on the second), and two different elements are never linked. This needs the pages to be analyzed
+    ///         together, with consecutive indexes.
+    ///     </para>
+    ///     <para>
+    ///         <b>Heuristic.</b> Otherwise (geometry pages, content the structure misses) two body blocks are linked
+    ///         when the first is the last body block of its column or page in reading order, with the decorations
+    ///         removed, and the second is the next body block in reading order that lies in the next column of the same
+    ///         page (both blocks have a <see cref="Column"/>, and the columns differ) or is the first body block of the
+    ///         page with the next index, and
+    ///         <list type="number">
+    ///             <item><description>
+    ///                 the first block's text, ignoring trailing spaces and closing quotes and brackets, does not end
+    ///                 in terminal punctuation (<c>. ! ? … : ;</c> and their CJK forms), or it ends in a hyphen after
+    ///                 a letter or in a soft hyphen;
+    ///             </description></item>
+    ///             <item><description>
+    ///                 the second block starts with a lowercase letter, or, after a hyphen, with any letter (text
+    ///                 without letter case, such as Chinese, is not linked);
+    ///             </description></item>
+    ///             <item><description>
+    ///                 both are body paragraphs: neither is entirely hidden, and the dominant font size of each is
+    ///                 between 80 % and 125 % of the body font size of its page (<see cref="PdfLayoutPage.BodyFontSize"/>);
+    ///             </description></item>
+    ///             <item><description>
+    ///                 the dominant font sizes differ by at most 10 %, both are bold or both are not, both italic or both
+    ///                 not, both monospace or both not, and the directions differ by at most one degree.
+    ///             </description></item>
+    ///         </list>
+    ///         The rule is conservative: a paragraph that starts with a capital after a break is missed.
+    ///     </para>
+    /// </remarks>
+    public PdfLayoutBlock? PreviousPart { get; internal set; }
+
+    /// <summary>
+    ///     Gets the block that continues this block, when a column or page break ends this block in the middle of a
+    ///     paragraph; null when the block is not continued (see <see cref="PreviousPart"/>).
+    /// </summary>
+    public PdfLayoutBlock? NextPart { get; internal set; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the block is the later part of a paragraph broken by a column or page break
+    ///     (<see cref="PreviousPart"/> is not null).
+    /// </summary>
+    public bool ContinuesFromPrevious => PreviousPart is not null;
+
+    /// <summary>
+    ///     Gets a value indicating whether the block is the earlier part of a paragraph broken by a column or page
+    ///     break (<see cref="NextPart"/> is not null).
+    /// </summary>
+    public bool ContinuesOnNext => NextPart is not null;
+
+    /// <summary>
     ///     Gets the glyphs of the block, line by line.
     /// </summary>
     internal IReadOnlyList<LayoutGlyph> Glyphs { get; }
@@ -186,12 +256,36 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///         <item><description>Any other line end is joined with one space.</description></item>
     ///     </list>
     ///     <para>Lines without text are skipped.</para>
+    ///     <para>
+    ///         Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
+    ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say (both off by default), the ligature characters
+    ///         are expanded and the whole text is normalized. The text of an <c>/ActualText</c> span is in the lines as
+    ///         <see cref="PdfWordOptions.ApplyActualText"/> (and <see cref="PdfTextExtractionOptions.ApplyActualText"/>)
+    ///         decide, before this method sees it.
+    ///     </para>
     /// </remarks>
     /// <param name="options">The text options, or null for <see cref="PdfBlockTextOptions.Default"/>.</param>
     /// <returns>The text of the block.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <see cref="PdfBlockTextOptions.UnicodeNormalization"/> is not a defined value.</exception>
     public string GetText(PdfBlockTextOptions? options)
     {
         var effective = options ?? PdfBlockTextOptions.Default;
+        var joined = Join(effective);
+
+        // Ligature expansion and normalization come last, on the joined text, so that a hyphen or a space that was
+        // removed or added first does not change what is normalized
+        return effective.ExpandLigatures || effective.UnicodeNormalization != PdfUnicodeNormalization.None
+            ? PdfTextNormalizer.Normalize(joined, effective.ExpandLigatures, effective.UnicodeNormalization)
+            : joined;
+    }
+
+    /// <summary>
+    ///     Joins the line texts of the block as the options say.
+    /// </summary>
+    /// <param name="effective">The text options.</param>
+    /// <returns>The joined text, before ligatures are expanded and the text is normalized.</returns>
+    private string Join(PdfBlockTextOptions effective)
+    {
         var texts = Lines.Select(line => line.Text).Where(text => text.Length > 0);
 
         // With line breaks, each line keeps its text as drawn

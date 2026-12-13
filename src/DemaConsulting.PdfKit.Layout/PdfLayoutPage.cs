@@ -51,6 +51,11 @@ public sealed partial class PdfLayoutPage
     private readonly Lazy<IReadOnlyDictionary<PdfLayoutItem, PdfLayoutRegion>> _regionOf;
 
     /// <summary>
+    ///     The zero-based index of the page in its document.
+    /// </summary>
+    private readonly int _pageIndex;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfLayoutPage"/> class.
     /// </summary>
     /// <param name="items">The items of the page in reading order, numbered.</param>
@@ -100,7 +105,21 @@ public sealed partial class PdfLayoutPage
     /// <summary>
     ///     Gets the zero-based index of the page in its document.
     /// </summary>
-    public int PageIndex { get; internal init; }
+    /// <remarks>
+    ///     Setting it also places the page's items on the page (<see cref="PdfLayoutItem.PageIndex"/>).
+    /// </remarks>
+    public int PageIndex
+    {
+        get => _pageIndex;
+        internal init
+        {
+            _pageIndex = value;
+            foreach (var item in Items)
+            {
+                item.PageIndex = value;
+            }
+        }
+    }
 
     /// <summary>
     ///     Gets where the layout comes from: the tagged structure or the page geometry.
@@ -262,6 +281,22 @@ public sealed partial class PdfLayoutPage
     public int UnmappedGlyphCount { get; internal init; }
 
     /// <summary>
+    ///     Gets the number of the page's letters whose text is a private use character (see
+    ///     <see cref="PdfLetter.IsPrivateUse"/> and <see cref="PdfPageText.PrivateUseCount"/>) and that no applied
+    ///     replacement text covers. Default 0.
+    /// </summary>
+    /// <remarks>
+    ///     Private use characters have no standard meaning (symbol and icon fonts map bullets and pictograms to them),
+    ///     so their text is as little readable as an unmapped glyph's. Counted by the extraction, so it is not limited by
+    ///     <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///     it is counted from the letters given. The affected fonts are named by issues of kind
+    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
+    ///     not changed (the characters stay in the words and blocks).
+    /// </remarks>
+    public int PrivateUseCount { get; internal init; }
+
+    /// <summary>
     ///     Gets the number of the page's letters that a reader cannot see for any reason (see
     ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
     ///     kept or left out by <see cref="PdfLayoutOptions.HiddenText"/>. Default 0.
@@ -285,6 +320,58 @@ public sealed partial class PdfLayoutPage
     ///     reading order's graph limit (see <see cref="PdfReadingOrderOptions.MaxGraphItems"/>).
     /// </summary>
     public bool IsReadingOrderApproximate { get; internal init; }
+
+    /// <summary>
+    ///     Gets what kind of content the page has: text, a text layer over a scan, a scan without text, or nothing.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The kind is computed on both analysis paths and for
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         from what the analysis already knows, without decoding any pixel (documented heuristics):
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item><description>
+    ///             <see cref="PdfLayoutContentKind.OcrLayer"/>: at least half of the letters seen are hidden by the invisible
+    ///             rendering mode (<see cref="PdfHiddenReason.InvisibleRenderMode"/>), and at least one is. This is the
+    ///             rule behind the "likely an OCR text layer" wording of the hidden text issue (kind
+    ///             <see cref="PdfExtractionIssueKind.HiddenText"/>), which is still reported as before. The letters seen are
+    ///             those of the body, the decorations, and the figures, and the hidden letters left out of the layout by
+    ///             <see cref="PdfHiddenTextHandling.Exclude"/>; letters that <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
+    ///             set to false dropped, and letters beyond <see cref="PdfLayoutOptions.MaxLettersPerPage"/>, are not seen,
+    ///             so such a page is <see cref="PdfLayoutContentKind.ImageOnly"/> or <see cref="PdfLayoutContentKind.Empty"/>
+    ///             instead. It does not depend on <see cref="PdfLayoutOptions.HiddenText"/>.
+    ///         </description></item>
+    ///         <item><description>
+    ///             <see cref="PdfLayoutContentKind.Text"/>: the page has letters and they are not mostly invisible.
+    ///         </description></item>
+    ///         <item><description>
+    ///             <see cref="PdfLayoutContentKind.ImageOnly"/>: the page has no letter and its largest drawn, visible image
+    ///             covers at least half of the page (clipped to the page), whether or not the image is a
+    ///             <see cref="PdfLayoutFigure"/> (a page-sized image is a background and not a figure). Needs
+    ///             <see cref="PdfLayoutOptions.IncludeImages"/>.
+    ///         </description></item>
+    ///         <item><description>
+    ///             <see cref="PdfLayoutContentKind.Empty"/>: everything else without letters.
+    ///         </description></item>
+    ///     </list>
+    ///     <para>
+    ///         A scan whose text layer is drawn visibly (for example in a transparent color) is <see cref="PdfLayoutContentKind.Text"/>:
+    ///         only the invisible rendering mode is recognized.
+    ///     </para>
+    /// </remarks>
+    public PdfLayoutContentKind ContentKind { get; internal init; }
+
+    /// <summary>
+    ///     Gets a value indicating whether the page is probably the scan of a page: <see cref="ContentKind"/> is
+    ///     <see cref="PdfLayoutContentKind.OcrLayer"/> (a scan with a text layer) or
+    ///     <see cref="PdfLayoutContentKind.ImageOnly"/> (a scan without text).
+    /// </summary>
+    /// <remarks>
+    ///     A consumer that needs reliable text can send such a page to text recognition, or trust its text layer only as
+    ///     far as it trusts the recognition that made it. A page picture that is not a scan (a poster) is also image only.
+    /// </remarks>
+    public bool IsLikelyScanned => ContentKind is PdfLayoutContentKind.OcrLayer or PdfLayoutContentKind.ImageOnly;
 
     /// <summary>
     ///     Returns the text of the page: the texts of its blocks in reading order, separated by blank lines.

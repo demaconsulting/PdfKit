@@ -209,6 +209,21 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     private int _unmappedCount;
 
     /// <summary>
+    ///     The glyphs with private use text of each font, in the order the fonts first showed one.
+    /// </summary>
+    private readonly List<UnmappedTally> _privateUse = [];
+
+    /// <summary>
+    ///     The tally of each font that showed a glyph with private use text, compared by identity.
+    /// </summary>
+    private readonly Dictionary<PdfDocumentFont, UnmappedTally> _privateUseByFont = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     The number of glyphs with private use text found so far, all fonts together.
+    /// </summary>
+    private int _privateUseCount;
+
+    /// <summary>
     ///     The number of glyphs classified so far, hidden or not (those <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/>
     ///     dropped and those after a limit are not seen).
     /// </summary>
@@ -284,6 +299,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         if (!Enum.IsDefined(options.HiddenText))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The hidden text handling is not a defined value.");
+        }
+
+        if (!Enum.IsDefined(options.UnicodeNormalization))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), "The Unicode normalization form is not a defined value.");
         }
 
         if ((options.AnnotationAppearances & ~PdfAnnotationAppearanceKinds.All) != 0)
@@ -375,19 +395,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         var issues = new List<PdfExtractionIssue>(_issues);
         var budgeted = _budgetedIssues;
         var dropped = _issuesDropped;
-        foreach (var tally in _unmapped)
-        {
-            if (budgeted < _options.MaxIssues)
-            {
-                budgeted++;
-                issues.Add(ExtractionIssueMapper.CreateUnmappedGlyphs(tally.Font, tally.ResourceName, tally.Count, _page.Index, tally.Location));
-            }
-            else
-            {
-                dropped = true;
-            }
-        }
-
+        AddGlyphSummaries(issues, ref budgeted, ref dropped);
         // The hidden-text summary, one per page, when the options ask for hidden text to be marked or excluded; it
         // counts against the issue budget like the other summaries
         if (_options.HiddenText != PdfHiddenTextHandling.Include && _hiddenCount > 0)
@@ -424,16 +432,54 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
 
         return new PdfPageText(
             [.. _letters],
-            _text.ToString(),
+            Normalize(_text.ToString()),
             _truncated,
             issues,
             new PdfPageText.GlyphTallies(
                 _unmappedCount,
                 _hiddenCount,
-                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts))),
+                new ReadOnlyDictionary<PdfHiddenReason, int>(new Dictionary<PdfHiddenReason, int>(_hiddenReasonCounts)),
+                _privateUseCount),
             [.. _annotationTexts],
             _page.DisplayTransform);
     }
+
+    /// <summary>
+    ///     Adds the summaries of the glyphs without Unicode text and of the glyphs with private use text, one per font
+    ///     each, to the issues, as far as the issue budget allows.
+    /// </summary>
+    /// <param name="issues">The issues, appended to.</param>
+    /// <param name="budgeted">The number of issues that count against the budget so far; updated.</param>
+    /// <param name="dropped">Whether an issue was dropped for want of budget; set when one is.</param>
+    private void AddGlyphSummaries(List<PdfExtractionIssue> issues, ref int budgeted, ref bool dropped)
+    {
+        // Unmapped glyphs first, then private use glyphs, each font in the order it first showed one
+        var summaries = _unmapped
+            .Select(tally => ExtractionIssueMapper.CreateUnmappedGlyphs(tally.Font, tally.ResourceName, tally.Count, _page.Index, tally.Location))
+            .Concat(_privateUse.Select(tally => ExtractionIssueMapper.CreatePrivateUse(tally.Font, tally.ResourceName, tally.Count, _page.Index, tally.Location)));
+        foreach (var summary in summaries)
+        {
+            if (budgeted < _options.MaxIssues)
+            {
+                budgeted++;
+                issues.Add(summary);
+            }
+            else
+            {
+                dropped = true;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Applies the options' ligature expansion and normalization form to the plain text.
+    /// </summary>
+    /// <param name="text">The plain text as extracted.</param>
+    /// <returns>The text; the same instance with the default options.</returns>
+    private string Normalize(string text) =>
+        _options.ExpandLigatures || _options.UnicodeNormalization != PdfUnicodeNormalization.None
+            ? PdfTextNormalizer.Normalize(text, _options.ExpandLigatures, _options.UnicodeNormalization)
+            : text;
 
     /// <summary>
     ///     Records the defects the interpreter reports and notes a run stopped by an interpreter limit, which leaves
@@ -524,15 +570,61 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     private void CountUnmapped(PdfDocumentFont font, PdfName? resourceName, PdfContentLocation location)
     {
         _unmappedCount++;
-        if (_unmappedByFont.TryGetValue(font, out var tally))
+        AddToTally(_unmappedByFont, _unmapped, font, resourceName, location);
+    }
+
+    /// <summary>
+    ///     Counts a glyph whose text is a private use character against its font.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null.</param>
+    /// <param name="location">Where the glyph was shown.</param>
+    private void CountPrivateUse(PdfDocumentFont font, PdfName? resourceName, PdfContentLocation location)
+    {
+        _privateUseCount++;
+        AddToTally(_privateUseByFont, _privateUse, font, resourceName, location);
+    }
+
+    /// <summary>
+    ///     Counts a glyph that gives no readable text: one without Unicode text, or one with private use text.
+    /// </summary>
+    /// <param name="e">The glyph event.</param>
+    private void CountUnreadable(in PdfGlyphEvent e)
+    {
+        if (e.Unicode is null)
+        {
+            CountUnmapped(e.Font, e.State.FontResourceName, e.Location);
+        }
+        else if (PdfTextNormalizer.ContainsPrivateUse(e.Unicode))
+        {
+            CountPrivateUse(e.Font, e.State.FontResourceName, e.Location);
+        }
+    }
+
+    /// <summary>
+    ///     Adds a glyph to the tally of its font, creating the tally when the font shows its first.
+    /// </summary>
+    /// <param name="byFont">The tally of each font.</param>
+    /// <param name="tallies">The tallies in the order the fonts first showed a glyph.</param>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null.</param>
+    /// <param name="location">Where the glyph was shown.</param>
+    private static void AddToTally(
+        Dictionary<PdfDocumentFont, UnmappedTally> byFont,
+        List<UnmappedTally> tallies,
+        PdfDocumentFont font,
+        PdfName? resourceName,
+        PdfContentLocation location)
+    {
+        if (byFont.TryGetValue(font, out var tally))
         {
             tally.Count++;
             return;
         }
 
         tally = new UnmappedTally(font, resourceName, location);
-        _unmappedByFont[font] = tally;
-        _unmapped.Add(tally);
+        byFont[font] = tally;
+        tallies.Add(tally);
     }
 
     /// <summary>
@@ -672,10 +764,11 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         };
         _letters.Add(letter);
 
-        // Count a glyph whose text is unknown, unless an applied replacement text stands for it in the plain text
-        if (e.Unicode is null && !(span is not null && _options.ApplyActualText))
+        // Count a glyph whose text is unknown, or private use text that gives no meaning, unless an applied replacement
+        // text stands for it in the plain text
+        if (!(span is not null && _options.ApplyActualText))
         {
-            CountUnmapped(e.Font, e.State.FontResourceName, e.Location);
+            CountUnreadable(e);
         }
 
         // Append the letter's text, or the span's replacement once for the whole span
@@ -954,7 +1047,8 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     }
 
     /// <summary>
-    ///     The glyphs without Unicode text of one font on the page.
+    ///     The glyphs of one font on the page that a count reports: those without Unicode text, or those with private
+    ///     use text.
     /// </summary>
     /// <param name="font">The font.</param>
     /// <param name="resourceName">The font's resource name when its first unmapped glyph was shown, or null.</param>

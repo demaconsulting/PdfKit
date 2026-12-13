@@ -74,8 +74,18 @@ Limits:
   12,000-page document of 144,000 such objects used 47% of the budget. The cached objects and the header entries of
   the cached object streams (two units each) stay charged; the units of a failed load, and the header entries of an
   evicted object stream, are returned.
-- The internal `Open(data, password, maxObjectStreamCacheBytes, maxDecodedObjectStreamBytes, maxParsedValues)`
-  overload lets tests use smaller limits. The public API uses the defaults; the limits are fixed in this release.
+- The internal `ObjectStore.Limits` (a record struct; `CacheBytes`, `TotalDecodeBytes`, `ParsedValueLimit`,
+  `StreamBytes`, and `SectionEntries`, with `Limits.Default` holding the defaults above and `MaxObjectStreamBytes` (512
+  MiB, `PdfStream.MaxDecodedBytes`) and `MaxCrossReferenceEntries` (8,388,608,
+  `CrossReferenceReader.MaxEntriesPerSection`) for the two limits that had no constant of the store) is what
+  `Open(data, password, limits)` takes: the cross-reference entry limit goes to `CrossReferenceReader.Read`, the
+  one-stream limit is the `maxDecodedBytes` of every `ObjectStreamReader` the store creates (also during repair), and
+  the other three are the budgets above. `PdfDocument.Open` builds the set from `PdfOpenOptions.GetLimits()`, so the
+  host chooses the limits per document (see *PdfDocument*); the overloads without options use `Limits.Default`, which
+  keeps the behavior of earlier releases exactly. A section with more entries than its limit is unreadable like any
+  damaged table, so the store repairs it. The older
+  `Open(data, password, maxObjectStreamCacheBytes, maxDecodedObjectStreamBytes, maxParsedValues)` overload remains for
+  tests that use smaller limits and delegates with the defaults for the other two.
 
 Peak memory: the limits bound each kind of memory separately, so a hostile document can hold the decoded object
 streams of the cache (512 MiB) and a full value budget (about 0.8 to 0.9 GiB) at the same time, roughly 1.3 to
@@ -89,7 +99,8 @@ a 1 GiB limit, decoding a single 400 MiB object stream already ran out of memory
 
 **Open(data, password)**: creates the store.
 
-1. Read the table with `CrossReferenceReader.Read`; any `PdfException` or unexpected exception means no table.
+1. Read the table with `CrossReferenceReader.Read` and the entry limit; any `PdfException` or unexpected exception
+   (an entry limit that is exceeded among them) means no table.
 2. With a table whose trailer names `/Encrypt`, decide the encryption before any object is decrypted: check that
    every in-use entry's offset holds `n g obj` for its number (an unencrypted table costs nothing, and a sound
    encrypted table costs one header check per entry). Only when an offset is wrong is the file scanned, once; the
@@ -217,8 +228,8 @@ streams, and an `/Extends` chain combined with indirect `/N`) on 256 KB threads.
   `MaxLoadDepth` loads deep, or when the stack space left on the calling thread runs low.
 - `PdfPasswordException` and `PdfUnsupportedFeatureException`: from the security handler (when opening) and from
   filters or crypt filters (when loading, and again when such a failed load is requested later).
-- `ArgumentOutOfRangeException`: a negative object stream cache budget, decode limit, or value budget passed to the
-  internal `Open` overload.
+- `ArgumentOutOfRangeException`: a negative object stream cache budget, decode limit, value budget, one-stream limit, or
+  entry limit passed to an internal `Open` overload (`PdfOpenOptions` validates its ranges before the store sees them).
 
 The store is not thread-safe.
 

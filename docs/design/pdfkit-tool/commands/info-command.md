@@ -85,6 +85,13 @@ otherwise.
 `PdfPageLabels.GetLabel` (through `Printable`). A `PdfException` while reading the labels is caught and the line is
 skipped, so the summary never fails on them.
 
+**WriteOutline**: Reads `PdfDocument.Outline` (PdfKitCore's snapshot, which does not throw for damage) and writes
+nothing when it has no top-level item. Otherwise it writes `Outline: N items (M top-level)` (`1 item` for a single
+item), where N is `PdfOutline.TotalCount` and M is `PdfOutline.Count`, and appends `, incomplete` when `IsTruncated`
+says a limit cut the reading short. The line sits after the page labels and before the embedded files. Only counts are
+printed; a command that prints the titles with their levels and pages (`pdfkit outline`) is a follow-up, not part of
+this design.
+
 **WriteEmbeddedFiles**: Reads `PdfDocument.EmbeddedFiles` (PdfKitCore's snapshot, which does not throw for damage) and
 writes nothing when it has no file and no portfolio description. Otherwise it writes
 `Embedded files: N (A attachment annotation(s), B in the name tree, C associated), portfolio yes|no`, where each

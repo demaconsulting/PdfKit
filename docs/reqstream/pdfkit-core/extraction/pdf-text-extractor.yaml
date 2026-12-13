@@ -241,6 +241,41 @@ sections:
                   - PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue
                   - PdfTextExtractor_Extract_UnmappedCode_ReplacementCharacterOrOption
 
+              - id: PdfKitCore-PdfTextExtractor-PrivateUse
+                title: >-
+                  The PdfTextExtractor unit shall count the letters of a page whose text is a private use character
+                  (U+E000 to U+F8FF and the supplementary private use planes), leaving out a glyph whose text an applied
+                  replacement text supplies, flag such a letter, and give the page text one information issue of the
+                  private-use kind for each font that showed some, with the font's names, the number of its glyphs, and
+                  the location of the first, counted against the issue budget.
+                justification: |
+                  Private use characters have no standard meaning, so a text that holds them is as little readable to a
+                  reader without the font as one with replacement characters; callers must find such pages and fonts
+                  without scanning the text.
+                tests:
+                  - PdfTextExtractor_Extract_PrivateUseGlyph_CountedFlaggedAndReported
+                  - PdfTextExtractor_Extract_ActualTextCoversPrivateUse_NotCounted
+                  - PdfTextExtractor_Extract_PrivateUseIssue_CountsAgainstIssueLimit
+                  - PdfTextNormalizer_ContainsPrivateUse_RangesAndNeighbors
+
+              - id: PdfKitCore-PdfTextExtractor-Normalization
+                title: >-
+                  The PdfTextExtractor unit shall, on request, expand the ligature characters U+FB00 to U+FB06 and
+                  U+FB13 to U+FB17 of the plain text into their letters and apply Unicode normalization form C or KC to
+                  it (the ligatures first), keep the letters' own text and the default plain text exactly as extracted
+                  when neither is requested, keep text that is not valid Unicode as it is, and refuse an undefined
+                  normalization form.
+                justification: |
+                  Ligature glyphs and presentation forms are artifacts of typesetting; search and language models need
+                  the letters, while callers that want the text exactly as the fonts map it keep the default.
+                tests:
+                  - PdfTextExtractor_Extract_PrivateUseGlyph_CountedFlaggedAndReported
+                  - PdfTextExtractor_Extract_ExpandLigatures_TextExpandedLettersKept
+                  - PdfTextExtractor_Extract_UnicodeNormalization_NfcComposesNfkcExpands
+                  - PdfTextExtractor_Constructor_UndefinedNormalization_Throws
+                  - PdfTextNormalizer_ExpandLigatures_LatinAndArmenian_Letters
+                  - PdfTextNormalizer_Normalize_FormsAndInvalidText_Applied
+
               - id: PdfKitCore-PdfTextExtractor-Cancellation
                 title: >-
                   The PdfTextExtractor unit shall, when given a cancellation token, throw the standard cancellation

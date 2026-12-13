@@ -205,15 +205,18 @@ and print state, as `Hidden layer (off by default; intent View; print ON)`; for 
 value, how many signature fields are signed, and whether the form asks viewers to regenerate the appearances of its
 fields, so that the stored appearances may be out of date); the document language when the file declares one
 (`Language: en-US`); for a file with page labels, a few examples of how the pages are numbered (the first page, the
-first page of each later label range, and the last page, at most four, as `Page labels: page 1 = "i", page 4 = "1",
-page 10 = "7"`); for a file with embedded files (attachments) or a portfolio description, how many files and where they
-are, as `Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several
-places counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
+first page of each later label range, and the last page, at most four, as
+`Page labels: page 1 = "i", page 4 = "1", page 10 = "7"`); for a file with an outline (bookmarks), how many items it has
+and how many are at the top level, as `Outline: 3 items (2 top-level)` (`, incomplete` is added when a limit cut the
+reading short; use the library, see *Reading the Outline*, to read the titles); for a file with embedded files
+(attachments) or a portfolio description, how many files and where they are, as
+`Embedded files: 2 (1 attachment annotation, 1 in the name tree), portfolio no` (a file reached from several places
+counts in each, and `, incomplete` is added when a limit cut the reading short; nothing is extracted, so use the
 library, see *Reading Embedded Files*, to read the data); the PDF/A and PDF/UA identification the XMP metadata declares
 (`PDF/A: PDF/A-2b`, `PDF/UA: PDF/UA-1`), which is the file's claim and not a check (use `pdfkit check-ua` for
-accessibility problems); the number of signatures and how many are
-intact; and the document information, including custom entries. A line for a feature appears only when the file has the
-feature, and metadata that cannot be read never fails the command.
+accessibility problems); the number of signatures and how many are intact; and the document information, including
+custom entries. A line for a feature appears only when the file has the feature, and metadata that cannot be read never
+fails the command.
 
 `pdfkit text <file> [--pages <list>] [--raw] [--include-decorations] [--hidden include|mark|exclude]
 [--annotations <kinds>] [--show-issues]`
@@ -379,7 +382,50 @@ same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The options are 
 pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*), and
 `ShareMemoryStreamBuffer`, described above, which only the `Stream` overload uses. Both default to `false`. There is no
 overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
-their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`.
+their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`. The
+options also choose the document's resource limits, described next.
+
+### Choosing the Resource Limits of a Document
+
+Opening and reading a document spends memory and time on its object model, and the library bounds that spend so that a
+small hostile file cannot exhaust either. The bounds are the defaults of five limits in `PdfOpenOptions`; a host that
+accepts large documents it trusts can raise them, and a host that reads untrusted files can lower them, instead of
+rejecting files before it opens them:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+// A very large, trusted catalog: allow 64 Mi values and more than the default number of objects
+var options = new PdfOpenOptions
+{
+    MaxParsedValues = 64L * 1024 * 1024,
+    MaxCrossReferenceEntries = 16_000_000,
+};
+using var large = PdfDocument.Open("catalog.pdf", password: null, options);
+
+// An untrusted upload: a smaller budget than the default
+using var upload = PdfDocument.Open("upload.pdf", password: null, new PdfOpenOptions { MaxParsedValues = 1_000_000 });
+```
+
+- `MaxParsedValues` (default 16,777,216; range 1 to 1,073,741,824): the values the document's objects hold, in units of
+  about 50 bytes; an object beyond the budget is refused.
+- `MaxObjectStreamCacheBytes` (default 536,870,912, 512 MiB; range 0 to 17,179,869,184, 16 GiB): the decoded object
+  streams kept in memory, least recently used evicted; 0 keeps none.
+- `MaxDecodedObjectStreamBytes` (default 4,294,967,296, 4 GiB; range 0 to 274,877,906,944, 256 GiB): the total decoded
+  size of all object stream decodes for the document; beyond it no further object stream is decoded.
+- `MaxObjectStreamBytes` (default 536,870,912, 512 MiB; range 1 to 2,000,000,000): the decoded size of one object
+  stream.
+- `MaxCrossReferenceEntries` (default 8,388,608; range 1 to 67,108,864): the entries one cross-reference section may
+  define; a larger section is unreadable, so the document is repaired by scanning.
+
+Each limit is checked when you set it: a value outside its range throws `ArgumentOutOfRangeException` from the
+initializer, and the maximums are the largest values the library supports. The defaults are the limits of earlier
+releases, so a document opened without options, or with options that set none, behaves exactly as before. A document
+that exceeds a limit fails with a `PdfFormatException` whose message names the library's resource limit, except an
+entry limit, which makes the library rebuild the cross-reference table (`IsRepaired` is then `true`). Raising a limit
+raises the memory a document can use: each parsed-value unit is about 50 bytes, so the default allows roughly 0.8 to
+0.9 GiB of parsed objects. The limits cover the object model only; the content of a page is limited by the arguments
+and options of the content methods (see *Content Operations*), and the depth of nesting is fixed.
 
 ## Pages
 
@@ -434,6 +480,43 @@ Reading never throws for a damaged tree: a range that cannot be read is skipped 
 (1,024 characters), and the length of a Roman or letter numeral (a larger number is written in decimal digits) are
 bounded, with `IsTruncated` and a `LimitReached` issue when a limit cuts the reading short. The snapshot does not
 follow later edits of the document, in particular not the insertion or removal of pages.
+
+### Reading the Outline
+
+`PdfDocument.Outline` gives the outline (the bookmarks) of the document: the author's own table of contents. For an
+untagged document it is the best evidence of its headings, with the title, the level, and the target page of each.
+It is a read-only list of the top-level `PdfOutlineItem` objects; `Descendants()` walks every item depth first, an
+item before its children, which is reading order:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("manual.pdf");
+foreach (var item in document.Outline.Descendants())
+{
+    var page = item.PageIndex is { } index ? $"  (page {document.GetPageLabel(index)})" : string.Empty;
+    var style = item.IsBold ? " [bold]" : string.Empty;
+    Console.WriteLine($"{new string(' ', item.Level * 2)}{item.Title}{page}{style}");
+}
+
+// Introduction  (page 1)
+//   Background  (page 2)
+// Findings  (page 3)
+```
+
+Each item has its `Title` (decoded as a PDF text string), `Level` (0 for the top level), `Children`, `IsOpen` (the
+bookmark is shown expanded), `Color` (red, green, and blue from 0 to 1, or `null`), `Style` (`PdfOutlineItemStyles`:
+`Bold` and `Italic`, also as `IsBold` and `IsItalic`), and its `Dictionary`. `Destination` is the resolved
+`PdfDestination` of the item: its `/Dest` (explicit or named) or, when it has none, the destination of a go-to action;
+`PageIndex` is its page. `Action` is the item's `/A` action as for links (see *Annotations and Links*), so an item that
+opens a web address has a `PdfUriAction` and no destination. A name that is not found gives an unresolved destination.
+
+An outline without items is empty, never `null`. Reading never throws for a damaged outline: each item is read once, so
+a cycle or a shared item ends its list, a link that leads to nothing ends its list, and every such defect is reported in
+`Outline.Issues` (kind `MetadataDefect`). The items (100,000), the levels (64), and the length of a title (4,096
+characters) are bounded, with `IsTruncated` and a `LimitReached` issue (`OutlineItems` or `OutlineDepth`) when a limit
+cuts the reading short. The snapshot is read once, safely from several threads, and does not follow later edits of the
+document.
 
 ### Page Geometry
 
@@ -895,10 +978,11 @@ Console.WriteLine(raw.Text);                 // exam-ple
 Glyph runs drawn with `ShowGlyphs` carry their text as replacement text (see *Glyph Runs*), so they extract as the text
 that was shaped. Replacement text given in the structure tree of a tagged document is not applied.
 
-`PdfTextExtractionOptions` has five settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
-mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), `MaxTextLength` (16,000,000 by default), and
-`MaxIssues` (1,000 by default; see *Diagnostics and Unmapped Text*).
-Malformed content never makes extraction fail: what can be read is extracted.
+`PdfTextExtractionOptions` has these main settings: `IncludeInvisibleText` (`true` by default; `false` leaves out
+rendering mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), `MaxTextLength` (16,000,000 by default),
+and `MaxIssues` (1,000 by default; see *Diagnostics and Unmapped Text*), and the text cleaning options `ExpandLigatures`
+and `UnicodeNormalization` (see *Ligatures, Normalization, and Private Use Characters*). Malformed content never makes
+extraction fail: what can be read is extracted.
 
 Extraction is bounded, so a small hostile file cannot exhaust memory by repeating text: a form drawn many times repeats
 its text, and an empty span repeats its replacement text each time. `MaxTextLength` counts the text of every letter and
@@ -964,6 +1048,7 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
+| `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
 `PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
@@ -1002,6 +1087,46 @@ what only the image pass found, such as a defect after the text pass stopped at 
 structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The layout analysis attributes them to the
 pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
 *Inspecting Files*).
+
+### Ligatures, Normalization, and Private Use Characters
+
+Text as the fonts map it is not always the text a program wants to read. A ligature glyph maps to one character such as
+U+FB01 (fi), symbol and icon fonts map bullets and pictograms to private use code points that mean nothing without the
+font, and a letter with an accent can be one character or two. PdfKit never shapes or rewrites text on its own: with the
+default options `PdfPageText.Text` is exactly what the fonts give, as in earlier releases. Two options clean it up, and
+a count and an issue tell you where the text cannot be read:
+
+```csharp
+var options = new PdfTextExtractionOptions
+{
+    ExpandLigatures = true,                          // U+FB00..U+FB06 and U+FB13..U+FB17 become letters
+    UnicodeNormalization = PdfUnicodeNormalization.NFKC, // None (default), NFC, or NFKC
+};
+var text = PdfTextExtractor.Extract(page, options);
+Console.WriteLine(text.Text);
+if (text.PrivateUseCount > 0)
+{
+    Console.WriteLine($"{text.PrivateUseCount} letters are private use characters (symbol fonts, icons).");
+}
+```
+
+`ExpandLigatures` replaces the Latin ligatures U+FB00 to U+FB06 (`ff`, `fi`, `fl`, `ffi`, `ffl`, and `st` for both
+st forms) and the Armenian ligatures U+FB13 to U+FB17 by their letters. `UnicodeNormalization` applies Unicode
+normalization form C (composes a letter and its accent, keeps compatibility characters) or form KC (also turns
+ligatures, presentation forms, full-width letters, superscripts, and fractions into ordinary characters; use it for
+search and language models, not where the difference matters, such as a formula) after the ligatures are expanded; text
+that is not valid Unicode (an unpaired surrogate) is kept as it is. Both options rewrite `PdfPageText.Text` only: the
+letters keep the text of their glyphs (a ligature glyph is one letter whose `Text` can be several characters), the text
+length limit counts the text as extracted, and an undefined `UnicodeNormalization` value is refused. The static
+`PdfTextNormalizer` (`Normalize`, `ExpandLigatures`, and `ContainsPrivateUse`) does the same on any string.
+
+A private use character is a code point of U+E000 to U+F8FF or of the supplementary private use planes.
+`PdfLetter.IsPrivateUse` tells for a letter, `PdfPageText.PrivateUseCount` counts the letters of a page (a letter inside
+an applied `/ActualText` replacement is not counted, as for unmapped glyphs), and one `PrivateUseCharacters` issue of
+severity information per font names the font and the number of its glyphs. The text itself is not changed: PdfKit cannot
+know what the character stands for. The layout analysis reports the same count as `PdfLayoutPage.PrivateUseCount` and
+`PdfLayoutDocument.PrivateUseCount`, and the layout's text is cleaned when you read it (see *Block Text and
+Hyphenation*).
 
 ### CJK Text
 
@@ -1396,6 +1521,65 @@ such as CanvasNet.
 `new PdfImageExtractionOptions { IncludeUndrawnImages = true }` also lists, after the drawn images, the image XObjects
 in the resources of the page (and of the forms it draws) that the content never draws, with `IsDrawn` `false` and no
 placement.
+
+### Color Spaces and Masks as Typed Values
+
+A decoder needs more than the raw `ColorSpace` array and the raw `SoftMask` and `Mask` objects, so each image also has
+typed members that describe what PDF object semantics define (the raw members stay). `ColorSpaceInfo` is a
+`PdfColorSpaceInfo` with the `Family` and `ComponentCount` of the color space, and a subclass for each family that has
+parameters. Names the resources define (an inline image's `/CS0`, or a base space written as a name) are resolved
+through `Resources`, and the abbreviations of inline images are already expanded. It is `null` when the image has no
+color space.
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("report.pdf");
+foreach (var image in PdfImageExtractor.Extract(document.Pages[0]))
+{
+    switch (image.ColorSpaceInfo)
+    {
+        case PdfIndexedColorSpace indexed:
+            // The palette is HighValue + 1 entries of Base.ComponentCount bytes each
+            Console.WriteLine($"Indexed over {indexed.Base.Family}, {indexed.HighValue + 1} entries, {indexed.Lookup.Length} bytes");
+            break;
+        case PdfIccBasedColorSpace icc:
+            Console.WriteLine($"ICC profile of {icc.GetProfileBytes().Length} bytes, {icc.N} components");
+            break;
+        case PdfSeparationColorSpace spot:
+            Console.WriteLine($"{spot.Family}: {string.Join(", ", spot.Colorants)} over {spot.Alternate.Family}");
+            break;
+        case PdfCalibratedColorSpace cie:
+            Console.WriteLine($"{cie.Family}, white point {string.Join(' ', cie.WhitePoint)}");
+            break;
+    }
+
+    if (image.SoftMaskImage is { } mask)
+    {
+        Console.WriteLine($"Soft mask {mask.Width} x {mask.Height}, {mask.BitsPerComponent} bits, matte: {mask.Matte is not null}");
+    }
+}
+```
+
+An `Indexed` space has its `Base`, its `HighValue` (0 to 255), and its `Lookup` palette as bytes, from a string or a
+decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range`, and `GetProfileBytes()`, which
+decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
+`PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
+function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored; PdfKit does not
+evaluate functions. `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with `WhitePoint`,
+`BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the standard where
+the entry is absent.
+
+A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
+with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
+first use it and needs the document to be open.
+
+`SoftMaskImage` is the `/SMask` as a `PdfPageImage` of its own, with its `Width`, `Height`, `BitsPerComponent`,
+`DecodeArray`, `Filters`, and data (`Decode()`), and its `Matte` (the `/Matte` colors the image was already blended
+with), which is `null` unless the dictionary has one. `StencilMaskImage` is an explicit `/Mask` stream as a stencil mask
+image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and
+a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
+mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
 
 ## Content Operations
 
@@ -1866,7 +2050,8 @@ reads the metadata afresh; use `GetXmpMetadataDocument` for properties this view
 
 `GetAnnotations` reads the annotations of a page in the order of its `/Annots` array, as typed, read-only objects:
 `PdfLinkAnnotation` for links, `PdfTextMarkupAnnotation` for highlights, underlines, squiggly underlines, and
-strike-outs, `PdfPopupAnnotation` for popups, and `PdfAnnotation` for every other subtype:
+strike-outs, `PdfPopupAnnotation` for popups, `PdfTextAnnotation` for sticky notes and state changes,
+`PdfFreeTextAnnotation` for free text, and `PdfAnnotation` for every other subtype:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -1904,9 +2089,10 @@ foreach (var page in document.Pages)
 Every annotation has its `Subtype`, `Dictionary`, `ObjectId`, `Index` in `/Annots`, `Rectangle` (page space) and
 `DisplayRectangle` (display space, as for letters and images), `Contents`, `Name`, `Modified` (the parsed `/M` date,
 with the text in `ModifiedText`), `Flags` (`PdfAnnotationFlag`, for example `Hidden` or `Print`), and, for markup
-annotations (`IsMarkup`), `Title`, `Subject`, the linked `Popup`, and the `InReplyTo` annotation with its `ReplyType`.
-`QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so that `BottomLeft`
-to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
+annotations (`IsMarkup`), `Title` (the author), `Subject`, `CreationDate` (the parsed `/CreationDate`, with the text in
+`CreationDateText`), the linked `Popup`, the `InReplyTo` annotation with its `ReplyType`, and the `Replies` that refer
+to the annotation. `QuadPoints` of links and text markup are the exact areas, one `PdfQuadrilateral` each, oriented so
+that `BottomLeft` to `BottomRight` follows the text; map them with `page.ToDisplay(quad)`.
 
 A link has an `Action` (`/A`) or a `Destination` (`/Dest`). The actions are `PdfUriAction` (`Uri`), `PdfGoToAction`
 (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileName`, `FileSpecification`, and `NewWindow`; the
@@ -1920,6 +2106,41 @@ Reading never throws for malformed annotations: an `/Annots` entry that is not a
 skipped, and `GetAnnotations(out var issues)` reports each skipped entry as a `PdfAnnotationIssue` with its `Index` and
 a `Message`. The annotations are a snapshot: read them again after changing the page's `/Annots`. PdfKit does not
 create annotations; add them as objects to the page's `/Annots` array (see *Editing Objects*).
+
+### Review Comments and Their State
+
+Reviewers write sticky notes (`PdfTextAnnotation`: `Contents`, `Title`, `CreationDate`, `IsOpen`, and `Icon`, `Note` by
+default) and free text (`PdfFreeTextAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and `Justification`). What
+they decided about a comment is not in the comment but in hidden replies: text annotations that name the comment in
+`/IRT` and carry a `State` of a `StateModel` (`Review`: `None`, `Accepted`, `Rejected`, `Cancelled`, `Completed`;
+`Marked`: `Marked`, `Unmarked`; the model is implied from the state when the file leaves it out).
+`GetReviewState` resolves them:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Open("reviewed.pdf");
+foreach (var page in document.Pages)
+{
+    // Comments are the annotations with text that do not reply to another annotation
+    foreach (var comment in page.GetAnnotations().Where(a => a is PdfTextAnnotation { State: null } or PdfFreeTextAnnotation && a.InReplyTo is null))
+    {
+        var state = comment.GetReviewState();
+        Console.WriteLine($"{comment.Title}: {comment.Contents}");
+        Console.WriteLine($"  {state.ReviewState ?? "no decision"} by {state.ReviewAuthor} on {state.ReviewDate:d}, marked: {state.Marked}");
+    }
+}
+
+// Reviewer: Please use the term "shall".
+//   Accepted by Alice on 5/6/2024, marked: True
+```
+
+`ReviewState` is the state of the latest `Review` reply (compare with `PdfAnnotationReviewState.Accepted` and the other
+constants; a producer's own state is returned as written), and `Marked` is true for `Marked` and false for `Unmarked`;
+each is null when there is no such reply. The latest reply is the one with the later modification date (else creation
+date), and, when dates are missing or equal, the later one in `/Annots`. `Author` and `Date` are those of the most
+recent change of either model, and `HasState` is false for a comment nobody acted on. The replies of a page are indexed
+once, so resolving every comment of a large page is cheap.
 
 ### Appearance Streams
 
@@ -2363,6 +2584,26 @@ are not content are left out: bullets, icons, and rules (smaller than twice the 
 and images outside the page. `PdfFigureOptions` changes these limits; `PdfLayoutOptions.IncludeImages = false` ignores
 images altogether.
 
+**Captions.** `PdfLayoutFigure.CaptionBlocks` (and `CaptionText`, `CaptionSource`) tie a figure to its caption, as
+`PdfLayoutTable.CaptionBlocks` does for a table, and the caption blocks stay among the page's `Items`, so no text is
+lost. On a tagged page the `/Caption` children of a `Figure`, `Formula`, or `Form` element are the caption
+(`CaptionSource` is `Structure`); their text is a block of its own (a `Caption` block, read after the figure unless the
+caption is the first content of the element) and is not part of the figure's `Text`. For every other figure, and on
+geometric pages, the caption is found by position (`CaptionSource` is `Geometry`): the upright body block directly
+below the figure (or directly above it) whose gap is at most 1.5 line sizes, whose width overlaps the figure's by at
+least half of the narrower one, and whose text starts with a figure label and a number ("Figure 3: ...", "Fig. 3",
+"Figure A-1", "Abbildung 3", "Abb. 3", and the labels *Figura*, *Figur*, *Figuur*, *Illustration*, and 图, 圖, 図) in at
+most four lines; below the figure only, a block of at most three lines that is bold or italic and at most 92 % of the
+body font size also counts. Each block is the caption of one figure, a label beating a style, then the smaller gap.
+This is a heuristic: a paragraph that begins "Figure 3 shows" right below a figure is taken for its caption.
+
+```csharp
+foreach (var figure in layout.Pages.SelectMany(page => page.Figures))
+{
+    Console.WriteLine(figure.CaptionText ?? figure.AlternateDescription ?? "(untitled image)");
+}
+```
+
 ### Headers, Footers, and Page Numbers
 
 Running headers, footers, page numbers, and margin texts are kept out of `Items` and reported in
@@ -2423,6 +2664,63 @@ while "well-" and "Known" stay "well-Known". De-hyphenation is off by default be
 broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
 lines and take the same options.
 
+`PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it: `ExpandLigatures = true`
+turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into letters, and
+`UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see *Ligatures,
+Normalization, and Private Use Characters*). Both are off by default, so the text is exactly what the fonts map, and
+`PdfLayoutBlock.Text` always is; they apply to the joined text of the block, and the words, lines, and letters keep the
+text of their glyphs:
+
+```csharp
+var clean = new PdfBlockTextOptions { LineBreaks = false, ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC };
+Console.WriteLine(layout.GetText(clean));
+```
+
+**Replacement text.** The `/ActualText` replacement of a marked-content span is part of the layout's text by default:
+the words hold it once, at the span's first letter, so lines, blocks, and the page and document text do too. It is
+applied only when both `PdfLayoutOptions.Words.ApplyActualText` and `PdfLayoutOptions.Text.ApplyActualText` are true
+(both are by default); turn either off to get the letters' own text. `PdfLayoutPage.PrivateUseCount` and
+`PdfLayoutDocument.PrivateUseCount` count the letters whose text is a private use character, with one
+`PrivateUseCharacters` issue per font in `Issues`.
+
+### Paragraphs Cut by Column and Page Breaks
+
+A paragraph that a column break or a page break cuts is two blocks. Layout links them:
+`PdfLayoutBlock.NextPart` is the block that continues this one (null when none), `PreviousPart` the block this one
+continues, `ContinuesOnNext` and `ContinuesFromPrevious` say whether there is one, and `PdfLayoutItem.PageIndex` tells
+the page of the partner. A paragraph cut twice is a chain of three blocks, and the texts of the blocks are unchanged,
+so you join them: a part that ends in a hyphen joins the next one without a space.
+
+```csharp
+var layout = PdfLayoutAnalyzer.Analyze(document);
+var paragraph = new PdfBlockTextOptions { LineBreaks = false };
+foreach (var block in layout.Pages.SelectMany(page => page.Blocks).Where(block => !block.ContinuesFromPrevious))
+{
+    // A part that ends in a hyphen after a letter, or in a soft hyphen, joins the next one without a space
+    var text = new StringBuilder(block.GetText(paragraph));
+    for (var part = block.NextPart; part is not null; part = part.NextPart)
+    {
+        var last = text.Length > 0 ? text[^1] : ' ';
+        var joinsWord = last == '\u00AD' || (last == '-' && text.Length > 1 && char.IsLetter(text[^2]));
+        text.Append(joinsWord ? "" : " ").Append(part.GetText(paragraph));
+    }
+
+    Console.WriteLine(text);
+}
+```
+
+The rule is conservative and documented. Where the tags are used, they decide: a `P`, `BlockQuote`, `Note`, or `FENote`
+element that has content on two consecutive analyzed pages continues across them, and two different elements never
+link. Otherwise (geometric pages, content the tags miss) two body blocks are linked when the first is the last body
+block of its column or page in reading order (headers, footers, and page numbers are not body blocks), and the second is
+the next block in the next column of the page or the first block of the next page, and: the first block does not end in
+`. ! ? … : ;` (closing quotes and brackets are looked through) or ends in a hyphen after a letter or a soft hyphen; the
+second starts with a lowercase letter (any letter after a hyphen); both are body text (a dominant size of 80 % to 125 %
+of the page's body font size, not entirely hidden); and their dominant size (within 10 %), bold, italic, monospace, and
+direction agree. A paragraph that starts with a capital after the break, and text without letter case such as Chinese,
+is not linked. The pages must be analyzed together, with `Analyze` and consecutive page indexes: a page analyzed on its
+own (`AnalyzePage`, `AnalyzeLetters`) is linked within its columns only.
+
 ### Analyzing Letters You Extracted
 
 When you already extract a page, for example with your own text extraction options, pass the letters and images to
@@ -2474,6 +2772,34 @@ options of `PdfLayoutOptions.Reading`, and `PdfLayoutOptions.OptionalContent` (a
 to the text and image extraction unless the extraction options set one. Images are not removed by `HiddenText`: they
 carry `PdfPageImage.IsHidden`, so filter them yourself. The detection has the limits stated under *Hidden Text and
 Optional Content*; an empty count is not proof that all text is visible.
+
+### Scanned Pages
+
+`PdfLayoutPage.ContentKind` (`PdfLayoutContentKind`) says what the page holds, and `IsLikelyScanned` is true for the two
+kinds that are probably the scan of a page, so you can send such pages to text recognition or trust their text less. The
+kind is computed from what the analysis already knows, without decoding any pixel, and is the same on both analysis
+paths and for `AnalyzeLetters`:
+
+- `OcrLayer`: at least half of the letters seen are invisible (rendering mode 3), the text layer that text recognition
+  puts under the image of a scan. This is the rule behind the "likely an OCR text layer" wording of the `HiddenText`
+  issue, which is still reported as before; the kind does not depend on `PdfLayoutOptions.HiddenText`. The letters seen
+  are those of the layout plus the hidden letters it left out.
+- `Text`: the page has letters and they are not mostly invisible.
+- `ImageOnly`: no letters and a drawn, visible image that covers at least half of the page (clipped to the page; the
+  page image is a background, not a `PdfLayoutFigure`). It needs `PdfLayoutOptions.IncludeImages`, and a poster that is
+  one big picture is image only too. A page analyzed with `IncludeInvisibleText = false` loses the text layer before the
+  layout sees it, so it is `ImageOnly` when it has the page image.
+- `Empty`: no letters and no such image.
+
+```csharp
+foreach (var page in PdfLayoutAnalyzer.Analyze(document).Pages.Where(page => page.IsLikelyScanned))
+{
+    Console.WriteLine($"Page {page.PageIndex + 1} is probably scanned ({page.ContentKind}).");
+}
+```
+
+A scan whose text layer is drawn visibly (for example in a transparent color) is `Text`: only the invisible rendering
+mode is recognized.
 
 ### Annotation Text Items
 
@@ -4619,18 +4945,18 @@ values, nesting deeper than 64 levels, a name holding a NUL byte, or a stream st
 every reachable object, so an object that cannot be read from the original file makes it throw `PdfFormatException`
 rather than silently leave the object out.
 
-Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects
-parsed for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand
-into gigabytes of objects. That is room for about 300,000 typical objects, such as page and annotation dictionaries:
-a 12,000-page document with ten links on every page uses about half of it. Decoded object streams are cached up to
-512 MiB, keeping the most recently used ones, and the object stream decoding for one document is limited to 4 GiB
-in total, so a file cannot make the reader decode the same large streams again and again. A document that needs more
-than these limits allow fails with a `PdfFormatException` whose message names the library's resource limit; this
-can happen to a very large valid document as well as to a hostile one. The limits are fixed in this release and cannot
-be changed. Deeply nested structures and long chains of objects are cut off at fixed limits, and are also refused when
-the stack of the calling thread runs low, so they never overflow the stack, whatever the thread's stack size. On a
-thread with a very small stack (128 KB or less on 64-bit platforms), even ordinary nesting is refused, so read
-documents on threads with at least 256 KB of stack.
+Hostile files are reported as `PdfFormatException` rather than allowed to exhaust resources or time. The objects parsed
+for one document are limited to roughly 0.8 to 0.9 GiB of memory, so a small compressed file cannot expand into
+gigabytes of objects. That is room for about 300,000 typical objects, such as page and annotation dictionaries: a
+12,000-page document with ten links on every page uses about half of it. Decoded object streams are cached up to 512
+MiB, keeping the most recently used ones, and the object stream decoding for one document is limited to 4 GiB in total,
+so a file cannot make the reader decode the same large streams again and again. A document that needs more than these
+limits allow fails with a `PdfFormatException` whose message names the library's resource limit; this can happen to a
+very large valid document as well as to a hostile one. The host chooses these limits per document with `PdfOpenOptions`
+(see *Choosing the Resource Limits of a Document*), and the numbers above are the defaults. Deeply nested structures and
+long chains of objects are cut off at fixed limits, and are also refused when the stack of the calling thread runs low,
+so they never overflow the stack, whatever the thread's stack size. On a thread with a very small stack (128 KB or less
+on 64-bit platforms), even ordinary nesting is refused, so read documents on threads with at least 256 KB of stack.
 
 ## Disposal and Thread Safety
 
@@ -4707,7 +5033,10 @@ new.
 - `IReadOnlyList<PdfExtractionIssue> Issues` and `IReadOnlyList<PdfExtractionIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
   Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
-  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`).
+  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
+  the resource limits `long MaxParsedValues`, `long MaxObjectStreamCacheBytes`, `long MaxDecodedObjectStreamBytes`,
+  `long MaxObjectStreamBytes`, and `int MaxCrossReferenceEntries` (defaults and ranges in *Choosing the Resource Limits
+  of a Document*; each throws `ArgumentOutOfRangeException` when set outside its range).
 - `PdfPage AddPage(PdfRectangle mediaBox)` and `PdfPage InsertPage(int index, PdfRectangle mediaBox)`: add a blank
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.
@@ -4735,6 +5064,7 @@ new.
 - `PdfPageLabels? PageLabels`, `string GetPageLabel(int pageIndex)`, and `bool TryGetPageIndex(string label, out int
   pageIndex)`: the page label snapshot (`null` without labels), the label of a page (the decimal page number without
   labels), and the first page that has a label (see *Page Labels*).
+- `PdfOutline Outline`: the outline (bookmarks) snapshot, never `null` (see *Reading the Outline*).
 - `void Dispose()`: releases the file data and the cached objects.
 
 ### PdfPage
@@ -5143,7 +5473,11 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
 `int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
-`PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`).
+`PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
+`bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
+and `NFKC`).
+`public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
+normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
 `OptionalContentHidden`, and `ZeroSize`. `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
@@ -5151,7 +5485,7 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`,
+`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
@@ -5209,6 +5543,18 @@ PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOper
 `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, `Mcid`, and
 `PdfStreamDecodeResult Decode()`.
 
+`public class PdfColorSpaceInfo` (returned by `PdfPageImage.ColorSpaceInfo`; the constructor is internal): `Family`
+(`PdfColorSpaceFamily`: `Unknown`, `DeviceGray`, `DeviceRgb`, `DeviceCmyk`, `CalGray`, `CalRgb`, `Lab`, `IccBased`,
+`Indexed`, `Separation`, `DeviceN`, and `Pattern`), `ComponentCount` (`int?`), and `Definition` (`PdfObject`). Its
+sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
+`PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
+and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
+`IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
+stored), and `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
+`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none). The members of
+`PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
+`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
+
 ### PdfDisplayRectangle and PdfQuadrilateral
 
 `public readonly record struct PdfDisplayRectangle`: a rectangle in display space;
@@ -5236,6 +5582,12 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 - `public sealed class PdfLinkAnnotation : PdfAnnotation`: `Action`, `Destination`, and `QuadPoints`.
 - `public sealed class PdfTextMarkupAnnotation : PdfAnnotation`: `QuadPoints`.
 - `public sealed class PdfPopupAnnotation : PdfAnnotation`: `ParentId`, `Parent`, and `IsOpen`.
+- `public sealed class PdfTextAnnotation : PdfAnnotation`: `IsOpen`, `Icon`, `State`, and `StateModel`.
+- `public sealed class PdfFreeTextAnnotation : PdfAnnotation`: `DefaultAppearance`, `RichText`, `Intent`, and
+  `Justification` (`PdfTextJustification`: `Left`, `Center`, `Right`).
+- `PdfAnnotation` also has `CreationDate` and `CreationDateText`, `Replies`, and `GetReviewState()`, which returns the
+  `PdfAnnotationReviewState` (`ReviewState`, `ReviewAuthor`, `ReviewDate`, `Marked`, `MarkedAuthor`, `MarkedDate`,
+  `Author`, `Date`, and `HasState`).
 
 `public sealed record PdfAnnotationIssue(int Index, PdfObjectId? ObjectId, string Message)`: a skipped `/Annots` entry.
 
@@ -5273,6 +5625,15 @@ and `TopLeft`, `static PdfQuadrilateral FromRectangle(PdfRectangle rectangle, Pd
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
 (`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
 string? FieldType, int? Order, bool IsVisible, bool IsEditable)`.
+
+### PdfOutline
+
+`public sealed class PdfOutline : IReadOnlyList<PdfOutlineItem>`: `Count` (top-level items), the indexer, `TotalCount`,
+`IEnumerable<PdfOutlineItem> Descendants()`, `IsTruncated`, and `Issues`.
+`public sealed class PdfOutlineItem`: `Title`, `Level`, `Children`, `PdfDestination? Destination`, `PdfAction? Action`,
+`IsOpen`, `IReadOnlyList<double>? Color`, `PdfOutlineItemStyles Style`, `IsBold`, `IsItalic`, `int? PageIndex`,
+`PdfDictionary Dictionary`, and `IEnumerable<PdfOutlineItem> Descendants()`.
+`[Flags] public enum PdfOutlineItemStyles`: `None`, `Italic`, and `Bold`.
 
 ### PdfPageLabels and PdfXmpInfo
 
@@ -5459,22 +5820,26 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 `ReadingOrder`, and `HeadersFooters`.
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
+`public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
 ### PdfLayoutDocument and PdfLayoutPage
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
 `IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
+`int PrivateUseCount`,
 `int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
-`int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`int PrivateUseCount`, `PdfLayoutContentKind ContentKind`, `bool IsLikelyScanned`, `int HiddenGlyphCount`,
+`IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, outermost only; empty by geometry),
-`PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`, `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule
-rule = Center)` and `string GetTextIn(region, rule)` (for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a
-`PdfRectangle`, or a `PdfDisplayRectangle`), and `string GetText(PdfBlockTextOptions? options = null)`.
+`PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
+`IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`
+(for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a `PdfRectangle`, or a `PdfDisplayRectangle`), and
+`string GetText(PdfBlockTextOptions? options = null)`.
 
 `public static class PdfLayoutAnnotationExtensions`: `GetMarkedWords`/`GetMarkedText(this PdfTextMarkupAnnotation,
 PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(this PdfLinkAnnotation, PdfLayoutPage,
@@ -5497,19 +5862,21 @@ Items* under *Layout Analysis*).
 ### PdfLayoutItem, PdfLayoutBlock, and PdfLayoutFigure
 
 `public abstract class PdfLayoutItem`: `PdfLayoutItemKind Kind` (`Block` or `Figure`), `DisplayBounds`,
-`int ReadingIndex`, `int ContentIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
+`int ReadingIndex`, `int ContentIndex`, `int PageIndex`, `PdfName? StructureType`, `int? HeadingLevel`, and
 `PdfLogicalElement? StructureElement` (the last three null on pages laid out by geometry).
 
 `public sealed class PdfLayoutBlock : PdfLayoutItem`: `Lines`, `Letters`, `string Text` (lines joined with line
 feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`, `double? LineSpacing`,
-`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`, and
-`bool IsEntirelyHidden`.
+`double Rotation`, `int? Column`, `int HiddenLetterCount`, `PdfHiddenReason HiddenReasons`, `bool IsHidden`,
+`bool IsEntirelyHidden`, `PdfLayoutBlock? PreviousPart`, `PdfLayoutBlock? NextPart`, `bool ContinuesFromPrevious`, and
+`bool ContinuesOnNext`.
 
 `public sealed class PdfLayoutFigure : PdfLayoutItem`: `PdfPageImage? Image`, `string? AlternateDescription`,
-`string? Text`, and `Letters` (the last three from a tagged figure).
+`string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,
+`string? CaptionText`, and `PdfLayoutSource? CaptionSource`.
 
-`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), and `bool Dehyphenate`
-(`false`).
+`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate`
+(`false`), `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`).
 
 ### PdfLayoutLine, PdfLayoutWord, and PdfFontStatistics
 

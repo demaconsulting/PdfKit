@@ -1189,8 +1189,8 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <para>
     ///         Each entry of <c>/Annots</c> becomes a <see cref="PdfAnnotation"/> of the class for its subtype
-    ///         (<see cref="PdfLinkAnnotation"/>, <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>,
-    ///         or the base class for every other type), with its rectangle in page space and in display space (see
+    ///         (<see cref="PdfLinkAnnotation"/>, <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfTextAnnotation"/>,
+    ///         <see cref="PdfFreeTextAnnotation"/>, or the base class for every other type), with its rectangle in page space and in display space (see
     ///         <see cref="DisplayTransform"/>). Link destinations are resolved to page indexes of the owning document,
     ///         including named destinations; popup and reply relationships are resolved among the page's annotations.
     ///     </para>

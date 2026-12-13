@@ -22,6 +22,7 @@ public sealed class PdfLayoutDocument
         IsTruncated = pages.Any(page => page.IsTruncated);
         UsedStructure = pages.Any(page => page.Source == PdfLayoutSource.Structure);
         UnmappedGlyphCount = pages.Sum(page => page.UnmappedGlyphCount);
+        PrivateUseCount = pages.Sum(page => page.PrivateUseCount);
         HiddenGlyphCount = pages.Sum(page => page.HiddenGlyphCount);
         // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
         Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
@@ -79,6 +80,12 @@ public sealed class PdfLayoutDocument
     ///     supplies: the sum of <see cref="PdfLayoutPage.UnmappedGlyphCount"/>.
     /// </summary>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of letters of all pages whose text is a private use character: the sum of
+    ///     <see cref="PdfLayoutPage.PrivateUseCount"/>.
+    /// </summary>
+    public int PrivateUseCount { get; }
 
     /// <summary>
     ///     Gets the number of letters of all pages that a reader cannot see: the sum of

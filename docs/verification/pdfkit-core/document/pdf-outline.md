@@ -1,0 +1,79 @@
+### PdfOutline
+
+#### Verification Approach
+
+The `PdfOutline` unit is verified with unit tests in `Document/PdfOutlineTests.cs`. Each test creates a document with
+`PdfDocument.Create` (through the `AnnotationTestFile` helper) and writes the outline as low-level objects into its
+catalog, so the entries that produce each expected title, level, and target are visible in the test and no PdfKit
+writer is involved in the structure under test. Links (`/First`, `/Next`, `/Parent`) are set by a small helper in the
+test, and the cyclic and broken structures are written directly: an item that lists itself or an earlier item as its
+sibling, a child list that leads back to an ancestor, a `/First` that is a number, and a `/Next` that names an object
+that does not exist. Titles are written as PDFDocEncoding bytes and as UTF-16BE with a byte order mark. The bounds are
+checked against the internal constants, which the tests of this repository may read: a chain of 70 nested items, a list
+of 100,001 items, and a title of 5,000 characters. The document-level property is covered in the same tests: the cached
+instance, concurrent first access from eight tasks, and the disposed document.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- A nested outline gives the top-level items in order, their children, their levels, the open state, and a walk in
+  pre-order; a document without an outline, and one whose `/Outlines` is not a dictionary, have an empty outline.
+- Titles are decoded from UTF-16 and PDFDocEncoding; a missing or wrongly typed title is empty and a long title is cut,
+  each reported once.
+- The destination of an item is read from `/Dest` (explicit or named) or a go-to action, an item with a URI action or
+  with nothing has none, and a name that is not found is unresolved.
+- The color and style are read; undefined style bits are dropped and a color that is not three numbers is null.
+- A cycle, a repeated item, and links that lead to nothing end their list with one issue each, without throwing, and the
+  items read before are kept.
+- Items beyond 100,000 and levels beyond 64 are not read and are reported as limits with the truncated flag set.
+- The property returns one instance, also under concurrent first access, and throws `ObjectDisposedException` after
+  disposal.
+
+#### Test Scenarios
+
+**PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached**: a document without `/Outlines` has an empty outline (the
+same instance on every access, no issues) and one whose `/Outlines` is a number has an empty outline and one
+`MetadataDefect`. This scenario is tested by `PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached`.
+
+**PdfOutline_Items_NestedTree_LevelsChildrenAndPreOrder**: an outline of two top-level items with three levels
+(`A`, `A1`, `A2`, `A2a`, `B`, `B1`) gives the top level, the children, the levels `0 1 1 2 0 1`, the pre-order of every
+item and of one subtree, the open state from `/Count`, the item dictionary, and an out-of-range index is refused. This
+scenario is tested by `PdfOutline_Items_NestedTree_LevelsChildrenAndPreOrder`.
+
+**PdfOutline_Titles_Utf16AndPdfDocEncoding_Decoded**: a title written as UTF-16BE with a byte order mark reads as the
+text it encodes, and one written with the PDFDocEncoding byte 0x80 reads with a bullet. This scenario is tested by
+`PdfOutline_Titles_Utf16AndPdfDocEncoding_Decoded`.
+
+**PdfOutline_Destinations_ExplicitNamedAndActions_Resolved**: an explicit `XYZ` destination, a name found in `/Dests`, a
+name not found, a go-to action, a URI action, and an item with neither give the page, the view, the name, an
+unresolved destination, the destination of the action, an action without a destination, and no action or destination.
+This scenario is tested by `PdfOutline_Destinations_ExplicitNamedAndActions_Resolved`.
+
+**PdfOutline_Style_ColorAndFlags_Read** (boundary): a red bold italic item, one with undefined style bits, one with a
+text `/F`, and colors of two numbers and with a name give the color, the defined bits only, and null. This scenario is
+tested by `PdfOutline_Style_ColorAndFlags_Read`.
+
+**PdfOutline_Links_CyclesAndBrokenChains_EndWithIssues** (error path): a child list that leads back to the first item,
+a `/First` that is a number, and a `/Next` that names a missing object keep every item read, report the repeat and the
+broken links as two distinct defects, and do not set the truncated flag. This scenario is tested by
+`PdfOutline_Links_CyclesAndBrokenChains_EndWithIssues`.
+
+**PdfOutline_Links_SelfReference_ReadOnce** (boundary): an item whose `/Next` is itself is read once with one issue.
+This scenario is tested by `PdfOutline_Links_SelfReference_ReadOnce`.
+
+**PdfOutline_Titles_MissingOrTooLong_EmptyOrCutWithIssue** (boundary): items without a title, with a number as the
+title, and with a title of 5,000 characters give empty titles and one of 4,096 characters, with two distinct issues.
+This scenario is tested by `PdfOutline_Titles_MissingOrTooLong_EmptyOrCutWithIssue`.
+
+**PdfOutline_Bounds_TooDeep_TruncatedWithLimitIssue**, **PdfOutline_Bounds_TooManyItems_TruncatedWithLimitIssue**
+(boundary): a chain of 70 nested items gives 64 items (levels 0 to 63), the truncated flag, and one `LimitReached`
+issue named `OutlineDepth`; 100,001 top-level items give 100,000 and one `LimitReached` issue named `OutlineItems`.
+These scenarios are tested by the tests of the same names.
+
+**PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance** (error path): eight concurrent first accesses
+return one instance, and the property throws `ObjectDisposedException` after disposal. This scenario is tested by
+`PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance`.

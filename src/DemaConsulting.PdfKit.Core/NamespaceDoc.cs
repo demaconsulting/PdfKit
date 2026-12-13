@@ -74,7 +74,9 @@ namespace DemaConsulting.PdfKit;
 ///             <description>
 ///                 <b>Document metadata</b>: <see cref="PdfDocument.GetPageLabel(int)"/> and
 ///                 <see cref="PdfDocument.PageLabels"/> (<see cref="PdfPageLabels"/>) give the page labels a viewer
-///                 shows, <see cref="PdfDocument.Language"/> the catalog language, and
+///                 shows, <see cref="PdfDocument.Outline"/> (<see cref="PdfOutline"/>) the outline (bookmarks) as a tree of
+///                 <see cref="PdfOutlineItem"/> objects with titles, levels, and destinations,
+///                 <see cref="PdfDocument.Language"/> the catalog language, and
 ///                 <see cref="PdfDocument.GetXmpInfo"/> the typed <see cref="PdfXmpInfo"/> of the XMP metadata: Dublin
 ///                 Core, XMP Basic, and PDF properties with the PDF/A (<see cref="PdfAIdentification"/>) and PDF/UA
 ///                 identification. <see cref="PdfPageImage.DecodeArray"/>, <see cref="PdfPageImage.ComponentCount"/>,
@@ -84,7 +86,8 @@ namespace DemaConsulting.PdfKit;
 ///         <item>
 ///             <description>
 ///                 <b>Annotations and links</b>: <see cref="PdfAnnotation"/> and its subtypes (such as
-///                 <see cref="PdfLinkAnnotation"/>), with <see cref="PdfAction"/> and
+///                 <see cref="PdfLinkAnnotation"/>, <see cref="PdfTextAnnotation"/>, and <see cref="PdfFreeTextAnnotation"/>;
+///                 <see cref="PdfAnnotation.GetReviewState"/> resolves a reviewer's decision), with <see cref="PdfAction"/> and
 ///                 <see cref="PdfDestination"/>. <see cref="PdfAnnotation.GetAppearance(PdfAppearanceKind)"/> selects
 ///                 the appearance stream an annotation shows (<see cref="PdfAppearance"/>) and maps it into the
 ///                 annotation's rectangle.

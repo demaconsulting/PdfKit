@@ -177,6 +177,31 @@ This scenario is tested by `PdfKitLayout_Analyze_FullWidthFigureAcrossColumns_Se
 A page background, a bullet, a rule, and a shaded box behind a paragraph are not figures, while a real figure is read
 between the paragraphs. This scenario is tested by `PdfKitLayout_Analyze_DecorativeAndBackgroundImages_NotFigures`.
 
+### Figures: Caption
+
+A figure with the line "Fig. 7 Block diagram" 5 points below it, between two paragraphs, has that line as its caption
+(text and source `Geometry`), and the line stays among the blocks, the page text, and the reading sequence. This
+scenario is tested by `PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept`.
+
+### Text Quality: Ligatures, Private Use Characters
+
+A page with the word "office" drawn with a ligature glyph and a symbol-font bullet reads "o", the ligature U+FB00, "ice"
+and the bullet U+F0B7 by default, reads "office" and the bullet with normalization form KC, and has one private use
+letter on the page and in the document with one `PrivateUseCharacters` issue. This scenario is tested by
+`PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported`.
+
+### Scanned Pages: Content Kind
+
+A page of visible text is `Text` and not probably scanned; a page whose only text is invisible (rendering mode 3) is an
+`OcrLayer` and probably scanned, and its hidden text issue still says "likely an OCR text layer". This scenario is
+tested by `PdfKitLayout_Analyze_ScannedAndTextPages_ContentKindAndIssue`.
+
+### Block Continuation: Paragraph Across Pages
+
+A paragraph that ends in the middle of a sentence on page 1, and its lowercase rest on page 2, are linked both ways with
+the partner's page index, and each block keeps its own text. This scenario is tested by
+`PdfKitLayout_Analyze_ParagraphAcrossPages_BlocksLinked`.
+
 ### Tagged Structure: Types and Logical Order
 
 A tagged article drawn in another order than its structure (heading, paragraph with a span, figure with a description

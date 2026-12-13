@@ -26,7 +26,9 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         </description></item>
 ///         <item><description>
 ///             <b>Figure-like</b> elements (<c>Figure</c>, <c>Formula</c>, <c>Form</c>) become one figure with their
-///             first drawn image, their alternate description, and the text and letters tagged inside them.
+///             first drawn image, their alternate description, and the text and letters tagged inside them, except the
+///             text of their <c>/Caption</c> children, which becomes a block of its own beside the figure and the
+///             figure's <see cref="PdfLayoutFigure.CaptionBlocks"/> (see <see cref="FigureCaptions"/>).
 ///         </description></item>
 ///         <item><description>
 ///             <b>Containers</b> (every other element) are walked through: each contiguous run of text directly under
@@ -311,9 +313,13 @@ internal sealed class StructureLayout
             ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, _settings.MarkHidden, cancellationToken)
             : [];
         PdfLayoutItem.Number(builder.Items);
-        var regions = _settings.StructuredRegions
+        // Captions must not take a table or list block, so the regions are also built, but not reported, for a page
+        // with figures when the regions are switched off
+        var built = _settings.StructuredRegions || builder.Items.OfType<PdfLayoutFigure>().Any()
             ? new StructureRegions(_pageRanges, page.Index, builder.Items, cancellationToken).Build(_roots)
             : [];
+        FigureCaptions.Assign(builder.Items, built);
+        var regions = _settings.StructuredRegions ? built : [];
         return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached, regions);
     }
 
@@ -519,9 +525,22 @@ internal sealed class StructureLayout
                 break;
 
             case StructureRole.Figure:
+                // The /Caption children of the figure are blocks of their own, read before the figure when the
+                // caption is the figure's first content and after it otherwise
                 var figure = new Pending(PendingKind.Figure, element);
-                CollectSubtree(element, pageIndex, figure.Letters, figure.Images, cancellationToken);
+                var captions = new List<(PdfLogicalElement Element, bool IsFirst)>();
+                CollectSubtree(element, pageIndex, figure.Letters, figure.Images, cancellationToken, captions);
+                foreach (var caption in captions.Where(caption => caption.IsFirst))
+                {
+                    Visit(caption.Element, pageIndex, stack, pending, cancellationToken);
+                }
+
                 pending.Add(figure);
+                foreach (var caption in captions.Where(caption => !caption.IsFirst))
+                {
+                    Visit(caption.Element, pageIndex, stack, pending, cancellationToken);
+                }
+
                 break;
 
             default:
@@ -538,7 +557,17 @@ internal sealed class StructureLayout
     /// <param name="letters">The letters, appended to.</param>
     /// <param name="images">The images, appended to.</param>
     /// <param name="cancellationToken">The token that cancels the collection; polled every 256 steps.</param>
-    private void CollectSubtree(PdfLogicalElement element, int pageIndex, List<PdfLetter> letters, List<PdfPageImage> images, CancellationToken cancellationToken)
+    /// <param name="captions">
+    ///     When not null, the <c>/Caption</c> children of <paramref name="element"/> are left out of the collection and
+    ///     appended here, in logical order, each with whether nothing was collected before it.
+    /// </param>
+    private void CollectSubtree(
+        PdfLogicalElement element,
+        int pageIndex,
+        List<PdfLetter> letters,
+        List<PdfPageImage> images,
+        CancellationToken cancellationToken,
+        List<(PdfLogicalElement Element, bool IsFirst)>? captions = null)
     {
         var stack = new Stack<(PdfLogicalElement Element, int Position)>();
         stack.Push((element, 0));
@@ -564,6 +593,12 @@ internal sealed class StructureLayout
             }
             else if (content.Kind == PdfLogicalContentKind.Element && content.Element is { } child && Covers(child, pageIndex))
             {
+                if (captions is not null && ReferenceEquals(top.Element, element) && child.StandardType?.Value == "Caption")
+                {
+                    captions.Add((child, letters.Count == 0 && images.Count == 0 && captions.Count == 0));
+                    continue;
+                }
+
                 stack.Push((child, 0));
             }
         }

@@ -49,7 +49,10 @@ Element roles by standard type (`PdfLogicalElement.StandardType`, after role map
 
 - **Block** (one block of all text on the page under the element): `P`, `H`, `H1`–`Hn` (any heading level), `Title`,
   `Caption`, `Lbl`, `LBody`, `TH`, `TD`, `TOCI`, `BlockQuote`, `Note`, and `FENote`.
-- **Figure** (one figure of the element's images and text): `Figure`, `Formula`, and `Form`.
+- **Figure** (one figure of the element's images and text): `Figure`, `Formula`, and `Form`; the text of the element's
+  direct `Caption` children is not collected into the figure but laid out as blocks of its own beside it (before the
+  figure when the caption is the element's first content on the page, after it otherwise), and
+  `FigureCaptions.Assign` (see FigureDetector) ties them to the figure after the page's regions are built.
 - **Container** (walked through): all other types, and a Block-role element with a block-level child.
 Block-level children (which turn a paragraph-like element into a container): headings and `Document`,
 `DocumentFragment`, `Part`, `Sect`, `Div`, `Art`, `Aside`, `BlockQuote`, `L`, `LI`, `LBody`, `Table`, `TR`, `THead`,
@@ -97,8 +100,10 @@ elements and c content items.
    by `ReadingOrderDetector.Order` and appended after the structured items.
 5. *Decorations.* When artifacts are honored, `HeaderFooterDetector.Artifacts` turns the artifact glyphs into one
    decoration per artifact sequence. Finally `PdfLayoutItem.Number` numbers the items in their final order.
-6. *Regions.* Unless `LayoutSettings.StructuredRegions` is off, `StructureRegions` groups the numbered items into
-   tables and lists (see below) and `StructurePage.Regions` carries the outermost ones in reading order.
+6. *Regions.* `StructureRegions` groups the numbered items into tables and lists (see below) and
+   `StructurePage.Regions` carries the outermost ones in reading order. When `LayoutSettings.StructuredRegions` is
+   off the regions are not reported, and they are built only for a page with figures, so `FigureCaptions.Assign`
+   still excludes the blocks of tables and lists from the caption candidates.
 
 **StructureRegions(ranges, pageIndex, items, token).Build(roots)** (`StructureRegions.cs`, one instance per page).
 An index maps each structure element to its items (every item carries its element). `FindRegions` walks the elements

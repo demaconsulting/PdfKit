@@ -47,6 +47,8 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
   stay selectable with their reasons.
 - An image gives its decode array as stored, its component count, and its intent, and an image whose decode array has
   the wrong length is listed without it and reported once as an image defect.
+- An image gives its color space and its soft mask, stencil mask, matte, and color-key ranges as typed values that a
+  decoder can use without reading the raw objects.
 
 ### Test Scenarios
 
@@ -93,6 +95,12 @@ unmapped count of 3 and the issues `ContentOperation`, `MissingResource`, and `U
 interpreter of its own reports the same content defects with the same kinds, messages, and page index, has no font
 issue, and lists no image. This scenario is tested by `ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported`.
 
+**ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported**: a page with the codes A, B, and C twice,
+of a font whose ToUnicode map gives a ligature, a private use character, and a decomposed letter, has a private use
+count of 2 and one issue with count 2 by default, the same letters with ligature expansion and form C, and the text
+rewritten as asked ("fi", the private use character, and the composed letter, twice). This scenario is tested by
+`ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported`.
+
 **ExtractionSubsystem_Cancellation_TextAndImages** (boundary, error path): with a token that is already cancelled, the
 text and the image extraction both throw `OperationCanceledException`; a page of 10,000 text-showing operations run
 into a text extractor through a device that cancels the token after 200 operations throws, the device having been shown
@@ -130,3 +138,9 @@ CMYK image with the inverted decode array `[1 0 1 0 1 0 1 0]` and the intent `Sa
 array has two values; the first gives the array as stored, four components, and the intent, the second is listed with
 three components and no decode array, and the extractor reports one `ImageDefect` issue for page 0. This scenario is
 tested by `ExtractionSubsystem_ImageParameters_DecodeComponentsAndIntent_TypedAndInvalidReported`.
+
+**ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed**: a hand-written page draws an indexed image whose base is
+the page's named ICC based space, and an RGB image with a soft mask that has a matte; the first gives its highest index,
+its palette bytes, and an ICC based base of three components, the second a soft mask image of 1 by 1 samples with the
+matte `[0 0 0]` while the image itself has none. This scenario is tested by
+`ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed`.

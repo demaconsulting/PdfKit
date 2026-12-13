@@ -23,7 +23,10 @@ package PdfKitLayout_BlockSegmenter {
                 "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs",
                 "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-layout/block-segmenter.md");
             verificationFiles = ("docs/verification/pdfkit-layout/block-segmenter.md");
             requirementFiles = ("docs/reqstream/pdfkit-layout/block-segmenter.yaml");

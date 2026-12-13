@@ -1351,6 +1351,21 @@ sections:
         tests:
           - PdfKitCore_ExtractionDiagnostics_MalformedAndCidPage_IssuesReported
 
+      - id: PdfKitCore-TextQuality
+        title: >-
+          The library shall let a caller get the text of a page without typesetting artifacts: expand the ligature
+          characters into letters and apply Unicode normalization form C or KC on request (the default keeps the text
+          exactly as the fonts map it), and tell the caller how many letters are private use characters, which have no
+          standard meaning, with one issue per affected font.
+        tags: [system]
+        justification: |
+          Text for search, indexing, and language models must not hold ligature glyphs or symbol-font characters
+          unnoticed, while callers that need the text as the file gives it must be able to keep it.
+        children:
+          - PdfKitCore-Extraction-TextQuality
+        tests:
+          - PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied
+
       - id: PdfKitCore-Cancellation
         title: >-
           The library shall let a caller cancel content interpretation, text and image extraction, and the reading of
@@ -1414,7 +1429,9 @@ sections:
           stored data — and give each image's data decoded through the general-purpose filters only, leaving JPEG,
           JPEG 2000, CCITT fax, and JBIG2 data encoded; on request, the image resources that the page never draws are
           listed too. Each image gives its /Decode numbers as stored, its number of color components, and its rendering
-          intent, and an unusable /Decode array is reported as an issue and not returned.
+          intent, and an unusable /Decode array is reported as an issue and not returned. The color space of each image
+          is also given as a typed model (family, components, and the parameters of indexed, ICC based, separation,
+          DeviceN, and CIE based spaces), and its soft mask, stencil mask, matte, and color-key ranges as typed values.
         tags: [system]
         justification: |
           Document conversion and analysis need the pictures of a page, where they are, and their data in a form an
@@ -1427,6 +1444,7 @@ sections:
           - PdfKitCore-Extraction-ImageResources
           - PdfKitCore-Extraction-ImageData
           - PdfKitCore-Extraction-ImageParameters
+          - PdfKitCore-Extraction-ImageModel
           - PdfKitCore-Extraction-UndrawnImages
         tests:
           - PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData
@@ -1830,6 +1848,22 @@ sections:
           - PdfKitCore-Document-PageLabels
         tests:
           - PdfKitCore_PageLabels_RomanThenDecimal_ResolvedBothWays
+
+      - id: PdfKitCore-Outline
+        title: >-
+          The library shall read the outline (bookmarks) of a document as a tree of items with their titles, levels,
+          resolved destinations and actions, open state, color, and style, enumerate it depth first, and read damaged
+          and hostile outlines (cycles, broken links, huge or deep trees) within fixed bounds, reporting each defect
+          and limit as a typed issue.
+        tags: [system]
+        justification: |
+          The outline is the author's own table of contents and, for untagged documents, the best available evidence
+          of headings, levels, and target pages; a damaged or hostile outline must not make the document unreadable or
+          the read unbounded.
+        children:
+          - PdfKitCore-Document-Outline
+        tests:
+          - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
 
       - id: PdfKitCore-TypedMetadata
         title: >-

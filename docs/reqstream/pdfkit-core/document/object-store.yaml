@@ -123,8 +123,9 @@ sections:
               - id: PdfKitCore-ObjectStore-ObjectStreamDecodeLimit
                 title: >-
                   The ObjectStore unit shall limit the total decoded size of all object stream decodes for one
-                  document to 4 GiB, and shall report a load that needs a further object stream decode beyond that
-                  limit as malformed input that names the library's resource limit.
+                  document to 4 GiB by default (or the limit it is given), and shall report a load that needs a
+                  further object stream decode beyond that limit as malformed input that names the library's
+                  resource limit.
                 justification: |
                   An object stream evicted from the cache is decoded again when it is needed later. A small hostile
                   file whose objects alternate between two object streams too large to be cached together would
@@ -137,7 +138,8 @@ sections:
               - id: PdfKitCore-ObjectStore-ParsedValueLimit
                 title: >-
                   The ObjectStore unit shall limit the values parsed for one document to 16 Mi units of about 50
-                  bytes each, counting the objects it keeps and the header entries of the object streams it caches,
+                  bytes each by default (or the limit it is given), counting the objects it keeps and the header
+                  entries of the object streams it caches,
                   and shall report an object whose parsing would exceed the limit as malformed input that names the
                   library's resource limit, while returning that object's units to the limit.
                 justification: |
@@ -152,6 +154,20 @@ sections:
                 tests:
                   - ObjectStore_GetObject_ParsedValuesBeyondBudget_ThrowsPdfFormatException
 
+              - id: PdfKitCore-ObjectStore-LimitsSet
+                title: >-
+                  The ObjectStore unit shall open a file with a set of resource limits chosen by the caller (the
+                  object stream cache budget, the total object stream decode limit, the parsed-value budget, the
+                  decoded size limit of one object stream, and the limit on the entries of a cross-reference
+                  section) whose default is the library's limits, shall refuse a negative limit, refuse an object stream
+                  that decodes to more than the one-stream limit, and rebuild by repair a table whose section has more
+                  entries than the entry limit.
+                justification: |
+                  The host, not the library, knows whether a large document is trusted; passing the limits through
+                  one set lets a host open a large valid document, or tighten the limits for an untrusted one, without
+                  changing what the library does by default.
+                tests:
+                  - ObjectStore_Open_LimitsSet_StreamSizeAndSectionEntriesApply
               - id: PdfKitCore-ObjectStore-TableRepair
                 title: >-
                   The ObjectStore unit shall rebuild the cross-reference table by scanning the file, including the
