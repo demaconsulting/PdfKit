@@ -281,6 +281,10 @@ internal static class TextCommand
         PdfHiddenReason.OutsideCropBox => "outside the crop box",
         PdfHiddenReason.OptionalContentHidden => "hidden layer",
         PdfHiddenReason.ZeroSize => "zero size",
+        PdfHiddenReason.SameColorAsBackground => "same color as the background",
+        PdfHiddenReason.Occluded => "covered by later content",
+        PdfHiddenReason.SoftMasked => "soft masked",
+        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

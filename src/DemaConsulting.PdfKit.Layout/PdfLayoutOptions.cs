@@ -145,7 +145,9 @@ public sealed record PdfLayoutOptions
 
     /// <summary>
     ///     Gets how text that a reader cannot see (invisible render mode, zero opacity, clipped away, outside the crop
-    ///     box, in hidden optional content, or zero size; see <see cref="PdfHiddenReason"/>) is handled. Default
+    ///     box, in hidden optional content, zero size, or one of the heuristic reasons: the color of its background,
+    ///     covered by a later opaque shape, soft masked, below the minimum size; see <see cref="PdfHiddenReason"/>) is
+    ///     handled. Default
     ///     <see cref="PdfHiddenTextHandling.Include"/>.
     /// </summary>
     /// <remarks>
@@ -164,8 +166,9 @@ public sealed record PdfLayoutOptions
     ///         A value other than <see cref="PdfHiddenTextHandling.Include"/> overrides
     ///         <see cref="PdfTextExtractionOptions.HiddenText"/> of <see cref="Text"/>, and of the content options of
     ///         <see cref="Reading"/>, on both analysis paths. Images are not removed by this option: they carry
-    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: text of the
-    ///         color of its background or covered by other content is not detected.
+    ///         <see cref="PdfPageImage.IsHidden"/>. Do not treat text as safe because nothing was reported: low-contrast
+    ///         text and text over images or curved shapes are not detected. The minimum size is
+    ///         <see cref="PdfTextExtractionOptions.MinimumVisibleFontSize"/> of <see cref="Text"/>.
     ///     </para>
     /// </remarks>
     public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;

@@ -219,6 +219,31 @@ public partial class PdfKitToolTests
     }
 
     /// <summary>
+    ///     Test that the text command's hidden option names the heuristic reasons: text of the page's white, text under
+    ///     a later opaque rectangle, and text below the minimum size are marked and counted.
+    /// </summary>
+    [Fact]
+    public void PdfKitTool_TextCommand_Hidden_NamesHeuristicReasons()
+    {
+        // Arrange: a visible line, white text on the white page, text covered by a rectangle, and text of half a point
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        folder.Write(
+            "painted.pdf",
+            CreateHiddenTextDocument(
+                "BT /F1 12 Tf 72 700 Td (Visible words) Tj 1 g 0 -80 Td (white) Tj ET " +
+                "0 g BT /F1 12 Tf 72 500 Td (covered) Tj ET 1 g 60 490 100 30 re f " +
+                "0 g BT /F1 0.5 Tf 72 400 Td (tiny) Tj ET"));
+
+        // Act: print the text marked
+        var markExit = RunTool(folder, out var marked, "text", "painted.pdf", "--hidden", "mark");
+
+        // Assert: the three kinds are named with their counts
+        Assert.Equal(0, markExit);
+        Assert.Contains("[hidden: white]", marked, StringComparison.Ordinal);
+        Assert.Contains("page 1: 16 hidden glyphs (same color as the background: 5, covered by later content: 7, below the minimum size: 4)", marked, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the info command reports the language, page labels, embedded files, and PDF/A and PDF/UA
     ///     identification of a file through the built tool, and prints none of them for a plain file.
     /// </summary>
