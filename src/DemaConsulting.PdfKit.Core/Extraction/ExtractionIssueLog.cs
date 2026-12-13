@@ -38,11 +38,7 @@ internal sealed class ExtractionIssueLog(Func<string, PdfExtractionIssue> create
     /// <summary>
     ///     Guards the list and the flags.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _lock = new();
-#else
-    private readonly object _lock = new();
-#endif
 
     /// <summary>
     ///     Whether the defect that says the budget is spent was added.

@@ -52,11 +52,7 @@ public static class PdfPredefinedCMaps
     /// <summary>
     ///     Guards registration and discovery.
     /// </summary>
-#if NET9_0_OR_GREATER
     private static readonly Lock Gate = new();
-#else
-    private static readonly object Gate = new();
-#endif
 
     /// <summary>
     ///     The registered providers and the CMaps parsed from them, as one immutable-by-replacement snapshot: every

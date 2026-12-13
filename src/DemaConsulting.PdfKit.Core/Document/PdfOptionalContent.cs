@@ -151,11 +151,7 @@ public sealed partial class PdfOptionalContent
     /// <summary>
     ///     Guards the issue list, which evaluations append to.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _issueLock = new();
-#else
-    private readonly object _issueLock = new();
-#endif
 
     /// <summary>
     ///     Whether the issue that says the issue budget is spent was added.

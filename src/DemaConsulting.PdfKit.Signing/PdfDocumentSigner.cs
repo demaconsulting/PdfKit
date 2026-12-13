@@ -45,7 +45,6 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     using DemaConsulting.PdfKit.Signing;
 ///
 ///     // signer.pfx holds the signer certificate and its private key
-///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
 ///     using var certificate = X509CertificateLoader.LoadPkcs12FromFile("signer.pfx", "pfx-password");
 ///     var signer = new PdfCertificateSigner(certificate);
 ///
@@ -82,7 +81,6 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     using DemaConsulting.PdfKit;
 ///     using DemaConsulting.PdfKit.Signing;
 ///
-///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
 ///     using var authorCertificate = X509CertificateLoader.LoadPkcs12FromFile("author.pfx", "pfx-password");
 ///     using var approverCertificate = X509CertificateLoader.LoadPkcs12FromFile("approver.pfx", "pfx-password");
 ///

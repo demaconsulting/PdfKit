@@ -39,7 +39,6 @@ namespace DemaConsulting.PdfKit.Signing;
 ///     using DemaConsulting.PdfKit.Signing;
 ///
 ///     // Only the public certificate is needed here; the private key stays in the remote key service
-///     // X509CertificateLoader needs .NET 9 or later; on .NET 8 use new X509Certificate2(path, password)
 ///     using var certificate = X509CertificateLoader.LoadCertificateFromFile("signer.cer");
 ///     using var http = new HttpClient(); // add the authentication the service requires (for example a bearer token)
 ///     var signer = new RemoteKeySigner(http, new Uri("https://keys.example.com/keys/contract-signing/sign"), certificate, []);

@@ -25,11 +25,7 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
     /// <summary>
     ///     Guards <see cref="_tintTransformFunction"/> and <see cref="_isTintTransformFunctionLoaded"/>.
     /// </summary>
-#if NET9_0_OR_GREATER
     private readonly Lock _lock = new();
-#else
-    private readonly object _lock = new();
-#endif
 
     /// <summary>
     ///     The document that resolves the references of the tint transform.
