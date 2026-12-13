@@ -267,8 +267,10 @@ and a block, which the block's `HiddenLetterCount`, `IsHidden`, and `IsEntirelyH
 non-space letter) and each word's `IsHidden` and `HiddenReasons` make visible. `Exclude` is applied once, at the
 extraction (Core's `PdfTextExtractionOptions.HiddenText`, forwarded to both paths), so no layout stage sees hidden
 letters; only `AnalyzeLetters` filters itself. Images are not removed (they carry `PdfPageImage.IsHidden`).
-Not detected, by design: text colored like its background, text covered by other content, soft-masked text, and tiny
-non-zero sizes.
+Hidden reasons are Core's, including its documented heuristics (same color as the background, occluded, soft masked,
+below the minimum size); `LayoutIssues` names them in the page issue, and `PdfLayoutOptions.Text` carries
+`MinimumVisibleFontSize` to the extraction. Not detected, by design: what Core's heuristics do not cover (text over
+images or curved shapes, low contrast).
 
 **Annotation text.** Reported apart from the body, never in reading order (the decision and its rationale are in the
 system design). Two extractions per page when a kind is selected, none otherwise: the page's own (always with no

@@ -1335,12 +1335,14 @@ reports, for every letter and image, why a reader cannot see it, counts those gl
 > **Security: hidden text and prompt injection.** A PDF can carry text that a reader never sees but a text extractor
 > returns: invisible render mode (the text layer of a scanned page, which can also hold any words an attacker chooses),
 > text clipped away or placed outside the crop box, text in an optional content layer that is off by default, text
-> with zero opacity or zero size. If the extracted text is passed to a language model, such text is an injection
-> vector. PdfKit's defaults keep the behavior of 0.1.0-beta.1 (all text included). Consumers that feed models should
-> use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check `HiddenGlyphCount`, and treat
-> any page with hidden glyphs as untrusted. PdfKit does **not** detect text with the same color as its background,
-> text covered by other content, or soft-masked text; do not treat an empty hidden-glyph count as proof that all text is
-> visible.
+> with zero opacity or zero size, text of the same color as its background (white on white), text covered by a later
+> opaque rectangle or image, text under a soft mask, and text smaller than a point. If the extracted text is passed to
+> a language model, such text is an injection vector. PdfKit's defaults keep all text included. Consumers that feed
+> models should use `PdfHiddenTextHandling.Exclude` (or `Mark` and review the `HiddenText` issue), check
+> `HiddenGlyphCount`, and treat any page with hidden glyphs as untrusted. The first six reasons are exact; the last
+> four are documented heuristics (see *Heuristic Reasons* below) that prefer a miss to a false alarm. Do not treat an
+> empty hidden-glyph count as proof that all text is visible: low-contrast text, text over a picture or a gradient, and
+> text hidden by shapes that are not axis-aligned opaque rectangles are not detected.
 
 ### Visibility Flags and Hidden Text Handling
 
@@ -1355,6 +1357,10 @@ Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` se
 | `OutsideCropBox` | Its bounds lie entirely outside the page's crop box |
 | `OptionalContentHidden` | It is in optional content (a layer) that is off |
 | `ZeroSize` | The font size is 0, or an image's quad has no area |
+| `SameColorAsBackground` | (Text, heuristic) Its color matches the background behind it, or the white page |
+| `Occluded` | (Heuristic) A later opaque rectangle or image covers its whole box |
+| `SoftMasked` | (Text, heuristic) A soft mask is in effect; the mask is not evaluated |
+| `BelowMinimumSize` | (Text) Its size on the page is above 0 and below `MinimumVisibleFontSize` (1 point) |
 
 The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
 letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one
@@ -1384,9 +1390,58 @@ the invisible render mode accounts for at least half of the glyphs of the page; 
 Clipping is judged by the axis-aligned bounds of the clip path (curve control points included, so a visible glyph is
 never reported as clipped out because of a curve); text partly inside the clip is visible. Glyph boxes are the
 interpreter's font-metric estimates, and a box that only touches the clip or the crop box counts as inside.
-`IsOutsideCropBox` assumes the identity initial transform that `Extract` uses. Not detected: text colored like its
-background, text covered by other content or behind an opaque shape, text hidden by a soft mask, and very small but
-non-zero font sizes.
+`IsOutsideCropBox` assumes the identity initial transform that `Extract` uses.
+
+#### Heuristic Reasons
+
+The four reasons added after `0.1.0-beta.2` are heuristics from the content alone: PdfKit does not render the page,
+decode images, or evaluate soft masks, so each rule is conservative and documented here with its thresholds. They are
+computed for every letter and add to the hidden counts and to what `Mark` and `Exclude` do, in the text extraction
+and in the layout (`PdfLayoutOptions.HiddenText`); the default `Include` keeps every letter. They also change
+`HiddenGlyphCount` and `IsHidden` for text that has them, even with the default.
+
+- **`SameColorAsBackground`** (text). The glyph's box is looked up in the paint recorded before it. If nothing was
+  painted over the box, the background is the white page; if the newest paint over any part of the box is an opaque
+  solid rectangle fill of a known color that covers the whole box, that color is the background; anything else (an
+  image, a shading, a pattern, a curve or a rotated or half transparent shape, a stroke, a fill that covers the box only
+  in part) leaves the background unknown and the text is not flagged. The text matches when every RGB channel differs
+  by at most 0.03 (about 8 of 255 levels). Colors are reduced cheaply: DeviceGray, DeviceRGB, DeviceCMYK (as
+  `(1 − c)(1 − k)`), CalGray, CalRGB, ICC based (by its number of components, the profile is not evaluated), and indexed
+  colors; Lab, separation, DeviceN, and pattern colors are unknown and never match. Text with a constant alpha below 1
+  is composited over the background first. Text that only strokes uses the stroke color; text that fills and strokes
+  needs both to match. A blend mode other than Normal never matches. Glyphs that already have a certain reason are not
+  checked.
+- **`Occluded`** (text and images). One later paint whose region contains the whole glyph box (or image bounds) hides
+  it: a filled rectangle (a `re`, or four axis-aligned lines) or an image, painted after it, with constant alpha 1,
+  Normal blend mode, no soft mask, outside a transparency group that was drawn translucent, soft masked, or blended,
+  and inside only rectangular clips (a curved clip makes the region unknown); an image must also have no `/SMask`,
+  `/Mask`, or `/SMaskInData`, must not be a stencil mask, and must have an axis-aligned outline (the image's bounds are
+  used; pixels are never read). A rotated shape, a curve, several rectangles in one path, a half covering rectangle,
+  and a translucent one do not occlude. At most the first 4,096 paints of a page are tracked, and a glyph is checked
+  against at most 64 records per lookup, so a page with more paint than that can miss occlusion late in its content
+  (never the other way round). Paint of annotation appearances is not tracked, and their letters are never occluded.
+  Occlusion is known only after the later content ran, so the reason is added when the result is read; with `Exclude`
+  the occluded letters are then taken out of `Letters` and `Text`.
+- **`SoftMasked`** (text). A soft mask (`/SMask` of a graphics state) is in effect when the glyph is painted, directly
+  or through the form that was drawn with one. The mask is not evaluated, so the text may still be visible: the reason
+  means "possibly hidden". `Exclude` drops such text, so use it knowing that.
+- **`BelowMinimumSize`** (text). `PdfLetter.PointSize` (the size on the page, after the text and graphics scales) is
+  above zero and below `PdfTextExtractionOptions.MinimumVisibleFontSize`, 1 point by default; set it to 0 to turn the
+  check off or to a larger value to be stricter (`PdfLayoutOptions.Text` carries the option for the layout). A size of
+  exactly zero is `ZeroSize`.
+
+`PdfLetter.VisibleFraction` is a number from 0 to 1 for text that is partly clipped or partly outside the crop box:
+the area of the glyph's box inside the crop box and the clip bounds divided by the box's area. It does not make a
+letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`) and the clip is judged by its bounds,
+so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the new reasons in its warning, for
+example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`.
+
+```csharp
+foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
+{
+    Console.WriteLine($"'{letter.Text}' has the color of its background (visible fraction {letter.VisibleFraction:F2})");
+}
+```
 
 ### Optional Content
 
@@ -5472,7 +5527,7 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
-`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
+`int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), `double MinimumVisibleFontSize` (1), and
 `PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
 `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
 and `NFKC`).
@@ -5480,7 +5535,8 @@ and `NFKC`).
 normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
-`OptionalContentHidden`, and `ZeroSize`. `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
+`OptionalContentHidden`, `ZeroSize`, `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`.
+`PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
 `Stamps`, `Others`, and `All`.
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
@@ -5489,7 +5545,8 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
-`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`.
+`PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
+`PdfLetter` also has `double VisibleFraction`.
 `PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 

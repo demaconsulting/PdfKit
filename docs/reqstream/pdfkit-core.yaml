@@ -1278,6 +1278,24 @@ sections:
         tests:
           - PdfKitCore_HiddenContent_ScannedAndLayeredPage_FlaggedCountedAndExcluded
 
+      - id: PdfKitCore-HiddenContentHeuristics
+        title: >-
+          The library shall also tell, by documented heuristics from the painted content alone, which glyphs a reader
+          does not see although they are drawn — the color of their background (white on white), covered by a later
+          opaque rectangle or image, under a soft mask, or below a minimum size — and which images a later opaque shape
+          covers, report the visible fraction of each letter, handle these reasons with the other hidden reasons
+          (counted, marked with an issue, or excluded, keeping all text by default), and bound the work and memory of
+          the detection.
+        tags: [system]
+        justification: |
+          Injected text is usually disguised by painting, not by the rendering mode; the heuristics are conservative,
+          so that ordinary pages are not reported, and documented, so that a consumer knows what a clean result does
+          not prove.
+        children:
+          - PdfKitCore-Extraction-HiddenHeuristics
+        tests:
+          - PdfKitCore_HiddenContent_PaintedDisguises_FlaggedCountedAndExcluded
+
       - id: PdfKitCore-ContentDevices
         title: >-
           The library shall deliver the events of content interpretation to an application-provided device that

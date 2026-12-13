@@ -257,6 +257,12 @@ others are entirely hidden), and one issue says "page 1 contains 46 invisible ch
 with the count. With `Exclude` the page text is the heading alone and the 46 glyphs are still counted. This scenario is
 tested by `PdfKitLayout_HiddenText_OcrLayer_CountedMarkedAndExcluded`.
 
+A page with a heading, white text on the white page (28 glyphs), and text under a later white rectangle (12 glyphs) is
+analyzed the same way. By default all text is read and the page counts 40 hidden glyphs without an issue; with `Mark`
+the two blocks are flagged with the reasons `SameColorAsBackground` and `Occluded`, and one issue says "page 1 contains
+40 hidden characters (same color as the background: 28, covered by later content: 12)"; with `Exclude` the page text is
+the heading. This scenario is tested by `PdfKitLayout_HiddenText_SameColorAndOccludedText_CountedMarkedAndExcluded`.
+
 ### Annotation Text: Filled Form
 
 A hand-written registration form with a filled text field (appearance stream), a filled field without an appearance, and

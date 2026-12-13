@@ -152,7 +152,13 @@ dictionary and data, with the document as resolver: general-purpose filters are 
 **Hidden images.** `CreateImage` classifies a drawn image with `ExtractionVisibility.Classify(state, bounds of the
 quad, the event's IsOptionalContentHidden, page crop box, no rendering mode, degenerate quad)` and stores the reasons in
 `PdfPageImage.HiddenReasons`; undrawn images have none. The listing is not filtered: images are always listed with their
-flags. The static `Extract` passes `options.OptionalContent` to the interpreter it creates.
+flags. The static `Extract` passes `options.OptionalContent` to the interpreter it creates. The extractor also feeds
+the shared `PaintTracker` (see the *Extraction* subsystem design) with the paths, images, shadings, clips, and state
+events of the content, and remembers the tracker's record count after each drawn image's own paint
+(`_imagePaintCount`). `GetResult` calls `MarkOccludedImages`, which adds `PdfHiddenReason.Occluded` to each drawn image
+whose bounds a later opaque rectangle or image contains (`PaintTracker.IsCoveredAfter`); the reason is set in place (the
+property has an internal setter), is never removed, and so is stable across repeated reads. The other heuristic reasons
+apply to text only.
 
 #### Error Handling
 

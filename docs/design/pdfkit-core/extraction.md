@@ -51,14 +51,15 @@ structure tree is not applied (marked-content `/ActualText` is).
   has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
   (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`),
   and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
-  `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`, and
-  `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances`
-  (a `PdfAnnotationAppearanceKinds` flags value, `None` by default) opts in to the text of annotations: `PdfLetter` has
-  `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a
-  `PdfAnnotationText` per annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass
-  alone. Text under a region: `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space
-  rectangle, or a display-space rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`,
-  `Any`, `Contained`).
+  `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
+  `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets the size below which text is
+  `BelowMinimumSize`; `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
+  `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags value, `None` by default)
+  opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`, `SourceAnnotationIndex`, and
+  `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per annotation, and
+  `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
+  `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space rectangle, or a display-space
+  rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`, `Any`, `Contained`).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -143,9 +144,48 @@ and 5, both for 2 and 6; images use the fill alpha), `ClippedOut` (the glyph or 
 bounds of its state), `OutsideCropBox` (entirely outside `PdfPage.CropBox`, compared in page space, which is the space
 extraction uses; touching counts as inside), `OptionalContentHidden` (the event's `IsOptionalContentHidden`), and
 `ZeroSize` (a point size of zero, or an image placement with no area). The reasons are conservative and computed for
-every letter, whatever the handling. **Not detected**, and so not proven absent by a zero count: text with the color of
-its background, text covered by other content or opaque shapes, text hidden by a soft mask, tiny but nonzero sizes, and
-text partly clipped or partly outside the crop box. The `PdfTextExtractionOptions.OptionalContent` context is passed to
+every letter, whatever the handling.
+
+Four **heuristic** reasons were added after `0.1.0-beta.2` (new members appended to the flags, values 64 to 512). They
+are documented heuristics, never certain, and they favor misses over false positives. `SameColorAsBackground` (text
+only) compares the color the glyph paints with its background: the glyph box is looked up in the paint recorded so far
+(`PaintTracker`), and the newest paint that overlaps the box in an area decides: nothing — the white page; an opaque
+solid fill of a known color that covers the whole box — that color; anything else (an image, a shading, a pattern, a
+curved or rotated or translucent fill, a stroke, a fill that covers only part of the box, a Type 3 glyph, or a full
+tracker) — unknown, which never matches. The match is every RGB channel within 0.03
+(`ExtractionVisibility.ColorTolerance`, about 8 of 255 levels) after the glyph's color is reduced by `ExtractionColors`
+(gray, RGB, CMYK as `(1 − c)(1 − k)`, CalGray, CalRGB, ICC by `/N`, indexed through its palette; Lab, separation,
+DeviceN, pattern, and unknown spaces are unknown) and composited over the background with its constant alpha;
+stroke-only modes use the stroke color, fill-and- stroke needs both, and a blend mode other than Normal never matches.
+The check is skipped for a glyph that already has a certain reason. `Occluded` (text and images) needs one later paint
+whose axis-aligned region contains the whole box of the glyph or the bounds of the image: an opaque solid fill (one
+axis-aligned rectangle, constant alpha 1, Normal blend mode, no soft mask, outside translucent or soft-masked groups,
+inside only rectangular clips, so that its region is the rectangle within the clip bounds) or an opaque image
+(axis-aligned outline, no `/SMask`, `/Mask`, or `/SMaskInData`, not a stencil, same conditions). Because it is known
+only after the later content ran, it is decided in `GetResult` over the letters' recorded paint position
+(`FindOccluded`, a snapshot: repeated reads agree and the extractor's state is not changed); with `Exclude` the occluded
+letters and their text pieces (and a replacement text whose letters are all gone) are then removed from the result.
+Annotation appearance paint is not recorded and annotation letters are never occluded. `SoftMasked` (text only) is set
+when the state has a soft mask, or the transparency group the glyph is in was drawn with one (the mask is not
+evaluated). `BelowMinimumSize` (text only) is set when the size on the page (`PointSize`) is above zero and below
+`PdfTextExtractionOptions.MinimumVisibleFontSize` (default 1 point; 0 turns it off). Partly clipped or partly off-page
+text is not hidden; `PdfLetter.VisibleFraction` is the fraction of the glyph's page-space box inside the crop box and
+the clip bounds (1 for a zero-area box inside both regions).
+
+**Paint tracker.** `PaintTracker` (internal) records, in paint order and in page space, up to 4,096 paints: opaque solid
+rectangles and opaque images (covers and known backgrounds) and everything else as unknown paints over their bounds
+(strokes widened by half the line width times the miter limit; shadings over the clip; everything inside a Type 3
+procedure; paths in hidden optional content or outside the clip are not recorded). It mirrors the state stack
+(`SaveState`, `RestoreState`, `BeginContent`, `EndContent`) to know whether the clip in effect is exactly rectangular
+and whether an enclosing group was drawn translucent or soft masked. Records are indexed by a 16 × 16 grid over the crop
+box; a record over more than 16 cells goes to a list of at most 64 large records; a query reads the large list and the
+cells of the glyph box (at most 16 cells, else unknown), newest first, and examines at most 64 records of each list,
+answering "unknown" or "not occluded" when that does not decide it. The work of a query is therefore bounded by a
+constant (`Probes` counts it), recording costs the cells a record covers, and memory is bounded by the cap. When the
+4,096th record is exceeded, later paint is dropped and every later background query answers unknown (so that a dropped
+fill never turns into a false white-on-white); occlusion by dropped paint is missed.
+
+The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's
 options).
 

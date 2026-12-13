@@ -300,6 +300,87 @@ visible with the print context when the layer prints; text in the on layer never
 **PdfTextExtractor_Extract_ZeroFontSize_FlaggedZeroSize** (boundary): a glyph at font size 0 is zero-sized and one at 10
 is not. This scenario is tested by `PdfTextExtractor_Extract_ZeroFontSize_FlaggedZeroSize`.
 
+**PdfTextExtractor_Extract_WhiteOnWhitePage_FlaggedSameColor**: a white glyph on the unpainted page is hidden for the
+reason `SameColorAsBackground`; a black glyph and a white glyph on a black rectangle are not. This scenario is tested by
+`PdfTextExtractor_Extract_WhiteOnWhitePage_FlaggedSameColor`.
+
+**PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle** (boundary): black text on a black
+rectangle and white text on a white rectangle painted over it match; text on a rectangle that covers half of the glyph,
+on a curve, on a half transparent fill, on an image, and over a stroke does not (the background is unknown). This
+scenario is tested by `PdfTextExtractor_Extract_OverFills_SameColorOnlyOverACoveringOpaqueRectangle`.
+
+**PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance** (boundary): text of 0.98 gray (0.02 from white) matches
+and 0.96 (0.04) does not; RGB, CMYK, CalGray, and indexed white match, a separation color is unknown and does not match,
+black at half alpha over white is mid gray and does not match, white at half alpha does. This scenario is tested by
+`PdfTextExtractor_Extract_ColorSpaces_ReducedWithTolerance`.
+
+**PdfTextExtractor_Extract_StrokeModes_UsePaintedChannels**: stroke-only text uses the stroke color, and fill-and-stroke
+text needs both colors to match. This scenario is tested by `PdfTextExtractor_Extract_StrokeModes_UsePaintedChannels`.
+
+**PdfTextExtractor_Extract_LaterRectangle_OccludesOnlyWhenOpaqueAndCovering** (boundary): a glyph under a later
+rectangle that contains its box is occluded; one under a rectangle that covers only part of it, one over a rectangle
+painted before it, and ones under a half transparent rectangle, a Multiply rectangle, a rotated rectangle, and a
+rectangle with a soft mask are not. This scenario is tested by
+`PdfTextExtractor_Extract_LaterRectangle_OccludesOnlyWhenOpaqueAndCovering`.
+
+**PdfTextExtractor_Extract_LaterRectangleInClip_RegionIsTheClipBounds**: a full-page fill inside a rectangular clip that
+contains the glyph occludes it; inside a clip that cuts the glyph, or an oval clip, it does not, and the clip is
+restored by `Q`. This scenario is tested by `PdfTextExtractor_Extract_LaterRectangleInClip_RegionIsTheClipBounds`.
+
+**PdfTextExtractor_Extract_LaterRectangleFromLines_OccludesOtherShapesDoNot** (boundary): a rectangle drawn as a move,
+three lines, and a close, and one drawn as four lines back to the start, occlude; a triangle, a trapezoid, and a path of
+two rectangles do not. This scenario is tested by
+`PdfTextExtractor_Extract_LaterRectangleFromLines_OccludesOtherShapesDoNot`.
+
+**PdfTextExtractor_Extract_LaterImage_OccludesOnlyWhenOpaque**: a glyph under a later opaque image is occluded; one
+under an image with a soft mask is not. This scenario is tested by
+`PdfTextExtractor_Extract_LaterImage_OccludesOnlyWhenOpaque`.
+
+**PdfTextExtractor_Extract_FillInTranslucentGroup_NotOpaque**: a form that fills a black rectangle and is drawn with
+alpha 0.5 does not occlude and is an unknown background for a white glyph; the same form drawn opaque occludes. This
+scenario is tested by `PdfTextExtractor_Extract_FillInTranslucentGroup_NotOpaque`.
+
+**PdfTextExtractor_Extract_ExcludeWithOccludedText_LettersAndTextRebuilt**: with four occluded letters (one plain, both
+of one replacement-text span, and one of another span that keeps a visible letter), included and marked keep all text,
+and excluded drops the four letters and the replacement text of the span whose letters are gone, keeps the other
+replacement; the hidden count is 4, the reason count 4, and the issue says "covered by later content: 4; they were
+excluded". This scenario is tested by `PdfTextExtractor_Extract_ExcludeWithOccludedText_LettersAndTextRebuilt`.
+
+**PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_SnapshotsDiffer**: a result read before the page ran is
+empty; after the run the covered glyph is occluded and counted, and reading again gives the same result. This scenario
+is tested by `PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_SnapshotsDiffer`.
+
+**PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden**: glyphs painted with a soft mask in the graphics state are
+`SoftMasked`, and those before it and after the restore are not. This scenario is tested by
+`PdfTextExtractor_Extract_SoftMask_FlagsPossiblyHidden`.
+
+**PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked**: text inside a transparency group form drawn
+with a soft mask is `SoftMasked` although the group starts without one; drawn after the mask is cleared it is not. This
+scenario is tested by `PdfTextExtractor_Extract_FormDrawnWithSoftMask_TextInsideIsSoftMasked`.
+
+**PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold** (boundary): glyphs of 0.5 points, 0.99 points, and
+0.5 points by a text matrix are `BelowMinimumSize`; exactly 1 point is not; zero is `ZeroSize`; a threshold of 1.5 flags
+four and a threshold of 0 flags none. This scenario is tested by
+`PdfTextExtractor_Extract_SmallText_BelowMinimumSizeByThreshold`.
+
+**PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException** (error path): a
+negative or NaN minimum is refused by the constructor and by `Extract`. This scenario is tested by
+`PdfTextExtractor_Constructor_InvalidMinimumVisibleFontSize_ThrowsArgumentOutOfRangeException`.
+
+**PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction** (boundary): glyphs inside have the fraction 1, one
+with 2 of 5 units inside the crop box 0.4, one with 6 of 10 inside a clip 0.6, and glyphs wholly outside 0; only the
+glyphs wholly outside are hidden. This scenario is tested by
+`PdfTextExtractor_Extract_PartlyClippedText_ReportsVisibleFraction`.
+
+**PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons**: a page with a shaded box and dark text on it, a table
+rule, white text on a black band, and body text has no hidden reason and no issue in each handling. This scenario is
+tested by `PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons`.
+
+**PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded** (boundary): a page with 3,000 fills and 6,000 glyphs
+under a final covering rectangle extracts whole, every glyph is occluded, and the paint tracker examined no more than a
+constant number of records per glyph and lookup. This scenario is tested by
+`PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded`.
+
 **PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason**: a glyph in mode 3 inside the off layer has two
 reasons, a glyph outside the crop box one, and visible text none; two glyphs are hidden and the reasons add up to three.
 This scenario is tested by `PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason`.

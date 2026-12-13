@@ -1074,6 +1074,15 @@ off layer, and clipped text. Asserts the counts of 13 invisible, 6 optional cont
 the full text by default with no issue, the same text with one `HiddenText` issue of 26 glyphs when marking, only the
 visible text when excluding, and that the scanned image is not hidden.
 
+### Hidden Content: Painted Disguises
+
+**Test**: `PdfKitCore_HiddenContent_PaintedDisguises_FlaggedCountedAndExcluded`
+
+Extracts a page with a heading, injected white text on the white page ("white words", 11 glyphs), text under a later
+white box ("covered", 7 glyphs), tiny text (0.4 points, 4 glyphs), and white text on a black band. Asserts the counts
+per reason (11 same color, 7 occluded, 4 below the minimum size; 22 hidden), the full text by default with no issue, one
+`HiddenText` issue that names the three reasons when marking, and only the heading and the band text when excluding.
+
 ### Extract Images: Built and Other Producer Files
 
 **Test**: `PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData`
