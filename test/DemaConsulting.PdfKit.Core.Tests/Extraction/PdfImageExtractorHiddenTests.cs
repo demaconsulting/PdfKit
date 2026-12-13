@@ -24,18 +24,20 @@ public class PdfImageExtractorHiddenTests
     [Fact]
     public void PdfImageExtractor_Extract_VisibleAndUndrawnImages_NotHidden()
     {
-        // Arrange: a visible image drawn on the page, and the image of the off layer defined but not drawn
+        // Arrange: a visible image drawn on the page, and the images of the off layer and with a soft mask defined but
+        // not drawn
         using var document = Open("100 0 0 100 10 10 cm /Im0 Do");
 
         // Act: list the images with the undrawn ones
         var images = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
 
-        // Assert: both are listed and neither is hidden
-        Assert.Equal(2, images.Count);
+        // Assert: all are listed and none is hidden
+        Assert.Equal(3, images.Count);
         Assert.All(images, image => Assert.Equal(PdfHiddenReason.None, image.HiddenReasons));
         Assert.All(images, image => Assert.False(image.IsHidden));
         Assert.True(images[0].IsDrawn);
         Assert.False(images[1].IsDrawn);
+        Assert.False(images[2].IsDrawn);
     }
 
     /// <summary>
@@ -46,7 +48,7 @@ public class PdfImageExtractorHiddenTests
     public void PdfImageExtractor_Extract_OptionalContent_HiddenByEntrySequenceAndForm()
     {
         // Arrange: the image of the off layer, a visible image inside an off sequence, and one inside an on sequence
-        using var document = Open("/ImOff Do /OC /Off BDC /Im0 Do EMC /OC /On BDC /Im0 Do EMC");
+        using var document = Open("q 50 0 0 50 10 10 cm /ImOff Do Q /OC /Off BDC q 50 0 0 50 100 10 cm /Im0 Do Q EMC /OC /On BDC q 50 0 0 50 200 10 cm /Im0 Do Q EMC");
 
         // Act: list the images
         var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
@@ -129,7 +131,7 @@ public class PdfImageExtractorHiddenTests
     {
         // Arrange: an image with fill alpha 0, one flattened to a line, and an opaque one
         using var document = Open(
-            "q /Z gs 50 0 0 50 10 10 cm /Im0 Do Q q 50 0 0 0 10 10 cm /Im0 Do Q q 50 0 0 50 10 10 cm /Im0 Do Q",
+            "q /Z gs 50 0 0 50 10 10 cm /Im0 Do Q q 50 0 0 0 10 10 cm /Im0 Do Q q 50 0 0 50 100 10 cm /Im0 Do Q",
             "/ExtGState << /Z << /ca 0 >> >>");
 
         // Act: list the images
@@ -142,8 +144,42 @@ public class PdfImageExtractorHiddenTests
     }
 
     /// <summary>
-    ///     Opens a one-page document with the standard layers, the visible image <c>/Im0</c>, and the image of the
-    ///     off layer <c>/ImOff</c>.
+    ///     Proves that a drawn image is occluded by a later opaque rectangle or opaque image that contains its bounds,
+    ///     and not by one that covers it only partly, one painted before it, a later image with a soft mask, or a later
+    ///     rectangle that is not opaque; and that reading the result again is repeatable.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage()
+    {
+        // Arrange: image 1 under a rectangle, image 2 under an opaque image, image 3 under half of a rectangle, image 4 under
+        // an image with a soft mask, image 5 under a half transparent rectangle, and image 6 over a rectangle
+        using var document = Open(
+            "q 50 0 0 50 10 10 cm /Im0 Do Q 0.5 g 0 0 100 100 re f " +
+            "q 50 0 0 50 110 10 cm /Im0 Do Q q 60 0 0 60 105 5 cm /Im0 Do Q " +
+            "q 50 0 0 50 10 110 cm /Im0 Do Q 0.5 g 0 100 40 100 re f " +
+            "q 50 0 0 50 110 110 cm /Im0 Do Q q 60 0 0 60 105 105 cm /ImM Do Q " +
+            "q 50 0 0 50 210 10 cm /Im0 Do Q q /Half gs 0.5 g 200 0 100 100 re f Q " +
+            "0.5 g 200 100 100 100 re f q 50 0 0 50 210 110 cm /Im0 Do Q",
+            "/ExtGState << /Half << /ca 0.5 >> >>");
+        var page = document.Pages[0];
+        var extractor = new PdfImageExtractor(page);
+
+        // Act: run the page and read the result twice
+        new PdfContentInterpreter(extractor).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        var images = extractor.GetResult();
+        var again = extractor.GetResult();
+
+        // Assert: images 1 and 2 are occluded; the others are not; the second read gives the same
+        Assert.Equal(
+            [true, true, false, false, false, false, false, false],
+            images.Select(image => image.HiddenReasons.HasFlag(PdfHiddenReason.Occluded)).ToArray());
+        Assert.Equal(images.Select(image => image.HiddenReasons).ToArray(), again.Select(image => image.HiddenReasons).ToArray());
+        Assert.Equal(PdfHiddenReason.Occluded, images[0].HiddenReasons);
+    }
+
+    /// <summary>
+    ///     Opens a one-page document with the standard layers, the visible image <c>/Im0</c>, the image of the
+    ///     off layer <c>/ImOff</c>, and an image with a soft mask <c>/ImM</c>.
     /// </summary>
     /// <param name="content">The page's content.</param>
     /// <param name="extraResources">Further resource entries, such as an <c>/ExtGState</c>.</param>
@@ -152,11 +188,13 @@ public class PdfImageExtractorHiddenTests
     private static PdfDocument Open(string content, string extraResources = "", string pageEntries = "") =>
         OptionalContentTestFile.Open(
             content,
-            resources: $"/Properties << /On 10 0 R /Off 11 0 R >> /XObject << /Im0 12 0 R /ImOff 13 0 R >> {extraResources}",
+            resources: $"/Properties << /On 10 0 R /Off 11 0 R >> /XObject << /Im0 12 0 R /ImOff 13 0 R /ImM 14 0 R >> {extraResources}",
             pageEntries: pageEntries,
             more: builder =>
             {
                 builder.Stream(12, ImageEntries, [0]);
                 builder.Stream(13, ImageEntries + " /OC 11 0 R", [0]);
+                builder.Stream(14, ImageEntries + " /SMask 15 0 R", [0]);
+                builder.Stream(15, ImageEntries, [255]);
             });
 }

@@ -66,6 +66,122 @@ internal static class ExtractionVisibility
     }
 
     /// <summary>
+    ///     The largest difference of one RGB channel, 0 to 1, at which a glyph color matches its background (about 8 of
+    ///     255 levels).
+    /// </summary>
+    internal const double ColorTolerance = 0.03;
+
+    /// <summary>
+    ///     Computes the heuristic reasons a glyph is hidden: below the minimum size, soft masked, and the color of the
+    ///     background. The reasons that depend on later paint (<see cref="PdfHiddenReason.Occluded"/>) are decided
+    ///     after the run.
+    /// </summary>
+    /// <param name="e">The glyph event.</param>
+    /// <param name="certain">The reasons <see cref="Classify"/> found; the color check is skipped when the glyph is already hidden.</param>
+    /// <param name="pointSize">The size of the glyph on the page, in points.</param>
+    /// <param name="minimumSize">The size below which a glyph is too small to see, in points; 0 for no check.</param>
+    /// <param name="tracker">The paint recorded so far.</param>
+    /// <returns>The reasons that apply; <see cref="PdfHiddenReason.None"/> when none does.</returns>
+    internal static PdfHiddenReason ClassifyHeuristic(in PdfGlyphEvent e, PdfHiddenReason certain, double pointSize, double minimumSize, PaintTracker tracker)
+    {
+        var reasons = PdfHiddenReason.None;
+        if (pointSize > double.Epsilon && pointSize < minimumSize)
+        {
+            reasons |= PdfHiddenReason.BelowMinimumSize;
+        }
+
+        if (PaintTracker.HasSoftMask(e.State) || tracker.InSoftMaskedGroup)
+        {
+            reasons |= PdfHiddenReason.SoftMasked;
+        }
+
+        if (certain == PdfHiddenReason.None && IsSameColorAsBackground(e.State, e.RenderingMode, PaintBox.From(e.Bounds), tracker))
+        {
+            reasons |= PdfHiddenReason.SameColorAsBackground;
+        }
+
+        return reasons;
+    }
+
+    /// <summary>
+    ///     Determines whether a glyph paints, in every channel it paints, the color of what lies behind it.
+    /// </summary>
+    /// <remarks>
+    ///     The background is the opaque solid fill painted before the glyph that is the newest paint over its box and
+    ///     covers the whole box, or the white of the page when nothing was painted over the box
+    ///     (<see cref="PaintTracker.FindBackdrop"/>); anything else is unknown and never matches. A fill or stroke
+    ///     color with a constant alpha below 1 is composited over the background first; a blend mode other than Normal,
+    ///     a color that cannot be reduced, and a mode that paints nothing never match.
+    /// </remarks>
+    /// <param name="state">The graphics state of the glyph.</param>
+    /// <param name="renderMode">The text rendering mode.</param>
+    /// <param name="glyph">The page-space bounds of the glyph.</param>
+    /// <param name="tracker">The paint recorded so far.</param>
+    /// <returns><see langword="true"/> when the glyph has the color of its background.</returns>
+    internal static bool IsSameColorAsBackground(PdfGraphicsState state, PdfTextRenderingMode renderMode, PaintBox glyph, PaintTracker tracker)
+    {
+        var fills = renderMode is PdfTextRenderingMode.Fill or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.FillClip or PdfTextRenderingMode.FillStrokeClip;
+        var strokes = renderMode is PdfTextRenderingMode.Stroke or PdfTextRenderingMode.FillStroke or PdfTextRenderingMode.StrokeClip or PdfTextRenderingMode.FillStrokeClip;
+        if ((!fills && !strokes) || !PaintTracker.IsNormalBlend(state))
+        {
+            return false;
+        }
+
+        var backdrop = tracker.FindBackdrop(glyph, out var solid);
+        if (backdrop == BackdropKind.Unknown)
+        {
+            return false;
+        }
+
+        // Nothing painted behind the glyph shows the white page
+        var background = backdrop == BackdropKind.Solid ? solid : ResolvedColor.White;
+        return (!fills || MatchesBackground(tracker.Colors.Resolve(state.FillColor), state.FillAlpha, background)) &&
+            (!strokes || MatchesBackground(tracker.Colors.Resolve(state.StrokeColor), state.StrokeAlpha, background));
+    }
+
+    /// <summary>
+    ///     Computes the fraction of a glyph box that lies inside the crop box and the clip bounds.
+    /// </summary>
+    /// <param name="state">The graphics state of the glyph.</param>
+    /// <param name="bounds">The page-space bounds of the glyph.</param>
+    /// <param name="cropBox">The page's crop box.</param>
+    /// <returns>The fraction, from 0 to 1; see <see cref="PdfLetter.VisibleFraction"/>.</returns>
+    internal static double ComputeVisibleFraction(PdfGraphicsState state, PdfRectangle bounds, PdfRectangle cropBox)
+    {
+        if (state.IsClipEmpty)
+        {
+            return 0;
+        }
+
+        // The region a reader can see: the crop box within the clip bounds
+        var box = PaintBox.From(bounds);
+        var region = PaintBox.From(cropBox);
+        if (state.ClipBounds is { } clip)
+        {
+            region = region.Intersect(PaintBox.From(clip));
+        }
+
+        if (box.HasArea)
+        {
+            var overlap = box.Intersect(region);
+            return overlap.HasArea ? Math.Min(1, overlap.Width * overlap.Height / (box.Width * box.Height)) : 0;
+        }
+
+        // A box without area is wholly inside or not, boundary contact counting as inside
+        return region.Contains(box) ? 1 : 0;
+    }
+
+    /// <summary>
+    ///     Determines whether a color painted with a constant alpha matches a background.
+    /// </summary>
+    /// <param name="color">The color.</param>
+    /// <param name="alpha">The constant alpha.</param>
+    /// <param name="background">The background.</param>
+    /// <returns><see langword="true"/> when the color, composited over the background, matches it.</returns>
+    private static bool MatchesBackground(ResolvedColor color, double alpha, ResolvedColor background) =>
+        color.IsSolid && color.Over(background, alpha).Matches(background, ColorTolerance);
+
+    /// <summary>
     ///     Determines whether every channel a glyph or image paints has alpha zero.
     /// </summary>
     /// <param name="state">The graphics state.</param>

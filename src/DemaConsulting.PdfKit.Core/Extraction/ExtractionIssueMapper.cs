@@ -357,6 +357,10 @@ internal static class ExtractionIssueMapper
         PdfHiddenReason.OutsideCropBox => "outside the crop box",
         PdfHiddenReason.OptionalContentHidden => "in hidden optional content",
         PdfHiddenReason.ZeroSize => "zero size",
+        PdfHiddenReason.SameColorAsBackground => "same color as the background",
+        PdfHiddenReason.Occluded => "covered by later content",
+        PdfHiddenReason.SoftMasked => "soft masked",
+        PdfHiddenReason.BelowMinimumSize => "below the minimum size",
         _ => reason.ToString(),
     };
 

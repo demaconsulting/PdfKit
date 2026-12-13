@@ -229,4 +229,43 @@ public partial class PdfKitCoreTests
         // Assert: the scanned image itself is visible
         Assert.False(image.IsHidden);
     }
+
+    /// <summary>
+    ///     Proves, through the public API of the library, that text disguised by painting is found: white text on the
+    ///     white page, text under a later white box, and text below a point are flagged with their heuristic reasons and
+    ///     counted, kept by default, marked with an issue that names the reasons, and left out when excluded, while a
+    ///     dark band with white text, which is visible, is left alone.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_HiddenContent_PaintedDisguises_FlaggedCountedAndExcluded()
+    {
+        // Arrange: a heading, injected white text, text under a later white box, tiny text, and white text on a black band
+        using var document = OptionalContentTestFile.Open(
+            "BT /F1 12 Tf 72 700 Td (Heading) Tj 1 g 0 -40 Td (white words) Tj ET " +
+            "0 g BT /F1 12 Tf 72 600 Td (covered) Tj ET 1 g 60 590 100 30 re f " +
+            "0 g BT /F1 0.4 Tf 72 500 Td (tiny) Tj ET 0 g 50 390 200 30 re f BT /F1 12 Tf 1 g 72 400 Td (Band) Tj ET");
+        var page = document.Pages[0];
+
+        // Act: extract with each handling
+        var included = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var marked = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Mark }, TestContext.Current.CancellationToken);
+        var excluded = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, TestContext.Current.CancellationToken);
+
+        // Assert: by default everything is extracted and counted per reason, with no issue
+        Assert.Equal(["Heading", "white words", "covered", "tiny", "Band"], new[] { "Heading", "white words", "covered", "tiny", "Band" }.Where(word => included.Text.Contains(word, StringComparison.Ordinal)));
+        Assert.Equal(33, included.Text.Length);
+        Assert.Equal(11, included.HiddenGlyphReasonCounts[PdfHiddenReason.SameColorAsBackground]);
+        Assert.Equal(7, included.HiddenGlyphReasonCounts[PdfHiddenReason.Occluded]);
+        Assert.Equal(4, included.HiddenGlyphReasonCounts[PdfHiddenReason.BelowMinimumSize]);
+        Assert.Equal(22, included.HiddenGlyphCount);
+        Assert.Empty(included.Issues);
+
+        // Assert: marking names the reasons; excluding keeps the visible text, the band text included
+        Assert.Equal(
+            "page 1 contains 22 hidden characters (same color as the background: 11, covered by later content: 7, below the minimum size: 4)",
+            Assert.Single(marked.Issues).Message);
+        Assert.Equal(["Heading", "Band"], new[] { "Heading", "white words", "covered", "tiny", "Band" }.Where(word => excluded.Text.Contains(word, StringComparison.Ordinal)));
+        Assert.Equal(11, excluded.Text.Length);
+        Assert.Equal(22, excluded.HiddenGlyphCount);
+    }
 }

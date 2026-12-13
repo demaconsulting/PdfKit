@@ -84,6 +84,21 @@ public sealed record PdfTextExtractionOptions
     public PdfHiddenTextHandling HiddenText { get; init; } = PdfHiddenTextHandling.Include;
 
     /// <summary>
+    ///     Gets the size on the page, in points, below which a glyph is hidden for the reason
+    ///     <see cref="PdfHiddenReason.BelowMinimumSize"/>; 1 by default. 0 turns the check off. Must be a number from 0
+    ///     up (the extractor's constructor refuses a negative or NaN value).
+    /// </summary>
+    /// <remarks>
+    ///     The size compared is <see cref="PdfLetter.PointSize"/>: the font size scaled by the text and graphics
+    ///     transformations, the height of the glyph's em square as the reader sees it. A glyph of size zero is
+    ///     <see cref="PdfHiddenReason.ZeroSize"/>, not this reason. Ordinary text is 5 points or more, so the default
+    ///     of 1 point catches only text no one can read. Setting the value only changes whether such glyphs are
+    ///     flagged; no glyph is dropped by this option
+    ///     unless <see cref="HiddenText"/> excludes hidden text.
+    /// </remarks>
+    public double MinimumVisibleFontSize { get; init; } = 1.0;
+
+    /// <summary>
     ///     Gets the context optional content is evaluated in by <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>,
     ///     or null for <see cref="PdfOptionalContentContext.Default"/>. Use <see cref="PdfOptionalContentContext.ForPrint"/>
     ///     to extract the text of the printed page.
