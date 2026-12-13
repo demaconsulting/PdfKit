@@ -47,3 +47,7 @@ refused. This scenario is tested by `RunLengthFilter_Decode_OutputBeyondLimit_Th
 
 **RunLengthFilter_Decode_OutputAtLimit_ReturnsData** (boundary): 256 bytes with a limit of 256 decode. This scenario
 is tested by `RunLengthFilter_Decode_OutputAtLimit_ReturnsData`.
+
+**RunLengthFilter_Decode_BombBeyondLimit_AllocatesNearLimit** (regression, not linked to a requirement): refusing 8 MiB
+of repeat runs at a 4 MiB limit allocates less than 1.5 times the limit plus 256 KiB on the current thread. This
+scenario is tested by `RunLengthFilter_Decode_BombBeyondLimit_AllocatesNearLimit`.

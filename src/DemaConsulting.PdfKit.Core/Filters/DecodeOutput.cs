@@ -1,0 +1,254 @@
+using System.Buffers;
+
+namespace DemaConsulting.PdfKit.Filters;
+
+/// <summary>
+///     A bounded, chunked output buffer for the expanding stream filters (Flate, LZW, ASCII85, run-length) that
+///     keeps the memory allocated near the number of bytes produced, never a multiple of the limit.
+/// </summary>
+/// <remarks>
+///     <para>
+///         A doubling <c>byte[]</c> allocates about twice its final size in total (every earlier, smaller array
+///         is garbage) and a final trimmed copy adds the output size once more, so a decompression bomb that is
+///         stopped by the limit cost two to three times the limit before it was refused. This buffer writes into
+///         arrays rented from <see cref="ArrayPool{T}.Shared"/>: a single array that grows by renting a larger
+///         one up to <see cref="ChunkBytes"/>, then a list of <see cref="ChunkBytes"/> chunks. Pooled arrays are
+///         reused, so refusing a bomb allocates at most about the limit once (and nothing once the pool is warm),
+///         and a successful decode allocates only the exact-size result.
+///     </para>
+///     <para>
+///         Every chunk after the first starts with a copy of the last <see cref="WindowBytes"/> bytes of output
+///         (the window an LZ77 back-reference may reach), so <see cref="Copy"/> always reads one contiguous
+///         array. The copied window is not part of the output. The caller must call <see cref="Dispose"/> (the
+///         rented arrays are returned in a <see langword="finally"/> path). Not thread-safe; owned by one decode
+///         call.
+///     </para>
+/// </remarks>
+internal sealed class DecodeOutput : IDisposable
+{
+    /// <summary>
+    ///     The size of a chunk: 1 MiB, the largest array <see cref="ArrayPool{T}.Shared"/> keeps.
+    /// </summary>
+    internal const int ChunkBytes = 1 << 20;
+
+    /// <summary>
+    ///     The distance of the farthest LZ77 back-reference (a 32 KiB window), copied to the start of each chunk.
+    /// </summary>
+    private const int WindowBytes = 32768;
+
+    /// <summary>
+    ///     The smallest initial capacity, in bytes.
+    /// </summary>
+    private const int MinimumCapacity = 4096;
+
+    /// <summary>
+    ///     The completed chunks, in order; each holds its meaningful bytes from <c>Start</c> to <c>End</c>.
+    /// </summary>
+    private readonly List<(byte[] Array, int Start, int End)> _full = [];
+
+    /// <summary>
+    ///     The name of the filter, used in the message of the limit error.
+    /// </summary>
+    private readonly string _filterName;
+
+    /// <summary>
+    ///     The largest number of bytes the output may hold.
+    /// </summary>
+    private readonly long _maxBytes;
+
+    /// <summary>
+    ///     The rented array being written; empty after <see cref="Dispose"/>.
+    /// </summary>
+    private byte[] _buffer;
+
+    /// <summary>
+    ///     The index in <see cref="_buffer"/> of the first output byte (after the copied window).
+    /// </summary>
+    private int _start;
+
+    /// <summary>
+    ///     The index in <see cref="_buffer"/> after the last byte written.
+    /// </summary>
+    private int _used;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="DecodeOutput"/> class.
+    /// </summary>
+    /// <param name="filterName">The filter name for the limit error, such as <c>FlateDecode</c>.</param>
+    /// <param name="maxBytes">The output limit, already validated by the caller (between zero and the maximum array length).</param>
+    /// <param name="expectedBytes">A hint for the first capacity, such as a multiple of the input length; clamped to a sane range.</param>
+    public DecodeOutput(string filterName, long maxBytes, long expectedBytes)
+    {
+        _filterName = filterName;
+        _maxBytes = maxBytes;
+        _buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(expectedBytes, MinimumCapacity, ChunkBytes));
+    }
+
+    /// <summary>
+    ///     Gets the number of bytes written so far.
+    /// </summary>
+    public int Count { get; private set; }
+
+    /// <summary>
+    ///     Appends one byte.
+    /// </summary>
+    /// <param name="value">The byte to append.</param>
+    /// <exception cref="PdfFormatException">Thrown when the byte would exceed the output limit.</exception>
+    public void Write(byte value)
+    {
+        EnsureRoom(1);
+        _buffer[_used++] = value;
+        Count++;
+    }
+
+    /// <summary>
+    ///     Appends a run of bytes.
+    /// </summary>
+    /// <param name="values">The bytes to append; at most 64 KiB.</param>
+    /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
+    public void Write(ReadOnlySpan<byte> values)
+    {
+        values.CopyTo(GetSpan(values.Length));
+        Advance(values.Length);
+    }
+
+    /// <summary>
+    ///     Appends a copy of earlier output (an LZ77 back-reference).
+    /// </summary>
+    /// <remarks>
+    ///     When the source and destination overlap (a distance shorter than the length) the most recent bytes
+    ///     repeat, so the copy goes byte by byte; otherwise the bytes are copied as one block.
+    /// </remarks>
+    /// <param name="distance">How far back the copy starts; between 1 and the smaller of <see cref="Count"/> and 32,768.</param>
+    /// <param name="length">The number of bytes to copy; at most 64 KiB.</param>
+    /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
+    public void Copy(int distance, int length)
+    {
+        EnsureRoom(length);
+        var source = _used - distance;
+        if (distance >= length)
+        {
+            _buffer.AsSpan(source, length).CopyTo(_buffer.AsSpan(_used));
+            _used += length;
+        }
+        else
+        {
+            for (var i = 0; i < length; i++)
+            {
+                _buffer[_used++] = _buffer[source + i];
+            }
+        }
+
+        Count += length;
+    }
+
+    /// <summary>
+    ///     Reserves room for bytes the caller writes directly.
+    /// </summary>
+    /// <remarks>
+    ///     The span is valid until the next call that writes to or reserves room in this buffer. The caller
+    ///     writes into it and then calls <see cref="Advance"/> with the number of bytes written.
+    /// </remarks>
+    /// <param name="length">The number of bytes about to be written; at most 64 KiB.</param>
+    /// <returns>A span of exactly <paramref name="length"/> bytes at the end of the output.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
+    public Span<byte> GetSpan(int length)
+    {
+        EnsureRoom(length);
+        return _buffer.AsSpan(_used, length);
+    }
+
+    /// <summary>
+    ///     Counts bytes written into a span from <see cref="GetSpan"/>.
+    /// </summary>
+    /// <param name="length">The number of bytes written; at most the length that was reserved.</param>
+    public void Advance(int length)
+    {
+        _used += length;
+        Count += length;
+    }
+
+    /// <summary>
+    ///     Returns the bytes written so far.
+    /// </summary>
+    /// <returns>A new array holding exactly <see cref="Count"/> bytes (the only allocation that grows with the output).</returns>
+    public byte[] ToArray()
+    {
+        // Allocate the exact result once and copy the chunks into it in order
+        var result = GC.AllocateUninitializedArray<byte>(Count);
+        var position = 0;
+        foreach (var (array, start, end) in _full)
+        {
+            array.AsSpan(start, end - start).CopyTo(result.AsSpan(position));
+            position += end - start;
+        }
+
+        _buffer.AsSpan(_start, _used - _start).CopyTo(result.AsSpan(position));
+        return result;
+    }
+
+    /// <summary>
+    ///     Returns every rented array to the pool.
+    /// </summary>
+    public void Dispose()
+    {
+        foreach (var (array, _, _) in _full)
+        {
+            ArrayPool<byte>.Shared.Return(array);
+        }
+
+        _full.Clear();
+        if (_buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = [];
+        }
+    }
+
+    /// <summary>
+    ///     Makes room for more bytes, enforcing the output limit before anything is written.
+    /// </summary>
+    /// <param name="length">The number of bytes about to be written.</param>
+    /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
+    private void EnsureRoom(int length)
+    {
+        // Refuse before writing so that a decompression bomb never grows the output past the limit
+        if (length > _maxBytes - Count)
+        {
+            throw new PdfFormatException(
+                $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.");
+        }
+
+        if (_used + length <= _buffer.Length)
+        {
+            return;
+        }
+
+        // Grow the single array up to one chunk; after that start a new chunk that begins with the window
+        if (_used + length <= ChunkBytes)
+        {
+            var larger = ArrayPool<byte>.Shared.Rent(Math.Max(_used + length, Math.Min(_buffer.Length * 2, ChunkBytes)));
+            _buffer.AsSpan(0, _used).CopyTo(larger);
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = larger;
+            return;
+        }
+
+        StartChunk();
+    }
+
+    /// <summary>
+    ///     Completes the current chunk and starts a new one that begins with the last bytes of output, so that a
+    ///     back-reference never reaches across chunks.
+    /// </summary>
+    private void StartChunk()
+    {
+        var window = Math.Min(Count, WindowBytes);
+        var next = ArrayPool<byte>.Shared.Rent(ChunkBytes);
+        _buffer.AsSpan(_used - window, window).CopyTo(next);
+        _full.Add((_buffer, _start, _used));
+        _buffer = next;
+        _start = window;
+        _used = window;
+    }
+}

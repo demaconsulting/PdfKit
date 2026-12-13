@@ -12,8 +12,8 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/RunLengthFilter.cs`.
 
 #### Data Model
 
-The unit is a static class with no shared state. Each call holds an output array that starts at the input length and
-doubles when repeat runs need more, capped at the limit.
+The unit is a static class with no shared state. Each call holds a `DecodeOutput` (a pooled, chunked buffer that grows
+when repeat runs need more, never past the limit).
 
 #### Key Methods
 
@@ -25,8 +25,6 @@ doubles when repeat runs need more, capped at the limit.
 - *Preconditions*: `maxOutputBytes` is not negative.
 - *Postconditions*: Returns a new array of at most `maxOutputBytes` bytes. Data after the end-of-data byte is ignored.
 
-**EnsureRoom**: checks the limit before a run is written and grows the buffer.
-
 #### Error Handling
 
 A missing end-of-data byte and a final run cut short are tolerated (CanvasNet rejected both): the bytes present are
@@ -36,6 +34,7 @@ one repeat run turns two bytes into up to 128. `ArgumentOutOfRangeException` is 
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
+- **DecodeOutput** — the bounded output buffer.
 
 #### Callers
 

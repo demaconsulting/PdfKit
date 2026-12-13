@@ -43,6 +43,7 @@ input-files:
   - docs/verification/pdfkit-core/filters/ascii-hex-filter.md
   - docs/verification/pdfkit-core/filters/ascii85-filter.md
   - docs/verification/pdfkit-core/filters/run-length-filter.md
+  - docs/verification/pdfkit-core/filters/decode-output.md
   - docs/verification/pdfkit-core/parsing.md
   - docs/verification/pdfkit-core/parsing/lexer.md
   - docs/verification/pdfkit-core/parsing/object-parser.md

@@ -67,3 +67,7 @@ group, encodes and decodes back exactly. This scenario is tested by
 
 **Ascii85Filter_Encode_LongData_BreaksLines**: 400 bytes encode to six lines of 75 characters and a last line ending
 with the marker. This scenario is tested by `Ascii85Filter_Encode_LongData_BreaksLines`.
+
+**Ascii85Filter_Decode_BombBeyondLimit_AllocatesNearLimit** (regression, not linked to a requirement): refusing three
+million `z` characters (12 MB) at a 4 MiB limit allocates less than 1.5 times the limit plus 256 KiB on the current
+thread. This scenario is tested by `Ascii85Filter_Decode_BombBeyondLimit_AllocatesNearLimit`.

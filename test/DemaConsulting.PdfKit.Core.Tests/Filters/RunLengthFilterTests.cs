@@ -140,6 +140,29 @@ public class RunLengthFilterTests
     }
 
     /// <summary>
+    ///     Proves that refusing a run-length bomb allocates about the limit once, not a multiple of it.
+    /// </summary>
+    [Fact]
+    public void RunLengthFilter_Decode_BombBeyondLimit_AllocatesNearLimit()
+    {
+        // Arrange: 128 KiB of repeat runs expand to 8 MiB each; the limit is 4 MiB
+        const int limit = 4 * 1024 * 1024;
+        var encoded = new byte[128 * 1024];
+        for (var i = 0; i < encoded.Length; i += 2)
+        {
+            encoded[i] = 129;
+        }
+
+        // Act: refuse the bomb, measuring the bytes this thread allocates
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<PdfFormatException>(() => RunLengthFilter.Decode(encoded, limit));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert: well under the two times the limit that a doubling buffer allocates
+        Assert.True(allocated < (limit * 3L / 2) + (256 * 1024), $"Allocated {allocated} bytes for a limit of {limit}.");
+    }
+
+    /// <summary>
     ///     Proves that output of exactly the limit is accepted.
     /// </summary>
     [Fact]

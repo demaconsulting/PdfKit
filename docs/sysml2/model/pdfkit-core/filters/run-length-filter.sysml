@@ -1,6 +1,7 @@
 package PdfKitCore_RunLengthFilter {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfException::*;
+    private import PdfKitCore_DecodeOutput::*;
 
     part def RunLengthFilter {
         doc /* Tolerant decoder for RunLengthDecode data with a bounded output size. */
@@ -16,4 +17,7 @@ package PdfKitCore_RunLengthFilter {
 
     // Reports output beyond the size limit
     dependency RunLengthFilter to PdfException;
+
+    // Collects the decoded output within the limit
+    dependency RunLengthFilter to DecodeOutput;
 }

@@ -25,7 +25,9 @@ namespace DemaConsulting.PdfKit.Filters;
 ///     </para>
 ///     <para>
 ///         The output is hard-bounded by a caller-supplied limit to defeat decompression bombs: the limit is
-///         checked before any byte beyond it is written. The class is stateless and thread-safe.
+///         checked before any byte beyond it is written. The output is collected in pooled chunks
+///         (<see cref="DecodeOutput"/>), so refusing a bomb allocates about the limit once, not a multiple of it.
+///         The class is stateless and thread-safe.
 ///     </para>
 ///     <para>
 ///         Encoding has none of these concerns, so it uses the platform compressor
@@ -84,7 +86,7 @@ internal static class FlateFilter
         // Skip a valid zlib header (and a preset-dictionary identifier, which PDF never uses); anything
         // else is decoded as raw deflate data, which is what producers that omit the header write
         var start = GetDeflateStart(data);
-        var output = new OutputBuffer(maxOutputBytes, data.Length);
+        using var output = new DecodeOutput("FlateDecode", maxOutputBytes, data.Length * 4L);
         var inflater = new Inflater(data[start..], output);
         inflater.Run();
         return output.ToArray();
@@ -138,118 +140,6 @@ internal static class FlateFilter
         // A preset-dictionary identifier follows the header when FDICT is set
         var start = (flg & ZlibPresetDictionaryFlag) != 0 ? 2 + ZlibPresetDictionaryIdLength : 2;
         return Math.Min(start, data.Length);
-    }
-
-    /// <summary>
-    ///     A growable output buffer that enforces the decoded-size limit.
-    /// </summary>
-    /// <remarks>
-    ///     The buffer starts small and doubles on demand, so memory grows in proportion to the bytes really
-    ///     produced, never to the limit. Not thread-safe; owned by one decode call.
-    /// </remarks>
-    private sealed class OutputBuffer
-    {
-        /// <summary>
-        ///     The smallest initial capacity, in bytes.
-        /// </summary>
-        private const int MinimumCapacity = 4096;
-
-        /// <summary>
-        ///     The largest number of bytes the buffer may hold.
-        /// </summary>
-        private readonly long _maxBytes;
-
-        /// <summary>
-        ///     The storage; only the first <see cref="Count"/> bytes are meaningful.
-        /// </summary>
-        private byte[] _buffer;
-
-        /// <summary>
-        ///     Initializes a new instance of the <see cref="OutputBuffer"/> class.
-        /// </summary>
-        /// <param name="maxBytes">The output limit, already validated by the caller.</param>
-        /// <param name="inputLength">The compressed length, used to size the initial buffer.</param>
-        public OutputBuffer(long maxBytes, int inputLength)
-        {
-            _maxBytes = maxBytes;
-            _buffer = new byte[(int)Math.Min(maxBytes, Math.Max(MinimumCapacity, inputLength * 4L))];
-        }
-
-        /// <summary>
-        ///     Gets the number of bytes written so far.
-        /// </summary>
-        public int Count { get; private set; }
-
-        /// <summary>
-        ///     Appends one literal byte.
-        /// </summary>
-        /// <param name="value">The byte to append.</param>
-        /// <exception cref="PdfFormatException">Thrown when the byte would exceed the output limit.</exception>
-        public void Write(byte value)
-        {
-            EnsureRoom(1);
-            _buffer[Count++] = value;
-        }
-
-        /// <summary>
-        ///     Appends a run of bytes.
-        /// </summary>
-        /// <param name="values">The bytes to append.</param>
-        /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
-        public void Write(ReadOnlySpan<byte> values)
-        {
-            EnsureRoom(values.Length);
-            values.CopyTo(_buffer.AsSpan(Count));
-            Count += values.Length;
-        }
-
-        /// <summary>
-        ///     Appends a copy of earlier output (an LZ77 back-reference).
-        /// </summary>
-        /// <remarks>
-        ///     The copy is made byte by byte because the source and destination may overlap: a distance
-        ///     shorter than the length repeats the most recent bytes.
-        /// </remarks>
-        /// <param name="distance">How far back the copy starts; between 1 and <see cref="Count"/>.</param>
-        /// <param name="length">The number of bytes to copy.</param>
-        /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
-        public void Copy(int distance, int length)
-        {
-            EnsureRoom(length);
-            var source = Count - distance;
-            for (var i = 0; i < length; i++)
-            {
-                _buffer[Count++] = _buffer[source + i];
-            }
-        }
-
-        /// <summary>
-        ///     Returns the bytes written so far.
-        /// </summary>
-        /// <returns>A new array holding exactly <see cref="Count"/> bytes.</returns>
-        public byte[] ToArray() => _buffer.AsSpan(0, Count).ToArray();
-
-        /// <summary>
-        ///     Makes room for more bytes, enforcing the output limit before anything is written.
-        /// </summary>
-        /// <param name="length">The number of bytes about to be written.</param>
-        /// <exception cref="PdfFormatException">Thrown when the bytes would exceed the output limit.</exception>
-        private void EnsureRoom(int length)
-        {
-            // Refuse before writing so that a decompression bomb never grows the buffer past the limit
-            if (length > _maxBytes - Count)
-            {
-                throw new PdfFormatException(
-                    $"The FlateDecode data expands beyond the limit of {_maxBytes} bytes.");
-            }
-
-            // Grow by doubling, capped at the limit
-            if (Count + length > _buffer.Length)
-            {
-                var capacity = Math.Min(_maxBytes, Math.Max(Count + (long)length, _buffer.Length * 2L));
-                Array.Resize(ref _buffer, (int)capacity);
-            }
-        }
     }
 
     /// <summary>
@@ -427,7 +317,7 @@ internal static class FlateFilter
         /// <summary>
         ///     The output buffer.
         /// </summary>
-        private readonly OutputBuffer _output;
+        private readonly DecodeOutput _output;
 
         /// <summary>
         ///     The position of the next unread input byte.
@@ -449,7 +339,7 @@ internal static class FlateFilter
         /// </summary>
         /// <param name="input">The deflate data.</param>
         /// <param name="output">The output buffer.</param>
-        public Inflater(ReadOnlySpan<byte> input, OutputBuffer output)
+        public Inflater(ReadOnlySpan<byte> input, DecodeOutput output)
         {
             _input = input;
             _output = output;

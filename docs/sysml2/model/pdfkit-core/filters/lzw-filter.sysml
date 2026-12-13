@@ -1,6 +1,7 @@
 package PdfKitCore_LzwFilter {
     private import SoftwareItemMetadata::*;
     private import PdfKitCore_PdfException::*;
+    private import PdfKitCore_DecodeOutput::*;
 
     part def LzwFilter {
         doc /* Tolerant decoder for LZWDecode data with both code-width timings and a bounded output size. */
@@ -16,4 +17,7 @@ package PdfKitCore_LzwFilter {
 
     // Reports output beyond the size limit
     dependency LzwFilter to PdfException;
+
+    // Collects the decoded output within the limit
+    dependency LzwFilter to DecodeOutput;
 }
