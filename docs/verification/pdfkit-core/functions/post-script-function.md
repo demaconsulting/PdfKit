@@ -26,8 +26,9 @@ N/A - standard test environment.
 
 #### Test Scenarios
 
-**PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult**: 32 programs of the arithmetic,
-rounding, conversion, and analysis operators and of number tokens. This scenario is tested by
+**PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult**: 36 programs of the arithmetic,
+rounding, conversion, and analysis operators, of number tokens, and of the 32-bit integer minimum (a literal, a
+`bitshift` result, and `abs` and `neg`, which give a real beyond the integer range). This scenario is tested by
 `PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult`.
 
 **PostScriptFunction_Evaluate_BitwiseRelationalAndConditionalOperators_ChooseTheStandardResult**: 28 programs of the
@@ -45,9 +46,10 @@ skipped, an empty program passes its input through, and the input and output are
 **PostScriptFunction_Evaluate_SeveralInputsAndOutputs_InOrder**: two inputs and three outputs are taken in order. This
 scenario is tested by `PostScriptFunction_Evaluate_SeveralInputsAndOutputs_InOrder`.
 
-**PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs** (error path): 26 programs with a stack underflow, a
-division by zero, a number outside the domain of an operator, a non-finite result, a wrong type, a count or index out of
-range, too few values, or a boolean output fail with the zero clipped to the range. This scenario is tested by
+**PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs** (error path): 29 programs with a stack underflow, a
+division by zero, a number outside the domain of an operator, a non-finite result, a wrong type (including a real
+beyond 32 bits for an integer operator), a count or index out of range, too few values, or a boolean output fail with
+the zero clipped to the range. This scenario is tested by
 `PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs`.
 
 **PostScriptFunction_Evaluate_StackOfOneHundred_OverflowFails** (boundary): 99 duplications fill the stack and work, 100

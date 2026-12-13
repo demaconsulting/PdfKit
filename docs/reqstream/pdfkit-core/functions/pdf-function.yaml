@@ -81,7 +81,8 @@ sections:
 
               - id: PdfKitCore-PdfFunction-Limits
                 title: >-
-                  The PdfFunction unit shall not load a sampled function with a missing or malformed entry, an
+                  The PdfFunction unit shall not load a sampled function with a missing or malformed entry (an optional
+                  entry that is present but malformed included; an absent one takes its default), an
                   unsupported sample width or order, more than 8 inputs, more than 4,194,304 samples, or a table
                   shorter than its size says, nor a stitching function with bad bounds, a piece with another number
                   of inputs or outputs, a mismatched encoding or range, more than 1,024 pieces, a nesting deeper than
@@ -92,5 +93,6 @@ sections:
                 tests:
                   - PdfFunction_Load_DamagedSampledFunctions_Null
                   - PdfFunction_Load_DamagedStitching_Null
+                  - PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault
                   - PdfFunction_Load_CyclicAndTooDeepStitching_NullWithoutRecursionFailure
                   - PdfFunction_Load_MoreFunctionsThanTheLimit_Null

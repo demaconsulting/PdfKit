@@ -33,7 +33,8 @@ Source files: `src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs`, 
   parsed recursively and kept pending; `if` takes one pending block and emits `JumpIfFalse (length)` then the block;
   `ifelse` takes two and emits `JumpIfFalse (length + 1)`, the first block, `Jump (length of the second)`, and the
   second block; any other token with a block pending is an error. A token is `true`, `false`, an operator of the table,
-  or a number (an integer when it has no point or exponent and fits 32 bits, else a real; non-finite numbers are
+  or a number (an integer when it has no point or exponent and fits 32 bits, −2,147,483,648 to 2,147,483,647, else a
+  real; non-finite numbers are
   rejected). Nothing but white space and comments may follow the closing brace.
 - *Postconditions*: The instruction array, or null for any defect or limit (the parser reports with `FormatException`
   internally; compiling is the only place an exception is used, once per function).
@@ -47,13 +48,15 @@ Source files: `src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs`, 
   NaN or infinite number.
 - *Operators*: `add sub mul` keep integers when both operands are integers and the result fits 32 bits (else reals);
   `div` gives a real; `idiv mod bitshift copy index roll` and the bitwise `and or xor not` take integers (a real without
-  a fraction is accepted, as other viewers do); `neg abs ceiling floor round truncate` keep the type, `round` being
+  a fraction is accepted, as other viewers do); `neg abs ceiling floor round truncate` keep the type (`neg` and `abs`
+  of −2,147,483,648 give a real, as the result is beyond 32 bits), `round` being
   `floor(x + 0.5)`; `cvi` truncates, `cvr` converts; `sqrt ln log exp sin cos atan` give reals (angles in degrees,
   `atan` from 0 to 360); `eq ne ge gt le lt` give booleans (a number never equals a boolean); `and or xor not` work on
   two booleans or two integers; `if` and `ifelse` are the compiled jumps; `copy dup exch index pop roll` arrange the
   stack (`roll` is three reversals).
 - *Postconditions*: Returns false (and the caller clears the outputs) when the program failed or left fewer values than
-  outputs, or a boolean among the outputs.
+  outputs, or a boolean among the outputs. Values below the top `n` are ignored (a program may leave extra operands, as
+  other viewers accept).
 
 #### Error Handling
 

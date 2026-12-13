@@ -318,6 +318,41 @@ public class PdfFunctionTests
     }
 
     /// <summary>
+    ///     Proves that an optional entry that is present but malformed (an array that is not numbers, not an array, or
+    ///     of the wrong length) makes the function unusable instead of being replaced by its default, while an absent
+    ///     entry still gets the default.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault()
+    {
+        // Arrange: each optional entry malformed in turn, and a function that leaves them out
+        using var document = Open(builder => builder
+            .Object(10, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 /A] /C1 [1] >>")
+            .Object(11, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0] /C1 /A >>")
+            .Object(12, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 (text) >>")
+            .Object(13, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [] /C1 [] >>")
+            .Stream(14, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Encode [0 /A]", [0, 255])
+            .Stream(15, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Decode /A", [0, 255])
+            .Object(16, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Stream(17, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1]", [0, 255])
+            .Object(20, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Object(21, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R] /Bounds [5] /Encode [0 1] >>")
+            .Object(22, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R] /Bounds /A /Encode [0 1] >>")
+            .Object(23, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R] /Encode [0 1] >>"));
+
+        // Act / Assert: the malformed ones are not loaded
+        foreach (var number in new[] { 10, 11, 12, 13, 14, 15, 21, 22 })
+        {
+            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+        }
+
+        // The absent ones take their defaults
+        Assert.Equal(0.25, Evaluate(Load(document, 16), 0.25)[0], Precision);
+        Assert.Equal(0.5, Evaluate(Load(document, 17), 0.5)[0], Precision);
+        Assert.Equal(0.25, Evaluate(Load(document, 23), 0.25)[0], Precision);
+    }
+
+    /// <summary>
     ///     Proves that stitching functions with bad bounds, a piece with two inputs or another number of outputs, a
     ///     mismatched encoding, a missing piece, or a range that does not fit are not loaded.
     /// </summary>

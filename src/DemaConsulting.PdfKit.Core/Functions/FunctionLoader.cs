@@ -208,9 +208,9 @@ internal sealed class FunctionLoader
         }
 
         // The mappings, with their defaults: encode to the whole grid, decode to the range
-        var encode = ReadNumbers(dictionary.Get("Encode"), 2 * inputCount) ?? DefaultEncode(size);
-        var decode = ReadNumbers(dictionary.Get("Decode"), 2 * outputCount) ?? range;
-        if (encode.Length != 2 * inputCount || decode.Length != 2 * outputCount)
+        var encode = ReadOptionalNumbers(dictionary.Get("Encode"), 2 * inputCount, 2 * inputCount, DefaultEncode(size));
+        var decode = ReadOptionalNumbers(dictionary.Get("Decode"), 2 * outputCount, 2 * outputCount, range);
+        if (encode is null || decode is null)
         {
             return null;
         }
@@ -238,9 +238,9 @@ internal sealed class FunctionLoader
             return null;
         }
 
-        var start = ReadNumbers(dictionary.Get("C0"), PdfFunction.MaxOutputs) ?? [0.0];
-        var end = ReadNumbers(dictionary.Get("C1"), PdfFunction.MaxOutputs) ?? [1.0];
-        if (start.Length == 0 || start.Length != end.Length)
+        var start = ReadOptionalNumbers(dictionary.Get("C0"), 1, PdfFunction.MaxOutputs, [0.0]);
+        var end = ReadOptionalNumbers(dictionary.Get("C1"), 1, PdfFunction.MaxOutputs, [1.0]);
+        if (start is null || end is null || start.Length != end.Length)
         {
             return null;
         }
@@ -266,7 +266,9 @@ internal sealed class FunctionLoader
             return null;
         }
 
-        var bounds = ReadNumbers(dictionary.Get("Bounds"), pieces.Count - 1) ?? (pieces.Count == 1 ? [] : null);
+        var bounds = pieces.Count == 1
+            ? ReadOptionalNumbers(dictionary.Get("Bounds"), 0, 0, [])
+            : ReadNumbers(dictionary.Get("Bounds"), pieces.Count - 1);
         var encode = ReadNumbers(dictionary.Get("Encode"), 2 * pieces.Count);
         if (bounds is null || bounds.Length != pieces.Count - 1 || encode is null || encode.Length != 2 * pieces.Count || !AreBounds(bounds, domain))
         {
@@ -394,6 +396,25 @@ internal sealed class FunctionLoader
         }
 
         return numbers;
+    }
+
+    /// <summary>
+    ///     Reads an optional array of finite numbers: absent gives the default, but one that is present must be valid.
+    /// </summary>
+    /// <param name="value">The entry, possibly a reference, or null.</param>
+    /// <param name="minimum">The fewest numbers the array may have.</param>
+    /// <param name="maximum">The most numbers the array may have.</param>
+    /// <param name="defaultValue">The numbers for an absent entry.</param>
+    /// <returns>The default when the entry is absent; the numbers when it is a valid array of an acceptable length; null when it is present but malformed.</returns>
+    private double[]? ReadOptionalNumbers(PdfObject? value, int minimum, int maximum, double[] defaultValue)
+    {
+        if (Resolve(value) is null)
+        {
+            return defaultValue;
+        }
+
+        var numbers = ReadNumbers(value, maximum);
+        return numbers is not null && numbers.Length >= minimum ? numbers : null;
     }
 
     /// <summary>

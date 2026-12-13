@@ -57,6 +57,10 @@ public class PostScriptFunctionTests
     [InlineData("{ 1e2 mul }", "0.5", "50")]
     [InlineData("{ -.5 add }", "1", "0.5")]
     [InlineData("{ +2 mul }", "3", "6")]
+    [InlineData("{ pop -2147483648 -2147483647 idiv }", "0", "1")]
+    [InlineData("{ pop 1 31 bitshift -2147483647 idiv }", "0", "1")]
+    [InlineData("{ pop -2147483648 abs 2147483648 sub }", "0", "0")]
+    [InlineData("{ pop -2147483648 neg 2147483648 sub }", "0", "0")]
     public void PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult(string program, string input, string expected)
     {
         // Arrange: the function of the program
@@ -228,6 +232,9 @@ public class PostScriptFunctionTests
     [InlineData("{ pop 1 2 -1 1 roll }")]
     [InlineData("{ pop true }")]
     [InlineData("{ pop true pop }")]
+    [InlineData("{ pop -2147483648 abs 2 idiv }")]
+    [InlineData("{ pop -2147483648 neg 2 mod }")]
+    [InlineData("{ pop -2147483649 2 idiv }")]
     public void PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs(string program)
     {
         // Arrange: a one-input, one-output function whose output range is 5 to 9 so that the zero is clipped into it

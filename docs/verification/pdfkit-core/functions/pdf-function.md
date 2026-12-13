@@ -61,6 +61,11 @@ size that does not match the domain, 9 million samples, nine inputs, short table
 a dictionary instead of a stream) are not loaded. This scenario is tested by
 `PdfFunction_Load_DamagedSampledFunctions_Null`.
 
+**PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault** (error path): a malformed `/C0`, `/C1`,
+`/Encode`, `/Decode`, or single-piece `/Bounds` (not numbers, not an array, or the wrong length) is not loaded, while
+the same functions without those entries load with their defaults. This scenario is tested by
+`PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault`.
+
 **PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode**: two pieces, the second encoded backwards, evaluated in both,
 at the bound, and at the ends. This scenario is tested by `PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode`.
 

@@ -54,6 +54,14 @@ internal sealed class PostScriptFunction : PdfFunction
         _code = code;
     }
 
+    /// <summary>
+    ///     Determines whether a number is within the range of a signed 32-bit integer, which is the range of the
+    ///     integers of the calculator language.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <returns><see langword="true"/> from −2,147,483,648 to 2,147,483,647.</returns>
+    internal static bool IsInt32(double value) => value >= int.MinValue && value <= int.MaxValue;
+
     /// <inheritdoc/>
     internal override bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
     {
@@ -367,7 +375,7 @@ internal sealed class PostScriptFunction : PdfFunction
         private int PopInteger()
         {
             var value = Pop();
-            var isInteger = value.IsNumber && Math.Abs(value.Value) <= int.MaxValue && double.IsInteger(value.Value);
+            var isInteger = value.IsNumber && IsInt32(value.Value) && double.IsInteger(value.Value);
             if (isInteger)
             {
                 return (int)value.Value;
@@ -414,7 +422,7 @@ internal sealed class PostScriptFunction : PdfFunction
                 PostScriptOp.Sub => a.Value - b.Value,
                 _ => a.Value * b.Value,
             };
-            var isInteger = a.Type == PsType.Int && b.Type == PsType.Int && Math.Abs(result) <= int.MaxValue;
+            var isInteger = a.Type == PsType.Int && b.Type == PsType.Int && IsInt32(result);
             Push(new PsValue(result, isInteger ? PsType.Int : PsType.Real));
         }
 
@@ -453,13 +461,15 @@ internal sealed class PostScriptFunction : PdfFunction
         }
 
         /// <summary>
-        ///     <c>neg</c> and <c>abs</c>: the type of the operand is kept.
+        ///     <c>neg</c> and <c>abs</c>: the type of the operand is kept, except that an integer whose result is beyond
+        ///     32 bits (the negation or absolute value of −2,147,483,648) becomes a real.
         /// </summary>
         /// <param name="op">The operator.</param>
         private void NegateOrAbsolute(PostScriptOp op)
         {
             var a = PopNumber();
-            Push(new PsValue(op == PostScriptOp.Neg ? -a.Value : Math.Abs(a.Value), a.Type));
+            var result = op == PostScriptOp.Neg ? -a.Value : Math.Abs(a.Value);
+            Push(new PsValue(result, a.Type == PsType.Int && !IsInt32(result) ? PsType.Real : a.Type));
         }
 
         /// <summary>
@@ -489,7 +499,7 @@ internal sealed class PostScriptFunction : PdfFunction
         private void ConvertToInteger()
         {
             var truncated = Math.Truncate(PopNumber().Value);
-            if (Math.Abs(truncated) > int.MaxValue)
+            if (!IsInt32(truncated))
             {
                 Failed = true;
                 return;

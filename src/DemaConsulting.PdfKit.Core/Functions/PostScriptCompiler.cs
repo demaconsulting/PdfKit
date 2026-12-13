@@ -262,7 +262,7 @@ internal static class PostScriptCompiler
                 double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) &&
                 double.IsFinite(number))
             {
-                var isInteger = token.AsSpan().IndexOfAny(".eE") < 0 && Math.Abs(number) <= int.MaxValue;
+                var isInteger = token.AsSpan().IndexOfAny(".eE") < 0 && PostScriptFunction.IsInt32(number);
                 return new PostScriptInstruction(isInteger ? PostScriptOp.PushInt : PostScriptOp.PushReal, number);
             }
 
