@@ -232,6 +232,7 @@ sections:
           - PdfKitCore_Repair_WrongOffsetsAndLaterTrailerWithoutEncrypt_ReadsPlainContent
           - PdfKitCore_Repair_WrongOffsetOfContentAndLaterTrailerWithoutEncrypt_ReadsPlainContent
           - PdfKitCore_Repair_UnusableLengthWithFalseEndstream_KeepsPageContent
+          - PdfKitCore_Repair_GluedEndstreamAfterFalseEndstream_KeepsPageContent
           - PdfKitCore_Repair_LongUnterminatedStringRun_OpensWithPage
           - PdfKitCore_Repair_DecoyObjectText_KeepsPageContent
 

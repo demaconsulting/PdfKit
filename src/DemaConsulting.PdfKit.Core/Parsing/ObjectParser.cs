@@ -499,8 +499,9 @@ internal sealed class ObjectParser
     ///         does not cut the data short.
     ///     </para>
     ///     <para>
-    ///         An earlier <c>endstream</c> that is followed by another plausible end of the object (an <c>n g obj</c>
-    ///         header, <c>xref</c>, <c>trailer</c>, or <c>startxref</c>) is preferred only when the text up to the
+    ///         An earlier <c>endstream</c> that is glued to the data and followed by <c>endobj</c>, or that is followed
+    ///         by another plausible end of the object (an <c>n g obj</c>
+    ///         header, <c>xref</c>, <c>trailer</c>, or <c>startxref</c>), is preferred only when the text up to the
     ///         chosen one reads as objects, one of which is a stream object (its dictionary directly followed by
     ///         <c>stream</c> and an end-of-line marker; see <see cref="ChooseEndStream"/>): that is a stream whose
     ///         <c>endobj</c> is missing, and it must not swallow the next object. Without such a stream the header
@@ -518,9 +519,7 @@ internal sealed class ObjectParser
     private static int FindEndStream(ReadOnlyMemory<byte> data, int dataStart)
     {
         var span = data.Span;
-        var first = -1;
-        var glued = -1;
-        var weak = -1;
+        var candidates = new EndStreamCandidates();
         var position = dataStart;
         while (position <= span.Length)
         {
@@ -536,85 +535,207 @@ internal sealed class ObjectParser
             {
                 if (atToken)
                 {
-                    return ChooseEndStream(data, weak, found);
+                    return ChooseEndStream(data, candidates, found);
                 }
 
-                glued = glued < 0 ? found : glued;
+                candidates.NoteGlued(found, strict: true);
             }
             else if (IsPlausibleObjectEnd(span, after))
             {
-                // Only the first token-start weak candidate matters: a later one is rejected whenever it is
-                if (atToken)
-                {
-                    weak = weak < 0 ? found : weak;
-                }
-                else
-                {
-                    glued = glued < 0 ? found : glued;
-                }
+                candidates.NoteWeakOrGlued(found, atToken);
             }
 
-            first = first < 0 ? found : first;
+            candidates.NoteAny(found);
             position = after;
         }
 
-        if (weak >= 0)
+        return candidates.Fallback;
+    }
+
+    /// <summary>
+    ///     The <c>endstream</c> candidates seen while searching for the end of a stream, other than one that
+    ///     starts a token and is followed by <c>endobj</c> (which ends the search).
+    /// </summary>
+    private struct EndStreamCandidates
+    {
+        /// <summary>
+        ///     The first <c>endstream</c> of any kind, or -1.
+        /// </summary>
+        private int _first = -1;
+
+        /// <summary>
+        ///     The first <c>endstream</c> glued to the data that looks like the end of the object, or -1.
+        /// </summary>
+        private int _glued = -1;
+
+        /// <summary>
+        ///     The first <c>endstream</c> that starts a token and is followed by the start of another object (not
+        ///     <c>endobj</c>), or -1.
+        /// </summary>
+        private int _weak = -1;
+
+        /// <summary>
+        ///     The last <c>endstream</c> glued to the data and followed by <c>endobj</c>, or -1.
+        /// </summary>
+        private int _strictGlued = -1;
+
+        /// <summary>
+        ///     Initializes a new instance of the <see cref="EndStreamCandidates"/> struct with no candidates.
+        /// </summary>
+        public EndStreamCandidates()
+        {
+        }
+
+        /// <summary>
+        ///     Gets the first token-start candidate followed by another object, or -1.
+        /// </summary>
+        public readonly int Weak => _weak;
+
+        /// <summary>
+        ///     Gets the last candidate glued to the data and followed by <c>endobj</c>, or -1.
+        /// </summary>
+        public readonly int StrictGlued => _strictGlued;
+
+        /// <summary>
+        ///     Gets the candidate to use when no token-start <c>endstream</c> is followed by <c>endobj</c>: the first
+        ///     weak one, then the first glued one, then the first of any kind; or -1 when there is none.
+        /// </summary>
+        public readonly int Fallback
+        {
+            get
+            {
+                if (_weak >= 0)
+                {
+                    return _weak;
+                }
+
+                return _glued >= 0 ? _glued : _first;
+            }
+        }
+
+        /// <summary>
+        ///     Records an <c>endstream</c> of any kind.
+        /// </summary>
+        /// <param name="found">The offset of the keyword.</param>
+        public void NoteAny(int found) => _first = _first < 0 ? found : _first;
+
+        /// <summary>
+        ///     Records an <c>endstream</c> glued to the data that looks like the end of the object.
+        /// </summary>
+        /// <param name="found">The offset of the keyword.</param>
+        /// <param name="strict">Whether <c>endobj</c> (not another object) follows it.</param>
+        public void NoteGlued(int found, bool strict)
+        {
+            _glued = _glued < 0 ? found : _glued;
+            if (strict)
+            {
+                _strictGlued = found;
+            }
+        }
+
+        /// <summary>
+        ///     Records an <c>endstream</c> followed by the start of another object, which is a weak candidate when
+        ///     it starts a token and a glued one otherwise.
+        /// </summary>
+        /// <param name="found">The offset of the keyword.</param>
+        /// <param name="atToken">Whether the keyword starts a token.</param>
+        public void NoteWeakOrGlued(int found, bool atToken)
+        {
+            // Only the first token-start weak candidate matters: a later one is rejected whenever it is
+            if (atToken)
+            {
+                _weak = _weak < 0 ? found : _weak;
+            }
+            else
+            {
+                NoteGlued(found, strict: false);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Chooses between an <c>endstream</c> that starts a token and is followed by <c>endobj</c> and earlier
+    ///     candidates: one followed by another plausible end of the object, and one glued to the data (no
+    ///     whitespace before it) and followed by <c>endobj</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The text after an earlier candidate must read as objects (<c>n g obj</c>, a value, optionally
+    ///     <c>endobj</c>) up to one whose dictionary is directly followed by a <c>stream</c> keyword and an
+    ///     end-of-line marker; that next real object has a stream of its own, so the earlier <c>endstream</c>
+    ///     ends the payload, and the later one belongs to that object. A <c>stream</c> token anywhere else, such as
+    ///     a string <c>(stream)</c> in a plain object or in the payload, does not count. The glued candidate
+    ///     considered is the last one, so it is the last candidate before the next real object header; it is
+    ///     preferred over a weak one unless a stream object starts before it. The reading is limited to
+    ///     <see cref="StreamSearchValues"/> values per candidate and at most two candidates are read, so the cost
+    ///     stays bounded.
+    /// </remarks>
+    /// <param name="data">The data.</param>
+    /// <param name="candidates">The earlier candidates.</param>
+    /// <param name="strict">The offset of the token-start candidate followed by <c>endobj</c>.</param>
+    /// <returns>
+    ///     The earlier candidate that a stream object follows; otherwise <paramref name="strict"/>.
+    /// </returns>
+    private static int ChooseEndStream(ReadOnlyMemory<byte> data, EndStreamCandidates candidates, int strict)
+    {
+        // A weak candidate wins when a stream object starts after it, unless a glued candidate lies before that
+        // stream object (then the glued one is the later possibility of ending the payload)
+        var weak = candidates.Weak;
+        var glued = candidates.StrictGlued;
+        var weakStream = weak < 0 ? -1 : FindStreamObject(data, weak, strict);
+        if (weakStream >= 0 && (glued < 0 || weakStream < glued))
         {
             return weak;
         }
 
-        return glued >= 0 ? glued : first;
-    }
-
-    /// <summary>
-    ///     Chooses between an <c>endstream</c> followed by <c>endobj</c> and an earlier one followed by another
-    ///     plausible end of the object.
-    /// </summary>
-    /// <remarks>
-    ///     The text between the candidates must read as objects (<c>n g obj</c>, a value, optionally
-    ///     <c>endobj</c>) up to one whose dictionary is directly followed by a <c>stream</c> keyword and an
-    ///     end-of-line marker. A <c>stream</c> token anywhere else, such as a string <c>(stream)</c> in a plain
-    ///     object or in the payload, does not count. The reading is limited to <see cref="StreamSearchValues"/>
-    ///     values, so the cost stays bounded.
-    /// </remarks>
-    /// <param name="data">The data.</param>
-    /// <param name="weak">The offset of the earlier candidate, or -1 when there is none.</param>
-    /// <param name="strict">The offset of the candidate followed by <c>endobj</c>.</param>
-    /// <returns>
-    ///     <paramref name="weak"/> when a stream object starts between it and <paramref name="strict"/> (the next
-    ///     object has a stream of its own, so the earlier <c>endstream</c> belongs to a stream without
-    ///     <c>endobj</c>); otherwise <paramref name="strict"/>.
-    /// </returns>
-    private static int ChooseEndStream(ReadOnlyMemory<byte> data, int weak, int strict)
-    {
-        if (weak < 0)
+        // A glued endstream that ends the payload of a stream whose own text is damaged: the next object that
+        // follows it has a stream of its own, so the later token-start endstream belongs to that object
+        if (glued >= 0 && FindStreamObject(data, glued, strict) >= 0)
         {
-            return strict;
+            return glued;
         }
 
-        // Read the objects after the earlier candidate, never beyond the later one
-        var parser = new ObjectParser(
-            new Lexer(data[..strict], weak + EndStreamKeyword.Length),
-            budget: new ValueBudget(StreamSearchValues));
-        return parser.StartsStreamObject() ? weak : strict;
+        return weakStream >= 0 ? weak : strict;
     }
 
     /// <summary>
-    ///     Determines whether the objects from the current position start a stream object before the data ends or
+    ///     Finds the first stream object that the text after an <c>endstream</c> candidate reads as, never reading
+    ///     beyond a later candidate.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <param name="candidate">The offset of the earlier <c>endstream</c> candidate.</param>
+    /// <param name="strict">The offset of the later candidate, where the reading stops.</param>
+    /// <returns>The offset after the <c>stream</c> keyword of the first stream object, or -1 when there is none.</returns>
+    private static int FindStreamObject(ReadOnlyMemory<byte> data, int candidate, int strict)
+    {
+        var parser = new ObjectParser(
+            new Lexer(data[..strict], candidate + EndStreamKeyword.Length),
+            budget: new ValueBudget(StreamSearchValues));
+        return parser.FindStreamObject();
+    }
+
+    /// <summary>
+    ///     Finds the first stream object that the text from the current position reads as, before the data ends or
     ///     stops reading as objects.
     /// </summary>
     /// <returns>
-    ///     <see langword="true"/> when an object's dictionary is followed directly by <c>stream</c> and an
-    ///     end-of-line marker; <see langword="false"/> when the text is not a sequence of objects, ends, or
+    ///     The offset after the <c>stream</c> keyword of the first object whose dictionary is followed directly by
+    ///     <c>stream</c> and an end-of-line marker; -1 when the text is not a sequence of objects, ends, or
     ///     exceeds the value limit first.
     /// </returns>
-    private bool StartsStreamObject()
+    private int FindStreamObject()
     {
         try
         {
             while (true)
             {
                 Lexer.SkipWhitespaceAndComments();
+                if (Lexer.PeekToken().IsKeyword("endobj"))
+                {
+                    // The end of the object the earlier candidate belongs to
+                    Lexer.NextToken();
+                    continue;
+                }
+
                 ParseObjectHeader(Lexer.Position, null);
                 var token = Lexer.NextToken();
                 if (token.IsKeyword("endobj"))
@@ -626,7 +747,7 @@ internal sealed class ObjectParser
                 if (value is PdfDictionary && Lexer.PeekToken().IsKeyword("stream"))
                 {
                     Lexer.NextToken();
-                    return SkipStreamEndOfLine(Lexer.Data.Span, Lexer.Position) > Lexer.Position;
+                    return SkipStreamEndOfLine(Lexer.Data.Span, Lexer.Position) > Lexer.Position ? Lexer.Position : -1;
                 }
 
                 if (Lexer.PeekToken().IsKeyword("endobj"))
@@ -638,7 +759,7 @@ internal sealed class ObjectParser
         catch (PdfFormatException)
         {
             // Not a sequence of objects: the text before the later candidate is stream data
-            return false;
+            return -1;
         }
     }
 

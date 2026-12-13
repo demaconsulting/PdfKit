@@ -796,7 +796,9 @@ only from the trailer that supplied `/Root`: a plain newest revision is no longe
 older trailer (a behavior change from 0.1.0-beta.1, which could return garbage for such files). A later definition of an
 object replaces an earlier one, as an incremental update would. When a stream's `/Length` is wrong, its data ends at
 the first `endstream` that is followed by `endobj`, so the word `endstream` inside the data no longer cuts it short, and
-a comment between the data and `endstream` no longer defeats a correct `/Length`.
+a comment between the data and `endstream` no longer defeats a correct `/Length`. A real `endstream` glued to the data
+(`YYYYendstream`) after a false `endstream` also ends the stream when it is followed by `endobj` and the next object has
+a stream of its own, so the stream does not swallow the next object.
 
 ### Document Issues and Damaged Files
 

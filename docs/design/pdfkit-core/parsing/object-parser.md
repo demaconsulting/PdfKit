@@ -74,7 +74,11 @@ Source files: `src/DemaConsulting.PdfKit.Core/Parsing/ObjectParser.cs` and
      `endstream` is object text inside the data and does not start an object. When no `endstream` is followed by
      `endobj`, the first one followed by those other ends is taken (so a stream whose own `endobj` is missing does not
      swallow the next object); failing that, the first such candidate glued to the data (a malformed stream with no
-     end-of-line before the keyword); failing that, the first `endstream`.
+     end-of-line before the keyword); failing that, the first `endstream`. A glued `endstream` followed by `endobj` is a
+     candidate in the same way as an earlier `endstream` followed by an object header: the last one before the chosen
+     `endstream` is taken when the text after it (an optional `endobj`, then objects) reaches an object that has a
+     stream of its own before the chosen `endstream`, which keeps the real glued `endstream` of a stream whose data
+     holds a false `endstream` from swallowing the next object. A glued one with no such stream after it is data.
   6. Consume `endobj` when present.
 - *Postconditions*: stream data is a slice of the lexer memory; nothing is decrypted.
 
