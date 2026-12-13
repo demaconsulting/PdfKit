@@ -130,6 +130,19 @@ sections:
                 tests:
                   - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
 
+               - id: PdfKitCore-PdfContentInterpreter-ColorOperands
+                title: >-
+                  The PdfContentInterpreter unit shall take as many numbers for SC and sc as the current color space
+                  has components (up to the 32 colorants a DeviceN space may have, and without limit short of that for
+                  a space whose component count is not known), report operands beyond that as surplus, and report once
+                  per run the use of SC or sc with a Separation, DeviceN, ICC-based, or Pattern space while still
+                  using its operands.
+                justification: |
+                  ISO 32000-2 §8.6.8 defines SC and sc only for device, CIE-based, and indexed spaces, but real files
+                  use them for DeviceN and other spaces, and a fixed operand limit loses the color of such content.
+                tests:
+                  - PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents
+
               - id: PdfKitCore-PdfContentInterpreter-PatternColors
                 title: >-
                   The PdfContentInterpreter unit shall resolve the pattern a trailing name of scn and SCN selects in

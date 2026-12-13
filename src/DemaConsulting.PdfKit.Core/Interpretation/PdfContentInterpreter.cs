@@ -255,6 +255,12 @@ public sealed partial class PdfContentInterpreter
     private bool _markedContentDepthReported;
 
     /// <summary>
+    ///     Whether the use of <c>sc</c> or <c>SC</c> with a color space ISO 32000-2 reserves for <c>scn</c> and
+    ///     <c>SCN</c> has been reported in the current run.
+    /// </summary>
+    private bool _simpleColorOperatorReported;
+
+    /// <summary>
     ///     Whether a run is in progress.
     /// </summary>
     private bool _running;
@@ -626,6 +632,7 @@ public sealed partial class PdfContentInterpreter
         _stopped = false;
         _stateDepthReported = false;
         _markedContentDepthReported = false;
+        _simpleColorOperatorReported = false;
     }
 
     /// <summary>
@@ -812,7 +819,7 @@ public sealed partial class PdfContentInterpreter
         }
 
         // Apply the operand rules: extra leading operands are ignored, missing or mistyped ones skip the operation
-        switch (OperatorTable.Check(info, operation.Operands, out var start))
+        switch (OperatorTable.Check(info, operation.Operands, out var start, GetColorOperandLimit(info, operation.Operator)))
         {
             case OperandCheck.Invalid:
                 Report(PdfContentIssueKind.OperandMismatch, $"The operands of {operation.Operator} do not match its signature; the operation is skipped.");

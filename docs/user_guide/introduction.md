@@ -2027,6 +2027,12 @@ A pattern color is resolved for you: after `scn` or `SCN` with a pattern name, `
 the `/Pattern` resources active at that operator; `PatternName` is still the name. `Pattern` is `null` when the color
 has no pattern or the pattern is not defined, which the interpreter reports as a `MissingResource` issue.
 
+`sc` and `SC` take as many numbers as the current color space has components, up to the 32 colorants of a DeviceN
+space, so a five-colorant DeviceN color keeps all five components; operands beyond that are reported as an
+`OperandMismatch` and the first ones are ignored. ISO 32000-2 defines `sc` and `SC` only for device, CIE-based, and
+indexed spaces; used with a Separation, DeviceN, ICC-based, or Pattern space their operands are used all the same, and
+one `OperatorOutOfContext` issue per run tells you so.
+
 A soft mask is evaluated in the coordinate system that was current when `gs` set it, which later `cm` operators change.
 `State.SoftMaskInfo` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
 dictionary (`Dictionary`, the same instance `State.SoftMask` holds), its `Subtype` (`Alpha`, `Luminosity`, or

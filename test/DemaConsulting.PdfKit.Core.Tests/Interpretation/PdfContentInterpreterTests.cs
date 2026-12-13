@@ -298,7 +298,7 @@ public class PdfContentInterpreterTests
 
         // Assert: the initial colors of each space, the components set, and the device colors
         Assert.Equal(
-            ["/CS0 0 0 0", "/CS0 0 0 0", "/CS2 1 1", "/DeviceCMYK 0 0 0 1", "/CS4 0", "/Pattern /P1", "/CS3 0.1 0.2 0.3 /P2", "/DeviceRGB 0.1 0.2 0.3", "/DeviceCMYK 1 0 0 1", "/Missing", "/Missing 2 3 4 5"],
+            ["/CS0 0 0 0", "/CS0 0 0 0", "/CS2 1 1", "/DeviceCMYK 0 0 0 1", "/CS4 0", "/Pattern /P1", "/CS3 0.1 0.2 0.3 /P2", "/DeviceRGB 0.1 0.2 0.3", "/DeviceCMYK 1 0 0 1", "/Missing", "/Missing 1 2 3 4 5"],
             device.Paths.Select(path => path.State.FillColor.ToString()));
         Assert.Equal("/CS1 1", device.Paths[1].State.StrokeColor.ToString());
         Assert.Equal(["/DeviceGray 0.5", "/DeviceGray 0.2"], device.Paths.Skip(7).Take(2).Select(path => path.State.StrokeColor.ToString()));
@@ -307,9 +307,10 @@ public class PdfContentInterpreterTests
         Assert.Equal(new PdfName("Pattern"), device.Paths[5].State.FillColor.ColorSpace);
         Assert.Null(device.Paths[9].State.FillColor.ColorSpace);
 
-        // Assert: the missing space, five sc operands (the last four used), and sc without operands
+        // Assert: the missing space, then five sc operands in a space the resources do not define (all used, since the
+        // component count is not known), and sc without operands
         Assert.Equal(
-            [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
+            [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch],
             device.IssueKinds);
         Assert.IsType<PdfDictionary>(device.Paths[5].State.FillColor.Pattern);
     }
@@ -348,10 +349,11 @@ public class PdfContentInterpreterTests
         Assert.Same(shading, device.Paths[2].State.StrokeColor.Pattern);
         Assert.Equal("Shade", device.Paths[2].State.StrokeColor.PatternName?.Value);
 
-        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers
+        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers;
+        // sc in a pattern color space is reported once as outside what ISO 32000-2 defines for it
         Assert.Equal("Undefined", device.Paths[3].State.FillColor.PatternName?.Value);
         Assert.Null(device.Paths[3].State.FillColor.Pattern);
-        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+        Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperatorOutOfContext], device.IssueKinds);
 
         // Assert: a device color drops the pattern; a pattern color space with components resolves it; sc drops it again
         Assert.Null(device.Paths[4].State.FillColor.Pattern);
@@ -361,6 +363,45 @@ public class PdfContentInterpreterTests
 
         // Assert: a form's own resources decide which pattern a name selects inside it
         Assert.Same(formPattern, device.Paths[7].State.FillColor.Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that <c>sc</c> and <c>SC</c> take as many operands as the current color space has components: a five
+    ///     colorant DeviceN space keeps all five, a surplus operand of a device space is reported and the last ones are
+    ///     used, and the use of <c>sc</c> with a space ISO 32000-2 reserves for <c>scn</c> is reported once.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents()
+    {
+        // Arrange: a five colorant DeviceN space and an ICC-based RGB space
+        var world = new ContentTestWorld();
+        var profile = world.Add(ContentTestWorld.Stream("<< /N 3 >>", string.Empty));
+        world.AddResource("ColorSpace", "CS0", ContentTestWorld.Parse("[/DeviceN [/A /B /C /D /E] /DeviceRGB << >>]"));
+        world.AddResource("ColorSpace", "CS1", ContentTestWorld.Parse($"[/ICCBased {profile.Id.Number} 0 R]"));
+
+        // Act: five operands in the DeviceN space (fill and stroke, twice), three in the ICC space, four in DeviceRGB,
+        // and 33 in a DeviceN space with 40 colorants
+        var names = string.Join(' ', Enumerable.Range(0, 40).Select(index => $"/N{index}"));
+        world.AddResource("ColorSpace", "CS2", ContentTestWorld.Parse($"[/DeviceN [{names}] /DeviceRGB << >>]"));
+        var device = world.Run(
+            "/CS0 cs 0.1 0.2 0.3 0.4 0.5 sc 0 0 m f /CS0 CS 0.5 0.4 0.3 0.2 0.1 SC 0 0 m S 0.1 0.2 0.3 0.4 0.5 sc " +
+            "/CS1 cs 0.1 0.2 0.3 sc 0 0 m f /DeviceRGB cs 1 0.1 0.2 0.3 sc 0 0 m f " +
+            $"/CS2 cs {string.Join(' ', Enumerable.Repeat("0.5", 33))} sc 0 0 m f");
+
+        // Assert: all five components are kept, the stroke too
+        Assert.Equal([0.1, 0.2, 0.3, 0.4, 0.5], device.Paths[0].State.FillColor.GetValues());
+        Assert.Equal([0.5, 0.4, 0.3, 0.2, 0.1], device.Paths[1].State.StrokeColor.GetValues());
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[2].State.FillColor.GetValues());
+
+        // Assert: the surplus operand of DeviceRGB is reported, the last three are used; 33 operands of a DeviceN space
+        // with 40 colorants use the 32 the limit allows, with one surplus
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[3].State.FillColor.GetValues());
+        Assert.Equal(32, device.Paths[4].State.FillColor.GetValues().Length);
+        Assert.Equal(
+            [PdfContentIssueKind.OperatorOutOfContext, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
+            device.IssueKinds);
+        Assert.Contains("DeviceN", device.Issues[0].Message);
+        Assert.Contains("1 more operands", device.Issues[1].Message);
     }
 
     /// <summary>

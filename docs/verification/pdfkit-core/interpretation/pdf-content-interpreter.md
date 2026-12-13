@@ -23,7 +23,9 @@ N/A - standard test environment; all inputs are created in memory.
 - All unit tests pass with zero failures on every target framework.
 - Every operation is passed through with its location before it executes; unknown operators are reported outside
   compatibility sections.
-- Operand rules: extra operands use the last ones, missing or mistyped ones skip the operation, each reported.
+- Operand rules: extra operands use the last ones, missing or mistyped ones skip the operation, each reported; `sc` and
+  `SC` take as many numbers as the current color space has components, and report once per run their use with a
+  Separation, DeviceN, ICC-based, or Pattern space.
 - Graphics state, line style, `gs`, and color operators set the state as ISO 32000-2 defines, with invalid values
   reported and skipped.
 - Paths are reported in page space with the right fill, stroke, close, and rule; clips after the painting operator.
@@ -142,9 +144,16 @@ tested by `PdfContentInterpreter_Run_SoftMask_MissingGroup_Reported`.
 **PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues**: ICC-based (N 3), Separation, DeviceN (two
 colorants), CMYK, indexed, pattern, and pattern-with-base spaces get their initial colors; components and pattern
 names replace them (the two defined patterns are resolved to their dictionaries); device color operators set both; a
-missing space is reported with no color space; five `sc` operands use the last four; `sc` alone is skipped. This
-scenario is tested by
+missing space is reported with no color space; five `sc` operands in that unknown space are all used; `sc` alone is
+skipped. This scenario is tested by
 `PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues`.
+
+**PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents**: five `sc` and `SC` operands in a
+five-colorant DeviceN space keep all five components (fill and stroke); three in an ICC-based RGB space keep three; four
+in `DeviceRGB` use the last three with one `OperandMismatch` ("1 more operands"); 33 in a DeviceN space with 40
+colorants keep 32 with one surplus; the use of `sc` in a DeviceN or ICC-based space is reported once as
+`OperatorOutOfContext`, not once per operator. This scenario is tested by
+`PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents`.
 
 **PdfContentInterpreter_Run_PatternColor_PatternResolved**: `scn` and `SCN` with a tiling pattern (a stream), a shading
 pattern (a dictionary), and a pattern-color-space color with components resolve the named pattern to the very object

@@ -67,8 +67,10 @@ true), and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
-signature (`OperandKind`: number, name, string, array, property list), or the color component form (`sc`/`SC`: 1 to 4
-numbers; `scn`/`SCN`: up to 32 numbers and an optional pattern name). `Check` returns an `OperandCheck` (valid, too
+signature (`OperandKind`: number, name, string, array, property list), or the color component form (`sc`/`SC`: as many
+numbers as the current color space has components, which `Step` computes with `GetColorOperandLimit` and passes to
+`Check` as `componentLimit` (1 to 32; 32 when the space is a pattern or not known); `scn`/`SCN`: up to 32 numbers and an
+optional pattern name). `Check` returns an `OperandCheck` (valid, too
 many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
@@ -186,7 +188,9 @@ together by `/SMask /None`; both are saved and restored with the state. The matr
 **Colors**: `CS`/`cs` resolve the space (device spaces and `Pattern` by name, others through `/ColorSpace`) and set
 its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spaces with `/N` from the profile;
 0 0 0 1 for CMYK; 1 per colorant of Separation and DeviceN; none for patterns and unknown spaces); `SC`/`sc`/`SCN`/`scn`
-replace the components of the current space and, when the last operand is a name, look it up in the `/Pattern`
+replace the components of the current space (`sc` and `SC` with a Separation, DeviceN, ICC-based, or Pattern space, for
+which ISO 32000-2 defines only `scn` and `SCN`, are used anyway and reported once per run as `OperatorOutOfContext`:
+`NoteSimpleColorOperator`) and, when the last operand is a name, look it up in the `/Pattern`
 resources with `LookupResource` and set `PdfColorState.Pattern` to the resolved object (a missing pattern is reported
 as `MissingResource` and leaves `Pattern` null, `PatternName` still naming it); the other color operators build a new
 color state, so they drop the pattern; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components. When the
