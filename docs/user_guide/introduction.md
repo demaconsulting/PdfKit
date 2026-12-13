@@ -1365,7 +1365,8 @@ Every `PdfLetter` and `PdfPageImage` has `HiddenReasons`, a `PdfHiddenReason` se
 The flags are always computed. `PdfTextExtractionOptions.HiddenText` decides what the extraction does with hidden
 letters: `Include` (the default) records them as before, with their flags; `Mark` records them and adds one
 `HiddenText` issue to the page; `Exclude` leaves them out of `Letters` and `Text` (they are not charged to
-`MaxTextLength`) and adds the issue. The page counts them whatever the handling is:
+`MaxTextLength`, except text found `Occluded`, which is known only after the later content ran and so is charged while
+the page is read) and adds the issue. The page counts them whatever the handling is:
 
 ```csharp
 var text = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude });
@@ -2962,7 +2963,8 @@ foreach (var block in page.Blocks.Where(block => block.Font.IsMonospace))
 
 A page laid out from its tags reports the tables and lists the producer declared as `PdfLayoutPage.Regions`, next to
 the items: the rows, cells, and list items that `Items` flattens into blocks (a `TH` or `TD` is one block; a `Lbl` and
-an `LBody` are two blocks). **The regions do not change `Items`, `Blocks`, or `GetText`**, so code that reads blocks
+an `LBody` are two blocks). **Tagged regions do not change `Items`, `Blocks`, or `GetText`** (the regions found from
+geometry on untagged pages are the opt-in exception, described below), so code that reads blocks
 works as before; a region only groups items that are already there. `PdfLayoutOptions.StructuredRegions` (default
 `true`) can be set to `false` to skip building them. Pages laid out by geometry (untagged, or poorly tagged) have no
 regions unless you ask for them: see *Tables and Lists on Untagged Pages* below.
@@ -3095,7 +3097,9 @@ The detections run in this order, each on the text the earlier ones left, and ea
    and segments that cross form a grid. A grid is a table when it has at least `MinRuledRows` (2) rows and
    `MinRuledColumns` (2) columns, at least `MinRuledFraction` (0.5) of the edges between its cells are drawn, and at
    least two cells have text. Each word belongs to the cell that holds its center; words outside every grid are not in
-   the table. A cell extends over its empty right and lower neighbors when the edge between them is not drawn (a header
+   the table. A grid of at most four cells that spans at least 80 % of both the width and the height of the page is a
+   page border with a cross, not a table, and a nested grid that is not a table gives its words to the larger table that
+   holds them. A cell extends over its empty right and lower neighbors when the edge between them is not drawn (a header
    over columns), but never over a cell with text; rows without any text are not reported and empty cells are. The
    confidence is `0.5 + 0.3 x (part of the edges drawn) + 0.2 x (part of the cells with text)`, at most 0.95.
 2. **Whitespace tables** (`DetectWhitespaceTables`). Lines that share a baseline are a row; the line grouping has
@@ -3108,15 +3112,17 @@ The detections run in this order, each on the text the earlier ones left, and ea
    rows of every column, at most `MaxMeanCellWords` (3.0) words per cell on average, and in every column at least
    `MinAlignedFraction` (0.75) of the cells within `AlignmentToleranceRatio` (0.5, 5 points) of a common left, right, or
    center edge. These limits keep multi-column body text (five to eight words per line), justified paragraphs, and
-   ragged columns out. A first or last row that breaks the pattern is left out and the rest is tried again. The
-   confidence is
+   ragged columns out, and so are narrow columns of running text, whose cells of two or more words start with a
+   lowercase letter in at least 30 % of the cases (the line continues a sentence). A first or last row that breaks the
+   pattern is left out and the rest is tried again. The confidence is
    `0.3 + 0.25 x alignment + 0.15 x min(1, (rows - 3) / 5) + 0.1 x (part of the columns that are numbers aligned on the right) + 0.1 x (part of the grid with a cell)`,
    at most 0.8. Wrapped cells (a cell with a second line in the next row) end a table; two-column tables are not found
    unless `WhitespaceMinColumns` is 2.
 3. **Lists** (`DetectLists`). A line starts an item when its first word is a bullet (`•`, `◦`, `▪`, `▫`, `■`, `□`, `●`,
    `○`, `‣`, `⁃`, `∙`, `·`, `†`, a private use glyph, or one of the ambiguous `-`, `–`, `—`, `*`) or an enumerator (one
    to three digits, one letter, or two to six roman numeral letters, with a trailing `.` or `)` and an optional leading
-   `(`; `1.2` is a heading, not a label) and is followed by text, on the same line or, when a wide gap set the label
+   `(`; `1.2` is a heading, not a label, and a number followed by a month name such as `12. March` is a date, not a
+   label) and is followed by text, on the same line or, when a wide gap set the label
    apart, on the second line of its row. A list continues while the next row either starts an item of the same kind
    whose label is within `AlignmentToleranceRatio` of the first label and at most `MaxListItemSpacingRatio` (3.0) font
    sizes below the row before, or is a single line aligned with the item's text (the hanging indent, same tolerance) at

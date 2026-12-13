@@ -488,6 +488,56 @@ public class PdfTextExtractorPaintedHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a cover painted after the tracker's 4,096 records is missed rather than guessed, and that an
+    ///     occlusion found within the records stays.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed()
+    {
+        // Arrange: glyph a under a rectangle within the cap, glyph b, then 4,100 small fills (past the cap), then a
+        // rectangle over b
+        var content = new System.Text.StringBuilder();
+        content.Append("BT /F1 10 Tf 72 700 Td (a) Tj ET 0.5 g 60 690 40 40 re f BT /F1 10 Tf 0 g 300 700 Td (b) Tj ET ");
+        for (var index = 0; index < 4_100; index++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"0.8 g {10 + ((index % 60) * 10)} {10 + ((index / 60) * 10)} 1 1 re f ");
+        }
+
+        content.Append("0.5 g 280 690 60 40 re f");
+        using var document = Open(content.ToString());
+
+        // Act: extract
+        var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: only a is occluded; the cover of b was past the cap and is missed
+        Assert.Equal("ab", text.Text);
+        Assert.Equal([PdfHiddenReason.Occluded, PdfHiddenReason.None], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
+        Assert.Equal(1, text.HiddenGlyphCount);
+    }
+
+    /// <summary>
+    ///     Proves the documented contract of text found occluded with a text limit: it is charged against the limit as
+    ///     it is read, and a covering paint after the stop at the limit is never seen.
+    /// </summary>
+    [Fact]
+    public void PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen()
+    {
+        // Arrange: five glyphs, then a rectangle that covers them all
+        using var document = Open("BT /F1 10 Tf 72 700 Td (abcde) Tj ET 0.5 g 60 690 100 40 re f");
+
+        // Act: extract with hidden text excluded and a limit of three
+        var text = PdfTextExtractor.Extract(
+            document.Pages[0],
+            new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude, MaxTextLength = 3 },
+            TestContext.Current.CancellationToken);
+
+        // Assert: the text stopped at the limit before the cover was seen, so the letters read are kept
+        Assert.True(text.IsTruncated);
+        Assert.Equal("abc", text.Text);
+        Assert.Equal(0, text.HiddenGlyphCount);
+    }
+
+    /// <summary>
     ///     Opens a one-page document with the test font, the images, the graphics states, and the color spaces.
     /// </summary>
     /// <param name="content">The page's content.</param>

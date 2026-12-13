@@ -214,7 +214,7 @@ public sealed record PdfLayoutOptions
     ///     reported in <see cref="PdfLayoutPage.Regions"/>. Default <see langword="true"/>.
     /// </summary>
     /// <remarks>
-    ///     The regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
+    ///     The tagged regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
     ///     the default is on; set it to <see langword="false"/> to skip reporting them (their cost is linear in the
     ///     elements of the tables and lists on the page; a page with figures still builds them internally, so that a
     ///     caption never takes a block of a table or list). It has no effect on pages laid out by geometry, which have

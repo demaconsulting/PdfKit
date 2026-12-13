@@ -109,6 +109,34 @@ public class WhitespaceTableDetectorTests
     }
 
     /// <summary>
+    ///     Proves that narrow columns of running text with short lines (three words each, starting in lower case as
+    ///     the lines of a sentence do) are not a table, while the same shape with capitalized cells is.
+    /// </summary>
+    [Fact]
+    public void WhitespaceTableDetector_Detect_NarrowProseColumns_NoTable()
+    {
+        // Act: three rows of three columns of three words each, as prose and as capitalized entries
+        string?[][] prose =
+        [
+            ["the quick brown", "fox jumps over", "the lazy dog"],
+            ["and then ran", "back to the", "old red barn"],
+            ["where it slept", "until the next", "morning came"],
+        ];
+        string?[][] entries =
+        [
+            ["Red Steel Bolt", "Blue Brass Nut", "Green Iron Pin"],
+            ["Tall Oak Desk", "Short Pine Shelf", "Wide Ash Table"],
+            ["Soft Wool Rug", "Warm Silk Scarf", "Thin Cotton Sheet"],
+        ];
+        var asProse = RegionTestPages.Analyze(content => content.Columns(700, 14, Lefts, prose));
+        var asEntries = RegionTestPages.Analyze(content => content.Columns(700, 14, Lefts, entries));
+
+        // Assert: the prose is not a table; the capitalized cells are
+        Assert.Empty(asProse.Regions);
+        Assert.IsType<PdfLayoutTable>(Assert.Single(asEntries.Regions));
+    }
+
+    /// <summary>
     ///     Proves that two columns are a table only when the minimum number of columns allows it, and that the default
     ///     needs three.
     /// </summary>

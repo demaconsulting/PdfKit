@@ -23,6 +23,16 @@ internal sealed record PageRulings(IReadOnlyList<Ruling> Horizontal, IReadOnlyLi
     ///     Gets the rulings of a page that draws none.
     /// </summary>
     public static PageRulings None { get; } = new([], [], false);
+
+    /// <summary>
+    ///     Gets the width of the page in display space, or 0 when unknown.
+    /// </summary>
+    public double PageWidth { get; init; }
+
+    /// <summary>
+    ///     Gets the height of the page in display space, or 0 when unknown.
+    /// </summary>
+    public double PageHeight { get; init; }
 }
 
 /// <summary>
@@ -111,7 +121,11 @@ internal sealed class RulingCollector : PdfContentDevice
         var collector = new RulingCollector(page, limit);
         var options = new PdfInterpreterOptions { ReportOperations = false, OptionalContent = optionalContent };
         new PdfContentInterpreter(collector, options).Run(page, PdfMatrix.Identity, cancellationToken);
-        return new PageRulings(collector._horizontal, collector._vertical, collector.IsTruncated);
+        return new PageRulings(collector._horizontal, collector._vertical, collector.IsTruncated)
+        {
+            PageWidth = page.DisplayWidth,
+            PageHeight = page.DisplayHeight,
+        };
     }
 
     /// <inheritdoc/>

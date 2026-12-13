@@ -77,7 +77,10 @@ public sealed record PdfTextExtractionOptions
     ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfExtractionIssueKind.HiddenText"/> warning
     ///     per page that has hidden glyphs; <see cref="PdfHiddenTextHandling.Exclude"/> also leaves the hidden letters
     ///     out of <see cref="PdfPageText.Letters"/> and <see cref="PdfPageText.Text"/>. The text length limit
-    ///     (<see cref="MaxTextLength"/>) is not charged for excluded text. Must be a defined value (the extractor's
+    ///     (<see cref="MaxTextLength"/>) is not charged for text excluded for a reason known when the glyph is read;
+    ///     <see cref="PdfHiddenReason.Occluded"/> is known only after the later content ran, so text that a later
+    ///     paint covers is charged while the page is read, and a covering paint that follows the stop at the limit is
+    ///     never seen. Must be a defined value (the extractor's
     ///     constructor refuses another). Interplay with <see cref="IncludeInvisibleText"/>: glyphs it drops are never
     ///     seen by this option, so are neither counted nor reported.
     /// </remarks>

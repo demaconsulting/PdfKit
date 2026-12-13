@@ -15,7 +15,8 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <c>▪</c>, <c>▫</c>, <c>■</c>, <c>□</c>, <c>●</c>, <c>○</c>, <c>‣</c>, <c>⁃</c>, <c>∙</c>, <c>·</c>, <c>†</c>,
 ///         a private use glyph, and the ambiguous <c>-</c>, <c>–</c>, <c>—</c>, and <c>*</c>) or an enumerator: one to
 ///         three digits, one letter, or two to six roman numeral letters, with a trailing <c>.</c> or <c>)</c> and an
-///         optional leading <c>(</c>. A multi-level number such as <c>1.2</c> is a heading and not a label.
+///         optional leading <c>(</c>. A multi-level number such as <c>1.2</c> is a heading and not a label, and a number
+///         followed by the name of a month (<c>12. March</c>) is a date, not a label.
 ///     </para>
 ///     <para>
 ///         <b>Items.</b> The list goes on while the next row either starts an item of a compatible kind whose label
@@ -56,6 +57,12 @@ internal static partial class ListDetector
     ///     The letters of the roman numerals a label may have, in upper case.
     /// </summary>
     private static readonly char[] RomanLetters = ['I', 'V', 'X', 'L', 'C'];
+
+    /// <summary>
+    ///     The names of the months, full and abbreviated: English, and those that the runtime knows for German, French,
+    ///     Spanish, Italian, Dutch, and Portuguese (none of them when the runtime has no culture data).
+    /// </summary>
+    private static readonly HashSet<string> Months = BuildMonths();
 
     /// <summary>
     ///     The kinds of label.
@@ -189,6 +196,12 @@ internal static partial class ListDetector
 
         // The body is the rest of the line, or the next line of a row whose first line holds the label alone
         var rest = line.Words.Skip(label + 1).FirstOrDefault(word => !word.IsBlank);
+
+        // A number followed by a month name is a date ("12. March"), not a label
+        if (marker.Kind == Kind.Decimal && rest is not null && IsMonth(rest.Text))
+        {
+            return false;
+        }
         if (row.Lines.Count == 1 && rest is not null)
         {
             start = new Start(marker, label, line, null, line.Words[label].U0, rest.U0);
@@ -202,6 +215,47 @@ internal static partial class ListDetector
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///     Decides whether a word is the name of a month (full or abbreviated; see <see cref="Months"/>), so that the
+    ///     number before it is the day of a date.
+    /// </summary>
+    /// <param name="text">The text of the word.</param>
+    /// <returns>True for a month name.</returns>
+    private static bool IsMonth(string text) => Months.Contains(text.TrimEnd('.', ',', ';', ':'));
+
+    /// <summary>
+    ///     Collects the month names of the English (invariant) culture and of the other cultures the runtime knows.
+    /// </summary>
+    /// <returns>The names without trailing periods, compared ignoring case.</returns>
+    private static HashSet<string> BuildMonths()
+    {
+        var months = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in new[] { "en", "de", "fr", "es", "it", "nl", "pt" })
+        {
+            System.Globalization.DateTimeFormatInfo format;
+            try
+            {
+                format = System.Globalization.CultureInfo.GetCultureInfo(name).DateTimeFormat;
+            }
+            catch (System.Globalization.CultureNotFoundException)
+            {
+                continue;
+            }
+
+            foreach (var month in format.MonthNames.Concat(format.AbbreviatedMonthNames).Concat(format.MonthGenitiveNames))
+            {
+                if (month.Length > 0)
+                {
+                    months.Add(month.TrimEnd('.'));
+                }
+            }
+        }
+
+        // English is always known, whatever the runtime has
+        months.UnionWith(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec"]);
+        return months;
     }
 
     /// <summary>

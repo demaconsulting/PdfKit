@@ -47,7 +47,10 @@ internal sealed record RuledResult(IReadOnlyList<RuledTable> Tables, IReadOnlyLi
 ///         words. Words belong to the cell their center lies in; a word outside every grid is left to the caller. A cell
 ///         extends over its empty right and lower neighbors when the edge between them is not drawn (a header that spans
 ///         columns, a label that spans rows), but never over a cell with text, so a grid with column rulings and no
-///         row rulings keeps its rows. Where grids are nested, the smaller grid takes the words.
+///         row rulings keeps its rows. Where grids are nested, the smaller grid takes the words, and the words of a
+///         smaller grid that is not a table go to the next larger grid that holds them. A grid of at most
+///         <see cref="MaxFrameCells"/> cells that spans at least <see cref="FrameFraction"/> of both the width and the
+///         height of the page is a page border with a divider, not a table.
 ///     </para>
 ///     <para>
 ///         The work is bounded: at most <see cref="MaxIntersectionTests"/> segment pairs are tested for a crossing,
@@ -81,6 +84,16 @@ internal static class RuledTableDetector
     ///     The most confident a ruled table is reported to be.
     /// </summary>
     private const double MaxConfidence = 0.95;
+
+    /// <summary>
+    ///     The most cells of a grid that spans the page and is taken for a page border.
+    /// </summary>
+    private const int MaxFrameCells = 4;
+
+    /// <summary>
+    ///     The part of the page width and height a grid must span to be taken for a page border.
+    /// </summary>
+    private const double FrameFraction = 0.8;
 
     /// <summary>
     ///     Finds the ruled tables of a page.
@@ -126,8 +139,11 @@ internal static class RuledTableDetector
             }
         }
 
-        // Keep the largest grids, take the words, and keep the grids that are tables
-        var ordered = grids.OrderByDescending(grid => grid.CellCount).ThenBy(grid => grid.Top).ThenBy(grid => grid.Left).Take(MaxTables).ToList();
+        // Keep the largest grids, take the words, and keep the grids that are tables; a page-sized grid of four cells or
+        // fewer is a page border with a cross, not a table
+        var ordered = grids
+            .Where(grid => !grid.IsPageFrame(rulings.PageWidth, rulings.PageHeight))
+            .OrderByDescending(grid => grid.CellCount).ThenBy(grid => grid.Top).ThenBy(grid => grid.Left).Take(MaxTables).ToList();
         var (tables, remaining) = TakeWords(ordered, words, options, cancellationToken);
         return new RuledResult(tables, remaining, limit);
     }
@@ -362,12 +378,72 @@ internal static class RuledTableDetector
         PdfGeometricRegionOptions options,
         CancellationToken cancellationToken)
     {
-        // The smaller grid takes a word that lies in two nested grids
+        // The smaller grid takes a word that lies in two nested grids; a grid that is not a table gives its words to
+        // the next larger grid that holds them, until every grid that is left is a table
         var bySize = grids.OrderBy(grid => grid.Area).ToList();
         var owner = new (Grid? Grid, int Cell)[words.Count];
-        for (var index = 0; index < words.Count; index++)
+        AssignOwners(owner, Enumerable.Range(0, words.Count), words, bySize, cancellationToken);
+        var tables = new List<RuledTable>();
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            tables.Clear();
+            var rejected = new HashSet<Grid>(ReferenceEqualityComparer.Instance);
+            foreach (var grid in grids.Where(grid => bySize.Contains(grid)))
+            {
+                var members = Enumerable.Range(0, words.Count).Where(index => ReferenceEquals(owner[index].Grid, grid)).ToList();
+                var table = grid.ToTable(members.Select(index => (words[index], owner[index].Cell)), options);
+                if (table is null)
+                {
+                    rejected.Add(grid);
+                }
+                else
+                {
+                    tables.Add(table);
+                }
+            }
+
+            var moved = Enumerable.Range(0, words.Count).Where(index => owner[index].Grid is { } grid && rejected.Contains(grid)).ToList();
+            if (rejected.Count == 0)
+            {
+                break;
+            }
+
+            bySize.RemoveAll(rejected.Contains);
+            if (moved.Count == 0)
+            {
+                break;
+            }
+
+            AssignOwners(owner, moved, words, bySize, cancellationToken);
+        }
+
+        // The words of the grids that are not tables go back to the caller
+        var accepted = new HashSet<Grid>(grids.Where(grid => bySize.Contains(grid)), ReferenceEqualityComparer.Instance);
+        var remaining = Enumerable.Range(0, words.Count).Where(index => owner[index].Grid is null || !accepted.Contains(owner[index].Grid!)).Select(index => words[index]).ToList();
+        tables.Sort((first, second) => first.Bounds.Y.CompareTo(second.Bounds.Y) is var byTop and not 0 ? byTop : first.Bounds.X.CompareTo(second.Bounds.X));
+        return (tables, remaining);
+    }
+
+    /// <summary>
+    ///     Gives each of the words to the smallest grid that holds its center, or to none.
+    /// </summary>
+    /// <param name="owner">The grid and cell of each word of the page, updated for the words given.</param>
+    /// <param name="indexes">The indexes of the words to assign.</param>
+    /// <param name="words">The words of the page.</param>
+    /// <param name="bySize">The candidate grids, smallest first.</param>
+    /// <param name="cancellationToken">The token that cancels the work.</param>
+    private static void AssignOwners(
+        (Grid? Grid, int Cell)[] owner,
+        IEnumerable<int> indexes,
+        IReadOnlyList<PdfLayoutWord> words,
+        List<Grid> bySize,
+        CancellationToken cancellationToken)
+    {
+        foreach (var index in indexes)
         {
             LayoutGeometry.Poll(index, cancellationToken);
+            owner[index] = (null, -1);
             var box = words[index].DisplayBounds;
             var (x, y) = (box.X + (box.Width / 2.0), box.Y + (box.Height / 2.0));
             foreach (var grid in bySize)
@@ -379,24 +455,6 @@ internal static class RuledTableDetector
                 }
             }
         }
-
-        // Build the tables of the grids that qualify; the words of the others go back to the caller
-        var tables = new List<RuledTable>();
-        var accepted = new HashSet<Grid>(ReferenceEqualityComparer.Instance);
-        foreach (var grid in grids)
-        {
-            var members = Enumerable.Range(0, words.Count).Where(index => ReferenceEquals(owner[index].Grid, grid)).ToList();
-            var table = grid.ToTable(members.Select(index => (words[index], owner[index].Cell)), options);
-            if (table is not null)
-            {
-                tables.Add(table);
-                accepted.Add(grid);
-            }
-        }
-
-        var remaining = Enumerable.Range(0, words.Count).Where(index => owner[index].Grid is null || !accepted.Contains(owner[index].Grid!)).Select(index => words[index]).ToList();
-        tables.Sort((first, second) => first.Bounds.Y.CompareTo(second.Bounds.Y) is var byTop and not 0 ? byTop : first.Bounds.X.CompareTo(second.Bounds.X));
-        return (tables, remaining);
     }
 
     /// <summary>
@@ -476,6 +534,17 @@ internal static class RuledTableDetector
         ///     Gets the area of the grid.
         /// </summary>
         public double Area => (_xs[^1] - _xs[0]) * (_ys[^1] - _ys[0]);
+
+        /// <summary>
+        ///     Decides whether the grid is a page border with a divider: at most <see cref="MaxFrameCells"/> cells that
+        ///     together span at least <see cref="FrameFraction"/> of both the width and the height of the page.
+        /// </summary>
+        /// <param name="pageWidth">The width of the page, or 0 when unknown.</param>
+        /// <param name="pageHeight">The height of the page, or 0 when unknown.</param>
+        /// <returns>True for a page frame; false when the page size is unknown.</returns>
+        public bool IsPageFrame(double pageWidth, double pageHeight) =>
+            pageWidth > 0.0 && pageHeight > 0.0 && CellCount <= MaxFrameCells &&
+            _xs[^1] - _xs[0] >= FrameFraction * pageWidth && _ys[^1] - _ys[0] >= FrameFraction * pageHeight;
 
         /// <summary>
         ///     Makes the grid of a connected set of segments.

@@ -154,6 +154,11 @@ under a half transparent rectangle, drawn over a rectangle, and the covering ima
 result a second time gives the same reasons. This scenario is tested by
 `PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage`.
 
+**PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): an image under a rectangle painted
+within the first 4,096 paints is occluded; a second image followed by 4,100 small fills and then a covering rectangle
+is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by
+`PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed`.
+
 **PdfImageExtractor_Extract_DecodeIntentAndComponents_TypedValues**: eight images give their decode arrays as stored
 (an inverted RGB array, the CMYK array `[1 0 1 0 1 0 1 0]`, a stencil mask's `[1 0]`, real numbers, a DeviceN array, and
 the array of an image whose component count is unknown), no array for an indexed image and for JPEG 2000 data without a

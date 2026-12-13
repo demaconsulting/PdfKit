@@ -66,6 +66,15 @@ edge twice) and as thin filled bars is the same table. This scenario is tested b
 in one cell give no region and ordinary blocks. This scenario is tested by
 `RuledTableDetector_Detect_BoxesAndEmptyGrids_NoTable`.
 
+**RuledTableDetector_Detect_RejectedNestedGrid_WordsStayInOuterTable**: a ruled grid whose first cell holds a small 2x2
+box with text in one cell of the box is one table of the outer grid, and the first cell holds the word of the box and
+its own text. This scenario is tested by `RuledTableDetector_Detect_RejectedNestedGrid_WordsStayInOuterTable`.
+
+**RuledTableDetector_Detect_PageBorderWithCross_NoTable**: a border that spans at least 80 percent of the page width
+and height with one interior vertical and one horizontal rule and text in two cells gives no region, while a small
+box of the same shape and texts is a table. This scenario is tested by
+`RuledTableDetector_Detect_PageBorderWithCross_NoTable`.
+
 **RuledTableDetector_Detect_MissingRuling_HeaderSpansEmptyColumns**: a header row without vertical rulings inside it
 above two ruled rows gives a header cell with a column span of 3 and rows of three cells. This scenario is tested by
 `RuledTableDetector_Detect_MissingRuling_HeaderSpansEmptyColumns`.
@@ -99,6 +108,10 @@ tested by `WhitespaceTableDetector_Detect_RightAlignedNumbers_HigherConfidence`.
 
 **WhitespaceTableDetector_Detect_BodyTextColumns_NoTable**: three narrow columns of running text and a wide paragraph
 give no region. This scenario is tested by `WhitespaceTableDetector_Detect_BodyTextColumns_NoTable`.
+
+**WhitespaceTableDetector_Detect_NarrowProseColumns_NoTable**: three rows of three columns of three-word cells that
+start in lower case, as the lines of a sentence do, give no region, while the same shape with capitalized cells is a
+table. This scenario is tested by `WhitespaceTableDetector_Detect_NarrowProseColumns_NoTable`.
 
 **WhitespaceTableDetector_Detect_TwoColumns_TableOnlyWhenAllowed**: four rows of two texts are no table by default and a
 table of two columns with a minimum of two columns. This scenario is tested by
@@ -145,6 +158,10 @@ list with the numbering Unordered. This scenario is tested by `ListDetector_Dete
 **ListDetector_Detect_SingleItemAndHeadings_NoList**: one bulleted line, numbered headings with paragraphs between them,
 and a lone number give no region. This scenario is tested by `ListDetector_Detect_SingleItemAndHeadings_NoList`.
 
+**ListDetector_Detect_DateLines_NoList**: three lines that start with a day number, a period, and a month name give no
+region, while three numbered items counting up from 12 are a list. This scenario is tested by
+`ListDetector_Detect_DateLines_NoList`.
+
 **ListDetector_Detect_NestedIndent_SeparateLists**: two bullets, two bullets at a deeper indent, and two bullets give
 three lists of two items. This scenario is tested by `ListDetector_Detect_NestedIndent_SeparateLists`.
 
@@ -189,7 +206,8 @@ rows and three columns whose cell texts are read. This scenario is tested by
 apart find the table when region detection is on (the paths are read from the page) and no region by default. This
 scenario is tested by `PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound`.
 
-**PdfKitLayout_GeometricRegions_InvalidOptions_Throw**: each of fourteen options out of its range throws naming the
+**PdfKitLayout_GeometricRegions_InvalidOptions_Throw**: each of twenty options out of its range (every threshold of the
+region options and the detection mode) throws naming the
 option, and a null region options record throws. This scenario is tested by
 `PdfKitLayout_GeometricRegions_InvalidOptions_Throw`.
 

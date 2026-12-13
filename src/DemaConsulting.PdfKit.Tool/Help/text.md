@@ -77,6 +77,8 @@ not for scripts.
 **Hidden text.** A PDF can hold text that a reader never sees but that a text extractor returns: the invisible text
 layer of a scanned page (also a hiding place for words an attacker chooses), text drawn with zero opacity or zero
 size, clipped away or placed outside the crop box, or in a layer (optional content) that is off by default.
+Conservative heuristics also catch text with the color of an opaque solid background, text covered by a later opaque
+rectangle or image, text under a soft mask (which may still be visible), and text below the minimum visible size.
 `--hidden` chooses what the command does with it ([[#hidden]]):
 
 - `include` (the default) prints everything, as earlier versions did, and writes nothing extra.
@@ -87,7 +89,8 @@ size, clipped away or placed outside the crop box, or in a layer (optional conte
 For `mark` and `exclude`, every page with hidden glyphs also gets a warning on **stderr**,
 `page N: K hidden glyphs (invisible render mode: K)`, whatever `--show-issues` says; `--silent` suppresses it.
 **Security:** if the text goes to a language model, hidden text is an injection vector, so use `exclude` (or `mark` and
-review the warnings). Text with the color of its background, text covered by other content, and soft-masked text are
+review the warnings). The heuristics are conservative: text over a background that is not an opaque solid rectangle,
+text covered by other shapes, text whose color is only almost that of its background, and low-contrast text are
 **not** detected, so no warning is not proof that all text is visible.
 
 **Annotation text.** Filled-in form fields, free-text notes, and stamps draw their text from the annotation's

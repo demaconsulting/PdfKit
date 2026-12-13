@@ -81,7 +81,9 @@ adds a `LimitReached` issue for the limit it reports, and `FinishGeometry` appli
 (`RegionAssembly.JoinTables`) before the paragraph continuation is linked. `Validate` resolves
 `StructuredRegions && RegionDetection != Geometric` into the settings and rejects an undefined `RegionDetection` and a
 null or invalid `GeometricRegions`. They are a collection next to the items, not item kinds: `Items`, `Blocks`,
-`Figures`, and `GetText` do not change, so a consumer that only reads blocks is not affected, and a consumer that wants
+`Figures`, and `GetText` do not change for the tagged regions (and for every page without geometric detection), so a
+consumer that only reads blocks is not affected; a geometric region deliberately rebuilds the blocks of its cells and
+list items (see the geometric regions below), and a consumer that wants
 tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
 `GetRegionOf(item)` reports as belonging to a region (a lazily built dictionary of the regions' content items, by
 reference). `StructuredRegions` only saves the work. The page also keeps the page's display transformation

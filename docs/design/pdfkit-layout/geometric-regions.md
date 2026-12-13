@@ -61,10 +61,10 @@ in reading order), and `FirstPageIndex`, `LastPageIndex`, `RowCount`, `ColumnCou
 `PdfLayoutTableRow.Index` settable internally for the join.
 
 **Internal types.** `Ruling` (display-space position, start, end, thickness, filled flag) and `PageRulings` (horizontal,
-vertical, truncated flag); `RuledCell`, `RuledTable`, and `RuledResult`; `LineRow` (the upright lines of one baseline,
-left to right); `RegionPlan` with `TablePlan` (`RowPlan`, `CellPlan`) and `ListPlan` (`ItemPlan`), the regions before
-their blocks have reading indexes; `RegionScan` (plans and consumed lines); and `GeometricLayout` (all blocks, the
-plans, and the name of the limit reached).
+vertical, truncated flag, page width and height); `RuledCell`, `RuledTable`, and `RuledResult`; `LineRow` (the upright
+lines of one baseline, left to right); `RegionPlan` with `TablePlan` (`RowPlan`, `CellPlan`) and `ListPlan`
+(`ItemPlan`), the regions before their blocks have reading indexes; `RegionScan` (plans and consumed lines); and
+`GeometricLayout` (all blocks, the plans, and the name of the limit reached).
 
 ### Key Methods
 
@@ -90,10 +90,13 @@ truncated flag and `RequestStop` ends the run. O(path segments).
 3. For each connected set make a `Grid`: the grid lines are the clustered positions of its vertical and horizontal
    segments; fewer than `MinRuledRows` rows or `MinRuledColumns` columns, or more than `MaxGridCells` cells, is no grid
    (the last is reported as the limit `MaxGridCells`). An edge between two neighboring cells is drawn when a segment of
-   the grid line covers it within twice the tolerance (`MarkEdges`, one pass over the segments). At most 64 grids
+   the grid line covers it within twice the tolerance (`MarkEdges`, one pass over the segments). A grid of at most four
+   cells whose width and height are at least 80 percent of the page's (`PageRulings.PageWidth` and `PageHeight`, set
+   by the collector) is a page border with a cross (`Grid.IsPageFrame`) and is dropped. At most 64 grids
    (`MaxTables`, the largest) are kept.
 4. `TakeWords`: each word goes to the smallest grid that contains its center (display bounds), in the cell found by
-   binary search; O(words x grids).
+   binary search; a grid that is not a table (step 5) gives its words to the next larger grid that contains them, and
+   the grids are tried again until every grid left is a table; O(words x grids) per round, at most one round per grid.
 5. `Grid.ToTable`: the cells are merged (`MergeCells`): a cell extends over the empty, unowned neighbors to its right
    while the vertical edge between them is not drawn, then over whole empty rows below while the horizontal edge above
    each is not drawn and no vertical edge inside the span is drawn; a neighbor with words is never taken, so a grid with
@@ -110,7 +113,9 @@ built (`Build`), or built again without its first row, its last row, or both whe
 horizontal extents of all lines are united (sorted sweep); a gap of at least 0.75 x the size between two unions is a
 whitespace channel that no line of any row crosses; the unions are the columns, at least `WhitespaceMinColumns` of them.
 `Place` puts each line in the column that holds its center and rejects a row with two lines in one column. `Measure`
-rejects the part when the mean words per cell is above `MaxMeanCellWords`, when a column has cells in fewer than half
+rejects the part when the mean words per cell is above `MaxMeanCellWords`, when at least 30 percent of the cells of two
+or more words start with a lowercase letter (running text, as the lines of a sentence do; `LooksLikeProse`), when a
+column has cells in fewer than half
 the rows, or when in a column fewer than `MinAlignedFraction` of the lines are within `AlignmentToleranceRatio` x size
 of the median left edge, of the median right edge, or of the median center. A cell is the block of its line. The
 confidence is
@@ -124,14 +129,16 @@ label and the row has either one line with more words after the label or two lin
 alone. A label is one bullet glyph (the unambiguous
 `U+2022 U+25E6 U+25AA U+25AB U+25A0 U+25A1 U+25CF U+25CB U+2023 U+2043 U+2219 U+00B7 U+2020` and the private use area,
 and the ambiguous hyphen-minus, en dash, em dash, and asterisk) or an enumerator `(`?`d{1,3}` or `[a-z]` or `[A-Z]` or
-two to six roman numeral letters`)`?`.` or `)`; `1.2` is a heading and not a label. `Collect` follows the rows: a row
-that starts an item of a compatible kind (equal, or letters of one case) whose label is within `AlignmentToleranceRatio`
-x size of the first label and at most `MaxListItemSpacingRatio` x size below the previous row adds an item; a
-single-line row at most `MaxListLineSpacingRatio` x size below the previous row whose left edge is within the tolerance
-of the item's body start (the hanging indent) is a continuation line; anything else ends the list. A list needs
-`MinListItems` items, one more for an ambiguous marker. Each item becomes a label block (the label word as a line of its
-own) and one body block (the rest of the first line, the second line of a row with a standalone label, and the
-continuation lines), built with `LineGrouper.Build`. The numbering is `Decimal`, `LowerAlpha`, `UpperAlpha`,
+two to six roman numeral letters`)`?`.` or `)`; `1.2` is a heading and not a label, and a number followed by the name of
+a month (English, and German, French, Spanish, Italian, Dutch, or Portuguese when the runtime has culture data; full or
+abbreviated: `12. March`) is a date and not a label (`IsMonth`). `Collect`
+follows the rows: a row that starts an item of a compatible kind (equal, or letters of one case) whose label is within
+`AlignmentToleranceRatio` x size of the first label and at most `MaxListItemSpacingRatio` x size below the previous row
+adds an item; a single-line row at most `MaxListLineSpacingRatio` x size below the previous row whose left edge is
+within the tolerance of the item's body start (the hanging indent) is a continuation line; anything else ends the list.
+A list needs `MinListItems` items, one more for an ambiguous marker. Each item becomes a label block (the label word as
+a line of its own) and one body block (the rest of the first line, the second line of a row with a standalone label, and
+the continuation lines), built with `LineGrouper.Build`. The numbering is `Decimal`, `LowerAlpha`, `UpperAlpha`,
 `LowerRoman`, `UpperRoman`, `Disc`, `Circle`, `Square`, or `Unordered` (from the first item and, for letters, from
 whether a multi-letter numeral occurs). The confidence is
 `min(0.9, 0.5 + 0.2 (labels regular: the same bullet, numbers counting up by one) + 0.15 (bodies start at one indent) + 0.1 (three or more items) - 0.1 (ambiguous marker))`.

@@ -36,14 +36,18 @@ sections:
               when it has at least the minimum number of rows and columns, at least the minimum part of its cell edges
               are drawn, and at least two cells have words, whether the grid is drawn with lines, with rectangles that
               draw each shared edge twice, or with thin filled rectangles, give each word to the cell that holds its
-              center, and leave a box, a box with one divider, and a grid with text in one cell as ordinary blocks.
+              center, and leave a box, a box with one divider, a grid with text in one cell, and a page-sized border
+              with a cross as ordinary blocks, with the words of a nested grid that is not a table staying in the larger
+              table that holds them.
             justification: |
-              Lines are the most reliable sign of a table; the thresholds keep callout boxes, charts, and forms from
-              being reported as tables.
+              Lines are the most reliable sign of a table; the thresholds keep callout boxes, charts, forms, and page
+              borders from being reported as tables.
             tests:
               - RuledTableDetector_Detect_StrokedLines_TableWithRowsAndCells
               - RuledTableDetector_Detect_RectanglesAndBars_SameTable
               - RuledTableDetector_Detect_BoxesAndEmptyGrids_NoTable
+              - RuledTableDetector_Detect_RejectedNestedGrid_WordsStayInOuterTable
+              - RuledTableDetector_Detect_PageBorderWithCross_NoTable
 
           - id: PdfKitLayout-GeometricRegions-TableShape
             title: >-
@@ -83,12 +87,14 @@ sections:
 
           - id: PdfKitLayout-GeometricRegions-WhitespaceExclusions
             title: >-
-              The GeometricRegions unit shall not report as a whitespace table multi-column body text, justified
-              paragraphs, or columns whose cells do not share an edge.
+              The GeometricRegions unit shall not report as a whitespace table multi-column body text, narrow columns
+              of running text (at least 30 percent of the cells of two or more words start with a lowercase letter),
+              justified paragraphs, or columns whose cells do not share an edge.
             justification: |
               A paragraph taken for a table costs the reader more than a table taken for a paragraph.
             tests:
               - WhitespaceTableDetector_Detect_BodyTextColumns_NoTable
+              - WhitespaceTableDetector_Detect_NarrowProseColumns_NoTable
               - WhitespaceTableDetector_Detect_RaggedColumns_NoTable
 
           - id: PdfKitLayout-GeometricRegions-Lists
@@ -98,8 +104,8 @@ sections:
               roman numeral with a trailing period or bracket) at one left edge — one more for a hyphen, dash, or
               asterisk — with continuation lines at the hanging indent, giving each item as a label block and a body
               block, reading the numbering from the labels, ending the list at a label of another indent, a line that is
-              not at the indent, or a gap that is too wide, and not reporting a single labeled line or numbered
-              headings.
+              not at the indent, or a gap that is too wide, and not reporting a single labeled line, numbered
+              headings, or lines that start with a day and a month name.
             justification: |
               Untagged bullet and numbered lists flatten into plain lines; consumers need the items and their labels,
               and must not mistake numbered headings or hyphenated sentences for lists.
@@ -109,6 +115,7 @@ sections:
               - ListDetector_Detect_LettersAndNumerals_ListWithNumbering
               - ListDetector_Detect_HyphenMarkers_NeedThreeItems
               - ListDetector_Detect_SingleItemAndHeadings_NoList
+              - ListDetector_Detect_DateLines_NoList
               - ListDetector_Detect_NestedIndent_SeparateLists
               - ListDetector_Detect_FarApartOrMisalignedContinuation_EndsList
 

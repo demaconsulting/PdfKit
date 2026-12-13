@@ -55,9 +55,12 @@ the block texts are joined with blank lines like `PdfLayoutPage.GetText`, with o
 text is the plain concatenation and `mark` only adds the warning. `WriteHiddenWarning` writes, for `mark` and `exclude`
 and each page with hidden glyphs, `page N: K hidden glyphs (reason: count, ...)` through `Context.WriteWarning`
 (stderr, the log; suppressed by `--silent`), whether or not `--show-issues` is given, because the caller asked for the
-hidden text to be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. Hidden
-text that is not detected (the color of its background, covered by other content, soft-masked) is not reported, as
-the help card says.
+hidden text to be handled; with `--show-issues` the extraction's own `HiddenText` issue is listed as well. The reasons
+include the conservative heuristics `SameColorAsBackground`, `Occluded`, `SoftMasked`, and `BelowMinimumSize`, which
+`DescribeReason` words as "same color as the background", "covered by later content", "soft masked", and "below the
+minimum size". Hidden text the heuristics cannot decide (over a non-solid background, covered by shapes other than
+opaque rectangles and images, a color only almost that of its background, low contrast, beyond the paint cap) is not
+reported, so no warning is not proof that all text is visible, as the help card says.
 
 **Annotation text.** `ParseAnnotations` reads `--annotations` as a comma-separated list of case-insensitive `widgets`,
 `freetext`, `stamps`, `others`, and `all` (entries trimmed, flags combined; none means

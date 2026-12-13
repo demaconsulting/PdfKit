@@ -74,6 +74,58 @@ public class RuledTableDetectorTests
     }
 
     /// <summary>
+    ///     Proves that the words of a nested grid that is not a table (text in one cell only) stay in the cell of the
+    ///     outer table that holds them.
+    /// </summary>
+    [Fact]
+    public void RuledTableDetector_Detect_RejectedNestedGrid_WordsStayInOuterTable()
+    {
+        // Act: a grid whose first cell holds a small 2x2 box with text in one of its cells
+        double[] columns = [200, 80, 80];
+        double[] rows = [60, 20, 20];
+        var page = RegionTestPages.Analyze(content => content
+            .Lines(72, 700, columns, rows)
+            .CellTexts(72, 700, columns, rows, Texts)
+            .Lines(80, 695, [40, 40], [15, 15])
+            .CellTexts(80, 695, [40, 40], [15, 15], [["Hi", null], [null, null]]));
+
+        // Assert: one table, whose first cell holds both the word of the box and its own text
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
+        Assert.Equal((3, 3), (table.RowCount, table.ColumnCount));
+        var first = table.Rows[0].Cells[0].Text;
+        Assert.Contains("Hi", first, StringComparison.Ordinal);
+        Assert.Contains("Name", first, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that a page-sized border with a cross is not a table, while the same shape of a smaller size is.
+    /// </summary>
+    [Fact]
+    public void RuledTableDetector_Detect_PageBorderWithCross_NoTable()
+    {
+        // Act: a border near the page edge with an interior vertical and horizontal rule and text in two cells, and a
+        // small box of the same shape and texts
+        var border = RegionTestPages.Analyze(content => content
+            .SetLineWidth(0.5)
+            .Rectangle(36, 36, 540, 720).Stroke()
+            .MoveTo(300, 36).LineTo(300, 756).Stroke()
+            .MoveTo(36, 400).LineTo(576, 400).Stroke()
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 100, 600, 12, "Left")
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 400, 600, 12, "Right"));
+        var small = RegionTestPages.Analyze(content => content
+            .SetLineWidth(0.5)
+            .Rectangle(72, 600, 200, 100).Stroke()
+            .MoveTo(172, 600).LineTo(172, 700).Stroke()
+            .MoveTo(72, 650).LineTo(272, 650).Stroke()
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 80, 670, 12, "Left")
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 180, 670, 12, "Right"));
+
+        // Assert: the page border is no table; the small box is
+        Assert.Empty(border.Regions);
+        Assert.IsType<PdfLayoutTable>(Assert.Single(small.Regions));
+    }
+
+    /// <summary>
     ///     Proves that a grid drawn as stroked rectangles (every shared edge drawn twice) and a grid drawn as thin
     ///     filled rectangles are the same table as a grid of lines.
     /// </summary>

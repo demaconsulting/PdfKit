@@ -339,7 +339,9 @@ sections:
                   outline) contains its whole glyph box, decide it when the result is read, on a snapshot that leaves
                   the extractor unchanged, count it like the other reasons, leave out the occluded letters, their text,
                   and a replacement text whose letters are all gone when hidden text is excluded, never occlude the
-                  letters of annotation appearances, and miss rather than guess when more than 4,096 paints were made.
+                  letters of annotation appearances, charge text found occluded against the text limit when it is read
+                  (so a covering paint after the stop at the limit is never seen), and miss rather than guess when more
+                  than 4,096 paints were made.
                 justification: |
                   Text drawn under a white box, or under a picture, is another way to show a person one thing and a
                   program another; the later paint is known only at the end of the page, and excluding the text must
@@ -352,6 +354,8 @@ sections:
                   - PdfTextExtractor_Extract_FillInTranslucentGroup_NotOpaque
                   - PdfTextExtractor_Extract_ExcludeWithOccludedText_LettersAndTextRebuilt
                   - PdfTextExtractor_GetResult_BeforeAndAfterCoveringContent_SnapshotsDiffer
+                  - PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed
+                  - PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen
                   - PdfTextExtractor_Extract_OrdinaryPage_NoHeuristicReasons
 
               - id: PdfKitCore-PdfTextExtractor-HiddenSoftMaskAndSize

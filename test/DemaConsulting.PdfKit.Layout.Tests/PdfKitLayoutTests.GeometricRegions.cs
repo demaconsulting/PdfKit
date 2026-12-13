@@ -138,6 +138,12 @@ public partial class PdfKitLayoutTests
     [InlineData("MinAlignedFraction")]
     [InlineData("MinListItems")]
     [InlineData("MaxListItemSpacingRatio")]
+    [InlineData("MaxRulingThicknessRatio")]
+    [InlineData("MinRulingLengthRatio")]
+    [InlineData("MinRuledColumns")]
+    [InlineData("MaxRowSpacingRatio")]
+    [InlineData("AlignmentToleranceRatio")]
+    [InlineData("MaxListLineSpacingRatio")]
     [InlineData("RegionDetection")]
     public void PdfKitLayout_GeometricRegions_InvalidOptions_Throw(string option)
     {
@@ -159,6 +165,12 @@ public partial class PdfKitLayoutTests
             case "MinAlignedFraction": geometric = geometric with { MinAlignedFraction = 0 }; break;
             case "MinListItems": geometric = geometric with { MinListItems = 1 }; break;
             case "MaxListItemSpacingRatio": geometric = geometric with { MaxListItemSpacingRatio = double.PositiveInfinity }; break;
+            case "MaxRulingThicknessRatio": geometric = geometric with { MaxRulingThicknessRatio = -1 }; break;
+            case "MinRulingLengthRatio": geometric = geometric with { MinRulingLengthRatio = 0 }; break;
+            case "MinRuledColumns": geometric = geometric with { MinRuledColumns = 0 }; break;
+            case "MaxRowSpacingRatio": geometric = geometric with { MaxRowSpacingRatio = double.NaN }; break;
+            case "AlignmentToleranceRatio": geometric = geometric with { AlignmentToleranceRatio = 0 }; break;
+            case "MaxListLineSpacingRatio": geometric = geometric with { MaxListLineSpacingRatio = -0.5 }; break;
             default: options = options with { RegionDetection = (PdfLayoutRegionDetection)99 }; break;
         }
 

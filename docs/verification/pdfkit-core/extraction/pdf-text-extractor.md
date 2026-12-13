@@ -381,6 +381,17 @@ under a final covering rectangle extracts whole, every glyph is occluded, and th
 constant number of records per glyph and lookup. This scenario is tested by
 `PdfTextExtractor_Extract_ManyFillsAndGlyphs_WorkStaysBounded`.
 
+**PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed** (boundary): a glyph under a rectangle painted
+within the first 4,096 paints is occluded; a second glyph followed by 4,100 small fills and then a covering rectangle
+is not, because the cover is past the cap and is missed rather than guessed. This scenario is tested by
+`PdfTextExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed`.
+
+**PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen** (boundary): with
+`HiddenText` set to `Exclude` and a small `MaxTextLength`, text a later rectangle covers is charged against the limit
+as it is read, and a covering rectangle that follows the stop at the limit is never seen, so the text is truncated
+and the covered text is not reported as occluded. This scenario is tested by
+`PdfTextExtractor_Extract_ExcludeWithTextLimit_OccludedTextChargedAndLaterCoverNotSeen`.
+
 **PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason**: a glyph in mode 3 inside the off layer has two
 reasons, a glyph outside the crop box one, and visible text none; two glyphs are hidden and the reasons add up to three.
 This scenario is tested by `PdfTextExtractor_Extract_SeveralReasons_CountedOncePerReason`.

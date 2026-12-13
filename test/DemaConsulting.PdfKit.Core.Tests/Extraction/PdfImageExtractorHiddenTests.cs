@@ -178,6 +178,32 @@ public class PdfImageExtractorHiddenTests
     }
 
     /// <summary>
+    ///     Proves that a cover painted after the tracker's 4,096 records is missed rather than guessed, and that an
+    ///     occlusion found within the records stays.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_MoreThanTheTrackedPaints_LaterCoverMissed()
+    {
+        // Arrange: an image under a rectangle within the cap, a second image, then 4,100 small fills (past the cap), then a
+        // rectangle over the second image
+        var content = new System.Text.StringBuilder();
+        content.Append("q 50 0 0 50 10 10 cm /Im0 Do Q 0.5 g 0 0 100 100 re f q 50 0 0 50 300 400 cm /Im0 Do Q ");
+        for (var index = 0; index < 4_100; index++)
+        {
+            content.Append(System.Globalization.CultureInfo.InvariantCulture, $"0.8 g {110 + ((index % 40) * 10)} {110 + ((index / 40) * 5)} 1 1 re f ");
+        }
+
+        content.Append("0.5 g 280 380 100 100 re f");
+        using var document = Open(content.ToString());
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: only the first image is occluded; the cover of the second was past the cap and is missed
+        Assert.Equal([PdfHiddenReason.Occluded, PdfHiddenReason.None], images.Select(image => image.HiddenReasons).ToArray());
+    }
+
+    /// <summary>
     ///     Opens a one-page document with the standard layers, the visible image <c>/Im0</c>, the image of the
     ///     off layer <c>/ImOff</c>, and an image with a soft mask <c>/ImM</c>.
     /// </summary>

@@ -57,6 +57,22 @@ public class ListDetectorTests
     }
 
     /// <summary>
+    ///     Proves that lines that start with a day and a month name (dates) are not a list, while the same numbers before
+    ///     other words are.
+    /// </summary>
+    [Fact]
+    public void ListDetector_Detect_DateLines_NoList()
+    {
+        // Act: three lines of dates, and three numbered items that count up from 12
+        var dates = RegionTestPages.Analyze(content => content.TextLines(Font, RegionTestPages.Size, 72, 700, 12, "12. March was sunny", "13. April was rainy", "14. May was windy"));
+        var items = RegionTestPages.Analyze(content => content.TextLines(Font, RegionTestPages.Size, 72, 700, 12, "12. Open the file", "13. Check the header", "14. Save the result"));
+
+        // Assert: the dates are ordinary lines; the items are a list
+        Assert.Empty(dates.Regions);
+        Assert.Equal(3, Assert.IsType<PdfLayoutList>(Assert.Single(items.Regions)).ItemCount);
+    }
+
+    /// <summary>
     ///     Proves that bullets are lists, whether the bullet and its text are one run or set apart, and that the
     ///     numbering names the bullet.
     /// </summary>

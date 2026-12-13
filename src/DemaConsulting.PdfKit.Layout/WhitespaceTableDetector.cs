@@ -26,7 +26,9 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <see cref="PdfGeometricRegionOptions.MaxMeanCellWords"/> words on average, and in every column at least
 ///         <see cref="PdfGeometricRegionOptions.MinAlignedFraction"/> of the cells share a left, right, or center edge
 ///         within <see cref="PdfGeometricRegionOptions.AlignmentToleranceRatio"/> times the font size. Multi-column body
-///         text and justified paragraphs have long cells and are not tables; a table whose first or last row breaks the
+///         text and justified paragraphs have long cells and are not tables; narrow columns of running text, whose
+///         cells of two or more words start with a lowercase letter in at least <see cref="ProseFraction"/> of the
+///         cases (the line continues a sentence), are not tables either; a table whose first or last row breaks the
 ///         pattern is tried again without that row.
 ///     </para>
 ///     <para>
@@ -58,6 +60,12 @@ internal static partial class WhitespaceTableDetector
     ///     The smallest part of the cells of a column that must be numbers for the column to count as numeric.
     /// </summary>
     private const double NumericFraction = 0.75;
+
+    /// <summary>
+    ///     The part of the multi-word cells that start with a lowercase letter from which the cells are taken for
+    ///     running text.
+    /// </summary>
+    private const double ProseFraction = 0.3;
 
     /// <summary>
     ///     Matches the text of a numeric cell: a number with an optional sign, currency symbol, unit sign, or brackets.
@@ -308,7 +316,7 @@ internal static partial class WhitespaceTableDetector
     {
         var (rows, columns) = (grid.GetLength(0), grid.GetLength(1));
         var cells = grid.Cast<PdfLayoutLine?>().OfType<PdfLayoutLine>().ToList();
-        if (cells.Average(WordCount) > options.MaxMeanCellWords)
+        if (cells.Average(WordCount) > options.MaxMeanCellWords || LooksLikeProse(cells))
         {
             return null;
         }
@@ -333,6 +341,19 @@ internal static partial class WhitespaceTableDetector
         }
 
         return (alignment / columns, numeric / columns, cells.Count / (double)(rows * columns));
+    }
+
+    /// <summary>
+    ///     Decides whether the cells read as running text set in narrow columns: at least
+    ///     <see cref="ProseFraction"/> of the cells of two or more words start with a lowercase letter, as the lines of
+    ///     a sentence that continues from the line before do.
+    /// </summary>
+    /// <param name="cells">The cells of the grid.</param>
+    /// <returns>True when the cells are taken for prose.</returns>
+    private static bool LooksLikeProse(List<PdfLayoutLine> cells)
+    {
+        var multi = cells.Where(line => WordCount(line) >= 2).ToList();
+        return multi.Count > 0 && multi.Count(line => line.Text.TrimStart() is { Length: > 0 } text && char.IsLower(text[0])) >= ProseFraction * multi.Count;
     }
 
     /// <summary>
