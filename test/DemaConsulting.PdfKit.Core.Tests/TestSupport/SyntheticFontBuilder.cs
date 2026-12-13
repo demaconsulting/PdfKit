@@ -657,6 +657,328 @@ internal sealed class SyntheticFontBuilder
     }
 
     /// <summary>
+    ///     Builds a <c>GPOS</c> table with one script (with a default language system), one feature, and the given
+    ///     lookups, which the feature lists in order.
+    /// </summary>
+    /// <param name="lookups">The lookups: the lookup type and the bytes of each of its subtables.</param>
+    /// <param name="scriptTag">The script tag, <c>DFLT</c> by default.</param>
+    /// <param name="featureTag">The feature tag, <c>kern</c> by default.</param>
+    /// <param name="extension">
+    ///     Whether to wrap the subtables of the pair adjustment lookups in Extension subtables (lookup type 9).
+    /// </param>
+    /// <returns>The table bytes.</returns>
+    public static byte[] Gpos(
+        IReadOnlyList<(int Type, IReadOnlyList<byte[]> Subtables)> lookups,
+        string scriptTag = "DFLT",
+        string featureTag = "kern",
+        bool extension = false)
+    {
+        // Script list (one script, default language system, all features), feature list (one feature, all lookups)
+        var script = new List<byte>();
+        WriteUInt16(script, 1);
+        AddTag(script, scriptTag);
+        WriteUInt16(script, 8);
+        WriteUInt16(script, 4);
+        WriteUInt16(script, 0);
+        WriteUInt16(script, 0);
+        WriteUInt16(script, 0xFFFF);
+        WriteUInt16(script, 1);
+        WriteUInt16(script, 0);
+
+        var feature = new List<byte>();
+        WriteUInt16(feature, 1);
+        AddTag(feature, featureTag);
+        WriteUInt16(feature, 8);
+        WriteUInt16(feature, 0);
+        WriteUInt16(feature, lookups.Count);
+        for (var index = 0; index < lookups.Count; index++)
+        {
+            WriteUInt16(feature, index);
+        }
+
+        // Lookup list: the lookups follow the offsets
+        var lookupBytes = lookups.Select(lookup => GposLookup(lookup.Type, lookup.Subtables, extension)).ToList();
+        var lookupList = new List<byte>();
+        WriteUInt16(lookupList, lookups.Count);
+        var position = 2 + lookups.Count * 2;
+        foreach (var bytes in lookupBytes)
+        {
+            WriteUInt16(lookupList, position);
+            position += bytes.Length;
+        }
+
+        foreach (var bytes in lookupBytes)
+        {
+            lookupList.AddRange(bytes);
+        }
+
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, 1);
+        WriteUInt16(buffer, 0);
+        WriteUInt16(buffer, 10);
+        WriteUInt16(buffer, 10 + script.Count);
+        WriteUInt16(buffer, 10 + script.Count + feature.Count);
+        buffer.AddRange(script);
+        buffer.AddRange(feature);
+        buffer.AddRange(lookupList);
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a <c>GPOS</c> table whose <c>kern</c> feature has one pair adjustment lookup.
+    /// </summary>
+    /// <param name="subtables">The PairPos subtables of the lookup.</param>
+    /// <returns>The table bytes.</returns>
+    public static byte[] GposKern(params byte[][] subtables) => Gpos([(2, subtables)]);
+
+    /// <summary>
+    ///     Builds a PairPos format 1 subtable (glyph pairs) with an <c>XAdvance</c> value for the first glyph.
+    /// </summary>
+    /// <param name="sets">The pair sets by first glyph, sorted by first glyph, each sorted by second glyph.</param>
+    /// <param name="valueFormat1">
+    ///     The value format of the first glyph: <c>XAdvance</c> (4) by default; an <c>XPlacement</c> bit (1) writes the
+    ///     value 77 before it, which the reader must skip.
+    /// </param>
+    /// <param name="valueFormat2">The value format of the second glyph; its values are written as zeros.</param>
+    /// <param name="rangeCoverage">Whether to write the coverage as format 2 ranges instead of a glyph array.</param>
+    /// <returns>The subtable bytes.</returns>
+    public static byte[] PairPosFormat1(
+        IReadOnlyList<(int First, (int Second, int Value)[] Pairs)> sets,
+        int valueFormat1 = 4,
+        int valueFormat2 = 0,
+        bool rangeCoverage = false)
+    {
+        var coverage = Coverage([.. sets.Select(set => set.First)], rangeCoverage);
+        var setBytes = sets.Select(set => PairSet(set.Pairs, valueFormat1, valueFormat2)).ToList();
+
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, 1);
+        var position = 10 + sets.Count * 2;
+        WriteUInt16(buffer, position);
+        WriteUInt16(buffer, valueFormat1);
+        WriteUInt16(buffer, valueFormat2);
+        WriteUInt16(buffer, sets.Count);
+        position += coverage.Length;
+        foreach (var bytes in setBytes)
+        {
+            WriteUInt16(buffer, position);
+            position += bytes.Length;
+        }
+
+        buffer.AddRange(coverage);
+        foreach (var bytes in setBytes)
+        {
+            buffer.AddRange(bytes);
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a PairPos format 2 subtable (class pairs) with an <c>XAdvance</c> value for the first glyph.
+    /// </summary>
+    /// <param name="coverage">The covered first glyphs, sorted.</param>
+    /// <param name="classes1">The glyphs and their classes of the first ClassDef, sorted by glyph.</param>
+    /// <param name="classes2">The glyphs and their classes of the second ClassDef, sorted by glyph.</param>
+    /// <param name="matrix">The values by first class (rows) and second class (columns).</param>
+    /// <param name="classDefFormat1">Whether to write both ClassDefs as format 1 arrays instead of ranges.</param>
+    /// <returns>The subtable bytes.</returns>
+    public static byte[] PairPosFormat2(
+        IReadOnlyList<int> coverage,
+        IReadOnlyList<(int Glyph, int Class)> classes1,
+        IReadOnlyList<(int Glyph, int Class)> classes2,
+        int[][] matrix,
+        bool classDefFormat1 = false)
+    {
+        var coverageBytes = Coverage(coverage, false);
+        var classDef1 = ClassDef(classes1, classDefFormat1);
+        var classDef2 = ClassDef(classes2, classDefFormat1);
+
+        // Header, the class matrix (at its fixed position after the header), then the three tables
+        var matrixSize = matrix.Length * matrix[0].Length * 2;
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, 2);
+        WriteUInt16(buffer, 16 + matrixSize);
+        WriteUInt16(buffer, 4);
+        WriteUInt16(buffer, 0);
+        WriteUInt16(buffer, 16 + matrixSize + coverageBytes.Length);
+        WriteUInt16(buffer, 16 + matrixSize + coverageBytes.Length + classDef1.Length);
+        WriteUInt16(buffer, matrix.Length);
+        WriteUInt16(buffer, matrix[0].Length);
+        foreach (var row in matrix)
+        {
+            foreach (var value in row)
+            {
+                WriteInt16(buffer, value);
+            }
+        }
+
+        buffer.AddRange(coverageBytes);
+        buffer.AddRange(classDef1);
+        buffer.AddRange(classDef2);
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a Coverage table.
+    /// </summary>
+    /// <param name="glyphs">The covered glyphs, sorted.</param>
+    /// <param name="ranges">Whether to write format 2 ranges of consecutive glyphs instead of a glyph array.</param>
+    /// <returns>The table bytes.</returns>
+    public static byte[] Coverage(IReadOnlyList<int> glyphs, bool ranges)
+    {
+        var buffer = new List<byte>();
+        if (!ranges)
+        {
+            WriteUInt16(buffer, 1);
+            WriteUInt16(buffer, glyphs.Count);
+            foreach (var glyph in glyphs)
+            {
+                WriteUInt16(buffer, glyph);
+            }
+
+            return [.. buffer];
+        }
+
+        // Group consecutive glyphs into (start, end, coverage index of start) records
+        var records = new List<(int Start, int End, int Index)>();
+        for (var index = 0; index < glyphs.Count; index++)
+        {
+            if (records.Count > 0 && records[^1].End + 1 == glyphs[index])
+            {
+                records[^1] = (records[^1].Start, glyphs[index], records[^1].Index);
+            }
+            else
+            {
+                records.Add((glyphs[index], glyphs[index], index));
+            }
+        }
+
+        WriteUInt16(buffer, 2);
+        WriteUInt16(buffer, records.Count);
+        foreach (var (start, end, index) in records)
+        {
+            WriteUInt16(buffer, start);
+            WriteUInt16(buffer, end);
+            WriteUInt16(buffer, index);
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds a ClassDef table.
+    /// </summary>
+    /// <param name="classes">The glyphs and their classes, sorted by glyph.</param>
+    /// <param name="format1">Whether to write a format 1 array (class 0 for gaps) instead of one range per glyph.</param>
+    /// <returns>The table bytes.</returns>
+    public static byte[] ClassDef(IReadOnlyList<(int Glyph, int Class)> classes, bool format1)
+    {
+        var buffer = new List<byte>();
+        if (format1)
+        {
+            var first = classes[0].Glyph;
+            var last = classes[^1].Glyph;
+            WriteUInt16(buffer, 1);
+            WriteUInt16(buffer, first);
+            WriteUInt16(buffer, last - first + 1);
+            for (var glyph = first; glyph <= last; glyph++)
+            {
+                WriteUInt16(buffer, classes.Where(entry => entry.Glyph == glyph).Select(entry => entry.Class).FirstOrDefault());
+            }
+
+            return [.. buffer];
+        }
+
+        WriteUInt16(buffer, 2);
+        WriteUInt16(buffer, classes.Count);
+        foreach (var (glyph, glyphClass) in classes)
+        {
+            WriteUInt16(buffer, glyph);
+            WriteUInt16(buffer, glyph);
+            WriteUInt16(buffer, glyphClass);
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds one pair set of a PairPos format 1 subtable.
+    /// </summary>
+    /// <param name="pairs">The second glyphs and the <c>XAdvance</c> of the first glyph, sorted by second glyph.</param>
+    /// <param name="valueFormat1">The value format of the first glyph.</param>
+    /// <param name="valueFormat2">The value format of the second glyph.</param>
+    /// <returns>The pair set bytes.</returns>
+    private static byte[] PairSet((int Second, int Value)[] pairs, int valueFormat1, int valueFormat2)
+    {
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, pairs.Length);
+        foreach (var (second, value) in pairs)
+        {
+            WriteUInt16(buffer, second);
+            if ((valueFormat1 & 1) != 0)
+            {
+                WriteInt16(buffer, 77);
+            }
+
+            WriteInt16(buffer, value);
+            for (var bit = 0; bit < 8; bit++)
+            {
+                if ((valueFormat2 & (1 << bit)) != 0)
+                {
+                    WriteInt16(buffer, 0);
+                }
+            }
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Builds one lookup table of a <c>GPOS</c> table.
+    /// </summary>
+    /// <param name="type">The lookup type.</param>
+    /// <param name="subtables">The subtable bytes.</param>
+    /// <param name="extension">Whether to wrap the subtables of a type 2 lookup in Extension subtables.</param>
+    /// <returns>The lookup bytes.</returns>
+    private static byte[] GposLookup(int type, IReadOnlyList<byte[]> subtables, bool extension)
+    {
+        var wrap = extension && type == 2;
+        var buffer = new List<byte>();
+        WriteUInt16(buffer, wrap ? 9 : type);
+        WriteUInt16(buffer, 0);
+        WriteUInt16(buffer, subtables.Count);
+        var position = 6 + subtables.Count * 2;
+        foreach (var subtable in subtables)
+        {
+            WriteUInt16(buffer, position);
+            position += subtable.Length + (wrap ? 8 : 0);
+        }
+
+        foreach (var subtable in subtables)
+        {
+            if (wrap)
+            {
+                // Extension subtable: format 1, the wrapped type, and the offset of the subtable that follows
+                WriteUInt16(buffer, 1);
+                WriteUInt16(buffer, type);
+                WriteUInt32(buffer, 8);
+            }
+
+            buffer.AddRange(subtable);
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>
+    ///     Appends a four-character tag.
+    /// </summary>
+    /// <param name="buffer">The buffer to append to.</param>
+    /// <param name="tag">The tag.</param>
+    private static void AddTag(List<byte> buffer, string tag) => buffer.AddRange(Encoding.ASCII.GetBytes(tag));
+
+    /// <summary>
     ///     Builds a format 0 <c>name</c> table; Macintosh records are ASCII, all others UTF-16BE.
     /// </summary>
     /// <param name="records">The records in order.</param>

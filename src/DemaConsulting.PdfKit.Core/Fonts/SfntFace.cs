@@ -77,6 +77,11 @@ internal sealed class SfntFace
     private readonly int[] _advanceWidths;
 
     /// <summary>
+    ///     The <c>GPOS</c> kerning, parsed on first use; the lazy initialization is thread-safe and runs once.
+    /// </summary>
+    private readonly Lazy<SfntGposKerning> _gposKerning;
+
+    /// <summary>
     ///     Initializes a new face from values that <see cref="SfntReader"/> has validated.
     /// </summary>
     /// <param name="data">The whole font data the table offsets refer to.</param>
@@ -87,6 +92,11 @@ internal sealed class SfntFace
         Data = data;
         Tables = tables;
         _advanceWidths = advanceWidths;
+        _gposKerning = new Lazy<SfntGposKerning>(
+            () => tables.TryGetValue("GPOS", out var gpos)
+                ? SfntGposKerning.Read(data.AsMemory(gpos.Offset, gpos.Length))
+                : SfntGposKerning.Empty,
+            LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
     /// <summary>
@@ -208,6 +218,25 @@ internal sealed class SfntFace
     ///     Gets the kerning pairs of the <c>kern</c> table; empty when the face has no usable kerning.
     /// </summary>
     public required SfntKernTable Kerning { get; init; }
+
+    /// <summary>
+    ///     Gets the pair kerning of the <c>kern</c> feature of the <c>GPOS</c> table; the table is parsed on first
+    ///     use, once, and <see cref="SfntGposKerning.Empty"/> is returned when the face has no usable GPOS kerning.
+    /// </summary>
+    public SfntGposKerning GposKerning => _gposKerning.Value;
+
+    /// <summary>
+    ///     Gets the kerning adjustment of a glyph pair as the face defines it: the <c>GPOS</c> <c>kern</c> feature when
+    ///     the face has a usable one, otherwise the <c>kern</c> table; the two are never combined.
+    /// </summary>
+    /// <param name="left">The glyph ID of the first glyph.</param>
+    /// <param name="right">The glyph ID of the glyph that follows it.</param>
+    /// <returns>The adjustment in font units (negative moves the right glyph closer), or 0 when not kerned.</returns>
+    public int GetKerning(int left, int right)
+    {
+        var gpos = GposKerning;
+        return gpos.HasKerning ? gpos.GetKerning(left, right) : Kerning.GetKerning(left, right);
+    }
 
     /// <summary>
     ///     Gets the advance width of a glyph in font units.

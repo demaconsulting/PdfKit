@@ -299,6 +299,29 @@ public partial class PdfEmbeddedFontTests
     }
 
     /// <summary>
+    ///     Proves that kerning comes from the GPOS kern feature (format 1 and format 2 pairs) in preference to the kern
+    ///     table, scaled to glyph space, and is only applied on request.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable()
+    {
+        // Arrange: the synthetic font whose kern table kerns A V and V A, with a GPOS table that kerns A V (format 1)
+        // and V B (format 2), and the same font at 2000 units per em
+        var gpos = GposKern(
+            PairPosFormat1([(AGlyph, [(VGlyph, -90)])]),
+            PairPosFormat2([VGlyph], [(VGlyph, 1)], [(BGlyph, 1)], [[0, 0], [0, -40]]));
+        var font = PdfEmbeddedFont.Load(Font().AddTable("GPOS", gpos).Build());
+        var doubled = PdfEmbeddedFont.Load(Font().AddTable("GPOS", gpos).AddTable("head", Head(2000, 0)).Build());
+
+        // Act / Assert: the GPOS pairs only when kerning is requested; V A has no GPOS pair, so the kern table's
+        // value for it is not used
+        Assert.Equal((600 + 580 + 620) / 100.0, font.MeasureWidth("AVB", 10), 10);
+        Assert.Equal((600 + 580 + 620 - 90 - 40) / 100.0, font.MeasureWidth("AVB", 10, kerning: true), 10);
+        Assert.Equal((580 + 600) / 100.0, font.MeasureWidth("VA", 10, kerning: true), 10);
+        Assert.Equal((300 + 290 - 90 / 2.0) / 100.0, doubled.MeasureWidth("AV", 10, kerning: true), 10);
+    }
+
+    /// <summary>
     ///     Proves that the resource adds the Type0 font, the CIDFontType2 descendant, the descriptor, and the two
     ///     streams, and that completion writes the subset, names, widths, and ToUnicode map.
     /// </summary>

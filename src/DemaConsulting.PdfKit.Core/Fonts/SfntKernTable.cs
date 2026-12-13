@@ -7,9 +7,10 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///     <para>
 ///         Only the classic (Microsoft, version 0) <c>kern</c> table is read, and in it only the first subtable that
 ///         is format 0, horizontal, not cross-stream, and not minimum values: the subtable every kerned TrueType font
-///         that has a <c>kern</c> table carries. Apple's version 1 table, the other subtable formats, and the
-///         <c>GPOS</c> table are not read, because applying them needs a shaping engine, which is outside PdfKit's
-///         scope; such fonts are simply not kerned.
+///         that has a <c>kern</c> table carries. Apple's version 1 table and the other subtable formats are not read,
+///         because applying them needs a shaping engine, which is outside PdfKit's scope; such fonts are simply not
+///         kerned by this table. The <c>GPOS</c> table is read by <see cref="SfntGposKerning"/>, which takes
+///         precedence over this table (see <see cref="SfntFace.GetKerning"/>).
 ///     </para>
 ///     <para>
 ///         Kerning only changes spacing, so the table is read leniently: a damaged header yields no kerning instead
