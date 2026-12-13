@@ -1437,6 +1437,19 @@ letter hidden (only text with nothing inside is `ClippedOut` or `OutsideCropBox`
 so it is the most of the glyph that can be seen. `pdfkit text --hidden mark` names the new reasons in its warning, for
 example `page 2: 31 hidden glyphs (same color as the background: 28, below the minimum size: 3)`.
 
+`PdfPageImage.VisibleFraction` is the same number for an image: the area of the image's axis-aligned page-space bounds
+inside the crop box and the clip bounds divided by the area of the bounds, 1 for an image the content does not draw. A
+rotated or skewed image is judged by its bounding box and a non-rectangular clip by its bounds, so it is the most of the
+image that can be seen; transparency, layers, occlusion, and soft masks are not part of it (they are the hidden
+reasons). Images are hidden as `ClippedOut` or `OutsideCropBox` only when the fraction is 0.
+
+```csharp
+foreach (var image in images.Where(image => image.IsDrawn && image.VisibleFraction < 0.5))
+{
+    Console.WriteLine($"Image {image.ResourceName} is only {image.VisibleFraction:P0} visible");
+}
+```
+
 ```csharp
 foreach (var letter in text.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReason.SameColorAsBackground) != 0))
 {
@@ -5652,7 +5665,7 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
 `PdfHiddenReason HiddenReasons`, `bool IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsInHiddenOptionalContent`;
-`PdfLetter` also has `double VisibleFraction`.
+`PdfLetter` and `PdfPageImage` also have `double VisibleFraction`.
 `PdfExtractionIssueKind` has the added members `HiddenText`, `OptionalContent`, `FormDefect`, and
 `AnnotationAppearance`.
 

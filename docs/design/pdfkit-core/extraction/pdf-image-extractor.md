@@ -149,6 +149,12 @@ identifier), and repeats.
 dictionary and data, with the document as resolver: general-purpose filters are applied and decoding stops before
 `DCTDecode`, `JPXDecode`, `CCITTFaxDecode`, or `JBIG2Decode`, which remain in the result.
 
+`PdfImageExtractor` also stores `PdfPageImage.VisibleFraction`, computed by `ExtractionVisibility.ComputeVisibleFraction(state,
+bounds of the quad, page crop box)` (the function the text extractor uses for letters, so the approximation is the same:
+the area of the image's axis-aligned bounds inside the crop box and the clip bounds over the area of the bounds, 1 for
+zero-area bounds inside both regions); an undrawn image has no geometry and a fraction of 1. The fraction never sets a
+hidden reason by itself; a fraction of 0 coincides with `ClippedOut` or `OutsideCropBox` (or an empty clip).
+
 **Hidden images.** `CreateImage` classifies a drawn image with `ExtractionVisibility.Classify(state, bounds of the
 quad, the event's IsOptionalContentHidden, page crop box, no rendering mode, degenerate quad)` and stores the reasons in
 `PdfPageImage.HiddenReasons`; undrawn images have none. The listing is not filtered: images are always listed with their

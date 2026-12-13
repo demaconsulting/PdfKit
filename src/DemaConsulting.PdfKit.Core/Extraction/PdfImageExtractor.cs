@@ -417,7 +417,8 @@ public sealed class PdfImageExtractor : PdfContentDevice
                 quad.GetBounds(),
                 displayBounds,
                 ExtractionVisibility.Classify(
-                    paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(quad)));
+                    paint.State, paint.Bounds, paint.IsOptionalContentHidden, _page.CropBox, null, ExtractionVisibility.IsDegenerate(quad)),
+                ExtractionVisibility.ComputeVisibleFraction(paint.State, paint.Bounds, _page.CropBox));
         }
 
         return CreatePageImage(origin, description, part);
@@ -466,6 +467,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             Location = part?.Event.Location,
             MarkedContent = part?.Event.MarkedContent,
             HiddenReasons = part?.Hidden ?? PdfHiddenReason.None,
+            VisibleFraction = part?.VisibleFraction ?? 1.0,
         };
 
     /// <summary>
@@ -850,11 +852,13 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="Bounds">The axis-aligned bounds of the image in page space.</param>
     /// <param name="DisplayBounds">The bounds in display space, or null when out of range.</param>
     /// <param name="Hidden">The reasons a reader does not see the image.</param>
+    /// <param name="VisibleFraction">The fraction of the image bounds inside the clip and the crop box.</param>
     private readonly record struct DrawnPart(
         PdfImageEvent Event,
         PdfRectangle Bounds,
         PdfDisplayRectangle? DisplayBounds,
-        PdfHiddenReason Hidden);
+        PdfHiddenReason Hidden,
+        double VisibleFraction);
 
     /// <summary>
     ///     The key of an image description: an image dictionary and, for an inline image, the resources of the content

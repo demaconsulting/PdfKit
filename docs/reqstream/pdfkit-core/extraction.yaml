@@ -320,12 +320,14 @@ sections:
             title: >-
               The Extraction subsystem shall give each listed image the reasons a reader does not see it — fully
               transparent, entirely clipped out, entirely outside the crop box, in optional content that is off in the
-              context of the options, or placed with no area — and none for an image the content does not draw.
+              context of the options, or placed with no area — and none for an image the content does not draw, and the
+              fraction of its bounds inside the clip and the crop box.
             justification: |
               A picture that is never visible (an image under hidden layers, or one placed off the page) is not part of
               what a reader sees; callers that list images need to tell.
             children:
               - PdfKitCore-PdfImageExtractor-HiddenReasons
+              - PdfKitCore-PdfImageExtractor-VisibleFraction
             tests:
               - ExtractionSubsystem_HiddenImages_FlaggedByReason
 

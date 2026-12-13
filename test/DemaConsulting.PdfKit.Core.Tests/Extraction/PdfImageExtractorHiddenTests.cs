@@ -123,6 +123,53 @@ public class PdfImageExtractorHiddenTests
     }
 
     /// <summary>
+    ///     Proves that <see cref="PdfPageImage.VisibleFraction"/> is the share of the image bounds inside the clip and
+    ///     the crop box: 1 inside, a fraction when partly clipped or off the page, 0 when entirely outside.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction()
+    {
+        // Arrange: a crop box of [0 0 200 200]; an image fully inside, one with a quarter inside (the corner at
+        // (150, 150) of a 100 x 100 image reaches past the crop box on two sides), one half clipped by a clip to
+        // [0 0 50 200], and one entirely outside
+        using var document = Open(
+            "q 50 0 0 50 10 10 cm /Im0 Do Q " +
+            "q 100 0 0 100 150 150 cm /Im0 Do Q " +
+            "q 0 0 50 200 re W n 100 0 0 100 0 0 cm /Im0 Do Q " +
+            "q 50 0 0 50 300 300 cm /Im0 Do Q",
+            pageEntries: "/CropBox [0 0 200 200]");
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the fractions, and that only the image with nothing inside is hidden
+        Assert.Equal(4, images.Count);
+        Assert.Equal(1.0, images[0].VisibleFraction, 6);
+        Assert.Equal(0.25, images[1].VisibleFraction, 6);
+        Assert.Equal(0.5, images[2].VisibleFraction, 6);
+        Assert.Equal(0.0, images[3].VisibleFraction, 6);
+        Assert.Equal([false, false, false, true], images.Select(image => image.IsHidden).ToArray());
+    }
+
+    /// <summary>
+    ///     Proves that an image the content does not draw has no geometry and a visible fraction of 1.
+    /// </summary>
+    [Fact]
+    public void PdfImageExtractor_Extract_UndrawnImage_VisibleFractionIsOne()
+    {
+        // Arrange: a page that draws nothing, and the images it defines
+        using var document = Open(string.Empty);
+
+        // Act: list the undrawn images
+        var images = PdfImageExtractor.Extract(document.Pages[0], new PdfImageExtractionOptions { IncludeUndrawnImages = true }, TestContext.Current.CancellationToken);
+
+        // Assert: they are not drawn and count as fully visible
+        Assert.NotEmpty(images);
+        Assert.All(images, image => Assert.False(image.IsDrawn));
+        Assert.All(images, image => Assert.Equal(1.0, image.VisibleFraction));
+    }
+
+    /// <summary>
     ///     Proves that an image painted with fill alpha zero is transparent, and one placed with no area is flagged
     ///     as zero size.
     /// </summary>

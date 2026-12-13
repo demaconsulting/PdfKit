@@ -188,6 +188,19 @@ sections:
                   - PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly
                   - PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged
 
+              - id: PdfKitCore-PdfImageExtractor-VisibleFraction
+                title: >-
+                  The PdfImageExtractor unit shall give each image the fraction of its axis-aligned page-space bounds,
+                  from 0 to 1, that lies inside the crop box and the bounds of the clip, 1 for an image fully inside
+                  and for an image the content does not draw, and 0 for an image with nothing inside, without hiding
+                  the images that are partly visible.
+                justification: |
+                  A figure that is mostly clipped or off the page cannot be told from a fully visible one by the hidden
+                  reasons alone; a fraction lets a consumer apply its own threshold, with the same approximation as the
+                  letters of the text extractor.
+                tests:
+                  - PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction
+                  - PdfImageExtractor_Extract_UndrawnImage_VisibleFractionIsOne
               - id: PdfKitCore-PdfImageExtractor-HiddenOccluded
                 title: >-
                   The PdfImageExtractor unit shall give a drawn image the reason Occluded, when its result is read, if

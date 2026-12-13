@@ -148,6 +148,14 @@ straddling the edge are not outside and one beyond is. This scenario is tested b
 one flattened to a line is zero-sized, and an opaque one is visible. This scenario is tested by
 `PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged`.
 
+**PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction**: with a crop box of [0 0 200 200], an image fully
+inside has a visible fraction of 1, one reaching past two edges 0.25, one half inside a clip 0.5, and one beyond the crop
+box 0 (and only that one is hidden). This scenario is tested by
+`PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction`.
+
+**PdfImageExtractor_Extract_UndrawnImage_VisibleFractionIsOne**: an image the content does not draw has no geometry and
+a visible fraction of 1. This scenario is tested by `PdfImageExtractor_Extract_UndrawnImage_VisibleFractionIsOne`.
+
 **PdfImageExtractor_Extract_LaterOpaquePaint_OccludesImage**: of eight images, the one under a later opaque rectangle
 and the one under a later opaque image are occluded; those under half a rectangle, under an image with a soft mask,
 under a half transparent rectangle, drawn over a rectangle, and the covering images themselves are not; reading the
