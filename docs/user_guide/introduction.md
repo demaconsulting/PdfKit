@@ -2687,6 +2687,75 @@ an attachment (`Contains(fileName)` asks), a media type that is not `type/subtyp
 a page association without a relationship, and a page of another document, with `ArgumentException`; and more than
 10,000 files or 1,000 associated files in one array (the limits of the reader) with `InvalidOperationException`.
 
+## Writing PDF/A-3
+
+`PdfDocument.EnablePdfA(PdfAConformance)` marks a document as PDF/A-3 (ISO 19005-3), level `A3a`, `A3b`, or `A3u`, and
+writes the document-level entries that PDF/A needs, at once and again whenever the document is saved. It can be combined
+with PDF/UA-1 (call `structure.EnablePdfUa` before or after). This example writes a tagged report as PDF/A-3a and
+PDF/UA-1 with its Markdown source embedded, and checks the saved file:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var font = PdfEmbeddedFont.Load(File.ReadAllBytes("OpenSans-Regular.ttf"));
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.A4);
+
+var content = page.BeginContent();
+var paragraph = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+using (content.Tag(paragraph))
+{
+    content.BeginText().SetFont(font, 12).MoveText(72, 700).ShowText("Archived report").EndText();
+}
+
+content.Finish();
+paragraph.End();
+
+document.StructureBuilder.Language = "en-US";            // level A needs a language and tags
+document.Info.Author = "Jane Doe";
+document.StructureBuilder.EnablePdfUa("Archived report"); // PDF/UA-1 identification and title
+document.EnablePdfA(PdfAConformance.A3a);                 // PDF/A-3a identification and entries
+document.EmbeddedFileBuilder.Add("report.md", "# Archived report\n"u8.ToArray(), new PdfEmbeddedFileOptions
+{
+    MediaType = "text/markdown",
+    Relationship = PdfAssociatedFileRelationship.Source,
+});
+document.Save("report.pdf");
+
+using var reopened = PdfDocument.Open("report.pdf");
+foreach (var issue in PdfAChecker.Check(reopened))
+{
+    Console.WriteLine($"{issue.Kind}: {issue.Message}");
+}
+```
+
+**What is written.** The XMP metadata gets `pdfaid:part` 3 and `pdfaid:conformance` (`A`, `B`, or `U`), and, when the
+metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires. The XMP
+properties are kept equal to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`,
+`Producer`, and both dates) at every save, also for values you set after calling `EnablePdfA`; a producer
+(`DemaConsulting.PdfKit`) and the two dates are set when they are missing. The catalog gets a `GTS_PDFA1` output intent
+with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
+parameters (no profile file is shipped, so there is no license to carry); `PdfIccProfiles.SRgb` gives its bytes. Files
+embedded without a relationship become associated files with the relationship `Unspecified`, a media type
+(`application/octet-stream` when you gave none), and a modification date. Every full save writes the file identifier
+(`/ID`) and the binary comment after the header, and a created document has PDF version 1.7.
+
+**What you must take care of.** `EnablePdfA` writes the entries; it does not make a document conform. Embed every font
+(`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
+what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
+PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
+(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy).
+
+`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind` and `Message`). It reports a missing or wrong
+identification, a missing or invalid output intent and profile, schemas without an extension schema description,
+information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no Unicode mapping,
+level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
+identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
+and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
+the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
+so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
+identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
+
 ## Reading Tagged Structure
 
 A tagged PDF describes its logical content (headings, paragraphs, lists, tables, figures, links) as a structure tree
@@ -6282,6 +6351,26 @@ structural problems; a checker, not a validator.
 `MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`,
 `UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, or
 `MissingAnnotationDescription`.
+
+### PdfAConformance, PdfDocument.EnablePdfA, PdfIccProfiles, PdfAChecker, and PdfAIssue
+
+`public enum PdfAConformance`: `A3a`, `A3b`, `A3u`.
+
+`PdfDocument.EnablePdfA(PdfAConformance conformance)` writes the PDF/A-3 identification and document-level entries now
+and at every save (throws `ArgumentOutOfRangeException` for an undefined level); `PdfDocument.PdfA` is the chosen level
+or null.
+
+`public static class PdfIccProfiles`: `const string SRgbName` (`sRGB IEC61966-2.1`) and
+`static ReadOnlyMemory<byte> SRgb`, the generated sRGB ICC version 2.1 profile.
+
+`public static class PdfAChecker`: `static IReadOnlyList<PdfAIssue> Check(PdfDocument document)`; a checker, not a
+validator.
+
+`public sealed record PdfAIssue(PdfAIssueKind Kind, string Message)`. `PdfAIssueKind` is `MissingIdentification`,
+`IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
+`MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
+`FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
+or `EmbeddedFileNotAssociated`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 

@@ -83,6 +83,9 @@ here.
       actions, read within bounds, and the builder that writes it
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
+    - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
+      generated in code, and associated files
+    - **PdfAChecker (Unit)** — checker of common PDF/A-3 problems
     - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
       write
     - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
@@ -373,6 +376,9 @@ src/
 │   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfOutlineBuilder.cs,
 │   │                               PdfOutlineItemBuilder.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
+│   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
+│   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,
+│   │                               PdfAIssueKind.cs,
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
 │   │                               TreeWriter.cs, TreeNodePool.cs, NameTreeEditor.cs)

@@ -21,6 +21,8 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-optional-content.md
   - docs/verification/pdfkit-core/document/pdf-form.md
   - docs/verification/pdfkit-core/document/pdf-embedded-files.md
+  - docs/verification/pdfkit-core/document/pdf-a-output.md
+  - docs/verification/pdfkit-core/document/pdf-a-checker.md
   - docs/verification/pdfkit-core/document/pdf-page-labels.md
   - docs/verification/pdfkit-core/document/pdf-outline.md
   - docs/verification/pdfkit-core/document/pdf-xmp-info.md

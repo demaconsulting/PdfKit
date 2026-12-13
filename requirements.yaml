@@ -56,6 +56,8 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-optional-content.yaml
   - docs/reqstream/pdfkit-core/document/pdf-form.yaml
   - docs/reqstream/pdfkit-core/document/pdf-embedded-files.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-a-output.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-a-checker.yaml
   - docs/reqstream/pdfkit-core/document/pdf-page-labels.yaml
   - docs/reqstream/pdfkit-core/document/pdf-outline.yaml
   - docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml

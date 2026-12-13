@@ -395,6 +395,12 @@ full save and after an incremental update, with the relationships `Source` and n
 the data, verified checksums, and no issues, and the update starts with the original bytes. This scenario is tested by
 `DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged`.
 
+**DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked**: a tagged document with a title, a language,
+and an author, enabled for PDF/UA-1 and PDF/A-3a with an embedded Markdown source as a `Source` associated file, is
+saved and reopened: the identification reads part 3, conformance `A`, and the PDF/UA part 1, the single associated file
+has the relationship `Source`, the catalog has one output intent, and the PDF/A and PDF/UA checkers report nothing. This
+scenario is tested by `DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

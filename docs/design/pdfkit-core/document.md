@@ -20,7 +20,7 @@ decodes and encodes streams, the `Security` subsystem decrypts encrypted documen
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains twenty-one units:
+consumer needs a single `using` directive for the common types. It contains twenty-three units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -81,6 +81,13 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
+- **PdfAOutput** — PDF/A-3 output (`PdfAConformance`, `PdfIccProfiles`, and `PdfDocument.EnablePdfA`,
+  `PdfDocument.PdfA`): the identification, the extension schema description of the PDF/UA identification, the XMP
+  properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
+  code, and the associated files, written at once and before every save.
+- **PdfAChecker** — the checker of common PDF/A-3 problems (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`):
+  identification, output intent, metadata, fonts, forbidden content, encryption, and embedded files that are not
+  associated files.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
   `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`), and the description of
   a destination to write (`PdfDestinationTarget`).
@@ -322,6 +329,21 @@ the document reports.
   and carries the reason in `Issues`); document type definitions are refused and no resolver is used; at most 1,000
   descriptions, 1,000 items per property, and 65,536 characters per value are read; defects are `MetadataDefect` issues
   and the description limit a `LimitReached` issue; additive to `0.1.0-beta.1`.
+
+**PdfAOutput and PdfAChecker**: PDF/A-3 output and its checker.
+
+- *Type*: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance` (`A3a`,
+  `A3b`, `A3u`), the static class `PdfIccProfiles` (`SRgb`, `SRgbName`), the static class `PdfAChecker` with
+  `Check(PdfDocument)`, the record `PdfAIssue`, and the enumeration `PdfAIssueKind`.
+- *Role*: Provider, consumed by applications that produce archival documents.
+- *Contract*: `EnablePdfA` writes the identification (`pdfaid:part` 3 and `pdfaid:conformance`), the extension schema
+  description of the PDF/UA identification when used, the XMP properties of the information dictionary, a `GTS_PDFA1`
+  output intent with the generated sRGB profile, and the associated file entries of the embedded files, at once and
+  before every save; `PdfAChecker.Check` returns the common PDF/A-3 problems found (empty when none, which does not mean
+  conformance).
+- *Constraints*: A conformance level that is not defined is refused; an encrypted document cannot be saved without
+  removing the encryption; the checker never throws for damaged metadata or objects; additive to `0.1.0-beta.3`.
+
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
 
@@ -506,7 +528,10 @@ Metadata and annotations work as follows:
    built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call.
    `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
    document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
-   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`.
+   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output (`PdfDocument.EnablePdfA`) is written
+   by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters` completes it (the information defaults,
+   the synchronized XMP metadata, the output intent, and the associated files) before every save, so that information
+   set after enabling is synchronized; `PdfAChecker` reads the saved document back and reports common problems.
 9. **Outline.** `PdfDocument.Outline` reads the catalog's `/Outlines` tree once, on first access and under a lock, into
    a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
    identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items

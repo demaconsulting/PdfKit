@@ -69,6 +69,9 @@ not software items, and have no verification design here.
       actions, read within bounds
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
+    - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
+      generated in code, and associated files
+    - **PdfAChecker (Unit)** — checker of common PDF/A-3 problems
     - **PdfAction (Unit)** — link actions and destinations resolved to pages
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs

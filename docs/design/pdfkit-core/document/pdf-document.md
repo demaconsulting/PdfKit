@@ -229,7 +229,9 @@ objects of an incremental update stay consistent.
 and forms reach it to tag content; the same instance is returned afterwards. Nothing is added to the document until an
 element is begun.
 
-**CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): calls `Complete` of each catalog builder that exists
+**CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): first completes the PDF/A entries when
+`EnablePdfA` was called (the `PdfAOutput` unit: information defaults, synchronized XMP metadata, output intent, and
+`PdfEmbeddedFileBuilder.EnsureAssociated`), then calls `Complete` of each catalog builder that exists
 (the outline builder, the named destination builder, and the embedded file builder) and does nothing for builders
 the document never asked for, so a document that never used them saves exactly as before. It runs after
 `CompleteEmbeddedFonts` and before `CompleteStructure` in every full save and in every incremental save that passes its

@@ -1060,6 +1060,16 @@ type, relationship, description, modification date, size, data, and verified che
 the catalog's associated files before the update and two after it, both files with verified checksums after the update,
 that the original bytes are unchanged at the start of the update, and no issues.
 
+### PDF/A-3 Output: Tagged Report with Its Source, Identified and Checked
+
+**Test**: `PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked`
+
+Creates a tagged one-page report (an embedded font, a paragraph, a language, an author, the PDF/UA-1 title), enables
+PDF/A-3a, embeds `report.md` as a `Source` associated file, saves, and reopens. Asserts conformance `A` with part 3 and
+PDF/UA part 1, one `GTS_PDFA1` output intent, the associated file with the relationship `Source`, and no issue from
+`PdfAChecker` or `PdfUaChecker`. The output was also validated manually with veraPDF 1.30.4 for the flavors 3a, 3b, 3u,
+and ua1.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`

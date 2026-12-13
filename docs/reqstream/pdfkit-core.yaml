@@ -1977,3 +1977,19 @@ sections:
           - PdfKitCore-Document-XmpInfo
         tests:
           - PdfKitCore_XmpInfo_PdfAFile_TypedAccessors
+
+      - id: PdfKitCore-PdfAOutput
+        title: >-
+          The library shall write a document as PDF/A-3 (level A, B, or U, combinable with PDF/UA-1) on request — the
+          identification, the synchronized metadata with the extension schema of the PDF/UA identification, an sRGB
+          output intent with a profile generated in code, and associated files — and shall report the common PDF/A-3
+          problems of a document, so that a tagged report with its source embedded is written, saved, reopened, and
+          checked without a further tool.
+        tags: [system]
+        justification: |
+          Regulated documentation workflows archive their documents as PDF/A-3 with the sources attached, and need the
+          archival entries written and checked by the library that writes the document.
+        children:
+          - PdfKitCore-Document-PdfAOutput
+        tests:
+          - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked

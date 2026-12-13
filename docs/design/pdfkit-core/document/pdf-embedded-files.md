@@ -100,6 +100,11 @@ as a text string (`PdfString.FromText`, the encoding the reader decodes with `To
 tree, which writes a single node for up to 32 files and a balanced tree beyond that, reusing the objects of earlier
 writes and keeping the attachments the document has; then discards the snapshot.
 
+**EnsureAssociated(modified)** (builder, internal; called by `PdfDocument` when PDF/A output is enabled, see the
+`PdfAOutput` unit): for each file added through the builder, a file specification without `/AFRelationship` gets
+`Unspecified` and is added to the catalog's `/AF` array, and its embedded file stream gets `/Subtype
+application/octet-stream` when it has none and a `/Params /ModDate` when it has none. Repeated calls change nothing.
+
 **Contains(fileName)**: true when the builder holds the name or the document's name tree has it.
 **Read(catalog, document)** (internal): constructs the snapshot. In order: the portfolio from `/Collection`
 (`PdfPortfolio.Read`); `ReadNameTree`; `ReadPages`, which also yields the pages' `/AF` arrays; the catalog's `/AF`; then

@@ -222,13 +222,14 @@ types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFor
 embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
 `PdfPortfolioField`, `PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`, the metadata
 types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`,
-`PdfXmpInfo`, and `PdfAIdentification`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
-`PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`,
-`PdfOutlineBuilder`, `PdfOutlineItemBuilder`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the
-object model is in `DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content,
-Interpretation, Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
-`.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so
-they can change without breaking consumers.
+`PdfXmpInfo`, and `PdfAIdentification`, the PDF/A types `PdfAConformance`, `PdfIccProfiles`, `PdfAChecker`, `PdfAIssue`,
+and `PdfAIssueKind`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`,
+`PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`,
+`PdfOutlineItemBuilder`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the object model is in
+`DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content, Interpretation,
+Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`,
+`.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
+breaking consumers.
 
 ## External Interfaces
 
@@ -376,6 +377,9 @@ The system exposes the following public API to external consumers:
   `Names`, `Contains`, and `Add(fileName, data, options)`), `PdfEmbeddedFileOptions` (`MediaType`, `Description`,
   `Created`, `Modified`, `Relationship`, and `AssociatedPage`), and the enumeration `PdfAssociatedFileRelationship`; the
   issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of extraction
+- **PDF/A output**: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance`
+  (`A3a`, `A3b`, `A3u`), `PdfIccProfiles` (`SRgb`, the generated sRGB ICC profile, and `SRgbName`), and
+  `PdfAChecker.Check` with the record `PdfAIssue` and the enumeration `PdfAIssueKind`
 - **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`, `TryGetPageIndex`, and
   `PdfPage.Label`; `PdfDocument.SetPageLabels(IEnumerable<PdfPageLabelRange>)` and `RemovePageLabels()`; `PdfPageLabels`
   (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and
