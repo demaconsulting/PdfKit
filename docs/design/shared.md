@@ -11,7 +11,7 @@ directly between repositories. A Shared Package is part of the system that uses 
 (`docs/sysml2/model/shared.sysml`), and each unit that uses it declares a dependency on it.
 
 PdfKit has one Shared Package, used by PdfKitTool only. PdfKitCore, PdfKitLayout, and PdfKitSigning use none: they ship
-as libraries for .NET 8 and later, while the Shared Package targets only .NET 10 and later, so the libraries stay free
+as libraries for .NET 10 and later, while the Shared Package targets only .NET 10 and later, so the libraries stay free
 of it.
 
 | Shared Package | Used By | Purpose |

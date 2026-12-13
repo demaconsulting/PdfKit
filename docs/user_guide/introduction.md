@@ -111,7 +111,7 @@ Install the library using the .NET CLI:
 dotnet add package DemaConsulting.PdfKit.Core
 ```
 
-The package targets .NET 8, 9, 10, and 11, so it runs on .NET 8 or later. It is tested on .NET 8 to 11 on Windows,
+The package targets .NET 10 and 11, so it runs on .NET 10 or later. It is tested on .NET 10 and 11 on Windows,
 Linux, and macOS.
 
 For layout analysis (see *Layout Analysis*), also install the layout library. It has the same targets and depends on

@@ -52,7 +52,7 @@ bytes), `PdfIccBasedColorSpace` (`N`, `Profile`, `Alternate`, `Range`, and `GetP
 profile stream on each call with a limit of 64 MiB), `PdfSeparationColorSpace` for both separation and DeviceN
 (`Colorants`, `Alternate`, `TintTransform`, the function object as stored, and `TintTransformFunction`, the same
 function as a typed `PdfFunction` of the *Functions* subsystem, loaded on first use under a lock
-(`System.Threading.Lock` on .NET 9 and later) from the document the color space was read with, kept, and null when it
+(`System.Threading.Lock`) from the document the color space was read with, kept, and null when it
 cannot be loaded), and `PdfCalibratedColorSpace` for CalGray, CalRGB, and Lab (`WhitePoint`, `BlackPoint`, `Gamma`,
 `Matrix`, `Range`, with the defaults of ISO 32000-2 applied and members that the family lacks null). `ColorSpaceReader`
 (internal) builds them.

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -79,7 +79,7 @@
 
   <!-- Runtime OTS: System.Security.Cryptography.Pkcs (CMS decoding and checking, RFC 3161 timestamp requests and
        tokens) is a package on every target framework. The 11.0 packages build only for net10.0 and net11.0, so
-       net8.0 to net10.0 use the 10.0 servicing line and net11.0 the 11.0 line. Keep test/OtsSoftwareTests in step. -->
+       net10.0 uses the 10.0 servicing line and net11.0 the 11.0 line. Keep test/OtsSoftwareTests in step. -->
   <ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>

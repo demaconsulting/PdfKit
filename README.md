@@ -60,12 +60,12 @@ The diagram below shows how an application calls the libraries and how a user or
 - 🧰 **Command-Line Tool**: `pdfkit` inspects (including language, page labels, attachments, and PDF/A and PDF/UA
   identification), merges, edits, decrypts, and verifies PDFs
 - 📖 **API Reference Included**: Each library package ships a Markdown reference in `api/`
-- 🖥️ **Cross-Platform**: Libraries target .NET 8 to 11 on Windows, Linux, and macOS
+- 🖥️ **Cross-Platform**: Libraries target .NET 10 and 11 on Windows, Linux, and macOS
 - 🛡️ **Continuous Compliance**: CI generates evidence using [Continuous Compliance][link-continuous-compliance]
 
 ## Installation
 
-The libraries need .NET 8 or later; the tool needs .NET 10 or later. The Layout, Signing, and CJK libraries depend on
+The libraries and the tool need .NET 10 or later. The Layout, Signing, and CJK libraries depend on
 the Core library of the same version.
 
 ```bash
