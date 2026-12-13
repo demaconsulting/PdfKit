@@ -8,6 +8,7 @@ package PdfKitLayout_PdfLayoutAnalyzer {
     private import PdfKitLayout_ReadingOrderDetector::*;
     private import PdfKitLayout_HeaderFooterDetector::*;
     private import PdfKitLayout_StructureLayout::*;
+    private import PdfKitLayout_GeometricRegions::*;
     private import PdfKitCore_PdfDocument::*;
     private import PdfKitCore_PdfPage::*;
     private import PdfKitCore_PdfTextExtractor::*;
@@ -74,6 +75,9 @@ package PdfKitLayout_PdfLayoutAnalyzer {
 
     // Lays out the pages whose structure is usable
     dependency PdfLayoutAnalyzer to StructureLayout;
+
+    // Detects the tables and lists of geometry pages when asked, and applies and joins them
+    dependency PdfLayoutAnalyzer to GeometricRegions;
 
     // Analyzes the pages of an open document
     dependency PdfLayoutAnalyzer to PdfDocument;

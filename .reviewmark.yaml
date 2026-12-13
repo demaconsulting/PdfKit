@@ -2092,6 +2092,31 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/LayoutSettings.cs"                # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/StructureLayoutTests.cs"   # unit tests
 
+  # PdfKitLayout-GeometricRegions Review (one per unit)
+  - id: PdfKitLayout-GeometricRegions
+    title: Review that PdfKitLayout GeometricRegions Implementation is Correct
+    context:
+      - "docs/design/pdfkit-layout.md"
+      - "docs/reqstream/pdfkit-layout.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-layout/geometric-regions.yaml"               # unit requirements
+      - "docs/design/pdfkit-layout/geometric-regions.md"                    # unit design
+      - "docs/verification/pdfkit-layout/geometric-regions.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Layout/GeometricRegions.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Layout/RulingCollector.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Layout/RuledTableDetector.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Layout/WhitespaceTableDetector.cs"       # unit source
+      - "src/DemaConsulting.PdfKit.Layout/ListDetector.cs"                  # unit source
+      - "src/DemaConsulting.PdfKit.Layout/RegionAssembly.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Layout/RegionPlans.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfGeometricRegionOptions.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionDetection.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionSource.cs"         # unit source
+      - "test/DemaConsulting.PdfKit.Layout.Tests/RuledTableDetectorTests.cs"  # unit tests (rulings, ruled tables)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/WhitespaceTableDetectorTests.cs"  # unit tests (whitespace tables)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/ListDetectorTests.cs"      # unit tests (lists)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/RegionAssemblyTests.cs"    # unit tests (items, join, captions)
+
   # PdfKitLayout-PdfLayoutAnalyzer Review (one per unit)
   - id: PdfKitLayout-PdfLayoutAnalyzer
     title: Review that PdfKitLayout PdfLayoutAnalyzer Implementation is Correct

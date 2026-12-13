@@ -32,6 +32,8 @@ and `PdfLayoutPage.cs`.
 | `OptionalContent` | null | `PdfOptionalContentContext` forwarded to the text and image extraction |
 | `AnnotationAppearances` | `None` | `PdfAnnotationAppearanceKinds` whose text is reported apart |
 | `StructuredRegions` | true | Tables and lists of tagged pages are reported in `PdfLayoutPage.Regions` (see below) |
+| `RegionDetection` | `Tagged` | Also report the tables and lists detected by geometry |
+| `GeometricRegions` | `Default` | Thresholds of that detection (`PdfGeometricRegionOptions`) |
 | `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters` | each `Default` | Step options |
 
 `Validate()` checks every step record (not null, valid), `Mode`, `HiddenText`, and the flags of `AnnotationAppearances`
@@ -68,11 +70,19 @@ structure path the structure tree's issues attributed to the page, the issues of
 layout's own limits on the structure path (on the geometry path the annotation issues come after the letter limit
 issue and before the graph limit issue; see *Issues*).
 
-*Regions.* `PdfLayoutPage.Regions` (`IReadOnlyList<PdfLayoutRegion>`, empty by default and on geometry pages) holds the
-outermost tables and lists that `StructureLayout` built (see that unit for the types and the algorithm), copied from
-`StructurePage.Regions` by `StructuredPage`. They are a collection next to the items, not item kinds: `Items`,
-`Blocks`, `Figures`, and `GetText` do not change, so a consumer that only reads blocks is not affected, and a consumer
-that wants tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
+*Regions.* `PdfLayoutPage.Regions` (`IReadOnlyList<PdfLayoutRegion>`, empty by default and on geometry pages unless
+`RegionDetection` asks for geometric regions) holds the outermost tables and lists that `StructureLayout` built (see
+that unit for the types and the algorithm), copied from `StructurePage.Regions` by `StructuredPage`, and, on a geometry
+page with `RegionDetection` other than `Tagged`, the regions of the GeometricRegions unit: `PrepareGeometry` reads the
+rulings of the page (`RulingCollector`, a second pass over the page's content, only when ruled tables are on;
+`AnalyzeLetters` reads the page given), calls `GeometricRegions.Detect` in place of the plain line and block grouping,
+adds a `LimitReached` issue for the limit it reports, and `FinishGeometry` applies the regions after the reading order
+(`RegionAssembly.Apply`) before the figure captions are assigned; `Analyze` joins the tables of the analyzed pages
+(`RegionAssembly.JoinTables`) before the paragraph continuation is linked. `Validate` resolves
+`StructuredRegions && RegionDetection != Geometric` into the settings and rejects an undefined `RegionDetection` and a
+null or invalid `GeometricRegions`. They are a collection next to the items, not item kinds: `Items`, `Blocks`,
+`Figures`, and `GetText` do not change, so a consumer that only reads blocks is not affected, and a consumer that wants
+tables and lists emits each region where `FirstItemIndex` equals an item's reading index and skips the items
 `GetRegionOf(item)` reports as belonging to a region (a lazily built dictionary of the regions' content items, by
 reference). `StructuredRegions` only saves the work. The page also keeps the page's display transformation
 (`DisplayTransform`, internal, set from `PdfPage.DisplayTransform` by both paths) for the text helpers.
@@ -307,7 +317,8 @@ reports them as issues and the extraction limits as truncation, which the page r
 
 - **StructureLayout** — the structure path and `LayoutSettings`, `HasArea`.
 - **LayoutGeometry**, **WordGrouper**, **LineGrouper**, **BlockSegmenter**, **FigureDetector**,
-  **ReadingOrderDetector**, **HeaderFooterDetector** — the geometry path.
+  **ReadingOrderDetector**, **HeaderFooterDetector** — the geometry path; **GeometricRegions** — the opt-in tables and
+  lists of geometry pages.
 - **PdfKitCore** — `PdfDocument` (pages), `PdfPage` (index, display size), `PdfTextExtractor` (including
   `ExtractAnnotationAppearances`), `PdfAnnotation` and `PdfAnnotationText` (annotation, source, and field name of an
   item), `PdfAnnotationAppearanceKinds`, `PdfImageExtractor`

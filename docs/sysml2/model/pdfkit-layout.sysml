@@ -7,6 +7,7 @@ package PdfKitLayout {
     public import PdfKitLayout_ReadingOrderDetector::*;
     public import PdfKitLayout_HeaderFooterDetector::*;
     public import PdfKitLayout_StructureLayout::*;
+    public import PdfKitLayout_GeometricRegions::*;
     public import PdfKitLayout_PdfLayoutAnalyzer::*;
     private import SoftwareItemMetadata::*;
 
@@ -19,7 +20,8 @@ package PdfKitLayout {
      * PdfKitCore reports it usable for a page and the page geometry elsewhere. The analysis is bounded and
      * deterministic, reports the issues it found and the glyphs without Unicode text, can keep, mark, or leave out the text
      * a reader cannot see and reports the hidden glyphs, can report the text of annotations such as form field values
-     * apart from the reading order, reports the tables and lists of tagged pages as structured regions next to the items,
+     * apart from the reading order, reports the tables and lists of tagged pages as structured regions next to the items, and
+     * on request finds the tables and lists of untagged pages by geometry with a source and a confidence,
      * gives the words and text under a region or a highlight or link, and can be cancelled.
      */
 
@@ -35,7 +37,8 @@ package PdfKitLayout {
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.HiddenText.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.AnnotationText.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.Regions.cs",
-                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.RegionText.cs"
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.RegionText.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests.GeometricRegions.cs"
             );
             designFiles = ("docs/design/pdfkit-layout.md");
             verificationFiles = ("docs/verification/pdfkit-layout.md");
@@ -50,6 +53,7 @@ package PdfKitLayout {
         part readingOrderDetector : ReadingOrderDetector;
         part headerFooterDetector : HeaderFooterDetector;
         part structureLayout : StructureLayout;
+        part geometricRegions : GeometricRegions;
         part analyzer : PdfLayoutAnalyzer;
     }
 }

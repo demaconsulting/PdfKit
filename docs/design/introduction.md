@@ -198,6 +198,8 @@ here.
   - **ReadingOrderDetector (Unit)** — the reading order of blocks and figures, with its options
   - **HeaderFooterDetector (Unit)** — repeating headers, footers, page numbers, and artifacts as decorations
   - **StructureLayout (Unit)** — the layout of a page from the tagged structure, with the table and list regions
+  - **GeometricRegions (Unit)** — the opt-in detection of ruled and whitespace-aligned tables and of bullet and numbered
+    lists on pages laid out by geometry, with a source and a confidence
   - **PdfLayoutAnalyzer (Unit)** — public facade: path selection, extraction, options, the result model, the opt-in
     annotation text items, and the text under regions and annotations
 - **PdfKitSigning (System)** — the `DemaConsulting.PdfKit.Signing` library package
@@ -292,8 +294,9 @@ Document subsystem, the object model, the fonts, the images, the content builder
 with their own devices, the text and image extractors, and the structure reader and writer; the Parsing, Filters, and
 Security subsystems are internal, and so is the Writing subsystem apart from its save options and result types; they are
 reached through the Document subsystem (see *System Design*). The planned capabilities will add further subsystems.
-PdfKitLayout is structured as nine units directly under the system: the public `PdfLayoutAnalyzer` facade,
-`StructureLayout` for tagged pages, and the geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`,
+PdfKitLayout is structured as ten units directly under the system: the public `PdfLayoutAnalyzer` facade,
+`StructureLayout` for tagged pages, the opt-in `GeometricRegions` for the tables and lists of untagged pages, and the
+geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`,
 `BlockSegmenter`, `FigureDetector`, `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public
 API of PdfKitCore; its units name the PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing
 of PdfKitLayout. PdfKitSigning is structured as twelve units directly under the system: the public `PdfDocumentSigner`
@@ -447,6 +450,10 @@ src/
 │   │                               PdfLayoutRegionKind.cs, PdfLayoutTable.cs, PdfLayoutTableRow.cs,
 │   │                               PdfLayoutTableCell.cs, PdfLayoutList.cs, PdfLayoutListItem.cs, StructurePage.cs,
 │   │                               LayoutSettings.cs)
+│   ├── GeometricRegions.cs       — GeometricRegions unit (also RulingCollector.cs, RuledTableDetector.cs,
+│   │                               WhitespaceTableDetector.cs, ListDetector.cs, RegionAssembly.cs, RegionPlans.cs,
+│   │                               PdfGeometricRegionOptions.cs, PdfLayoutRegionDetection.cs,
+│   │                               PdfLayoutRegionSource.cs)
 │   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also AnnotationLayout.cs, PdfLayoutAnnotationText.cs,
 │                                   PdfLayoutAnnotationExtensions.cs, PdfLayoutOptions.cs, PdfLayoutMode.cs,
 │                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs, PdfLayoutPage.Text.cs)
@@ -499,8 +506,9 @@ NuGet package, so consumers and coding agents can read it from the NuGet cache.
 
 PdfKitLayout is one folder in the namespace `DemaConsulting.PdfKit.Layout`. Its facade, options, and result model are
 public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
-`ReadingOrderDetector`, `HeaderFooterDetector`, and `StructureLayout`) are `internal`, so the tunable algorithms can
-change without breaking consumers, and the test project reaches them through `InternalsVisibleTo`.
+`ReadingOrderDetector`, `HeaderFooterDetector`, `StructureLayout`, and `GeometricRegions`) are `internal`, so the
+tunable algorithms can change without breaking consumers, and the test project reaches them through
+`InternalsVisibleTo`.
 
 PdfKitSigning is one folder in the namespace `DemaConsulting.PdfKit.Signing`. Its facades, signer and timestamp
 contracts and implementations, options, and result models are public; the CMS, byte range, field, appearance builder,

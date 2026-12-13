@@ -502,6 +502,41 @@ sections:
           - PdfKitLayout_Regions_NestedList_LabelsBodiesAndNestedRegion
           - PdfKitLayout_Regions_ListInTableCellAndListInList_NestedRegions
 
+      - id: PdfKitLayout-GeometricRegions
+        title: >-
+          The library shall, when asked, find the tables and lists of the pages laid out by geometry — tables drawn with
+          ruling lines, tables set in whitespace-aligned columns, and bullet and numbered lists — and report them in the
+          page's regions with the same shape as the tagged regions (rows and cells, items with label and body), their
+          source and a confidence below 1, the blocks of each region consecutive in reading order, a table that
+          continues on the next page joined with its first part, figure captions that never take a block of a region,
+          bounded work that reports its limits, and thresholds as options; and shall change nothing in the result by
+          default.
+        tags: [system]
+        justification: |
+          Most real-world PDFs are untagged, so their tables flatten into words and their lists into lines, the largest
+          loss of fidelity for a consumer that converts a document to Markdown; the detection is heuristic, so it is
+          opt-in and says how sure it is.
+        children:
+          - PdfKitLayout-GeometricRegions-Rulings
+          - PdfKitLayout-GeometricRegions-RuledTables
+          - PdfKitLayout-GeometricRegions-TableShape
+          - PdfKitLayout-GeometricRegions-WhitespaceTables
+          - PdfKitLayout-GeometricRegions-WhitespaceExclusions
+          - PdfKitLayout-GeometricRegions-Lists
+          - PdfKitLayout-GeometricRegions-Confidence
+          - PdfKitLayout-GeometricRegions-Items
+          - PdfKitLayout-GeometricRegions-JoinedTables
+          - PdfKitLayout-GeometricRegions-FigureCaptions
+          - PdfKitLayout-GeometricRegions-Limits
+          - PdfKitLayout-GeometricRegions-Switches
+          - PdfKitLayout-GeometricRegions-Default
+          - PdfKitLayout-GeometricRegions-Options
+          - PdfKitLayout-GeometricRegions-Cancellation
+        tests:
+          - PdfKitLayout_GeometricRegions_Default_NoRegionsAndItemsUnchanged
+          - PdfKitLayout_GeometricRegions_TaggedPage_RegionSourceAndMode
+          - PdfKitLayout_GeometricRegions_AnalyzeLetters_RuledTableFound
+
       - id: PdfKitLayout-TextUnderRegion
         title: >-
           The library shall give the words and the text of a layout page under a region, and under a highlight, an
