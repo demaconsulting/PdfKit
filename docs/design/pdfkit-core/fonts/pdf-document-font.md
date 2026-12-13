@@ -143,6 +143,11 @@ the glyph count) or without a program. Simple fonts:
   its MacRomanEncoding code through the (1, 0) subtable; then every font selects by byte — the code under 0xF000,
   0xF100, 0xF200, or alone in the (3, 0) subtable, else the code in the (1, 0) subtable; a symbolic font then tries the
   name; last the code itself is looked up in the Unicode subtable, because producers often mark Latin fonts symbolic.
+  That last step is skipped (glyph 0, nothing is drawn) for a nonsymbolic font whose encoding names the character of the
+  code with a name that has a Unicode value (`EncodingNamesCharacter`): code 0xE0 is U+2021 in MacRomanEncoding, so a
+  font whose only subtable is (3, 1) mapping U+00E0 has no glyph for it, and the glyph the code's own value U+00E0 selects
+  would be the wrong character. Names without a Unicode value (`g23` of a subset font) and symbolic fonts keep the
+  fallback. The code-based (1, 0) lookup runs only when the program has a (1, 0) subtable.
 - *Name-keyed CFF*: the code's glyph name selects the charset glyph of that name (0 when absent); without a name, or
   with unknown charset names, the program's built-in encoding selects the glyph directly.
 - *Otherwise* (Type 1 programs select glyphs by name only, Type 3 fonts, no program): null.

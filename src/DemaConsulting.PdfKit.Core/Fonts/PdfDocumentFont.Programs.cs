@@ -349,7 +349,12 @@ public sealed partial class PdfDocumentFont
     ///     subtable, or the name to its Mac OS Roman code and then through the (1, 0) subtable. A symbolic font uses
     ///     the single byte: in the (3, 0) subtable under the high byte 0xF0, 0xF1, or 0xF2 (or alone), else in the
     ///     (1, 0) subtable. As mainstream readers do, each kind falls back to the other's rules, and finally the code
-    ///     itself is looked up as a Unicode value, because producers often mark Latin fonts symbolic.
+    ///     itself is looked up as a Unicode value, because producers often mark Latin fonts symbolic. That last
+    ///     fallback is not made for a nonsymbolic font whose encoding names the character of the code (a name with a
+    ///     Unicode value) that the font does not map: the encoding says which character the code is, so a glyph the
+    ///     code's own value happens to select (code 0xE0 is U+2021 in MacRomanEncoding, not U+00E0) would be the wrong
+    ///     one, and the code selects glyph 0. The code-based (1, 0) lookup is made only when the program has a (1, 0)
+    ///     subtable.
     /// </remarks>
     /// <param name="code">The single-byte code.</param>
     /// <returns>The glyph ID; 0 for <c>.notdef</c>.</returns>
@@ -372,9 +377,23 @@ public sealed partial class PdfDocumentFont
             return glyphId;
         }
 
-        // Last, the code as a Unicode value
-        return _unicodeCmap?.GetGlyphId(code) ?? 0;
+        // Last, the code as a Unicode value, unless the encoding says the code is another character the font lacks
+        return EncodingNamesCharacter(code) ? 0 : _unicodeCmap?.GetGlyphId(code) ?? 0;
     }
+
+    /// <summary>
+    ///     Tells whether the encoding of a nonsymbolic font names the character of a code: a glyph name that has a
+    ///     Unicode value through the Adobe Glyph List.
+    /// </summary>
+    /// <param name="code">The single-byte code.</param>
+    /// <returns>
+    ///     <see langword="true"/> when the encoding gives the code a name with a Unicode value; <see langword="false"/>
+    ///     for symbolic fonts, codes the encoding leaves undefined, and names without a known Unicode value (such as
+    ///     <c>g23</c> of a subset font), whose glyph the code may still select by its own value.
+    /// </returns>
+    private bool EncodingNamesCharacter(int code) =>
+        !IsSymbolic && _simpleEncoding?.GetGlyphName(code) is { } name &&
+        GlyphNames.ToUnicode(name, IsZapfDingbats, producerConventions: false) is not null;
 
     /// <summary>
     ///     Selects a TrueType glyph by the code's glyph name, through the (3, 1) or the (1, 0) subtable.

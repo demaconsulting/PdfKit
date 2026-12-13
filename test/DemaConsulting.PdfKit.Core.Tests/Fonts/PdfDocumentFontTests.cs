@@ -805,6 +805,75 @@ public class PdfDocumentFontTests
     }
 
     /// <summary>
+    ///     Proves that a nonsymbolic TrueType font whose encoding names a character its character map lacks selects glyph
+    ///     0 instead of the glyph the code's own value would select: code 0xE0 is U+2021 in MacRomanEncoding, and a font
+    ///     whose only subtable is (3, 1) mapping U+00E0 draws nothing for it, while WinAnsiEncoding (and the default)
+    ///     draw the glyph; a (1, 0) subtable maps the code through Mac OS Roman, and a name without a Unicode value still
+    ///     falls back to the code.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero()
+    {
+        // Arrange: a font whose (3, 1) subtable maps only U+00E0 and U+0041, and one that adds a (1, 0) subtable
+        var resolver = new TestObjectResolver();
+        var unicodeOnly = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap((3, 1, SyntheticFontBuilder.Format4Subtable([(0x41, SyntheticFontBuilder.BGlyph), (0xE0, SyntheticFontBuilder.AGlyph)])))).Build();
+        var withMac = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap(
+                (3, 1, SyntheticFontBuilder.Format4Subtable([(0xE0, SyntheticFontBuilder.AGlyph)])),
+                (1, 0, SyntheticFontBuilder.Format0Subtable([(0xE0, SyntheticFontBuilder.VGlyph)])))).Build();
+
+        PdfDocumentFont Load(byte[] program, PdfObject? encoding)
+        {
+            var dictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program);
+            if (encoding is not null)
+            {
+                dictionary["Encoding"] = encoding;
+            }
+
+            return PdfDocumentFont.Load(dictionary, resolver);
+        }
+
+        var differences = new PdfDictionary { ["Differences"] = new PdfArray([new PdfInteger(0xE0), new PdfName("g23")]) };
+
+        // Act: the glyph of code 0xE0 under each encoding and program
+        var macRoman = Load(unicodeOnly, new PdfName("MacRomanEncoding"));
+        var winAnsi = Load(unicodeOnly, new PdfName("WinAnsiEncoding"));
+        var byDefault = Load(unicodeOnly, null);
+        var macRomanWithMac = Load(withMac, new PdfName("MacRomanEncoding"));
+        var unnamed = Load(unicodeOnly, differences);
+
+        // Assert: nothing for the MacRoman dagger the font lacks, though it has U+00E0; the glyph where the encoding says
+        // U+00E0, through the (1, 0) subtable when there is one; and the code itself for a name without a Unicode value
+        Assert.Equal(0, macRoman.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.BGlyph, macRoman.GetGlyphId(0x41));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, winAnsi.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, byDefault.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.VGlyph, macRomanWithMac.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, unnamed.GetGlyphId(0xE0));
+    }
+
+    /// <summary>
+    ///     Proves that a symbolic TrueType font whose encoding names a character its character map lacks still selects the
+    ///     glyph its code's own value selects, since producers mark Latin fonts symbolic.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode()
+    {
+        // Arrange: a symbolic font with MacRomanEncoding whose (3, 1) subtable maps only U+00E0
+        var program = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap((3, 1, SyntheticFontBuilder.Format4Subtable([(0xE0, SyntheticFontBuilder.AGlyph)])))).Build();
+        var dictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program, flags: SymbolicFlags);
+        dictionary["Encoding"] = new PdfName("MacRomanEncoding");
+
+        // Act / Assert: the code's value selects the glyph, as before
+        Assert.Equal(SyntheticFontBuilder.AGlyph, PdfDocumentFont.Load(dictionary, new TestObjectResolver()).GetGlyphId(0xE0));
+    }
+
+    /// <summary>
     ///     Proves that a symbolic TrueType code without a glyph name gets the Unicode text the program's (3, 1)
     ///     subtable gives its glyph, and none when only the symbol subtable maps the glyph.
     /// </summary>

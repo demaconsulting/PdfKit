@@ -211,6 +211,8 @@ sections:
                   real files mark Latin fonts symbolic, which the fallbacks tolerate as mainstream readers do.
                 tests:
                   - PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules
+                  - PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero
+                  - PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode
                   - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
 
               - id: PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds

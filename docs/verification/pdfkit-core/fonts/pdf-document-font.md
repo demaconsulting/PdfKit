@@ -144,6 +144,17 @@ glyph IDs. This scenario is tested by `PdfDocumentFont_GetGlyphId_SimpleTrueType
 subtable maps has no text; with a (3, 1) mapping of U+0056 to the same glyph its text is V. This scenario is tested by
 `PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap`.
 
+**PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero**: a nonsymbolic font whose only subtable is (3, 1)
+mapping U+00E0 (glyph A) and U+0041 (glyph B) gives glyph 0 for code 0xE0 under MacRomanEncoding (the encoding says
+U+2021, the font lacks it, and the code's own value must not select U+00E0) and B for 0x41; under WinAnsiEncoding and
+with no `/Encoding` code 0xE0 selects A; with an added (1, 0) subtable mapping 0xE0 to V, MacRomanEncoding selects V;
+a `/Differences` name `g23` without a Unicode value still falls back to the code and selects A. This scenario is
+tested by `PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero`.
+
+**PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode**: the same (3, 1)-only font marked symbolic
+with MacRomanEncoding still selects A for code 0xE0 by the code's own value. This scenario is tested by
+`PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode`.
+
 **PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids**: a CIDFontType0 font with a CID-keyed CFF program (bare, and
 as the `CFF ` table of an OpenType program) maps CIDs 101 and 102 to glyphs 2 and 3 and CID 5 to glyph 0, with no
 names or text. This scenario is tested by `PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids`.
