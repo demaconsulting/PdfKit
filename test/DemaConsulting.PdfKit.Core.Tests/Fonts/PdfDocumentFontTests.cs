@@ -774,7 +774,7 @@ public class PdfDocumentFontTests
     ///     subtype are all read, with a warning that names the disagreement and the format of the data reported.
     /// </summary>
     [Fact]
-    public void PdfDocumentFont_Load_MislabelledPrograms_ReadByTheirData()
+    public void PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData()
     {
         // Arrange: a bare CFF program with glyphs A and B, the same inside an OpenType wrapper, and a TrueType program
         var resolver = new TestObjectResolver();

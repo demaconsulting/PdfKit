@@ -31,15 +31,15 @@ two-argument constructors accept the underlying cause.
 empty. It is an `init` property, so that every existing constructor keeps its signature (no overload takes a code, so no
 overload can be confused with a message and a cause) and a throw site writes
 `new PdfFormatException(message, offset) { Code = PdfErrorCodes.FormatXrefInvalid }`. The getter returns the code that
-was set, else the protected virtual **DefaultCode** of the type: `pdf.failure` for `PdfException`, `format.malformed` for
-`PdfFormatException`, `encryption.password-required` for `PdfPasswordException`, `feature.unsupported` for
+was set, else the protected virtual **DefaultCode** of the type: `pdf.failure` for `PdfException`, `format.malformed`
+for `PdfFormatException`, `encryption.password-required` for `PdfPasswordException`, `feature.unsupported` for
 `PdfUnsupportedFeatureException`, `font.license-restricted` for `PdfFontLicenseException`, and `signing.failed` for
 `PdfSigningException`. Setting an empty code throws `ArgumentException`.
 
-**PdfPasswordException.Filter**, **SubFilter**, **Version**, **Revision**: the `/Filter`, `/SubFilter`, `/V`, and `/R` of
-the encryption dictionary, set by `StandardSecurityHandler` (whose `CreatePasswordException` also chooses between
-`encryption.password-required` for an empty password and `encryption.password-incorrect`); null when constructed
-without them.
+**PdfPasswordException.Filter**, **SubFilter**, **Version**, **Revision**: the `/Filter`, `/SubFilter`, `/V`, and `/R`
+of the encryption dictionary, set by `StandardSecurityHandler` (whose `CreatePasswordException` also chooses between
+`encryption.password-required` for an empty password and `encryption.password-incorrect`); null when constructed without
+them.
 
 **PdfUnsupportedFeatureException.Feature**: `string?` — the name of the unsupported feature where the file names it (a
 filter such as `JBIG2Decode`, a security handler such as `Adobe.PubSec`, a crypt filter method, `V6R7`), or a short
@@ -62,34 +62,53 @@ All instances are immutable once constructed and safe to share between threads.
 
 ### Code Catalog
 
-`PdfErrorCodes` holds one `public const string` per code. A code is lowercase and dot-separated (a family and a reason in
-kebab case); the text of a constant is never changed or reused. The catalog groups the codes by family, with where they
-come from (the user guide lists every code with its meaning):
+`PdfErrorCodes` holds one `public const string` per code. A code is lowercase and dot-separated (a family and a reason
+in kebab case); the text of a constant is never changed or reused. The catalog groups the codes by family, with where
+they come from (the user guide lists every code with its meaning):
 
-| Family | Codes | Source |
-| --- | --- | --- |
-| `pdf` | `pdf.failure` | default of `PdfException` |
-| `format` | `format.malformed` (default), `format.syntax`, `format.xref-invalid`, `format.object-stream-invalid`, `format.stream-invalid`, `format.image-invalid`, `format.page-tree-invalid`, `format.conflicting-trailers`, `format.replaced-object` | Lexer, ObjectParser, CrossReferenceReader and CrossReferenceRepair, ObjectStreamReader, the filters, JpegReader and PngReader, PageTree; the last two are document issues |
-| `limit` | `limit.exceeded`, `limit.nesting-depth`, `limit.issues-exceeded` | size and count limits, nesting limits and refusals, the issue limit |
-| `encryption` | `encryption.password-required` (default of `PdfPasswordException`), `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`, `encryption.unsupported-version`, `encryption.unsupported-method`, `encryption.unsupported-write` | StandardSecurityHandler and StandardKeyDerivation, the writers, the signer |
-| `feature`, `filter`, `image`, `font`, `page-tree` | `feature.unsupported` (default), `filter.unsupported`, `image.unsupported`, `font.unsupported`, `page-tree.unsupported` | FilterPipeline and PdfStream, JpegReader and PngReader, SfntReader, PageEditor |
-| `font` | `font.program-invalid`, `font.invalid`, `font.defect`, `font.license-restricted` (default of `PdfFontLicenseException`), `font.license-bitmap-only` | CffFontReader, SfntReader, AfmParser, PdfStandardFont, StandardEncodings, PdfEmbeddedFont; the interpreter's font issues |
-| `signing` | `signing.failed` | default of `PdfSigningException` |
-| `resource` | `resource.missing`, `resource.invalid`, `resource.unreadable` | the interpreter's resource lookups (`ResourceLookup.Entry.Code`) |
-| `content` | `content.syntax-error`, `content.unexpected-token`, `content.operands-without-operator`, `content.too-many-operands`, `content.operator-too-long`, `content.inline-image-end-not-found`, `content.unknown-operator`, `content.operand-mismatch`, `content.operator-out-of-context`, `content.color-operator-space`, `content.no-current-point`, `content.unbalanced-restore`, `content.unbalanced-marked-content`, `content.recursive-form`, `content.unreadable` | the content parser and interpreter |
-| `text` | `text.no-font`, `text.unmapped-glyphs`, `text.hidden`, `text.private-use` | the interpreter and the text extractor |
-| `issue`, `page`, `page-tree`, `structure`, `optional-content`, `form`, `annotation`, `embedded-file`, `metadata`, `image` | `issue.other`, `page.invalid-contents`, `page.access-failure`, `page-tree.cycle`, `page-tree.skipped-node`, `structure.defect`, `optional-content.defect`, `form.defect`, `annotation.appearance`, `embedded-file.defect`, `metadata.defect`, `image.defect` | the extraction issue kinds that have no content-issue counterpart |
+- **pdf**: `pdf.failure`, the default of `PdfException`.
+- **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
+  `format.object-stream-invalid`, `format.stream-invalid`, `format.image-invalid`, `format.page-tree-invalid`,
+  `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object parser, the cross-reference
+  reader and repair, the object stream reader, the filters, the JPEG and PNG readers, and the page tree; the last two
+  are document issues.
+- **limit**: `limit.exceeded`, `limit.nesting-depth`, and `limit.issues-exceeded`; size and count limits, nesting limits
+  and refusals, and the issue limit.
+- **encryption**: `encryption.password-required` (the default of `PdfPasswordException`),
+  `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`,
+  `encryption.unsupported-version`, `encryption.unsupported-method`, and `encryption.unsupported-write`; set by the
+  standard security handler, the key derivation, the writers, and the signer.
+- **feature**: `feature.unsupported` (the default of `PdfUnsupportedFeatureException`), `filter.unsupported`,
+  `image.unsupported`, `font.unsupported`, and `page-tree.unsupported`; set by the filter pipeline and `PdfStream`, the
+  JPEG and PNG readers, the sfnt reader, and the page editor.
+- **font**: `font.program-invalid`, `font.invalid`, `font.defect`, `font.license-restricted` (the default of
+  `PdfFontLicenseException`), and `font.license-bitmap-only`; set by the CFF, sfnt, and AFM readers, the standard font
+  data, the encodings, the embedded font loader, and the interpreter's font issues.
+- **signing**: `signing.failed`, the default of `PdfSigningException`.
+- **resource**: `resource.missing`, `resource.invalid`, and `resource.unreadable`; set by the interpreter's resource
+  lookups (`ResourceLookup.Entry.Code`).
+- **content**: `content.syntax-error`, `content.unexpected-token`, `content.operands-without-operator`,
+  `content.too-many-operands`, `content.operator-too-long`, `content.inline-image-end-not-found`,
+  `content.unknown-operator`, `content.operand-mismatch`, `content.operator-out-of-context`,
+  `content.color-operator-space`, `content.no-current-point`, `content.unbalanced-restore`,
+  `content.unbalanced-marked-content`, `content.recursive-form`, and `content.unreadable`; set by the content parser and
+  the interpreter.
+- **text**: `text.no-font`, `text.unmapped-glyphs`, `text.hidden`, and `text.private-use`; set by the interpreter and
+  the text extractor.
+- **extraction issue kinds with no content-issue counterpart**: `issue.other`, `page.invalid-contents`,
+  `page.access-failure`, `page-tree.cycle`, `page-tree.skipped-node`, `structure.defect`, `optional-content.defect`,
+  `form.defect`, `annotation.appearance`, `embedded-file.defect`, `metadata.defect`, and `image.defect`.
 
-**Where the codes are set.** An exception gets its code at its throw site (`{ Code = … }`); a throw site that has no finer
-code keeps the default of its type, so every exception has one. The sites that set a code are the cross-reference,
+**Where the codes are set.** An exception gets its code at its throw site (`{ Code = … }`); a throw site that has no
+finer code keeps the default of its type, so every exception has one. The sites that set a code are the cross-reference,
 object, object stream, and lexer sites (`format.xref-invalid`, `format.object-stream-invalid`, `format.syntax`), the
 filters (`format.stream-invalid`, `filter.unsupported`, `limit.exceeded`), the image readers (`format.image-invalid`,
 `image.unsupported`), the font readers (`font.program-invalid`, `font.unsupported`, the license codes), the security
 handler (all `encryption.*` codes), the page tree and editor, the writers, and the limit checks. A wrapper that repeats
-a failure (`ObjectStore.Repeat`, the font stream cache) keeps the code of the original.
-`PdfContentIssue.Code` and `PdfExtractionIssue.Code` are derived from the kind unless a code is set (a private
-`GetDefaultCode` of each type maps every kind, and a kind this version does not know to `issue.other`); an extraction
-issue made from a content issue copies its code.
+a failure (`ObjectStore.Repeat`, the font stream cache) keeps the code of the original. `PdfContentIssue.Code` and
+`PdfExtractionIssue.Code` are derived from the kind unless a code is set (a private `GetDefaultCode` of each type maps
+every kind, and a kind this version does not know to `issue.other`); an extraction issue made from a content issue
+copies its code.
 
 ### Key Methods
 

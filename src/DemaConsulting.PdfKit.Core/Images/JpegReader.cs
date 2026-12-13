@@ -272,7 +272,8 @@ internal static class JpegReader
         if (position + length > data.Length)
         {
             throw new PdfFormatException(
-                $"The JPEG segment of {length} bytes runs past the end of the data.", position) { Code = PdfErrorCodes.FormatImageInvalid };
+                $"The JPEG segment of {length} bytes runs past the end of the data.", position)
+            { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         return data.Slice(position + 2, length - 2);

@@ -302,6 +302,22 @@ sections:
         tests:
           - PdfKitCore_WrongPassword_EncryptedFile_ThrowsPdfPasswordException
 
+      - id: PdfKitCore-ErrorCodes
+        title: >-
+          The library shall give every exception and every issue of content, extraction, and the document a stable
+          machine-readable code from a public catalog, finer than the exception type or issue kind where the reason is
+          known.
+        tags: [system]
+        justification: |
+          Applications that map PdfKit failures onto their own error contract must not match message text; the code
+          says why a document could not be opened or what was tolerated, in a form that does not change with the
+          wording of messages.
+        children:
+          - PdfKitCore-PdfException-Codes
+          - PdfKitCore-PdfContentInterpreter-IssueCodes
+        tests:
+          - PdfKitCore_ErrorCodes_Failures_CarryStableCodes
+
       - id: PdfKitCore-UnsupportedEncryption
         title: >-
           The library shall report encryption it does not support, such as the public-key security handlers, as an

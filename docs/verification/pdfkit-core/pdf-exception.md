@@ -45,9 +45,9 @@ format exception created with `{ Code = format.xref-invalid }` reports it, a wra
 default of its type, and an empty or null code is rejected. This scenario is tested by
 `PdfException_Code_DefaultPerTypeAndOverridable_ReportsCode`.
 
-**PdfException_SchemeAndFeature_Given_Reported**: a password exception reports no scheme unless given, and the `/Filter`,
-`/SubFilter`, `/V`, and `/R` it is given; an unsupported-feature exception reports no feature unless given. This scenario
-is tested by `PdfException_SchemeAndFeature_Given_Reported`.
+**PdfException_SchemeAndFeature_Given_Reported**: a password exception reports no scheme unless given, and the
+`/Filter`, `/SubFilter`, `/V`, and `/R` it is given; an unsupported-feature exception reports no feature unless given.
+This scenario is tested by `PdfException_SchemeAndFeature_Given_Reported`.
 
 **PdfErrorCodes_Constants_UniqueAndWellFormed**: every public constant of `PdfErrorCodes`, found by reflection, matches
 the pattern of lowercase kebab-case words separated by dots, no two constants have the same value or name, and there are

@@ -206,7 +206,7 @@ sections:
                   under 0xF000, 0xF100, or 0xF200, or the (1,0) subtable; each falling back to the other and finally to
                   the code as a Unicode value, except that a nonsymbolic font whose encoding names the code's character
                   with a Unicode value the font lacks selects glyph 0), and for CFF programs by the code's glyph name in
-                  the charset (0 when absent, the built-in encoding's glyph when the code has no name).
+                  absent, the built-in encoding's glyph when the code has no name).
                 justification: |
                   Renderers draw the glyph a code selects; ISO 32000-2 §9.6.5.4 defines the TrueType selection, and
                   real files mark Latin fonts symbolic, which the fallbacks tolerate as mainstream readers do.
@@ -223,11 +223,11 @@ sections:
                   /Subtype only as a hint for data that starts like none of them, report the format the data has, and
                   warn when the declaration disagrees.
                 justification: |
-                  Producers mislabel font programs (an OpenType font with CFF outlines declared as a bare CFF subtype, or
-                  the reverse); reading such a program with the reader its label names fails and loses every glyph ID,
-                  while the data itself says which reader applies.
+                  Producers label font programs wrongly (an OpenType font with CFF outlines declared as a bare CFF
+                  subtype, or the reverse); reading such a program with the reader its label names fails and loses
+                  every glyph ID, while the data itself says which reader applies.
                 tests:
-                  - PdfDocumentFont_Load_MislabelledPrograms_ReadByTheirData
+                  - PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData
                   - PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData
 
               - id: PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds

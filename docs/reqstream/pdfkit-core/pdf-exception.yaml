@@ -97,9 +97,9 @@ sections:
           - id: PdfKitCore-PdfException-Codes
             title: >-
               The PdfException unit shall give every exception a stable, machine-readable code from a public catalog of
-              dotted lowercase string constants, the general code of its type unless the throw site gives a more specific
-              one, keep the existing constructors, and report the encryption scheme of a password failure and the
-              feature of an unsupported-feature failure.
+              dotted lowercase string constants, the general code of its type unless the throw site gives a more
+              specific one, keep the existing constructors, and report the encryption scheme of a password failure and
+              the feature of an unsupported-feature failure.
             justification: |
               Consumers that map PdfKit failures onto their own error contract need codes that do not change with the
               wording of messages: the reason a document could not be opened (an unsupported security handler, a

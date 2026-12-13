@@ -140,14 +140,14 @@ glyph name of simple fonts; the charset name of a CIDFontType0 font's name-keyed
 one use a CID-keyed CFF charset (glyph 0 for CIDs it lacks), or the CID itself in a name-keyed program (0 at or beyond
 the glyph count) or without a program. Simple fonts:
 
-- *TrueType with a `cmap` table* (ISO 32000-2 §9.6.5.4): a nonsymbolic font first selects by name — the encoding's
-  glyph name (StandardEncoding filling undefined codes), its single Unicode character through the Unicode subtable, else
-  its MacRomanEncoding code through the (1, 0) subtable; then every font selects by byte — the code under 0xF000,
-  0xF100, 0xF200, or alone in the (3, 0) subtable, else the code in the (1, 0) subtable; a symbolic font then tries the
-  name; last the code itself is looked up in the Unicode subtable, because producers often mark Latin fonts symbolic.
-  That last step is skipped (glyph 0, nothing is drawn) for a nonsymbolic font whose encoding names the character of the
-  code with a name that has a Unicode value (`EncodingNamesCharacter`): code 0xE0 is U+2021 in MacRomanEncoding, so a
-  font whose only subtable is (3, 1) mapping U+00E0 has no glyph for it, and the glyph the code's own value U+00E0 selects
+- *TrueType with a `cmap` table* (ISO 32000-2 §9.6.5.4): a nonsymbolic font first selects by name — the encoding's glyph
+  name (StandardEncoding filling undefined codes), its single Unicode character through the Unicode subtable, else its
+  MacRomanEncoding code through the (1, 0) subtable; then every font selects by byte — the code under 0xF000, 0xF100,
+  0xF200, or alone in the (3, 0) subtable, else the code in the (1, 0) subtable; a symbolic font then tries the name;
+  last the code itself is looked up in the Unicode subtable, because producers often mark Latin fonts symbolic. That
+  last step is skipped (glyph 0, nothing is drawn) for a nonsymbolic font whose encoding names the character of the code
+  with a name that has a Unicode value (`EncodingNamesCharacter`): code 0xE0 is U+2021 in MacRomanEncoding, so a font
+  whose only subtable is (3, 1) mapping U+00E0 has no glyph for it, and the glyph the code's own value U+00E0 selects
   would be the wrong character. Names without a Unicode value (`g23` of a subset font) and symbolic fonts keep the
   fallback. The code-based (1, 0) lookup runs only when the program has a (1, 0) subtable.
 - *Name-keyed CFF*: the code's glyph name selects the charset glyph of that name (0 when absent); without a name, or
@@ -184,14 +184,14 @@ default.
 
 **Program format detection.** The entry and `/Subtype` only declare the format (`PdfFontProgram.Kind`); producers
 mislabel programs (an `OTTO` OpenType font under `/Type1C`, a bare CFF program under `/OpenType` or `/FontFile2`), and
-reading a mislabelled program with the wrong reader gave a `FontError` and no glyph IDs (a CFF reader on `OTTO` stopped
-at "major version 79"). `ReadProgram` therefore recognizes the format from the decoded data with
+reading a wrongly labeled program with the wrong reader gave a `FontError` and no glyph IDs (a CFF reader on `OTTO`
+stopped at "major version 79"). `ReadProgram` therefore recognizes the format from the decoded data with
 `PdfFontProgram.Detect` (internal): `OTTO` is OpenType; `00 01 00 00`, `true`, and `ttcf` are TrueType; `%!` and the PFB
 marker `80 01` are Type 1; a header of major version 1 whose header size is at least 4 and within the data and whose
-offset size is 1 to 4 is bare CFF (`Type1C`; reported as `CidFontType0C` once the reader finds it CID-keyed). The
-reader follows the data and the declared kind is used only when the data starts like none of them (so garbage still
-gets the declared reader's warnings). When the declaration and the data disagree (`IsSameFormat`: the two CFF kinds are
-one format), `DescribeMislabel` adds a warning that names both and says how the program is read; a missing or unknown
+offset size is 1 to 4 is bare CFF (`Type1C`; reported as `CidFontType0C` once the reader finds it CID-keyed). The reader
+follows the data and the declared kind is used only when the data starts like none of them (so garbage still gets the
+declared reader's warnings). When the declaration and the data disagree (`IsSameFormat`: the two CFF kinds are one
+format), `DescribeMislabel` adds a warning that names both and says how the program is read; a missing or unknown
 `/Subtype` over recognizable data is reported the same way. The detected format is kept in the shared `ProgramInfo`
 (cached per stream and declared kind) and exposed as `PdfDocumentFont.DetectedProgramKind`.
 

@@ -544,13 +544,15 @@ internal static class PngReader
             if (channels == 0)
             {
                 throw new PdfFormatException(
-                    $"The PNG color type {colorType} with bit depth {bitDepth} is not a valid combination.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
+                    $"The PNG color type {colorType} with bit depth {bitDepth} is not a valid combination.", offset)
+                { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             if (data[10] != 0 || data[11] != 0 || data[12] > 1)
             {
                 throw new PdfFormatException(
-                    "The PNG compression, filter, or interlace method is not defined.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
+                    "The PNG compression, filter, or interlace method is not defined.", offset)
+                { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // A PDF image has no interleaved alpha and no interlacing, so these need the pixels rearranged

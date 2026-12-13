@@ -2190,10 +2190,10 @@ is done once per run and shared, a dash array of more than 1,024 elements or a n
 makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
 what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
-`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null arguments, a disposed
-document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported
-as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and fonts stay within the
-limits above.
+`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null
+arguments, a disposed document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded
+is skipped and reported as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and
+fonts stay within the limits above.
 
 The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
 interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it (see
@@ -2244,23 +2244,22 @@ horizontal advance (in text space units at a font size of 1), and `GetVerticalMe
 vertical writing. The font also reports its `Kind` (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
 `Type0CidFontType2`, or `Unknown`), `IsComposite`, `BaseFontName`, `StandardFont` (when it is one of the 14 standard
 fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescriptor` with the flags and metrics),
-`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format the
-program's data actually has), and for Type 3 fonts its glyph
-procedures.
+`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format
+the program's data actually has), and for Type 3 fonts its glyph procedures.
 
 Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
 List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
 character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
 unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType, and OpenType programs are read for their
-encodings, glyph names, glyph IDs, and font matrix. The reader of a program is chosen from the program's data, not from its
-`/FontFile` entry or `/Subtype`, which producers often get wrong (an OpenType font with CFF outlines declared
+encodings, glyph names, glyph IDs, and font matrix. The reader of a program is chosen from the program's data, not from
+its `/FontFile` entry or `/Subtype`, which producers often get wrong (an OpenType font with CFF outlines declared
 `/Type1C`, or a bare CFF program declared `/OpenType`): the font reads the program as what it is and adds a warning when
-the declaration disagrees, and `DetectedProgramKind` tells the real format (`PdfFontProgram.Kind` stays the declared one).
-For a TrueType font, a code that its encoding gives a named character the font's character map lacks selects no glyph (glyph 0), where
-the code's own Unicode value is no substitute: code `0xE0` is U+2021 in `/MacRomanEncoding`, not U+00E0. A TrueType font without `/Widths` takes its widths from the advances
-of its embedded program's glyphs; other fonts take their widths only from the font dictionary (or the standard font
-metrics).
+the declaration disagrees, and `DetectedProgramKind` tells the real format (`PdfFontProgram.Kind` stays the declared
+one). For a TrueType font, a code that its encoding gives a named character the font's character map lacks selects no
+glyph (glyph 0), where the code's own Unicode value is no substitute: code `0xE0` is U+2021 in `/MacRomanEncoding`, not
+U+00E0. A TrueType font without `/Widths` takes its widths from the advances of its embedded program's glyphs; other
+fonts take their widths only from the font dictionary (or the standard font metrics).
 
 Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
 program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
@@ -5548,49 +5547,49 @@ catch (PdfException ex) when (ex.Code.StartsWith("format.", StringComparison.Ord
 }
 ```
 
-A code is a lowercase, dot-separated token: a family and a reason in kebab case. The text of a constant never changes and
-is never reused for another meaning. Later versions add codes, and a place that reports a coarse code today (such as
+A code is a lowercase, dot-separated token: a family and a reason in kebab case. The text of a constant never changes
+and is never reused for another meaning. Later versions add codes, and a place that reports a coarse code today (such as
 `format.malformed`) may report a finer one later, so match the codes you know exactly, and treat the family (the text
-before the first dot) or the exception type or issue kind as the fallback for the rest. `PdfUnsupportedFeatureException.Feature`
-names the unsupported feature where the file names it (a filter, a security handler, a crypt filter method); its text
-comes from the file and is not part of the catalog. `PdfContentIssue.ResourceCategory` and `ResourceName` name the resource
-of a missing-resource issue, and an extraction issue made from one carries them under the context keys `resourceCategory`
-and `resourceName`.
+before the first dot) or the exception type or issue kind as the fallback for the rest.
+`PdfUnsupportedFeatureException.Feature` names the unsupported feature where the file names it (a filter, a security
+handler, a crypt filter method); its text comes from the file and is not part of the catalog.
+`PdfContentIssue.ResourceCategory` and `ResourceName` name the resource of a missing-resource issue, and an extraction
+issue made from one carries them under the context keys `resourceCategory` and `resourceName`.
 
 | Code | Reported as | Meaning |
 | --- | --- | --- |
 | `pdf.failure` | `PdfException` | A failure that no more specific code describes. |
-| `format.malformed` | `PdfFormatException` | The default of a format exception: malformed data that no finer code describes. |
+| `format.malformed` | `PdfFormatException` | The default of a format exception: malformed data, no finer code. |
 | `format.syntax` | `PdfFormatException` | A token or object cannot be parsed. |
-| `format.xref-invalid` | `PdfFormatException` | The cross-reference data, the trailer, or the file structure is invalid and could not be repaired. |
+| `format.xref-invalid` | `PdfFormatException` | The cross-reference data or file structure is invalid. |
 | `format.object-stream-invalid` | `PdfFormatException` | An object stream is malformed. |
 | `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
 | `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
 | `format.conflicting-trailers` | `PdfExtractionIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
 | `format.replaced-object` | `PdfExtractionIssue` | A repaired file defines an object more than once. |
-| `limit.exceeded` | exception, `PdfContentIssue`, `PdfExtractionIssue` | A limit on size or count was exceeded; `LimitName` and `LimitValue` name it on issues. |
-| `limit.nesting-depth` | exception, `PdfContentIssue` | Nesting deeper than the limit or the stack allows (objects, saved states, marked content, forms, glyphs). |
-| `limit.issues-exceeded` | `PdfContentIssue`, `PdfExtractionIssue` | More issues than the limit allows; later ones are not reported. |
+| `limit.exceeded` | exceptions and issues | A limit on size or count was exceeded; issues name it in `LimitName`. |
+| `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
+| `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
 | `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
 | `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
 | `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
-| `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A security handler other than Standard. |
-| `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A Standard handler `/V` and `/R` PdfKit does not support. |
-| `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method that is unsupported for the version. |
-| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Saving, updating, or signing an encrypted document. |
+| `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
+| `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
+| `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
+| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
 | `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
 | `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
-| `image.unsupported` | `PdfUnsupportedFeatureException` | An image variant that cannot be embedded without decoding pixels, or an unsupported JPEG coding process. |
-| `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type PdfKit does not support. |
-| `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit PdfKit cannot make because of how the tree is written. |
+| `image.unsupported` | `PdfUnsupportedFeatureException` | An image needing pixel decoding, or JPEG coding. |
+| `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
+| `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
 | `font.invalid` | `PdfContentIssue` | A font of the content cannot be used or has unusable parts. |
 | `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
 | `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
 | `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
 | `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
-| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined; `ResourceCategory` and `ResourceName` name it. |
+| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined. |
 | `resource.invalid` | `PdfContentIssue` | A named resource has the wrong type for its use. |
 | `resource.unreadable` | `PdfContentIssue` | A named resource is defined but cannot be read. |
 | `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
@@ -5600,9 +5599,9 @@ and `resourceName`.
 | `content.operator-too-long` | `PdfContentIssue` | An operator longer than the parser allows. |
 | `content.inline-image-end-not-found` | `PdfContentIssue` | An inline image without a recognizable end. |
 | `content.unknown-operator` | `PdfContentIssue` | An operator ISO 32000-2 does not define. |
-| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature in number, type, or range. |
+| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature. |
 | `content.operator-out-of-context` | `PdfContentIssue` | An operator where it is not allowed. |
-| `content.color-operator-space` | `PdfContentIssue` | `sc` or `SC` with a Separation, DeviceN, ICC-based, or Pattern space (informational). |
+| `content.color-operator-space` | `PdfContentIssue` | `sc`/`SC` in a Separation, DeviceN, ICC, or Pattern space. |
 | `content.no-current-point` | `PdfContentIssue` | A path segment without a current point. |
 | `content.unbalanced-restore` | `PdfContentIssue` | A `Q` without a `q`. |
 | `content.unbalanced-marked-content` | `PdfContentIssue` | Marked content ended without a beginning, or never ended. |

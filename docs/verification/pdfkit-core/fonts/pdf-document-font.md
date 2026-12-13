@@ -137,13 +137,13 @@ glyph IDs. This scenario is tested by `PdfDocumentFont_GetUnicode_Type1ProgramBu
 glyphs 1 and 2 by name and 0x43 .notdef; the CFF default matrix is reported. This scenario is tested by
 `PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName`.
 
-**PdfDocumentFont_Load_MislabelledPrograms_ReadByTheirData**: a bare CFF program with glyphs A and B is loaded as an
+**PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData**: a bare CFF program with glyphs A and B is loaded as an
 OpenType font declared `/Type1C` and `/CIDFontType0C`, as a bare CFF program declared `/OpenType`, in `/FontFile2`, and
 with no `/Subtype`, and under its right label: every font selects glyphs 1 and 2 for A and B through WinAnsiEncoding; a
 TrueType program declared `/Type1C` selects its A glyph; `DetectedProgramKind` is OpenType, OpenType, CFF, CFF, and
 TrueType; each disagreement gives exactly one warning naming the declared and the detected format, the right label
 gives none, and no warning mentions the CFF "major version". This scenario is tested by
-`PdfDocumentFont_Load_MislabelledPrograms_ReadByTheirData`.
+`PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData`.
 
 **PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData** (boundary): `OTTO`, `00 01 00 00`, `true`, `%!`, the PFB
 marker `80 01`, and a CFF header are recognized as OpenType, TrueType (twice), Type 1 (twice), and CFF; a CFF header

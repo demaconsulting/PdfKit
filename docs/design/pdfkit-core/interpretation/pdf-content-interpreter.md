@@ -134,20 +134,20 @@ until the end or the stop, ends marked content left open (reporting it unless th
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
 (`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
 operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
-used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds the
-checks and the dispatch and returns whether the operation ran); then, for a device that overrides `OperationExecuted`
-and when `ReportOperations` is set, it reports the operation again with the resulting state and `IsExecuted`, also for
-skipped operations and after the nested content run of `Do`; an operation that throws, or that the operation limit
-refuses, is not reported. `TryCountOperation`
-and `TryCountWork` (the elements of a dash array and the entries of inline image parameters when first read),
-`TryCountGlyph`, `TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit
-through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports
-`OperationLimitReached` (naming the limit, and carrying it as `LimitName` with the configured `LimitValue`), sets the
-stopped flag that ends every loop of the run, and returns false; once stopped, or when the device has asked to stop
-(`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns false without reporting.
-Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit it reports one
-`IssueLimitReached` (with the location of the first issue dropped, and `LimitName` `MaxIssues` with the limit as
-`LimitValue`) and drops the rest, except the stop of the run, which is always reported.
+used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds
+the checks and the dispatch and returns whether the operation ran); then, for a device that overrides
+`OperationExecuted` and when `ReportOperations` is set, it reports the operation again with the resulting state and
+`IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or that
+the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array and
+the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
+`TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`,
+`MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached` (naming the limit, and carrying it
+as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends every loop of the run, and returns
+false; once stopped, or when the device has asked to stop (`PdfContentDevice.IsStopRequested`, which sets the stopped
+flag without an issue), it returns false without reporting. Every issue goes through `DeliverIssue`, which counts it
+against `MaxIssues`; beyond the limit it reports one `IssueLimitReached` (with the location of the first issue dropped,
+and `LimitName` `MaxIssues` with the limit as `LimitValue`) and drops the rest, except the stop of the run, which is
+always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
 could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with
@@ -166,8 +166,8 @@ reads it once with `ResourceLookup.Read`; a missing or unreadable resource is re
 message formatted when it was read, through `ReportResource`, which sets the issue's `ResourceCategory` and
 `ResourceName` and its code (the entry's `Code`: `resource.missing`, or `resource.unreadable` for an object that cannot
 be read; a defined resource of the wrong type is reported with `resource.invalid`). `Report(kind, message, code)` sets a
-code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfContentScope.GetResource` uses the same `ResourceLookup.Read` without the cache
-and without reporting.
+code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfContentScope.GetResource` uses the same
+`ResourceLookup.Read` without the cache and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls

@@ -129,11 +129,11 @@ table.
 | any other kind | `Other` | Warning |
 
 A mapped issue copies the message, `Code`, `Location`, `FontResourceName`, `LimitName`, and `LimitValue` of the content
-issue, sets `PageIndex` to the page's index and `ObjectId` to the object identifier of the location's scope, and puts the
-original kind name in `Context["source"]` (with `resourceCategory` and `resourceName` for an issue about a named
-resource). The mapper returns null for the interpreter's one-line "font has defects"
-summary (the content issue that carries `Font`), which is replaced by one issue per font warning. It also builds the
-issues the extractors create themselves: font defects, unmapped glyphs, limits reached, and the issue limit.
+issue, sets `PageIndex` to the page's index and `ObjectId` to the object identifier of the location's scope, and puts
+the original kind name in `Context["source"]` (with `resourceCategory` and `resourceName` for an issue about a named
+resource). The mapper returns null for the interpreter's one-line "font has defects" summary (the content issue that
+carries `Font`), which is replaced by one issue per font warning. It also builds the issues the extractors create
+themselves: font defects, unmapped glyphs, limits reached, and the issue limit.
 
 Invariants: letters are in content order; the plain text holds each span's replacement at most once; the text kept
 (the letters' text and the replacement texts read, which include everything in the plain text) never exceeds

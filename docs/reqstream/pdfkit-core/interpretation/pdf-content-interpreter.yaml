@@ -130,7 +130,7 @@ sections:
                 tests:
                   - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
 
-               - id: PdfKitCore-PdfContentInterpreter-ColorOperands
+              - id: PdfKitCore-PdfContentInterpreter-ColorOperands
                 title: >-
                   The PdfContentInterpreter unit shall take as many numbers for SC and sc as the current color space
                   has components (up to the 32 colorants a DeviceN space may have, and without limit short of that for
