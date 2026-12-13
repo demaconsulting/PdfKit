@@ -242,6 +242,12 @@ internal static class BlockContinuation
             return false;
         }
 
+        // The cells of a table and the items of a list are not paragraphs a break can cut
+        if (page.GetRegionOf(block)?.Source == PdfLayoutRegionSource.Geometric)
+        {
+            return false;
+        }
+
         return page.BodyFontSize <= 0.0 || (size >= MinBodyRatio * page.BodyFontSize && size <= MaxBodyRatio * page.BodyFontSize);
     }
 
