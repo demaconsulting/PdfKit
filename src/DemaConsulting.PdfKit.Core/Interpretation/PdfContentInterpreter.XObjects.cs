@@ -375,8 +375,30 @@ public sealed partial class PdfContentInterpreter
             State = _state,
             MarkedContent = Frame.MarkedContent,
             IsOptionalContentHidden = hidden,
+            InfoSource = GetImageInfo(Frame.Resolver),
+            Resources = Frame.Resources,
         };
         _device.PaintImage(in imageEvent);
+    }
+
+    /// <summary>
+    ///     Gets the source that answers <see cref="PdfImageEvent.GetImage"/> for the events of the current run, creating
+    ///     it on the first image.
+    /// </summary>
+    /// <remarks>
+    ///     One source per run and resolver, so an image painted many times (and by many forms) is read once, and the
+    ///     events carry a reference to it instead of a description. Nothing is read until a device asks.
+    /// </remarks>
+    /// <param name="resolver">The document of the content that paints the image.</param>
+    /// <returns>The source for <paramref name="resolver"/>.</returns>
+    private ImageInfoSource GetImageInfo(IPdfObjectResolver resolver)
+    {
+        if (_imageInfo is null || !ReferenceEquals(_imageInfo.Resolver, resolver))
+        {
+            _imageInfo = new ImageInfoSource(resolver);
+        }
+
+        return _imageInfo;
     }
 
     /// <summary>

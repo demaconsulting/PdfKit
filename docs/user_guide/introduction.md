@@ -1653,6 +1653,27 @@ image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the in
 a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
 mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
 
+A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
+from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
+`e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
+matching of the event to the page-level list by `ObjectId` or `ResourceName`. The image is read when you call
+`GetImage()` (an event that is never asked costs nothing), once for each image dictionary: every event of an image
+returns the same instance, so the color space is read once however often the image is painted. The returned image is
+undrawn (`IsDrawn` is `false`; its `Placement`, `Bounds`, `Location`, and `HiddenReasons` are not set), because the
+event already has where and how the image is painted; `e.GetVisibleFraction(page.CropBox)` gives the `VisibleFraction`
+of the painted image. Malformed entries are ignored as in the page-level list, without an issue.
+
+```csharp
+public override void PaintImage(in PdfImageEvent e)
+{
+    var info = e.GetImage();
+    if (info.ColorSpaceInfo is { Family: PdfColorSpaceFamily.Indexed } && info.SoftMaskImage is not null)
+    {
+        // draw the image from info.EncodedData with its palette and soft mask at e.Placement
+    }
+}
+```
+
 ### Converting Samples to the Alternate Space
 
 `PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
@@ -1869,7 +1890,9 @@ with the transformation, colors, line style, text state, font, and transparency 
   (see *Saving and restoring the state* and *Text clips* below).
 - `SaveState` and `RestoreState` (`PdfStateEvent`): the graphics state is saved or restored, as the interpreter did it.
 - `PaintImage` (`PdfImageEvent`): an image XObject or inline image with its placement, outline, and bounds in page
-  space; the data is not decoded. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
+  space; the data is not decoded. `e.GetImage()` returns the typed `PdfPageImage` of the image (color space, soft mask
+  with matte, stencil mask, color-key mask; see *Listing Images*), read when you ask, so a device that
+  does not ask pays nothing. `PaintShading` (`PdfShadingEvent`): the `sh` operator.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
@@ -5668,7 +5691,11 @@ glyph; every open content run still ends, no issue is reported, and the next run
   `Glyphs` (`IReadOnlyList<PdfGlyphEvent>?`: the glyphs of a text clip, `null` for other kinds).
 - `PaintImage(in PdfImageEvent e)`: `Stream` (XObject) or `Operation` (inline), `Dictionary`, `ResourceName`,
   `ObjectId`, `EncodedData`, `Placement`, `Quad`, `Bounds` (the axis-aligned rectangle of `Quad` in page space), and
-  `IsImageMask`.
+  `IsImageMask`; `PdfPageImage GetImage()` (the typed model of the image, read on demand: `ColorSpaceInfo`,
+  `SoftMaskImage` with its `Matte`, `StencilMaskImage`, `ColorKeyMask`, and the other parameters of the page-level
+  list, shared by every event of the same image dictionary; `IsDrawn` is `false`, so read where it is painted from the
+  event) and `double GetVisibleFraction(PdfRectangle cropBox)` (`PdfPageImage.VisibleFraction` for this event's
+  bounds and clip, with the crop box you give, normally `page.CropBox`).
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.

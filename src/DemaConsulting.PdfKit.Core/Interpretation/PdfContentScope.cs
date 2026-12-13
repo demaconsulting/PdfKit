@@ -301,7 +301,7 @@ public sealed class PdfContentScope
     /// <remarks>
     ///     Stateless and thread-safe.
     /// </remarks>
-    private sealed class NoReferences : IPdfObjectResolver
+    internal sealed class NoReferences : IPdfObjectResolver
     {
         /// <summary>
         ///     The shared instance.

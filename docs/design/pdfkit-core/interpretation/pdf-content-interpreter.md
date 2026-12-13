@@ -233,21 +233,23 @@ which the scope holds as its `Resources`. The scope event carries the invoking s
 transparency.
 
 **XObjects**: `Do` looks up `/XObject`; images are charged to `TryCountImage` and reported by `PaintImage` (dictionary,
-data, placement = CTM, outline of the unit square and its axis-aligned bounds, `/ImageMask`); forms go to `DrawForm`
-(cycle and depth checks, then the form's `FormSetup` is read once per run with `GetFormSetup`/`ReadFormSetup` —
-`/Matrix` (identity when malformed), `/BBox`, `/Group`, and `/Resources`, all read through the document that owns the
-form — the form's scope is created with its effective resources and its transparency group properties, and
-`RunFormContent` computes /Matrix × CTM and runs the form);
-PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's content
-once per run (`TryGetContent`), saves the invoking state, sets the new CTM, resets the transparency of a
+data, placement = CTM, outline of the unit square and its axis-aligned bounds, `/ImageMask`, and — as two references
+that cost nothing per image — the run's `ImageInfoSource` (`GetImageInfo`, created on the first image and replaced when
+the content's resolver changes; reset when a run begins and ends) and the painting content's resources, from which
+`PdfImageEvent.GetImage` reads the typed image on demand); forms go to `DrawForm` (cycle and depth checks, then the
+form's `FormSetup` is read once per run with `GetFormSetup`/`ReadFormSetup` — `/Matrix` (identity when malformed),
+`/BBox`, `/Group`, and `/Resources`, all read through the document that owns the form — the form's scope is created with
+its effective resources and its transparency group properties, and `RunFormContent` computes /Matrix × CTM and runs the
+form); PostScript XObjects are ignored; other values are reported as `MissingResource`. `RunNested` gets the stream's
+content once per run (`TryGetContent`), saves the invoking state, sets the new CTM, resets the transparency of a
 transparency group (below), reports `BeginContent` with the invoking state, reports the bounding box clip of forms, runs
-a frame whose base is the current stack depth and marked content, restores the invoking state, and reports
-`EndContent`. An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation
-in a run (the entries charged to `TryCountWork`) with `PdfContentOperation.GetExpandedInlineImageParameters` — every
-Table 91 key (`BPC`, `CS`, `D`, `DP`, `F`, `H`, `IM`, `I`, `W`, `L`), Table 92 color space name (`G`, `RGB`, `CMYK`,
-`I`, also inside arrays) and filter name (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`, also inside arrays) is
-expanded, other entries are untouched — and the same dictionary reported for every execution. `sh` reports the
-shading resource, charged to `TryCountShading`.
+a frame whose base is the current stack depth and marked content, restores the invoking state, and reports `EndContent`.
+An inline image is charged to `TryCountImage` first; its parameters are then expanded once per operation in a run (the
+entries charged to `TryCountWork`) with `PdfContentOperation.GetExpandedInlineImageParameters` — every Table 91 key
+(`BPC`, `CS`, `D`, `DP`, `F`, `H`, `IM`, `I`, `W`, `L`), Table 92 color space name (`G`, `RGB`, `CMYK`, `I`, also inside
+arrays) and filter name (`AHx`, `A85`, `LZW`, `Fl`, `RL`, `CCF`, `DCT`, also inside arrays) is expanded, other entries
+are untouched — and the same dictionary reported for every execution. `sh` reports the shading resource, charged to
+`TryCountShading`.
 
 **Transparency groups**: `ReadFormSetup` reads the `/Group` dictionary once per form and run (`ReadTransparencyGroup`,
 also used for the page): a dictionary whose `/S` is `/Transparency` is a group, with `/I` and `/K` (false unless the

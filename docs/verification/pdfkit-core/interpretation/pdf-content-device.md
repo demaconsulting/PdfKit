@@ -5,7 +5,9 @@
 The `PdfContentDevice` unit is verified with unit tests in `Interpretation/PdfContentDeviceTests.cs`. The base class is
 exercised through a subclass that overrides nothing; scopes and marked-content nodes are created through their internal
 constructors so their chains are checked without running content. The graphics state, path, decoded font, and object
-model types are documented dependencies used as they are; nothing is mocked.
+model types are documented dependencies used as they are; nothing is mocked. The image event tests run a hand-written
+page through the interpreter into a collecting device and compare the event's typed image with the one
+`PdfImageExtractor` lists (a documented dependency of the event, see the design).
 
 #### Test Environment
 
@@ -16,6 +18,8 @@ N/A - standard test environment; all inputs are created in memory.
 - All unit tests pass with zero failures on every target framework.
 - Every device method does nothing by default, the state events included.
 - Events carry their payload, location, state, and marked content, and compare by value.
+- An image event describes its image on demand as the extractor's typed image model, sharing one description per image
+  dictionary, and gives its visible fraction for a crop box.
 - A state event is not stored and not applied by default, with the operator as its cause (value 0; the frame end is 1),
   and holds the depth, flags, cause, location, state, and marked content it is given.
 - A clip event has no glyphs by default and holds the list it is given.
@@ -54,6 +58,20 @@ created with a glyph list holds that very list. This scenario is tested by
 **PdfContentDevice_Events_CarryPayloadLocationStateAndMarkedContent**: a glyph event with a two-byte code reports code
 length 2, invisibility from mode 3, its marked content, location, and state; two equal path events are equal. This
 scenario is tested by `PdfContentDevice_Events_CarryPayloadLocationStateAndMarkedContent`.
+
+**PdfContentDevice_ImageEvent_GetImage_TypedInfoOfPaintedImage**: a page that draws an RGB image with a soft mask that
+has a matte (twice), an indexed image with a stencil mask, an image with a color-key mask, and an inline image naming an
+indexed color space of the page resources is run into a collecting device; the first event's image has the RGB space,
+its size, and the soft mask's matte, no stencil or color-key mask, and is not drawn; the stencil mask, color-key ranges,
+and the inline image's indexed space (through the page resources) are found; the two events of the first image return
+the same instance; and every image has the same color space family, matte, stencil mask size, and color-key mask as the
+extractor lists for the same page. This scenario is tested by
+`PdfContentDevice_ImageEvent_GetImage_TypedInfoOfPaintedImage`.
+
+**PdfContentDevice_ImageEvent_DetachedEvent_DescribesDirectEntriesAndVisibleFraction** (boundary): an event built
+without an interpreter, with a direct dictionary, describes its size, bits, and device gray space; its visible fraction
+with a clip over the left half is 0.5 for a crop box that contains it and 0.25 for one that covers its lower half. This
+scenario is tested by `PdfContentDevice_ImageEvent_DetachedEvent_DescribesDirectEntriesAndVisibleFraction`.
 
 **PdfContentScope_GetPath_InvokingIndexesFromRoot** (boundary): a page, a form drawn by its operation 12, and a form
 drawn by that form's operation 3 give the paths [], [12], and [12, 3]; a location adds its index, -1 adds none, the

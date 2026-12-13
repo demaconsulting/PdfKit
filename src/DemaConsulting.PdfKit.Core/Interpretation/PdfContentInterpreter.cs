@@ -157,6 +157,12 @@ public sealed partial class PdfContentInterpreter
     private readonly Dictionary<PdfContentOperation, PdfDictionary> _inlineImageParameters = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
+    ///     The source of the image descriptions that <see cref="PdfImageEvent.GetImage"/> answers from, shared by every
+    ///     image event of the current run; created when the first image is painted and null outside a run.
+    /// </summary>
+    private ImageInfoSource? _imageInfo;
+
+    /// <summary>
     ///     The dash patterns read in the current run, keyed by dash array (null for an array that is not a pattern),
     ///     so a dash array set many times is read once.
     /// </summary>
@@ -596,6 +602,7 @@ public sealed partial class PdfContentInterpreter
         _savedStates.Clear();
         _parsedStreams.Clear();
         _inlineImageParameters.Clear();
+        _imageInfo = null;
         _dashPatterns.Clear();
         _extGStates.Clear();
         _resources.Clear();
@@ -629,6 +636,7 @@ public sealed partial class PdfContentInterpreter
         _savedStates.Clear();
         _parsedStreams.Clear();
         _inlineImageParameters.Clear();
+        _imageInfo = null;
         _dashPatterns.Clear();
         _extGStates.Clear();
         _resources.Clear();

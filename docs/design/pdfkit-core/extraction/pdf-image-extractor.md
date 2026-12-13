@@ -10,7 +10,9 @@ image resources that are never drawn. It is a content device run by the content 
 defects of the run as `PdfExtractionIssue` values and honors a cancellation token.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractor.cs`, `PdfPageImage.cs`,
-`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`, and for the typed color space model
+`PdfPageImageSource.cs`, and `PdfImageExtractionOptions.cs`, `ImageDescriber.cs` (the reading of image dictionaries,
+shared with the interpreter's image events), `ImageInfoSource.cs` (the per-run source of the descriptions that
+`PdfImageEvent.GetImage` returns), and for the typed color space model
 `PdfColorSpaceFamily.cs`, `PdfColorSpaceInfo.cs`, `PdfIndexedColorSpace.cs`, `PdfIccBasedColorSpace.cs`,
 `PdfSeparationColorSpace.cs`, `PdfCalibratedColorSpace.cs`, and `ColorSpaceReader.cs`; the issue types and
 `ExtractionIssueMapper.cs` belong to the *PdfTextExtractor* unit.
@@ -22,8 +24,9 @@ transformation (captured at construction), the drawn images in content order, th
 resource dictionaries, the image XObject streams (by identity) and object identifiers drawn, and the own resource
 dictionaries of the forms drawn, in the order first drawn (with a reference set of the same dictionaries, so checking
 whether a form's resources are known costs constant time however many form runs a fan-out of forms begins), and the
-descriptions of the image dictionaries read so far, keyed by `DescriptionKey` (the dictionary and, for an inline image,
-the drawing resources, both by identity) to an `ImageDescription` (private record of the parameters below), so every
+descriptions of the image dictionaries read so far, which the `ImageDescriber` the extractor owns keeps, keyed by
+`DescriptionKey` (the dictionary and, for an inline image, the drawing resources, both by identity) to an
+`ImageDescription` (internal record of the parameters below), so every
 draw of an image shares one description, its filter list included. The number of drawn images is bounded by the
 interpreter's `MaxImages` (100,000 by default); each `PdfPageImage` has a fixed size apart from the shared description
 and references to the event's data.
@@ -102,18 +105,21 @@ page's) resources.
 become `PdfPageImage.Resources` (inline-image `/CS` names resolve through them, and a consumer that decodes the image
 reads the same dictionary), and remembers an XObject's stream and object identifier.
 
-**CreateImage(origin, drawn)**: an `ImageOrigin` (private record struct: dictionary, stream, data, resources, resource
-name, object identifier) gets its description from the cache, or reads it once with `Describe`, and becomes a page image
-with `CreatePageImage`, which passes the origin's resources through as `Resources` (for an undrawn image, the resource
-dictionary it was listed from); for a drawn image it adds, in a `DrawnPart` (private record struct), the placement,
+**CreateImage(origin, drawn)**: for a drawn image it computes, in a `DrawnPart` (internal record struct), the placement,
 outline, bounds, display bounds (through `PdfDisplayRectangle.TryCreate`, null when out of range), location, marked
-content, and hidden reasons. **Describe(origin, nameResources, label, readMasks, isStencilMask)** reads the parameters,
-resolving references without throwing (an unreadable entry is absent); the color space through `ReadColorSpace`, its
-component count, the decode array, the intent, the masks (below), and the matte; and the
-filters as names (a name or the names of an array, as written, even beyond the
-decoding limit of 16 filters, which `Decode` refuses). The dictionary of an inline image is already expanded by the
-interpreter (`PdfContentOperation.GetExpandedInlineImageParameters`: every Table 91 key, and the Table 92 color space
-and filter names, also inside arrays), so `Describe` only reads full keys and names.
+content, and hidden reasons, then hands the origin and the part to the `ImageDescriber`. The describer takes an
+`ImageOrigin` (internal record struct: dictionary, stream, data, resources, resource name, object identifier), gets its
+description from the cache, or reads it once with `Describe`, and builds the page image with `CreatePageImage`, which
+passes the origin's resources through as `Resources` (for an undrawn image, the resource dictionary it was listed from).
+The `ImageDescriber` is separate from the extractor so that the interpreter's image events (`PdfImageEvent.GetImage`,
+through `ImageInfoSource`, which keeps one undrawn page image per image dictionary and gives no defect sink) read an
+image dictionary with the same code. **Describe(origin, nameResources, label, readMasks, isStencilMask)** reads the
+parameters, resolving references without throwing (an unreadable entry is absent); the color space through
+`ReadColorSpace`, its component count, the decode array, the intent, the masks (below), and the matte; and the filters
+as names (a name or the names of an array, as written, even beyond the decoding limit of 16 filters, which `Decode`
+refuses). The dictionary of an inline image is already expanded by the interpreter
+(`PdfContentOperation.GetExpandedInlineImageParameters`: every Table 91 key, and the Table 92 color space and filter
+names, also inside arrays), so `Describe` only reads full keys and names.
 
 **GetComponentCount(colorSpace, isMask)**: 1 for a stencil mask; by the color space family 1 for `DeviceGray`,
 `CalGray`, `Indexed`, and `Separation`, 3 for `DeviceRGB`, `CalRGB`, and `Lab`, 4 for `DeviceCMYK`, the `/N` of the

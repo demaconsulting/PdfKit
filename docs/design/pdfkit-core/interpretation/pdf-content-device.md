@@ -42,7 +42,9 @@ The events are `readonly record struct`s with `init` properties (value equality;
 - `PdfClipEvent`: `Path`, `FillRule`, `Kind` (`PdfClipKind`: `Path`, `FormBoundingBox`, `Text`), and `Glyphs`
   (`IReadOnlyList<PdfGlyphEvent>?`: the glyph events of a text clip in the order shown, null for the other kinds).
 - `PdfImageEvent`: `Stream`, `Operation`, `Dictionary`, `ResourceName`, `ObjectId`, `EncodedData`, `Placement`,
-  `Quad`, `IsImageMask`.
+  `Quad`, `IsImageMask`, and the lazy `GetImage()` and `GetVisibleFraction(cropBox)` (see *Image information*). The
+  event also holds two internal references (the interpreter's `ImageInfoSource` and the painting content's
+  resources), set by the interpreter, which cost nothing per event.
 - `PdfShadingEvent`: `Shading`, `ResourceName`.
 - `PdfMarkedContentEvent`: `Tag`, `Properties`, `PropertiesName`, `Mcid`.
 - `PdfOperationEvent`: `Operation`, `IsKnown`.
@@ -98,6 +100,19 @@ from the parent. **ToString()**: the tags from the outermost sequence.
 in the constructor); `PdfGlyphEvent` and `PdfImageEvent` have `IsClippedOut`, computed from the event's state and
 bounds (`PdfGraphicsState.IsOutsideClip`). All additions are optional members: no existing member changes.
 
+**Image information.** A renderer driven by events needs the interpreted image parameters (typed color space, soft
+mask with its matte, stencil mask, color-key mask) at paint time. `PdfImageEvent.GetImage()` returns the
+`PdfPageImage` that `PdfImageExtractor` lists for the image, read on demand: the event stores only an `ImageInfoSource`
+reference (one per run and document, created when the first image is painted) and the resources of the painting content,
+and the source reads each image dictionary once through the same `ImageDescriber` the extractor uses, so the two
+readings cannot differ. An image never asked about costs the two references; an image painted many times, and by
+many forms, is read once, and every call for the same image dictionary returns the same instance (so the typed color
+space is read once). The returned image describes the image only (`IsDrawn` is false): where and how it is painted
+stays on the event, and `GetVisibleFraction(cropBox)` gives `PdfPageImage.VisibleFraction` for the event's bounds and
+clip (the caller supplies the crop box, which the interpreter does not know). A method rather than properties keeps
+the generated `ToString` of the event from reading the document. An event that no interpreter made resolves only the
+direct objects of its dictionary. Defects of image entries are tolerated as in the extractor and not reported.
+
 #### Error Handling
 
 The device methods do nothing and throw nothing. Event values and scopes are not validated (the interpreter builds
@@ -119,6 +134,10 @@ defect).
 - **PdfName**, **PdfDictionary**, **PdfStream**, **PdfObject**, and `PdfObjectId` (Objects subsystem) — event payloads,
   resources, and the resolver interface.
 - **PdfException** — the resolving failures `ResourceLookup` catches.
+- **PdfImageExtractor** (Extraction subsystem) — `PdfImageEvent.GetImage` returns the `PdfPageImage` of that unit,
+  read by its `ImageDescriber` through the `ImageInfoSource` the interpreter creates, and
+  `GetVisibleFraction` uses its `ExtractionVisibility.ComputeVisibleFraction` (so the Interpretation and Extraction
+  subsystems refer to each other: the extractor is a device, and the event describes images in the extractor's model).
 
 #### Callers
 

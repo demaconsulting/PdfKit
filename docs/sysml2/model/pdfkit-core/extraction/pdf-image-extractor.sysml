@@ -22,6 +22,8 @@ package PdfKitCore_PdfImageExtractor {
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/ImageDescriber.cs",
+                "src/DemaConsulting.PdfKit.Core/Extraction/ImageInfoSource.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs",
                 "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs",

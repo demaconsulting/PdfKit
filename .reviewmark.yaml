@@ -1828,6 +1828,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImageSource.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfImageExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ImageDescriber.cs"       # unit source (shared with image events)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ImageInfoSource.cs"      # unit source (image events)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceFamily.cs"  # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfColorSpaceInfo.cs"    # unit source (typed color spaces)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfIndexedColorSpace.cs"  # unit source (typed color spaces)
