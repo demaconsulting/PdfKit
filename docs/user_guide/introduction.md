@@ -2244,7 +2244,8 @@ horizontal advance (in text space units at a font size of 1), and `GetVerticalMe
 vertical writing. The font also reports its `Kind` (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
 `Type0CidFontType2`, or `Unknown`), `IsComposite`, `BaseFontName`, `StandardFont` (when it is one of the 14 standard
 fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescriptor` with the flags and metrics),
-`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), and for Type 3 fonts its glyph
+`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format the
+program's data actually has), and for Type 3 fonts its glyph
 procedures.
 
 Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
@@ -2252,7 +2253,12 @@ embedded program's built-in encoding when the font names no base encoding), thro
 List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
 character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
 unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType, and OpenType programs are read for their
-encodings, glyph names, glyph IDs, and font matrix. A TrueType font without `/Widths` takes its widths from the advances
+encodings, glyph names, glyph IDs, and font matrix. The reader of a program is chosen from the program's data, not from its
+`/FontFile` entry or `/Subtype`, which producers often get wrong (an OpenType font with CFF outlines declared
+`/Type1C`, or a bare CFF program declared `/OpenType`): the font reads the program as what it is and adds a warning when
+the declaration disagrees, and `DetectedProgramKind` tells the real format (`PdfFontProgram.Kind` stays the declared one).
+For a TrueType font, a code that its encoding gives a named character the font's character map lacks selects no glyph (glyph 0), where
+the code's own Unicode value is no substitute: code `0xE0` is U+2021 in `/MacRomanEncoding`, not U+00E0. A TrueType font without `/Widths` takes its widths from the advances
 of its embedded program's glyphs; other fonts take their widths only from the font dictionary (or the standard font
 metrics).
 
@@ -6116,7 +6122,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
   `static PdfDocumentFont Fallback`.
 - `PdfDocumentFontKind Kind`, `bool IsComposite`, `string BaseFontName`, `PdfStandardFontName? StandardFont`,
   `PdfDictionary Dictionary`, `PdfFontDescriptor? Descriptor`, `PdfMatrix FontMatrix`, `PdfMatrix? ProgramFontMatrix`,
-  `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, and `IReadOnlyList<string> Warnings`.
+  `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, `PdfFontProgramKind? DetectedProgramKind` (the format
+  the program's data has, which can differ from `Program.Kind`, the declared one), and `IReadOnlyList<string> Warnings`.
 - `int ReadCode(ReadOnlySpan<byte> bytes, out int length)` and
   `IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)`: split string bytes into codes
   (`PdfCharacterCode(int Code, int Length)`).

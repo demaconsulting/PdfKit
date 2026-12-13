@@ -81,6 +81,20 @@ public sealed partial class PdfDocumentFont
     public PdfMatrix? ProgramFontMatrix { get; private set; }
 
     /// <summary>
+    ///     Gets the format the embedded font program's data actually has, recognized from its first bytes, or null when
+    ///     the font embeds no program or the data starts like none of the formats.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfFontProgram.Kind"/> is what the font descriptor declares; producers mislabel programs (an
+    ///     OpenType font with CFF outlines declared <c>/Type1C</c> or <c>/CIDFontType0C</c>, or a TrueType or bare CFF
+    ///     program declared <c>/OpenType</c>). The font reads the program as what the data is and, when it differs from
+    ///     the declaration, adds a warning that says so. A bare CFF program is reported as
+    ///     <see cref="PdfFontProgramKind.Type1C"/>, or <see cref="PdfFontProgramKind.CidFontType0C"/> when it is
+    ///     CID-keyed. Available after the font is loaded; the property does not decode the program again.
+    /// </remarks>
+    public PdfFontProgramKind? DetectedProgramKind { get; private set; }
+
+    /// <summary>
     ///     Gets a value indicating whether an embedded TrueType or OpenType program's <c>cmap</c> table was read.
     /// </summary>
     private bool HasProgramCmap => _unicodeCmap is not null;
@@ -113,6 +127,7 @@ public sealed partial class PdfDocumentFont
         }
 
         _cffProgram = info.Cff;
+        DetectedProgramKind = info.DetectedKind;
         if (info.Cff is { FontMatrix: null })
         {
             ProgramFontMatrix = DefaultProgramFontMatrix;
@@ -140,7 +155,9 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     /// <remarks>
     ///     Reads only the program and its stream dictionary, never the font's other state, so the result can be shared
-    ///     by every font that embeds the same stream as the same format.
+    ///     by every font that embeds the same stream as the same format. The reader is chosen from the data
+    ///     (<see cref="PdfFontProgram.Detect"/>), the declared format being only the hint for data that starts like no
+    ///     known format; a program whose declared format differs from its data gets a warning.
     /// </remarks>
     /// <param name="program">The program.</param>
     /// <returns>What the program gives, with the defects found.</returns>
@@ -149,7 +166,14 @@ public sealed partial class PdfDocumentFont
     {
         var info = new ProgramInfo();
         var data = StreamCache.AsArray(_streams.Decode(program.Stream, _resolver, MaxProgramBytes));
-        switch (program.Kind)
+        var detected = PdfFontProgram.Detect(data);
+        var kind = detected ?? program.Kind;
+        if (detected is { } found && !PdfFontProgram.IsSameFormat(program.Kind, found))
+        {
+            info.Warnings.Add(PdfFontProgram.DescribeMislabel(program.Kind, found));
+        }
+
+        switch (kind)
         {
             case PdfFontProgramKind.Type1:
                 var length1 = (program.Stream.Dictionary.Get("Length1") is { } entry ? _resolver.Resolve(entry) : null) as PdfInteger;
@@ -169,6 +193,7 @@ public sealed partial class PdfDocumentFont
                 break;
         }
 
+        info.DetectedKind = detected is PdfFontProgramKind.Type1C && info.Cff is { IsCidKeyed: true } ? PdfFontProgramKind.CidFontType0C : detected;
         return info;
     }
 
@@ -550,6 +575,11 @@ public sealed partial class PdfDocumentFont
         ///     Gets or sets the cleartext values of a Type 1 program, or null.
         /// </summary>
         public Type1FontInfo? Type1 { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the format the data was recognized as, or null when it starts like no known format.
+        /// </summary>
+        public PdfFontProgramKind? DetectedKind { get; set; }
 
         /// <summary>
         ///     Gets or sets the CFF program (bare, or the <c>CFF </c> table of an OpenType program), or null.

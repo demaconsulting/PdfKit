@@ -32,7 +32,9 @@ CIDFont, encoding CMap, CIDToGIDMap, character collection description), `PdfDocu
   (`PdfMatrix`; [0.001 0 0 0.001 0 0] except for Type 3 fonts).
 - `Type3CharProcs`, `Type3Resources` (`PdfDictionary?`), `Type3BoundingBox` (`PdfRectangle?`), `ProgramFontMatrix`
   (`PdfMatrix?`: the embedded Type 1 or CFF program's matrix; the CFF default when its Top DICT states none; null
-  otherwise or when not invertible), and `Warnings` (at most 100 strings).
+  otherwise or when not invertible), `DetectedProgramKind` (`PdfFontProgramKind?`: the format the embedded program's
+  data actually has, recognized from its first bytes; null without a program or for unrecognized data), and `Warnings`
+  (at most 100 strings).
 
 Private state: the resolver, the `StreamCache` the font was loaded with, the ToUnicode `CMap` (null when absent or
 empty; shared with the other fonts of the cache that name the same stream), the `SimpleFontEncoding` of simple
@@ -179,6 +181,19 @@ that is while no provider (which includes the CJK package that discovery would h
 program in `/FontFile`, `/FontFile2`, or `/FontFile3` (with its `/Subtype`); **PdfFontProgram.GetData(resolver)**
 decodes the stream completely within `MaxProgramBytes` (`PdfStream.DecodeToArray`), with the font's resolver by
 default.
+
+**Program format detection.** The entry and `/Subtype` only declare the format (`PdfFontProgram.Kind`); producers
+mislabel programs (an `OTTO` OpenType font under `/Type1C`, a bare CFF program under `/OpenType` or `/FontFile2`), and
+reading a mislabelled program with the wrong reader gave a `FontError` and no glyph IDs (a CFF reader on `OTTO` stopped
+at "major version 79"). `ReadProgram` therefore recognizes the format from the decoded data with
+`PdfFontProgram.Detect` (internal): `OTTO` is OpenType; `00 01 00 00`, `true`, and `ttcf` are TrueType; `%!` and the PFB
+marker `80 01` are Type 1; a header of major version 1 whose header size is at least 4 and within the data and whose
+offset size is 1 to 4 is bare CFF (`Type1C`; reported as `CidFontType0C` once the reader finds it CID-keyed). The
+reader follows the data and the declared kind is used only when the data starts like none of them (so garbage still
+gets the declared reader's warnings). When the declaration and the data disagree (`IsSameFormat`: the two CFF kinds are
+one format), `DescribeMislabel` adds a warning that names both and says how the program is read; a missing or unknown
+`/Subtype` over recognizable data is reported the same way. The detected format is kept in the shared `ProgramInfo`
+(cached per stream and declared kind) and exposed as `PdfDocumentFont.DetectedProgramKind`.
 
 **Fallback** (static): a lazily built font loaded from `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>` with a
 resolver for direct objects only.
