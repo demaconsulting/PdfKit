@@ -1947,6 +1947,20 @@ sections:
         tests:
           - PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally
 
+      - id: PdfKitCore-EmbeddedFileWriting
+        title: >-
+          The library shall embed files in a document as attachments and as PDF/A-3 associated files (with a media
+          type, a description, dates, the size and MD5 checksum, and a relationship such as Source or Data), so that the
+          files are read back with their data and verified checksum after the document is saved and reopened, and
+          further files can be added to the saved file in an incremental update that keeps the original bytes.
+        tags: [system]
+        justification: |
+          Compliance documents generated from sources embed those sources and data in the PDF itself.
+        children:
+          - PdfKitCore-Document-EmbeddedFileWriting
+        tests:
+          - PdfKitCore_EmbeddedFileWriting_MarkdownSourceAssociatedFile_ReadBackAndAddedIncrementally
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP

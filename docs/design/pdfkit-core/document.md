@@ -66,7 +66,9 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfEmbeddedFiles** — the files embedded in a document (`PdfEmbeddedFiles`, `PdfEmbeddedFile`,
   `PdfEmbeddedFileSource`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
   annotations, and associated files, each with its name, descriptive entries, and lazily decoded data, and the portfolio
-  description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers.
+  description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers. The unit also embeds files
+  (`PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`), given by
+  `PdfDocument.EmbeddedFileBuilder` and completed when the document is saved.
 - **PdfPageLabels** — the page labels of a document (`PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`): the
   ranges of the page label number tree, the label of each page, and the page of a label. The document
   (`PdfDocument.PageLabels`, `GetPageLabel`, and `TryGetPageIndex`) and the page (`PdfPage.Label`) give it to
@@ -261,7 +263,8 @@ the document reports.
 
 - *Type*: The sealed public classes `PdfEmbeddedFiles` (created only by `PdfDocument.EmbeddedFiles`),
   `PdfEmbeddedFile`, and `PdfPortfolio`, the record `PdfPortfolioField`, and the flags enumeration
-  `PdfEmbeddedFileSource`.
+  `PdfEmbeddedFileSource`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
+  `PdfDocument.EmbeddedFileBuilder`) and `PdfEmbeddedFileOptions` and the enumeration `PdfAssociatedFileRelationship`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access: the files of the catalog's `/Names /EmbeddedFiles` name tree, of file
   attachment annotations (with page index and annotation), and of the `/AF` arrays of the catalog and the pages, each
@@ -493,7 +496,10 @@ Metadata and annotations work as follows:
    file attachment annotations (the page's annotation objects are listed only for pages that have one) and collects the
    pages' `/AF` arrays, then the `/AF` arrays. A file reached twice is listed once, keyed by its embedded file stream.
    No stream is decoded during the read; `PdfEmbeddedFile.GetBytes` decodes through the stream's filters with the
-   decoded-size limit. The rules and the bounds are in the design of `PdfEmbeddedFiles`.
+   decoded-size limit. The rules and the bounds are in the design of `PdfEmbeddedFiles`. Files are embedded through
+   `PdfDocument.EmbeddedFileBuilder`: each `Add` writes the compressed embedded file stream and the file specification
+   (and, for an associated file, the `/AF` entry) at once, and the file is listed in the `/Names /EmbeddedFiles` name
+   tree, merged with the attachments the document has, when the document is saved or its `EmbeddedFiles` is read.
 8. **Page labels, language, and typed metadata.** `PdfDocument.PageLabels` reads the catalog's `/PageLabels` number tree
    once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (null without a tree);
    `GetPageLabel` and `PdfPage.Label` compute a label from the ranges, and `TryGetPageIndex` looks it up in a dictionary

@@ -1867,4 +1867,58 @@ public class DocumentSubsystemTests
         Assert.Equal(["1", "2", "3", "4", "5", "6"], removed.Pages.Select(page => page.Label));
         Assert.Null(removed.PageLabels);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem embeds files end to end: attachments, a catalog associated file, and a
+    ///     page associated file added through the document are listed by the embedded files reader in the same
+    ///     document at once and after saving, merged with the attachment of a saved file in a full save and in an
+    ///     incremental update, with data, checksums, and relationships intact.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged()
+    {
+        // Arrange: a saved one-page file with an attachment
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.A4);
+        source.EmbeddedFileBuilder.Add("first.txt", "first"u8.ToArray());
+        var original = source.ToArray();
+
+        // Act: embed a catalog file and a page file, read before saving, and save in full and incrementally
+        byte[] Update(PdfSaveOptions? options, out int listedBeforeSave)
+        {
+            using var copy = PdfDocument.Open(original);
+            copy.EmbeddedFileBuilder.Add("source.md", "# Title"u8.ToArray(), new PdfEmbeddedFileOptions
+            {
+                MediaType = "text/markdown",
+                Relationship = PdfAssociatedFileRelationship.Source,
+            });
+            copy.EmbeddedFileBuilder.Add("page.txt", "page"u8.ToArray(), new PdfEmbeddedFileOptions
+            {
+                Relationship = PdfAssociatedFileRelationship.Alternative,
+                AssociatedPage = copy.Pages[0],
+            });
+            listedBeforeSave = copy.EmbeddedFiles.Count;
+            return copy.ToArray(options);
+        }
+
+        var full = Update(null, out var listedFull);
+        var incremental = Update(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, out var listedIncremental);
+
+        // Assert: three files listed at once, and in both saved files with their data, places, and checksums
+        Assert.Equal((3, 3), (listedFull, listedIncremental));
+        foreach (var bytes in new[] { full, incremental })
+        {
+            using var reopened = PdfDocument.Open(bytes);
+            var files = reopened.EmbeddedFiles.ToDictionary(file => file.Name!, StringComparer.Ordinal);
+            Assert.Equal(["first.txt", "page.txt", "source.md"], files.Keys.Order(StringComparer.Ordinal));
+            Assert.Equal("Source", files["source.md"].Relationship);
+            Assert.Equal(0, files["page.txt"].PageIndex);
+            Assert.Null(files["first.txt"].Relationship);
+            Assert.Equal("# Title"u8.ToArray(), files["source.md"].GetBytes());
+            Assert.All(files.Values, file => Assert.True(file.VerifyCheckSum()));
+            Assert.Empty(reopened.EmbeddedFiles.Issues);
+        }
+
+        Assert.True(incremental.AsSpan(0, original.Length).SequenceEqual(original));
+    }
 }

@@ -202,36 +202,33 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
 `PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
 `PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfExtractionIssue`,
-`PdfExtractionIssueKind`, `PdfExtractionIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`,
-`PdfPageImageSource`, and `PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`,
-`PdfStructureReadOptions`, `PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`,
-`PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`,
-`PdfStructureContent`, `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`,
-`PdfLogicalElement`, `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`,
-the structure writing types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructureType`,
-`PdfStructurePlacement`, `PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`,
-`PdfMarkedContentScope`, `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and
-`PdfUaIssueKind`, the annotation types `PdfAnnotation`, `PdfLinkAnnotation`,
-`PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`,
-`PdfAnnotationReviewState`, `PdfAnnotationFlag`, `PdfAnnotationIssue`, the appearance types
-`PdfAppearance` and `PdfAppearanceKind`, the annotation text types `PdfAnnotationAppearanceKinds`, `PdfAnnotationText`,
-and `PdfAnnotationTextSource`, the optional content types
+`PdfExtractionIssueKind`, `PdfExtractionIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
+`PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`, `PdfStructureReadOptions`,
+`PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
+`PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent`,
+`PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`, `PdfLogicalElement`,
+`PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`, the structure writing
+types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructureType`, `PdfStructurePlacement`,
+`PdfStructureTableScope`, `PdfStructureListNumbering`, `PdfUntaggedContentHandling`, `PdfMarkedContentScope`,
+`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and `PdfUaIssueKind`, the
+annotation types `PdfAnnotation`, `PdfLinkAnnotation`, `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`,
+`PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`, `PdfAnnotationReviewState`, `PdfAnnotationFlag`,
+`PdfAnnotationIssue`, the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types
+`PdfAnnotationAppearanceKinds`, `PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional content types
 `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
 `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
 and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReason` and `PdfHiddenTextHandling`, the form
 types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlag`, the
 embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSource`, `PdfPortfolio`, and
-`PdfPortfolioField`, the metadata types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`,
-`PdfOutlineItem`, `PdfOutlineItemStyles`, `PdfXmpInfo`, and
-`PdfAIdentification`,
-`PdfAction`,
-`PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and
-`PdfDestinationKind`, `PdfDestinationTarget`, `PdfOutlineBuilder`, `PdfOutlineItemBuilder`, and the exceptions)
-are in the root namespace `DemaConsulting.PdfKit`; the object model is in `DemaConsulting.PdfKit.Objects`; the Parsing,
-Filters, Security, Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting internals are in
-`DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
-`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
-breaking consumers.
+`PdfPortfolioField`, `PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`, the metadata
+types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`,
+`PdfXmpInfo`, and `PdfAIdentification`, `PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
+`PdfLaunchAction`, `PdfNamedAction`, `PdfDestination`, and `PdfDestinationKind`, `PdfDestinationTarget`,
+`PdfOutlineBuilder`, `PdfOutlineItemBuilder`, and the exceptions) are in the root namespace `DemaConsulting.PdfKit`; the
+object model is in `DemaConsulting.PdfKit.Objects`; the Parsing, Filters, Security, Writing, Fonts, Images, Content,
+Interpretation, Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`, `.Filters`,
+`.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so
+they can change without breaking consumers.
 
 ## External Interfaces
 
@@ -375,8 +372,10 @@ The system exposes the following public API to external consumers:
   annotation, object identifier, file specification, stream, description, media type, relationship, stated and stored
   size, dates, checksum, collection item, `GetBytes()`, `GetBytes(maxBytes)`, `OpenRead`, and `VerifyCheckSum`),
   `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
-  enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
-  extraction
+  enumeration `PdfEmbeddedFileSource`; `PdfDocument.EmbeddedFileBuilder` with `PdfEmbeddedFileBuilder` (`Count`,
+  `Names`, `Contains`, and `Add(fileName, data, options)`), `PdfEmbeddedFileOptions` (`MediaType`, `Description`,
+  `Created`, `Modified`, `Relationship`, and `AssociatedPage`), and the enumeration `PdfAssociatedFileRelationship`; the
+  issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of extraction
 - **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`, `TryGetPageIndex`, and
   `PdfPage.Label`; `PdfDocument.SetPageLabels(IEnumerable<PdfPageLabelRange>)` and `RemovePageLabels()`; `PdfPageLabels`
   (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and

@@ -230,7 +230,7 @@ and forms reach it to tag content; the same instance is returned afterwards. Not
 element is begun.
 
 **CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): calls `Complete` of each catalog builder that exists
-(the outline builder and the named destination builder) and does nothing for builders
+(the outline builder, the named destination builder, and the embedded file builder) and does nothing for builders
 the document never asked for, so a document that never used them saves exactly as before. It runs after
 `CompleteEmbeddedFonts` and before `CompleteStructure` in every full save and in every incremental save that passes its
 refusals, before the changes are collected, so the objects the builders wrote and the catalog entries they changed are
@@ -308,7 +308,15 @@ included. The snapshot does not follow later edits of the catalog.
 **EmbeddedFiles** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed; on
 first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the result; a `PdfException` while loading the
 catalog gives an empty snapshot with one `EmbeddedFileDefect` issue (never null). The snapshot does not follow later
-edits of the document.
+edits of the document (except that completing the embedded file builder discards it).
+
+**EmbeddedFileBuilder** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed;
+creates the `PdfEmbeddedFileBuilder` on first access, with a `NameTreeEditor` for the `EmbeddedFiles` tree and a
+`TreeNodePool` over `AddObject` and the tracker's `Set`, and returns the same instance afterwards. **EmbeddedFiles**
+completes the builder before it reads the snapshot, and the builder discards the cached snapshot
+(`InvalidateEmbeddedFiles`, internal) when a file is added and when the tree is written, so the next read lists the
+files added so far. **HasEmbeddedFileInTree(key)** (internal) looks a key up in the `/Names /EmbeddedFiles` tree only,
+without writing the pending files, for the builder's duplicate check.
 
 **PageLabels** (property, in `PdfDocument.PageLabels.cs`): throws `ObjectDisposedException` when disposed; on first
 access reads the catalog with `PdfPageLabels.Read` and caches the result, which is null when the catalog has no

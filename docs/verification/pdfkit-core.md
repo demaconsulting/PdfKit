@@ -1049,6 +1049,17 @@ replaces the labels with decimal numbers from the first page in an incremental u
 `i ii 1 2 3 4 5 Appendix A` read from the pages, the label `5` found at index 6, the labels `1` to `8` after the update,
 that the original bytes are unchanged at the start of the update, and no page label issues.
 
+### Embedded File Writing: Markdown Source as an Associated File, Read Back and Extended Incrementally
+
+**Test**: `PdfKitCore_EmbeddedFileWriting_MarkdownSourceAssociatedFile_ReadBackAndAddedIncrementally`
+
+Creates a one-page document that embeds `guide.md` as an associated file (media type `text/markdown`, a description, a
+modification date, the relationship `Source`); saves and reopens; reads the embedded files; then attaches `data.csv`
+(media type `text/csv`, relationship `Data`) to the reopened file in an incremental update. Asserts the name, media
+type, relationship, description, modification date, size, data, and verified checksum of the first file, one entry in
+the catalog's associated files before the update and two after it, both files with verified checksums after the update,
+that the original bytes are unchanged at the start of the update, and no issues.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`

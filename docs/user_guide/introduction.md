@@ -2631,6 +2631,62 @@ and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, 
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
 list is a snapshot, read when first requested.
 
+## Embedding Files
+
+`PdfDocument.EmbeddedFileBuilder.Add(fileName, data, options)` embeds a file in a document: for example the Markdown
+sources a document was compiled from, or the data behind a table. The file name is also the key of the attachment in the
+document's name tree, so it must be unique among the attachments, and the method returns the reference of the file
+specification. `PdfEmbeddedFileOptions` gives the optional details; the ones that PDF/A-3 asks of an embedded file are
+the `MediaType`, the `Modified` date, and the `Relationship`:
+
+```csharp
+using System.Text;
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4);
+
+var markdown = Encoding.UTF8.GetBytes("# Guide\n\nWritten in Markdown.\n");
+document.EmbeddedFileBuilder.Add("guide.md", markdown, new PdfEmbeddedFileOptions
+{
+    MediaType = "text/markdown",
+    Description = "Markdown source of this document",
+    Created = DateTimeOffset.UtcNow,
+    Modified = DateTimeOffset.UtcNow,
+    Relationship = PdfAssociatedFileRelationship.Source,
+});
+document.EmbeddedFileBuilder.Add("notes.txt", Encoding.UTF8.GetBytes("Notes"));
+
+document.Save("attached.pdf");
+
+// Reading it back
+using var reopened = PdfDocument.Open("attached.pdf");
+var file = reopened.EmbeddedFiles.Find("guide.md")!;
+Console.WriteLine($"{file.Name} ({file.MediaType}, {file.Size} bytes, {file.Relationship}, checksum ok: {file.VerifyCheckSum()})");
+// guide.md (text/markdown, 31 bytes, Source, checksum ok: True)
+```
+
+**What is written.** The data is compressed with Flate into an embedded file stream (`/Type /EmbeddedFile`) whose
+`/Params` give the size of the uncompressed data, the dates you gave, and the MD5 checksum of the uncompressed data; the
+media type is the stream's `/Subtype`, written as a name with the slash escaped as `#2F`. The file
+specification (`/Type /Filespec`) has the name as `/UF` (a Unicode text string) and as `/F` (in ASCII; a character
+outside ASCII becomes an underscore), the description, and the stream in `/EF`. The file is listed in the catalog's
+`/Names /EmbeddedFiles` name tree, which is written when the document is saved, or when `document.EmbeddedFiles` is read
+(which then lists the files added so far): one node for up to 32 files, otherwise a balanced tree, with the attachments
+the document already has kept.
+
+**Associated files.** Setting `Relationship` (`Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`,
+`FormData`, `Schema`, or `Unspecified`) makes the file an associated file: the specification gets `/AFRelationship` and
+is added to the catalog's `/AF` array, or to the `/AF` array of the page you give as `AssociatedPage`. An existing `/AF`
+array is extended. The builder does not change the PDF version and does not make a document PDF/A by itself; it only
+writes the entries PDF/A-3 needs for the files.
+
+The builder works for a document you opened and modify, also with an incremental update (`PdfSaveMode.Incremental`),
+which keeps the original bytes and any signature. It refuses a name that is empty, has control characters, or is already
+an attachment (`Contains(fileName)` asks), a media type that is not `type/subtype`, a relationship that is not defined,
+a page association without a relationship, and a page of another document, with `ArgumentException`; and more than
+10,000 files or 1,000 associated files in one array (the limits of the reader) with `InvalidOperationException`.
+
 ## Reading Tagged Structure
 
 A tagged PDF describes its logical content (headings, paragraphs, lists, tables, figures, links) as a structure tree

@@ -656,6 +656,20 @@ sections:
                   - PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved
                   - PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing
 
+              - id: PdfKitCore-PdfDocument-EmbeddedFileBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that embeds files, created on first access, write the
+                  attachments the builder holds into the catalog's embedded files name tree before every full save and
+                  incremental update and before the embedded files are read (so that the snapshot lists the files added
+                  so far, with a new snapshot after a change), and throw the disposed-object exception once the document
+                  is disposed.
+                justification: |
+                  Files embedded through the document must be listed by every reader of the document, in memory and
+                  after saving, without the caller ordering the work.
+                tests:
+                  - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+                  - PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each

@@ -388,6 +388,13 @@ once, in a full save, and in an incremental update; after the labels are removed
 `1` to `6` and there are no page labels. This scenario is tested by
 `DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels`.
 
+**DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged**: a one-page file with the
+attachment `first.txt` gets, through the document, an associated Markdown source for the catalog and an associated file
+for page 1 (relationship `Alternative`); the embedded files are listed as three at once, before saving, and, after a
+full save and after an incremental update, with the relationships `Source` and none, the page index 0 of the page file,
+the data, verified checksums, and no issues, and the update starts with the original bytes. This scenario is tested by
+`DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

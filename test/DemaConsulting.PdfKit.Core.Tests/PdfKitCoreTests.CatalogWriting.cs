@@ -1,4 +1,5 @@
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests;
 
@@ -84,6 +85,56 @@ public partial class PdfKitCoreTests
         Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], again.Pages.Select(page => page.Label));
         Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
         Assert.Empty(again.PageLabels!.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the Markdown source of a document embedded as an associated file (PDF/A-3 style) is read back
+    ///     with its media type, description, size, dates, relationship, data, and verified checksum, listed as an
+    ///     attachment and in the catalog's associated files, and that a further attachment can be added to the saved
+    ///     file in an incremental update that keeps the original bytes.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EmbeddedFileWriting_MarkdownSourceAssociatedFile_ReadBackAndAddedIncrementally()
+    {
+        // Arrange: a document that embeds its Markdown source as an associated file
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        var markdown = "# Guide\n\nWritten in **Markdown**.\n"u8.ToArray();
+        var modified = new DateTimeOffset(2026, 5, 6, 7, 8, 9, TimeSpan.Zero);
+        built.EmbeddedFileBuilder.Add("guide.md", markdown, new PdfEmbeddedFileOptions
+        {
+            MediaType = "text/markdown",
+            Description = "Markdown source of this document",
+            Modified = modified,
+            Relationship = PdfAssociatedFileRelationship.Source,
+        });
+        var original = built.ToArray();
+
+        // Act: read it back, then attach a data file to the saved file in an incremental update
+        using var reopened = PdfDocument.Open(original);
+        var file = Assert.Single(reopened.EmbeddedFiles);
+        var associatedBefore = Assert.IsType<PdfArray>(reopened.Resolve(reopened.Catalog["AF"])).Count;
+        reopened.EmbeddedFileBuilder.Add("data.csv", "a,b\n1,2\n"u8.ToArray(), new PdfEmbeddedFileOptions
+        {
+            MediaType = "text/csv",
+            Relationship = PdfAssociatedFileRelationship.Data,
+        });
+        var updated = reopened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var again = PdfDocument.Open(updated);
+
+        // Assert: every entry of the first file, the associated files, and the update
+        Assert.Equal(("guide.md", "text/markdown", "Source"), (file.Name, file.MediaType, file.Relationship));
+        Assert.Equal("Markdown source of this document", file.Description);
+        Assert.Equal(modified, file.Modified);
+        Assert.Equal((long)markdown.Length, file.Size);
+        Assert.Equal(markdown, file.GetBytes());
+        Assert.True(file.VerifyCheckSum());
+        Assert.Equal(1, associatedBefore);
+        Assert.Equal(["data.csv", "guide.md"], again.EmbeddedFiles.Select(item => item.Name).Order(StringComparer.Ordinal));
+        Assert.All(again.EmbeddedFiles, item => Assert.True(item.VerifyCheckSum()));
+        Assert.Equal(2, Assert.IsType<PdfArray>(again.Resolve(again.Catalog["AF"])).Count);
+        Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
+        Assert.Empty(again.EmbeddedFiles.Issues);
     }
 
     /// <summary>

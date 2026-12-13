@@ -76,7 +76,7 @@ here.
       evaluation of whether content in a layer is visible
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
-      files, and the portfolio description
+      files, and the portfolio description, and the builder that embeds files
     - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label, and
       the writing of the labels
     - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
@@ -364,7 +364,9 @@ src/
 │   │                               PdfFormChoiceOption.cs, PdfFormFieldType.cs, PdfFormFieldFlag.cs,
 │   │                               PdfDocument.Form.cs,
 │   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
-│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
+│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfEmbeddedFileBuilder.cs,
+│   │                               PdfEmbeddedFileOptions.cs, PdfAssociatedFileRelationship.cs,
+│   │                               PdfDocument.EmbeddedFiles.cs,
 │   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabels.Writer.cs,
 │   │                               PdfPageLabelRange.cs,
 │   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,

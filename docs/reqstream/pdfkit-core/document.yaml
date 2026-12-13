@@ -945,6 +945,26 @@ sections:
             tests:
               - DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels
 
+          - id: PdfKitCore-Document-EmbeddedFileWriting
+            title: >-
+              The Document subsystem shall embed files given to the document's builder as attachments in the catalog's
+              embedded files name tree (an embedded file stream compressed with Flate with its size, dates, and MD5
+              checksum, and a file specification with its name, description, and stream) and, when a relationship is
+              given, as associated files with the relationship listed in the associated files array of the catalog or of
+              a page, merged with the attachments the document already has in a full save and in an incremental update,
+              listed at once by the embedded files reader and after the document is saved and reopened.
+            justification: |
+              Generated documents embed their sources and data, and compliance archives need them as associated files
+              that readers can find and verify.
+            children:
+              - PdfKitCore-PdfEmbeddedFiles-Writing
+              - PdfKitCore-PdfEmbeddedFiles-WritingAssociated
+              - PdfKitCore-PdfEmbeddedFiles-WritingMerge
+              - PdfKitCore-PdfEmbeddedFiles-WritingArguments
+              - PdfKitCore-PdfDocument-EmbeddedFileBuilder
+            tests:
+              - DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —

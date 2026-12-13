@@ -886,8 +886,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFiles.Reader.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFile.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileSource.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileBuilder.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfEmbeddedFileOptions.cs"   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfAssociatedFileRelationship.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPortfolio.cs"             # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfEmbeddedFilesTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfEmbeddedFileBuilderTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfPageLabels Review (one per unit)
   - id: PdfKitCore-Document-PdfPageLabels
