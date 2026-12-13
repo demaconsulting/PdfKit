@@ -31,7 +31,7 @@ lists in reading order).
 
 The region result types are public immutable classes: `PdfLayoutRegion` (abstract; `Kind`, `StructureElement`,
 `StructureElementId`, `StructurePath`, `DisplayBounds`, `FirstItemIndex`, `FirstPageIndex`, `LastPageIndex`,
-`ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`, `CaptionText`, `Summary`,
+`ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`,
 `FindCellById`) of `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`, `DisplayBounds`) of
 `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`, `Scope`, `Id`,
 `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), and `PdfLayoutList` (`ListNumbering`, `ListItems`,

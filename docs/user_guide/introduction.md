@@ -2666,6 +2666,14 @@ most four lines; below the figure only, a block of at most three lines that is b
 body font size also counts. Each block is the caption of one figure, a label beating a style, then the smaller gap.
 This is a heuristic: a paragraph that begins "Figure 3 shows" right below a figure is taken for its caption.
 
+A table detected by geometry (see *Geometric Regions*) is captioned by the same rule: `PdfLayoutTable.CaptionBlocks`,
+`CaptionText`, and `CaptionSource` (`Geometry`) give the upright body block directly above or below the table, with a
+table label and a number ("Table 3: ...", "Tab. 3", "Table A-1", "Tabelle 3", and the labels *Tabla*, *Tableau*,
+*Tabela*, *Tabella*, *Tabell*, *Tabel*, *Tabulka*, and 表) in at most four lines, or, below the table only, a short bold or
+italic block of at most 92 % of the body font size. A block is the caption of one figure or table, never both, and the
+table label of a block never makes it the caption of a figure; a table of a tagged page keeps its `/Caption`
+(`CaptionSource` is `Structure`). A paragraph that begins "Table 3 shows" right below a table is taken for its caption.
+
 ```csharp
 foreach (var figure in layout.Pages.SelectMany(page => page.Figures))
 {
@@ -3041,7 +3049,7 @@ cells are all empty has no page and is not reported.
 **Lists.** A `PdfLayoutList` has `ListNumbering` (`/Decimal`, `/Disc`, and so on; `/None` when not stated), `ListItems`,
 and `ItemCount`. A `PdfLayoutListItem` has `LabelBlocks` and `LabelText` (the bullet or number, null when the item has
 no `Lbl`), `BodyItems`, `BodyBlocks`, and `BodyText` (the `LBody`, or the item's own content when it has none),
-`Regions` (nested lists, which are not part of the body), `Index`, and `DisplayBounds`.
+`Regions` (nested lists, which are not part of the body; tagged regions only, geometric regions are flat), `Index`, and `DisplayBounds`.
 
 **Where a region is read.** Every region has `FirstItemIndex`, the reading index of its first item, `DisplayBounds`, and
 `ContentItems`, all its items (nested regions' included) in reading order. `PdfLayoutPage.GetRegionOf(item)` returns the
@@ -3095,8 +3103,14 @@ by item (a region is read where its first block was read). `GetRegionOf(item)` a
 regions, and the shape is the same: a table has `Rows` of `Cells` with `Column`, `RowSpan`, `ColSpan`, `Blocks`, and
 `Text`; a list has `ListItems` with `LabelText`, `BodyBlocks`, and `BodyText` and a `ListNumbering` read from the labels
 (`/Decimal`, `/LowerAlpha`, `/UpperAlpha`, `/LowerRoman`, `/UpperRoman`, `/Disc`, `/Circle`, `/Square`, or
-`/Unordered`). A bold first row above rows that are not bold is reported as the header row. Geometric tables have no
-caption (`CaptionBlocks` is empty), and a figure never takes a block of a region as its caption.
+`/Unordered`). A bold first row above rows that are not bold is reported as the header row. A geometric table gets a
+caption by position (`CaptionBlocks`, `CaptionText`, and `CaptionSource` of `Geometry`, as a figure does; see
+*Captions*), and a figure never takes a block of a region as its caption.
+
+**Geometric regions are flat.** A list inside a table cell is not detected as a list (its lines stay part of the cell's
+blocks, and the cell's `Regions` is empty), and a table inside a list item is not reported as nested (if the detection
+finds it at all, it is a region of its own beside the list). Every geometric region in `PdfLayoutPage.Regions` is
+outermost; only tagged regions nest.
 
 The detections run in this order, each on the text the earlier ones left, and each is switched on or off by
 `PdfGeometricRegionOptions` (`PdfLayoutOptions.GeometricRegions`). Distances are ratios of the page's body font size
@@ -6028,7 +6042,7 @@ rule)`.
 `PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
 row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
 `FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
-`CaptionBlocks`, `CaptionText`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`,
+`CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`,
 `Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`,
 `Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
 `ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`,

@@ -527,6 +527,8 @@ sections:
           - PdfKitLayout-GeometricRegions-Items
           - PdfKitLayout-GeometricRegions-JoinedTables
           - PdfKitLayout-GeometricRegions-FigureCaptions
+          - PdfKitLayout-GeometricRegions-TableCaptions
+          - PdfKitLayout-GeometricRegions-FlatRegions
           - PdfKitLayout-GeometricRegions-Limits
           - PdfKitLayout-GeometricRegions-Switches
           - PdfKitLayout-GeometricRegions-Default

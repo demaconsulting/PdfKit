@@ -24,6 +24,11 @@ public class RegionAssemblyTests
     private static readonly double[] Rows = [20, 20, 20];
 
     /// <summary>
+    ///     The texts of a three-column table of three rows.
+    /// </summary>
+    private static readonly string[][] PartsTable = [["Part", "Qty", "Price"], ["Bolt", "12", "0.40"], ["Washer", "30", "0.05"]];
+
+    /// <summary>
     ///     Proves that the tables at the foot of one page and at the head of the next pages are one table that reports
     ///     the same path and page range on every page, numbers its rows through the pages, and is not joined when
     ///     the pages are analyzed one by one.
@@ -122,6 +127,114 @@ public class RegionAssemblyTests
                 .CellTexts(72, 598, Columns, Rows, [["Figure 1. Timing", "Qty", "Price"], ["Bolt", "12", "0.40"], ["Washer", "30", "0.05"]]),
             new PdfLayoutOptions());
         Assert.Equal("Figure 1. Timing", Assert.Single(Assert.Single(plain.Figures).CaptionBlocks).Text);
+    }
+
+    /// <summary>
+    ///     Proves that a labeled block directly above or directly below a geometric table is its caption, in the
+    ///     language of the label, and that a block without a label, or far from the table, is not.
+    /// </summary>
+    [Fact]
+    public void RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable()
+    {
+        // Act: a table with its caption above, a table with a German caption below, and a table with a paragraph
+        // below that has no label, with the paragraph and caption far from the table
+        var above = RegionTestPages.Analyze(content => content
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 606, 12, "Table 2. Parts list")
+            .Lines(72, 598, Columns, Rows)
+            .CellTexts(72, 598, Columns, Rows, PartsTable));
+        var below = RegionTestPages.Analyze(content => content
+            .Lines(72, 598, Columns, Rows)
+            .CellTexts(72, 598, Columns, Rows, PartsTable)
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 526, 12, "Tabelle 4: Teileliste"));
+        var plain = RegionTestPages.Analyze(content => content
+            .Lines(72, 598, Columns, Rows)
+            .CellTexts(72, 598, Columns, Rows, PartsTable)
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 526, 12, "The parts are listed above")
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 300, 12, "Table 9. Far away"));
+
+        // Assert: the labeled blocks are the captions, found by geometry, and stay among the page's blocks
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(above.Regions));
+        Assert.Equal("Table 2. Parts list", Assert.Single(table.CaptionBlocks).Text);
+        Assert.Equal("Table 2. Parts list", table.CaptionText);
+        Assert.Equal(PdfLayoutSource.Geometry, table.CaptionSource);
+        Assert.Contains(table.CaptionBlocks[0], above.Blocks);
+        Assert.DoesNotContain(table.CaptionBlocks[0], table.ContentItems);
+        var german = Assert.IsType<PdfLayoutTable>(Assert.Single(below.Regions));
+        Assert.Equal("Tabelle 4: Teileliste", german.CaptionText);
+        Assert.Equal(PdfLayoutSource.Geometry, german.CaptionSource);
+
+        // Assert: a block without a label, and a labeled block that is far away, are not captions
+        var bare = Assert.IsType<PdfLayoutTable>(Assert.Single(plain.Regions));
+        Assert.Empty(bare.CaptionBlocks);
+        Assert.Null(bare.CaptionText);
+        Assert.Null(bare.CaptionSource);
+    }
+
+    /// <summary>
+    ///     Proves that a block is the caption of at most one figure or table: a table label goes to the table and
+    ///     never to the figure above it, and a figure label goes to the figure and never to the table.
+    /// </summary>
+    [Fact]
+    public void RegionAssembly_Apply_FigureAndTable_EachTakesItsOwnCaption()
+    {
+        // Act: a figure with its caption below it, and 20 points further down a table with its label above it
+        var page = RegionTestPages.Analyze(content => content
+            .Picture(72, 640, 200, 100)
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 628, 12, "Figure 1. Timing")
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 592, 12, "Table 1. Parts list")
+            .Lines(72, 584, Columns, Rows)
+            .CellTexts(72, 584, Columns, Rows, PartsTable));
+
+        // Assert: each caption is taken once, by the matching target
+        var figure = Assert.Single(page.Figures);
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
+        Assert.Equal("Figure 1. Timing", figure.CaptionText);
+        Assert.Equal("Table 1. Parts list", table.CaptionText);
+        Assert.Equal(PdfLayoutSource.Geometry, figure.CaptionSource);
+        Assert.Equal(PdfLayoutSource.Geometry, table.CaptionSource);
+        Assert.NotSame(figure.CaptionBlocks[0], table.CaptionBlocks[0]);
+    }
+
+    /// <summary>
+    ///     Proves that a table label near a figure is not the figure's caption, and that without region detection a
+    ///     table gets no caption (there are no tables).
+    /// </summary>
+    [Fact]
+    public void RegionAssembly_Apply_TableLabelBelowFigure_NotAFigureCaption()
+    {
+        // Act: a figure with a table label directly below it, with and without region detection
+        var regions = RegionTestPages.Analyze(content => content
+            .Picture(72, 640, 200, 100)
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 628, 12, "Table 1. Parts list"));
+        var plain = RegionTestPages.Analyze(
+            content => content
+                .Picture(72, 640, 200, 100)
+                .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 72, 628, 12, "Table 1. Parts list"),
+            new PdfLayoutOptions());
+
+        // Assert: the table label is not a figure caption, and nothing was detected as a table
+        Assert.Empty(Assert.Single(regions.Figures).CaptionBlocks);
+        Assert.Empty(Assert.Single(plain.Figures).CaptionBlocks);
+        Assert.Empty(regions.Regions);
+        Assert.Empty(plain.Regions);
+    }
+
+    /// <summary>
+    ///     Proves that geometric regions are flat: a bulleted list inside a table cell is not a region of its own and
+    ///     the cell has no nested regions.
+    /// </summary>
+    [Fact]
+    public void RegionAssembly_Apply_ListInTableCell_RegionsAreFlat()
+    {
+        // Act: a ruled table whose second cell holds two bulleted lines
+        var page = RegionTestPages.Analyze(content => content
+            .Lines(72, 598, Columns, Rows)
+            .CellTexts(72, 598, Columns, Rows, PartsTable)
+            .TextLines(PdfStandardFont.Helvetica, RegionTestPages.Size, 196, 560, 9, "• first point", "• second point"));
+
+        // Assert: the table is the only region, whatever its cells hold, and no cell has a nested region
+        var table = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
+        Assert.All(table.Rows.SelectMany(row => row.Cells), cell => Assert.Empty(cell.Regions));
     }
 
     /// <summary>

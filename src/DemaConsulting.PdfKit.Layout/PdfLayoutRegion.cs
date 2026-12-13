@@ -31,7 +31,12 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     <para>
 ///         <b>Nesting.</b> <see cref="PdfLayoutPage.Regions"/> holds the outermost regions only. A table or list inside
 ///         a table cell or a list item is in that cell's or item's <c>Regions</c>; its items are also among the
-///         <see cref="ContentItems"/> of the outer region, but not among the cell's or list item's own blocks.
+///         <see cref="ContentItems"/> of the outer region, but not among the cell's or list item's own blocks. This
+///         is for tagged regions only: <b>geometric regions are flat</b>. A list inside a cell of a geometric table is
+///         not detected as a list (its lines are part of the cell's blocks), and a table inside a list item is not
+///         reported as nested (if the detection finds it at all, it is a region of its own beside the list); every
+///         geometric region of <see cref="PdfLayoutPage.Regions"/> is outermost and the <c>Regions</c> of a geometric
+///         cell or item are empty.
 ///     </para>
 ///     <para>
 ///         <b>Across pages.</b> A region reports what is on its page: a table that continues on the next page is

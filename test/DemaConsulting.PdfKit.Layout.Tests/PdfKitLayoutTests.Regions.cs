@@ -84,6 +84,7 @@ public partial class PdfKitLayoutTests
         // Assert: the caption, the summary, and the shape of the table
         Assert.Equal(("Sales", "Sales by region"), (table1.CaptionText, table1.Summary));
         Assert.Equal("Sales", Assert.Single(table1.CaptionBlocks).Text);
+        Assert.Equal(PdfLayoutSource.Structure, table1.CaptionSource);
         Assert.Equal((4, 4, 2), (table1.Rows.Count, table1.RowCount, table1.ColumnCount));
         Assert.Equal([0, 1, 2, 3], table1.Rows.Select(row => row.Index));
         Assert.Equal(["THead", "TBody", "TBody", "TBody"], table1.Rows.Select(row => row.Section!.Value));

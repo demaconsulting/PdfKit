@@ -3,22 +3,26 @@ using System.Text.RegularExpressions;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     Ties the caption blocks of a page to its figures: the <c>/Caption</c> children of tagged figures, and for the
-///     other figures the block directly below or above that looks like a caption.
+///     Ties the caption blocks of a page to its figures and to its tables detected by geometry: the <c>/Caption</c>
+///     children of tagged figures, and for the other figures and the geometric tables the block directly below or above
+///     that looks like a caption.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         The tagged caption is authoritative: a figure whose structure element has <c>/Caption</c> children takes
-///         those blocks and is never given a geometric caption. For every other figure the rule of
-///         <see cref="PdfLayoutFigure.CaptionBlocks"/> applies: a candidate block is upright, not entirely hidden, not
-///         part of a table or list region, and not the caption of another figure; it lies directly below the figure
-///         or directly above it (the gap is at most <see cref="MaxGapRatio"/> times the block's line size, and an
-///         overlap with the figure at most <see cref="MaxOverlapRatio"/> times it), shares at least
-///         <see cref="MinHorizontalOverlap"/> of the narrower width with the figure, and either starts with a figure
-///         label and a number (at most <see cref="MaxLabeledLines"/> lines) or, below the figure only, is in a
-///         distinct caption style (at most <see cref="MaxStyledLines"/> lines, a dominant size of at most
-///         <see cref="StyleSizeRatio"/> of the page's body size, bold or italic). Candidates compete for figures by
-///         label first, then by gap, each block and each figure being used once.
+///         those blocks and is never given a geometric caption, and a tagged table is never touched (its caption
+///         comes from its structure). For every other figure the rule of
+///         <see cref="PdfLayoutFigure.CaptionBlocks"/> applies, and a table detected by geometry follows the same rule
+///         with a table label (<see cref="PdfLayoutTable.CaptionBlocks"/>): a candidate block is upright, not entirely
+///         hidden, not part of a table or list region, and not the caption of another figure or table; it lies
+///         directly below the figure or table or directly above it (the gap is at most <see cref="MaxGapRatio"/> times
+///         the block's line size, and an overlap with the figure or table at most <see cref="MaxOverlapRatio"/> times
+///         it), shares at least <see cref="MinHorizontalOverlap"/> of the narrower width with it, and either starts
+///         with a figure label (for a table, a table label) and a number (at most <see cref="MaxLabeledLines"/> lines)
+///         or, below only, is in a distinct caption style (at most <see cref="MaxStyledLines"/> lines, a dominant size
+///         of at most <see cref="StyleSizeRatio"/> of the page's body size, bold or italic). Candidates compete for
+///         figures and tables together by label first, then by gap, each block and each figure or table being used
+///         once, so a block is never the caption of both a figure and a table.
 ///     </para>
 ///     <para>
 ///         Nothing is taken out of the reading order: the caption blocks stay among the items. The work is bounded:
@@ -78,21 +82,36 @@ internal static partial class FigureCaptions
     private static partial Regex LabelPattern();
 
     /// <summary>
-    ///     Gives each figure of a page its caption blocks.
+    ///     Matches the start of a table caption: a table label and a number.
+    /// </summary>
+    [GeneratedRegex(
+        @"^\s*(?:(?:table|tab|tabelle|tabla|tableau|tabela|tabella|tabell|tabel|tabulka)\.?|表)\s*[A-Za-z]?[-.]?\d",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex TableLabelPattern();
+
+    /// <summary>
+    ///     Gives each figure and each geometric table of a page its caption blocks.
     /// </summary>
     /// <param name="items">The items of the page in reading order.</param>
-    /// <param name="regions">The regions of the page, whose items are not caption candidates.</param>
+    /// <param name="regions">
+    ///     The regions of the page, whose items are not caption candidates; the tables among them that were detected
+    ///     by geometry and have no caption are given one.
+    /// </param>
     public static void Assign(IReadOnlyList<PdfLayoutItem> items, IReadOnlyList<PdfLayoutRegion> regions)
     {
         var figures = items.OfType<PdfLayoutFigure>().ToList();
-        if (figures.Count == 0)
+        var tables = regions.OfType<PdfLayoutTable>()
+            .Where(table => table.Source == PdfLayoutRegionSource.Geometric && table.CaptionBlocks.Count == 0)
+            .ToList();
+        if (figures.Count == 0 && tables.Count == 0)
         {
             return;
         }
 
         var blocks = items.OfType<PdfLayoutBlock>().ToList();
         LinkTagged(blocks, figures);
-        var open = figures.Where(figure => figure.CaptionBlocks.Count == 0).ToList();
+        var open = figures.Where(figure => figure.CaptionBlocks.Count == 0).Select(Target.For).Concat(tables.Select(Target.For)).ToList();
         if (open.Count == 0 || blocks.Count == 0)
         {
             return;
@@ -112,13 +131,13 @@ internal static partial class FigureCaptions
         var byBottom = candidates.OrderBy(block => block.DisplayBounds.Bottom).ToList();
         var bodySize = FigureDetector.BodySize(blocks);
         var pairs = new List<Pair>();
-        foreach (var figure in open)
+        foreach (var target in open)
         {
-            var box = figure.DisplayBounds;
+            var box = target.Box;
             pairs.AddRange(Within(byTop, block => block.DisplayBounds.Y, box.Bottom - window, box.Bottom + window)
-                .Select(block => Evaluate(figure, block, below: true, bodySize)).OfType<Pair>());
+                .Select(block => Evaluate(target, block, below: true, bodySize)).OfType<Pair>());
             pairs.AddRange(Within(byBottom, block => block.DisplayBounds.Bottom, box.Y - window, box.Y + window)
-                .Select(block => Evaluate(figure, block, below: false, bodySize)).OfType<Pair>());
+                .Select(block => Evaluate(target, block, below: false, bodySize)).OfType<Pair>());
         }
 
         Resolve(pairs);
@@ -204,16 +223,16 @@ internal static partial class FigureCaptions
     }
 
     /// <summary>
-    ///     Judges a block as the caption of a figure on one side.
+    ///     Judges a block as the caption of a figure or table on one side.
     /// </summary>
-    /// <param name="figure">The figure.</param>
+    /// <param name="target">The figure or table.</param>
     /// <param name="block">The block.</param>
-    /// <param name="below">Whether the block is looked for below the figure (otherwise above it).</param>
+    /// <param name="below">Whether the block is looked for below the target (otherwise above it).</param>
     /// <param name="bodySize">The body font size of the page.</param>
-    /// <returns>The pair, or null when the block is not a caption of the figure on that side.</returns>
-    private static Pair? Evaluate(PdfLayoutFigure figure, PdfLayoutBlock block, bool below, double bodySize)
+    /// <returns>The pair, or null when the block is not a caption of the target on that side.</returns>
+    private static Pair? Evaluate(Target target, PdfLayoutBlock block, bool below, double bodySize)
     {
-        var box = figure.DisplayBounds;
+        var box = target.Box;
         var bounds = block.DisplayBounds;
         var gap = below ? bounds.Y - box.Bottom : box.Y - bounds.Bottom;
         if (gap < -MaxOverlapRatio * block.Size || gap > MaxGapRatio * block.Size)
@@ -227,13 +246,14 @@ internal static partial class FigureCaptions
             return null;
         }
 
-        var isLabeled = block.Lines.Count <= MaxLabeledLines && LabelPattern().IsMatch(block.Text);
+        var label = target.IsTable ? TableLabelPattern() : LabelPattern();
+        var isLabeled = block.Lines.Count <= MaxLabeledLines && label.IsMatch(block.Text);
         if (!isLabeled && !(below && IsCaptionStyle(block, bodySize)))
         {
             return null;
         }
 
-        return new Pair(figure, block, isLabeled, Math.Max(gap, 0.0));
+        return new Pair(target, block, isLabeled, Math.Max(gap, 0.0));
     }
 
     /// <summary>
@@ -249,7 +269,8 @@ internal static partial class FigureCaptions
         (block.Font.IsBold || block.Font.IsItalic);
 
     /// <summary>
-    ///     Assigns the pairs, the best first, so that each figure and each block is used once.
+    ///     Assigns the pairs, the best first, so that each figure, each table, and each block is used once: a block is
+    ///     never the caption of both a figure and a table.
     /// </summary>
     /// <param name="pairs">The pairs.</param>
     private static void Resolve(List<Pair> pairs)
@@ -258,26 +279,59 @@ internal static partial class FigureCaptions
         {
             var result = second.IsLabeled.CompareTo(first.IsLabeled);
             result = result != 0 ? result : first.Gap.CompareTo(second.Gap);
-            result = result != 0 ? result : first.Figure.ReadingIndex.CompareTo(second.Figure.ReadingIndex);
+            result = result != 0 ? result : first.Target.ReadingIndex.CompareTo(second.Target.ReadingIndex);
             return result != 0 ? result : first.Block.ReadingIndex.CompareTo(second.Block.ReadingIndex);
         });
-        var figures = new HashSet<PdfLayoutFigure>(ReferenceEqualityComparer.Instance);
+        var targets = new HashSet<Target>(ReferenceEqualityComparer.Instance);
         var blocks = new HashSet<PdfLayoutBlock>(ReferenceEqualityComparer.Instance);
-        foreach (var pair in pairs.Where(pair => !figures.Contains(pair.Figure) && !blocks.Contains(pair.Block)))
+        foreach (var pair in pairs.Where(pair => !targets.Contains(pair.Target) && !blocks.Contains(pair.Block)))
         {
-            figures.Add(pair.Figure);
+            targets.Add(pair.Target);
             blocks.Add(pair.Block);
-            pair.Figure.CaptionBlocks = [pair.Block];
-            pair.Figure.CaptionSource = PdfLayoutSource.Geometry;
+            pair.Target.Claim(pair.Block);
         }
     }
 
     /// <summary>
-    ///     A block that qualifies as the caption of a figure.
+    ///     A figure or a geometric table that may be given a caption.
     /// </summary>
-    /// <param name="Figure">The figure.</param>
+    /// <param name="Box">The display bounds of the figure or table.</param>
+    /// <param name="ReadingIndex">The reading index of the figure, or of the first item of the table.</param>
+    /// <param name="IsTable">Whether the target is a table (it looks for a table label), otherwise a figure.</param>
+    /// <param name="Claim">Gives the target its caption block and marks the caption as found by geometry.</param>
+    private sealed record Target(PdfDisplayRectangle Box, int ReadingIndex, bool IsTable, Action<PdfLayoutBlock> Claim)
+    {
+        /// <summary>
+        ///     Makes the target of a figure.
+        /// </summary>
+        /// <param name="figure">The figure.</param>
+        /// <returns>The target.</returns>
+        public static Target For(PdfLayoutFigure figure) =>
+            new(figure.DisplayBounds, figure.ReadingIndex, false, block =>
+            {
+                figure.CaptionBlocks = [block];
+                figure.CaptionSource = PdfLayoutSource.Geometry;
+            });
+
+        /// <summary>
+        ///     Makes the target of a geometric table.
+        /// </summary>
+        /// <param name="table">The table.</param>
+        /// <returns>The target.</returns>
+        public static Target For(PdfLayoutTable table) =>
+            new(table.DisplayBounds, table.FirstItemIndex, true, block =>
+            {
+                table.CaptionBlocks = [block];
+                table.CaptionSource = PdfLayoutSource.Geometry;
+            });
+    }
+
+    /// <summary>
+    ///     A block that qualifies as the caption of a figure or table.
+    /// </summary>
+    /// <param name="Target">The figure or table.</param>
     /// <param name="Block">The block.</param>
-    /// <param name="IsLabeled">Whether the block starts with a figure label and a number.</param>
-    /// <param name="Gap">The distance between the figure and the block, in points; not negative.</param>
-    private sealed record Pair(PdfLayoutFigure Figure, PdfLayoutBlock Block, bool IsLabeled, double Gap);
+    /// <param name="IsLabeled">Whether the block starts with a figure or table label and a number.</param>
+    /// <param name="Gap">The distance between the target and the block, in points; not negative.</param>
+    private sealed record Pair(Target Target, PdfLayoutBlock Block, bool IsLabeled, double Gap);
 }

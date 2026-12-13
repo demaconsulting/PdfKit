@@ -194,6 +194,24 @@ tested by `RegionAssembly_JoinTables_DifferentColumnsOrPositions_NotJoined`.
 reads "Figure 1. Timing" has no caption block, while the same page without region detection takes the cell for the
 caption. This scenario is tested by `RegionAssembly_Apply_FigureAboveTable_CellIsNotACaption`.
 
+**RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable**: a ruled table with "Table 2. Parts list" directly
+above it, and one with "Tabelle 4: Teileliste" directly below it, are given that block as `CaptionBlocks`, `CaptionText`,
+and `CaptionSource` `Geometry` (the block stays among the page's blocks and outside the table's items); a table with an
+unlabeled paragraph below it and a labeled block far away has no caption (`CaptionSource` null). This scenario is tested
+by `RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable`.
+
+**RegionAssembly_Apply_FigureAndTable_EachTakesItsOwnCaption**: a figure with "Figure 1. Timing" below it, and a table
+further down with "Table 1. Parts list" above it, each take their own caption. This scenario is tested by
+`RegionAssembly_Apply_FigureAndTable_EachTakesItsOwnCaption`.
+
+**RegionAssembly_Apply_TableLabelBelowFigure_NotAFigureCaption**: a block labeled "Table 1" directly below a figure is
+not the figure's caption, with and without region detection. This scenario is tested by
+`RegionAssembly_Apply_TableLabelBelowFigure_NotAFigureCaption`.
+
+**RegionAssembly_Apply_ListInTableCell_RegionsAreFlat**: bulleted lines drawn in a cell of a ruled table do not make a
+region of their own, and no cell has nested regions. This scenario is tested by
+`RegionAssembly_Apply_ListInTableCell_RegionsAreFlat`.
+
 **RegionAssembly_Apply_BreakAfterTable_CellsNotContinued**: the last cell of a page and a lowercase line at the start of
 the next page are not parts of one paragraph. This scenario is tested by
 `RegionAssembly_Apply_BreakAfterTable_CellsNotContinued`.
