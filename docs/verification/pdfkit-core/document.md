@@ -375,6 +375,12 @@ replaced by the bookmark `Only` and is saved in full. The appended file lists `F
 keeps the child of `First`, and has no outline issues; the replaced file lists only `Only`. This scenario is tested by
 `DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack`.
 
+**DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
+`old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a
+second document registers 70 names. The reopened update resolves the link to page index 1 and the outline item to page
+index 0, and the 70 names are written as a tree with `/Kids` whose every name is found by the document's lookup. This
+scenario is tested by `DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

@@ -91,8 +91,8 @@ sections:
                   closed state, color, and bold and italic style, so that the outline reader reads back the same titles,
                   levels, destinations, states, colors, and styles.
                 justification: |
-                  Generated documents need a table of contents; the writer must be the exact counterpart of the reader so
-                  that what is written is what viewers and consumers read.
+                  Generated documents need a table of contents; the writer must be the exact counterpart of the
+                  reader so that what is written is what viewers and consumers read.
                 tests:
                   - PdfOutlineBuilder_Add_NestedItems_RoundTrip
                   - PdfOutlineBuilder_Complete_Titles_UseTextStringEncoding
@@ -104,8 +104,8 @@ sections:
                   32000-2 §12.3.3), positive for an open item and negative for a closed one, with the root's /Count the
                   number of visible items.
                 justification: |
-                  Viewers navigate and collapse the tree by these entries; a wrong count or link shows the wrong items or
-                  none.
+                  Viewers navigate and collapse the tree by these entries; a wrong count or link shows the wrong
+                  items or none.
                 tests:
                   - PdfOutlineBuilder_Complete_LinksAndCounts_FollowSpecification
 

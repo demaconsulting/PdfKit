@@ -230,12 +230,19 @@ and forms reach it to tag content; the same instance is returned afterwards. Not
 element is begun.
 
 **CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): calls `Complete` of each catalog builder that exists
-(the outline builder; later steps add the named destination and embedded file builders) and does nothing for builders
+(the outline builder and the named destination builder) and does nothing for builders
 the document never asked for, so a document that never used them saves exactly as before. It runs after
 `CompleteEmbeddedFonts` and before `CompleteStructure` in every full save and in every incremental save that passes its
 refusals, before the changes are collected, so the objects the builders wrote and the catalog entries they changed are
 among them. Each builder's `Complete` does nothing unless something changed since it last wrote, and reuses the objects
 of its earlier writes.
+
+**NamedDestinationBuilder** (property, in `PdfDocument.Destinations.cs`): throws `ObjectDisposedException` when
+disposed; creates the `PdfNamedDestinationBuilder` on first access, with a `NameTreeEditor` for the `Dests` tree and a
+`TreeNodePool` over `AddObject` and the tracker's `Set`, and returns the same instance afterwards.
+**FindNamedDestination** (internal) first calls the builder's `Complete`, so names registered so far are found by the
+links, outline items, and actions that read destinations; **HasNamedDestinationInTree(key)** (internal) looks a key up
+in the `/Names /Dests` tree only, without writing pending names, for the builder's duplicate check.
 
 **OutlineBuilder** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; creates the
 `PdfOutlineBuilder` on first access with the document, `AddObject`, and the tracker's `Set`, and returns the same

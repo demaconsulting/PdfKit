@@ -10,7 +10,14 @@ writing counterpart of `NumberTreeReader` and `NameTreeReader`. A single node ho
 array that every save rewrites and that a reader cannot search cheaply, and a chain of nodes would be deeper than the
 32 levels the readers follow; a balanced tree keeps every node small and the depth logarithmic. New in PdfKit.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Document/TreeWriter.cs`.
+Two companion internal classes serve the writers of the catalog's name trees (`/Names /Dests` and
+`/Names /EmbeddedFiles`). `TreeNodePool` is the node callback that reuses the objects of an earlier write, so that
+saving a document again does not leave a tree per save behind. `NameTreeEditor` merges new entries into one of the name
+trees of the catalog: it reads the existing tree, replaces the entries with the same key, writes the merged tree with
+`TreeWriter`, and points the names dictionary at the new root.
+
+Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `TreeWriter.cs`, `TreeNodePool.cs`, and
+`NameTreeEditor.cs`.
 
 #### Data Model
 
@@ -20,6 +27,15 @@ in an intermediate or root node. The keys of the entries are the `PdfName` value
 `PdfString`, and its value) and `TreeNode` (the reference of a written node and the lowest and highest keys below it).
 The writer does not store nodes: each one is handed to a callback that stores it as an indirect object and returns
 its reference, so that the caller decides how objects are numbered.
+
+**TreeNodePool** (internal sealed class; constructor takes the callbacks that add an indirect object and replace one):
+holds the identities of the objects it has added (`Ids`, `Count`) and the number used by the write in progress.
+**Begin()** starts a write; **Node(node)** stores the node in the next pooled object (replacing it) or, when the pool
+has none left, adds an object and remembers it, and returns its reference; **Retire()** replaces the pooled objects the
+write did not use with the null object.
+
+**NameTreeEditor** (internal sealed class; constructor takes the document, the key of the tree in the names dictionary,
+and a pool). It keeps no other state.
 
 #### Key Methods
 
@@ -46,6 +62,16 @@ root holds at most `NodeSize` pairs or kids, and the depth grows with the logari
 `NumberTreeReader` follows. **Flatten(pairs, start, count)** (private) writes a run of pairs as the alternating key and
 value array of a leaf.
 
+**NameTreeEditor.Write(additions)**: refuses a null list (`ArgumentNullException`); resolves the catalog's `/Names`
+dictionary, creating it as a direct dictionary of the catalog when there is none; reads the existing tree with
+`NameTreeReader.ReadAll` (an existing tree that is truncated by the reader's bound is refused with
+`InvalidOperationException`, because merging would lose entries); puts its pairs, then the additions, into a sorted
+dictionary ordered by unsigned byte comparison of the keys, so that an addition replaces an existing entry with the same
+key; then calls `pool.Begin()`, writes the merged pairs with `WriteNameTree` and `pool.Node`, stores the new root as the
+tree's entry in the names dictionary, and calls `pool.Retire()`. The other entries of the names dictionary, and the
+catalog's legacy `/Dests` dictionary, are untouched. Values are kept as the reader returns them (references stay
+references, direct values stay direct).
+
 #### Error Handling
 
 `ArgumentNullException` for a null list or callback, and `ArgumentException` for keys that are repeated or not in
@@ -56,8 +82,11 @@ thread-safe; the callback is called on the calling thread.
 
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfInteger`, `PdfReference`, and
   `PdfObject`, the values of the nodes it builds and the values it carries.
+- **NameTreeReader** — the editor reads the existing tree with it; **PdfDocument** — the editor reads and changes its
+  catalog, and the pool adds and replaces its objects through callbacks.
 
 #### Callers
 
 - **StructureBookkeeper** and **PdfStructureBuilder** (StructureWriting subsystem) — write the parent tree (a number
   tree) and the ID tree (a name tree) of a tagged document at every save.
+- **PdfNamedDestinationBuilder** — writes the `/Names /Dests` name tree through `NameTreeEditor` and `TreeNodePool`.

@@ -1007,7 +1007,25 @@ reviews:
       - "docs/design/pdfkit-core/document/tree-writer.md"                     # unit design
       - "docs/verification/pdfkit-core/document/tree-writer.md"               # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/TreeWriter.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/TreeNodePool.cs"             # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/NameTreeEditor.cs"           # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/TreeWriterTests.cs"   # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/NameTreeEditorTests.cs"  # unit tests
+
+  # PdfKitCore-Document-PdfNamedDestinationBuilder Review (one per unit)
+  - id: PdfKitCore-Document-PdfNamedDestinationBuilder
+    title: Review that PdfKitCore Document PdfNamedDestinationBuilder Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/document.md"
+      - "docs/reqstream/pdfkit-core/document.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/document/pdf-named-destination-builder.yaml"  # unit requirements
+      - "docs/design/pdfkit-core/document/pdf-named-destination-builder.md"   # unit design
+      - "docs/verification/pdfkit-core/document/pdf-named-destination-builder.md"  # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfNamedDestinationBuilder.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfNamedDestinationBuilderTests.cs"  # unit tests
 
   # PdfKitCore-Writing Review (one per subsystem)
   - id: PdfKitCore-Writing

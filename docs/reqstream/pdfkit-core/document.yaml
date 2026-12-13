@@ -904,6 +904,29 @@ sections:
             tests:
               - DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack
 
+          - id: PdfKitCore-Document-NamedDestinationWriting
+            title: >-
+              The Document subsystem shall register named destinations through the document's builder and write them
+              into the catalog's name tree for destinations (a single node or a balanced tree of nodes of at most 32
+              names, in ascending byte order), merged with the names the document already has in a full save and in an
+              incremental update, reusing the objects of earlier writes, and add link annotations that lead to a name,
+              so that links, outline items, and actions that name a destination resolve to its page and view in the
+              document and after it is saved and reopened, and a tagged document can attach such a link to its
+              structure.
+            justification: |
+              Table of contents entries and cross-references lead to places by name, which survives page insertion and
+              is how other producers' links work; the names must be found by the reader every consumer uses.
+            children:
+              - PdfKitCore-PdfNamedDestinationBuilder-Register
+              - PdfKitCore-PdfNamedDestinationBuilder-LargeTrees
+              - PdfKitCore-PdfNamedDestinationBuilder-Merge
+              - PdfKitCore-PdfNamedDestinationBuilder-Arguments
+              - PdfKitCore-PdfPage-LinkNamedDestinations
+              - PdfKitCore-PdfDocument-NamedDestinationBuilder
+              - PdfKitCore-TreeWriter-NameTreeEditing
+            tests:
+              - DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —

@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         values are in the default user space of the target page (see <see cref="PdfPage.ToDisplay(double, double)"/>
 ///         for the display space); a <see langword="null"/> value is written as the PDF null, which keeps the viewer's
 ///         current value. <see cref="Named"/> leads to a destination registered under a name (see
-///         the named destination builder) instead, which may be registered before or after the item that
+///         <see cref="PdfNamedDestinationBuilder"/>) instead, which may be registered before or after the item that
 ///         uses it.
 ///     </para>
 ///     <para>
@@ -202,7 +202,7 @@ public sealed class PdfDestinationTarget
     /// </summary>
     /// <remarks>
     ///     The name is written as a text string, which is how <see cref="PdfDestination"/> reads it back, and is looked
-    ///     up in the catalog's <c>/Names /Dests</c> name tree (see the named destination builder). Whether
+    ///     up in the catalog's <c>/Names /Dests</c> name tree (see <see cref="PdfNamedDestinationBuilder"/>). Whether
     ///     the name is registered is not checked, so a destination may be created before its name is registered.
     /// </remarks>
     /// <param name="name">The name; must not be empty or longer than 4096 characters.</param>

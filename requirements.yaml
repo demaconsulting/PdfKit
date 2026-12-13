@@ -60,6 +60,7 @@ includes:
   - docs/reqstream/pdfkit-core/document/pdf-outline.yaml
   - docs/reqstream/pdfkit-core/document/pdf-xmp-info.yaml
   - docs/reqstream/pdfkit-core/document/pdf-action.yaml
+  - docs/reqstream/pdfkit-core/document/pdf-named-destination-builder.yaml
   - docs/reqstream/pdfkit-core/document/name-tree-reader.yaml
   - docs/reqstream/pdfkit-core/document/number-tree-reader.yaml
   - docs/reqstream/pdfkit-core/document/tree-writer.yaml

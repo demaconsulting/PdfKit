@@ -44,4 +44,59 @@ public partial class PdfKitCoreTests
         Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
         Assert.Empty(again.Outline.Issues);
     }
+
+    /// <summary>
+    ///     Proves that a tagged, PDF/UA-identified document with a table of contents that links to named destinations
+    ///     round-trips: the names resolve to their pages, the link annotations are tagged as links with their object
+    ///     references, the outline leads to the same names, and the PDF/UA checker has nothing to report.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker()
+    {
+        // Arrange: a contents page with a tagged link to the name "chapter-1", and the chapter page it names
+        using var built = PdfDocument.Create();
+        var structure = built.StructureBuilder;
+        structure.Language = "en-US";
+        structure.EnablePdfUa("Linked guide");
+        var contents = built.AddPage(PdfPageSize.A4);
+        var chapter = built.AddPage(PdfPageSize.A4);
+        built.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, 72, 760));
+        built.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Named("chapter-1"));
+        var first = contents.BeginContent();
+        var second = chapter.BeginContent();
+        using (var document = structure.BeginElement(PdfStandardStructureType.Document))
+        {
+            using var paragraph = document.BeginChild(PdfStandardStructureType.P);
+            using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
+            var annotation = contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+            using (first.Tag(link))
+            {
+                DrawLine(first, 72, 702, "Chapter 1");
+            }
+
+            link.AddAnnotation(contents, annotation);
+            using var heading = document.BeginChild(PdfStandardStructureType.H1);
+            using (second.Tag(heading))
+            {
+                DrawLine(second, 72, 760, "Chapter 1");
+            }
+        }
+
+        first.Finish();
+        second.Finish();
+        using var reopened = PdfDocument.Open(built.ToArray());
+
+        // Act: read the link, the outline, and the checker's report
+        var read = Assert.IsType<PdfLinkAnnotation>(Assert.Single(reopened.Pages[0].GetAnnotations()));
+        var destination = Assert.IsType<PdfGoToAction>(read.Action).Destination!;
+        var tree = PdfStructureTree.Read(reopened, null, cancellationToken: TestContext.Current.CancellationToken);
+        var linkElement = Assert.Single(tree.EnumerateElements(), element => element.StandardType?.Value == "Link");
+
+        // Assert: the name resolves to the chapter page and position, the link is tagged, and the checker is silent
+        Assert.Equal(("chapter-1", 1), (destination.Name, destination.PageIndex!.Value));
+        Assert.Equal((72.0, 760.0), (destination.Left!.Value, destination.Top!.Value));
+        Assert.Equal(1, reopened.Outline[0].PageIndex);
+        Assert.Same(linkElement, tree.FindElement(read));
+        Assert.Empty(PdfUaChecker.Check(reopened));
+    }
 }

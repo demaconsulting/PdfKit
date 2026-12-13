@@ -554,6 +554,44 @@ replace the existing outline instead (a replacement without items removes it). T
 64 levels and more than 100,000 items, the limits the reader applies, and a destination whose page belongs to another
 document.
 
+### Named Destinations and Links to Them
+
+A named destination gives a place in the document a name, so that an outline item, a link, or an action can lead to it
+without holding the page. `PdfDocument.NamedDestinationBuilder.Add(name, destination)` registers a name for a page with
+a view (`PdfDestinationTarget`, as for the outline); `Set` registers it and replaces a name that is already registered,
+and `Contains`, `Count`, and `Names` tell what is registered. `PdfDestinationTarget.Named(name)` leads an outline item
+to a name, and `page.AddNamedDestinationLink(rectangle, name, contents, quadPoints)` adds a link annotation to it (a
+link method of its own, because `AddLinkAnnotation(rectangle, string, …)` takes a URI). A name does not have to be
+registered before it is used:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var contents = document.AddPage(PdfPageSize.A4);
+var chapter = document.AddPage(PdfPageSize.A4);
+
+document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, left: 72, top: 760));
+document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Named("chapter-1"));
+contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+
+document.Save("linked.pdf");
+
+// Reading it back: the link's destination has the name and the page it leads to
+using var reopened = PdfDocument.Open("linked.pdf");
+var link = (PdfLinkAnnotation)reopened.Pages[0].GetAnnotations()[0];
+var destination = ((PdfGoToAction)link.Action!).Destination!;
+Console.WriteLine($"{destination.Name} -> page {destination.PageIndex + 1}");    // chapter-1 -> page 2
+```
+
+The names are written into the catalog's `/Names /Dests` name tree when the document is saved, and also when a named
+destination is looked up, so a link or outline item read from the same document already finds them. The names are
+written as text strings (PDFDocEncoding when every character fits, UTF-16 otherwise), in ascending byte order, as one
+node for up to 32 names and otherwise as a balanced tree of nodes of at most 32 names with `/Kids` and `/Limits`. Names
+the document already has are kept, and a name registered with `Set` replaces an existing one, in a full save and in an
+incremental update (`PdfSaveMode.Incremental`), which keeps the original bytes. For a tagged document, tag the link like
+any other (see *Links and Annotations*): the checker accepts it as it does a link to a URI or a page.
+
 ### Page Geometry
 
 `MediaBox` and `CropBox` are `PdfRectangle` values in points (1/72 inch). The crop box defaults to the media box and
@@ -4490,6 +4528,11 @@ link.AddAnnotation(page, annotation);
 `AddAnnotation` gives the element an object reference kid (`/OBJR`) and the annotation a `/StructParent` key that leads
 back to the element through the parent tree; any annotation of a page works, not only links.
 
+`page.AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)` adds a link to a named destination
+(see *Named Destinations and Links to Them*) and is tagged the same way: it returns the annotation reference for
+`link.AddAnnotation(page, annotation)`. It has its own name because `AddLinkAnnotation(rectangle, string, …)` takes the
+URI.
+
 ### What Saving Writes
 
 Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
@@ -5443,6 +5486,9 @@ new.
   PdfPage target, double? left = null, double? top = null, string? contents = null,
   IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a link annotation that opens a URI or goes to a page of the
   document, and return its reference (see *Writing Tagged PDF*).
+- `PdfReference AddNamedDestinationLink(PdfRectangle rectangle, string destinationName, string? contents = null,
+  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: adds a link annotation that goes to a named destination, and
+  returns its reference (see *Named Destinations and Links to Them*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 

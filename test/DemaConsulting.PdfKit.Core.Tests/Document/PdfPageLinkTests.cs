@@ -1,3 +1,4 @@
+using DemaConsulting.PdfKit.Core.Tests.TestSupport;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests.Document;
@@ -103,5 +104,44 @@ public class PdfPageLinkTests
         Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(area, (string)null!));
         Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, string.Empty));
         Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, "https://exämple.com/"));
+    }
+
+    /// <summary>
+    ///     Proves that a link to a named destination is a link annotation with a go-to action whose destination is the
+    ///     name as a string, with the description, the print flag, no border, and quad points, appended to the page's
+    ///     annotations, and that an empty or missing name is refused.
+    /// </summary>
+    [Fact]
+    public void PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString()
+    {
+        // Arrange: a page, and a quadrilateral for a link over two lines
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var page = document.Pages[0];
+        var quad = PdfQuadrilateral.FromRectangle(new PdfRectangle(10, 20, 100, 40), PdfMatrix.Identity);
+
+        // Act: add a plain link and one with a description and quad points
+        var plain = page.AddNamedDestinationLink(new PdfRectangle(10, 20, 100, 40), "target");
+        var described = page.AddNamedDestinationLink(new PdfRectangle(10, 50, 100, 60), "Café", "To the café", [quad]);
+        var uri = page.AddLinkAnnotation(new PdfRectangle(10, 70, 100, 80), "https://example.com/");
+
+        // Assert: the plain link
+        var dictionary = Assert.IsType<PdfDictionary>(document.GetObject(plain.Id));
+        var action = Assert.IsType<PdfDictionary>(dictionary["A"]);
+        Assert.Equal("GoTo", ((PdfName)action["S"]).Value);
+        Assert.Equal("target", Assert.IsType<PdfString>(action["D"]).ToText());
+        Assert.Equal(("Link", 4L), (((PdfName)dictionary[PdfName.Subtype]).Value, ((PdfInteger)dictionary["F"]).Value));
+        Assert.Equal(3, Assert.IsType<PdfArray>(dictionary["Border"]).Count);
+        Assert.False(dictionary.ContainsKey(PdfName.Contents));
+        Assert.Equal([plain, described, uri], Assert.IsType<PdfArray>(page.Dictionary["Annots"]));
+
+        // Assert: the described link, read back
+        using var reopened = PdfDocument.Open(document.ToArray());
+        var links = reopened.Pages[0].GetAnnotations().Cast<PdfLinkAnnotation>().ToList();
+        Assert.Equal("Café", Assert.IsType<PdfGoToAction>(links[1].Action).Destination!.Name);
+        Assert.Equal("To the café", links[1].Contents);
+        Assert.Single(links[1].QuadPoints);
+        Assert.IsType<PdfUriAction>(links[2].Action);
+        Assert.Throws<ArgumentException>(() => page.AddNamedDestinationLink(new PdfRectangle(0, 0, 1, 1), string.Empty));
+        Assert.Throws<ArgumentNullException>(() => page.AddNamedDestinationLink(new PdfRectangle(0, 0, 1, 1), null!));
     }
 }

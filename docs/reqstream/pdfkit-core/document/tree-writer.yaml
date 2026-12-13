@@ -45,3 +45,18 @@ sections:
                   back, so the check must come first.
                 tests:
                   - TreeWriter_Write_InvalidArguments_Refused
+
+              - id: PdfKitCore-TreeWriter-NameTreeEditing
+                title: >-
+                  The TreeWriter unit shall merge entries into a name tree of the catalog's names dictionary, creating
+                  the dictionary when there is none, keeping the entries and the other trees the document already has,
+                  replacing the entries with the same key, and writing the merged tree with keys in ascending byte
+                  order; shall reuse the node objects of an earlier write when the tree is written again, emptying the
+                  ones a smaller tree no longer needs; and shall refuse a missing list of entries.
+                justification: |
+                  Named destinations and attachments are added to documents that may already have them, and saving a
+                  document again must neither lose names nor add a tree to the file each time.
+                tests:
+                  - NameTreeEditor_Write_NoNamesDictionary_CreatesTreeInKeyOrder
+                  - NameTreeEditor_Write_ExistingTree_MergesReplacesAndKeepsOtherTrees
+                  - NameTreeEditor_Write_WrittenAgain_ReusesAndRetiresNodeObjects

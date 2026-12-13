@@ -1029,6 +1029,16 @@ it (a position view of page 2), and the bold chapter `Chapter 2`; saves and reop
 the levels `0 1 0`, the pages `0 1 2`, the open and bold flags, the appended outline `Chapter 1`, `Chapter 2`,
 `Appendix`, that the original bytes are unchanged at the start of the update, and no issues.
 
+### Named Destinations: Tagged Links Resolve and Pass the PDF/UA Checker
+
+**Test**: `PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker`
+
+Creates a tagged, PDF/UA-identified two-page document: a contents page with a link element whose link annotation leads
+to the name `chapter-1` (tagged with its annotation reference), a chapter page with a heading, the name registered for
+the chapter page at (72, 760), and an outline item that names it. Saves, reopens, and asserts that the link's
+destination has the name, page index 1, and the position (72, 760), that the outline item leads to page 1, that the link
+annotation maps back to its link element, and that the PDF/UA checker reports nothing.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`

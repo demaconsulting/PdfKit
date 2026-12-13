@@ -80,13 +80,18 @@ consumer needs a single `using` directive for the common types. It contains twen
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
-  `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
+  `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`), and the description of
+  a destination to write (`PdfDestinationTarget`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, the read of all its pairs
   (used for the embedded files), and the tolerant resolution shared by the readers of document structure.
 - **NumberTreeReader** — the internal, bounded, cycle-safe read of all key and value pairs of a number tree, used by the
   `Structure` subsystem for the parent tree of tagged documents and for the page labels.
 - **TreeWriter** — the internal writer of number trees and name trees as balanced trees of small nodes, used by the
-  `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents.
+  `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents, and, with its name tree editor
+  and node pool, by the writers of the catalog's name trees.
+- **PdfNamedDestinationBuilder** — registers named destinations (`PdfDocument.NamedDestinationBuilder`) and writes them
+  into the catalog's `/Names /Dests` name tree, merged with the names the document has; links that lead to a name are
+  added by `PdfPage.AddNamedDestinationLink`.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
@@ -502,7 +507,11 @@ Metadata and annotations work as follows:
    are numbered in document order, and resolves each destination with `PdfDestination.Read` (or that of a go-to action
    read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`. Outlines are written through
    `PdfDocument.OutlineBuilder`: the builder collects the items, and every save (and every read of `Outline`) writes
-   them with their links and counts into the catalog, after the existing outline or in place of it.
+   them with their links and counts into the catalog, after the existing outline or in place of it. Named destinations
+   are registered through `PdfDocument.NamedDestinationBuilder`, which writes them into the catalog's `/Names /Dests`
+   name tree, merged with the names the document has, when the document is saved or a named destination is looked up
+   (`FindNamedDestination` completes the builder first); `PdfPage.AddNamedDestinationLink` adds links that lead to a
+   name.
 10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an

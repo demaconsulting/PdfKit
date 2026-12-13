@@ -112,6 +112,51 @@ public sealed partial class PdfPage
     }
 
     /// <summary>
+    ///     Adds a link annotation that goes to a named destination of the document when activated (<c>/Subtype /Link</c>
+    ///     with a go-to action that names the destination).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The method has its own name because <see cref="AddLinkAnnotation(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+    ///         already takes a string, the URI. The action is <c>&lt;&lt; /S /GoTo /D (name) &gt;&gt;</c>: the name is
+    ///         written as a text string and looked up in the catalog's <c>/Names /Dests</c> name tree (see
+    ///         <see cref="PdfDocument.NamedDestinationBuilder"/> for registering names). The name does not have to be
+    ///         registered yet, so a link may be added before the destination it names, and the link is read back as a
+    ///         <see cref="PdfGoToAction"/> whose <see cref="PdfDestination.Name"/> is the name.
+    ///     </para>
+    ///     <para>
+    ///         The annotation is a new indirect object appended to the page's <c>/Annots</c> array, with no visible
+    ///         border and the print flag set, as for the other link methods. For a tagged document, put the link text in
+    ///         a <see cref="PdfStandardStructureType.Link"/> element and add the returned annotation to it with
+    ///         <see cref="PdfStructureElementBuilder.AddAnnotation(PdfPage, PdfReference)"/>; give it a
+    ///         <paramref name="contents"/> description, which PDF/UA requires.
+    ///     </para>
+    /// </remarks>
+    /// <param name="rectangle">The area of the link in default user space.</param>
+    /// <param name="destinationName">The name of the destination; must not be empty or longer than 4096 characters.</param>
+    /// <param name="contents">The description of the link for assistive technology (<c>/Contents</c>), or <see langword="null"/>.</param>
+    /// <param name="quadPoints">The areas of the link, or <see langword="null"/> or empty for the rectangle.</param>
+    /// <returns>The reference to the new annotation.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="destinationName"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="destinationName"/> is empty or too long.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the page does not belong to a document.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfReference AddNamedDestinationLink(
+        PdfRectangle rectangle,
+        string destinationName,
+        string? contents = null,
+        IReadOnlyList<PdfQuadrilateral>? quadPoints = null)
+    {
+        PdfDestinationTarget.RequireName(destinationName);
+        var action = new PdfDictionary
+        {
+            ["S"] = new PdfName("GoTo"),
+            ["D"] = PdfDestinationTarget.EncodeName(destinationName),
+        };
+        return AddLink(rectangle, PdfName.A, action, contents, quadPoints);
+    }
+
+    /// <summary>
     ///     Adds a link annotation with an action to the page.
     /// </summary>
     /// <param name="rectangle">The area.</param>

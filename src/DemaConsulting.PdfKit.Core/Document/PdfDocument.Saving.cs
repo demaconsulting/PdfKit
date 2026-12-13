@@ -182,7 +182,7 @@ public sealed partial class PdfDocument
     }
 
     /// <summary>
-    ///     Writes what the outline builder (and, in later steps, the other catalog builders) holds into the catalog.
+    ///     Writes what the outline and named destination builders hold into the catalog.
     /// </summary>
     /// <remarks>
     ///     Called before every save, and by each builder's reader when it is used; each builder does nothing when
@@ -193,5 +193,6 @@ public sealed partial class PdfDocument
     private void CompleteCatalogWriters()
     {
         _outlineBuilder?.Complete();
+        _namedDestinationBuilder?.Complete();
     }
 }

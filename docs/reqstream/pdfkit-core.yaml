@@ -1919,6 +1919,20 @@ sections:
         tests:
           - PdfKitCore_OutlineWriting_NestedBookmarks_ReadBackAfterFullAndIncrementalSave
 
+      - id: PdfKitCore-NamedDestinationWriting
+        title: >-
+          The library shall register named destinations in a document and add links to them, so that links and outline
+          items that name a destination resolve to its page and view after the document is saved and reopened, also in a
+          tagged PDF/UA document whose links are tagged with their annotation references.
+        tags: [system]
+        justification: |
+          Tables of contents and cross-references in generated documents lead to places by name, and compliance
+          documents must remain accessible.
+        children:
+          - PdfKitCore-Document-NamedDestinationWriting
+        tests:
+          - PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP

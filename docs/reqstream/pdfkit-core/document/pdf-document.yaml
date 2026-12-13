@@ -626,6 +626,21 @@ sections:
                   - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
                   - PdfOutlineBuilder_Add_InvalidArguments_Throw
 
+              - id: PdfKitCore-PdfDocument-NamedDestinationBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that registers named destinations, created on first
+                  access, write the registered names into the catalog's name tree before every full save and
+                  incremental update and before a named destination is looked up (so that links and outline items read
+                  from the same document find them), and throw the disposed-object exception once the document is
+                  disposed.
+                justification: |
+                  Names registered through the document must be found by every reader of the document, in memory and
+                  after saving, without the caller ordering the work.
+                tests:
+                  - PdfNamedDestinationBuilder_Add_FewNames_ResolvedByLinksAndOutlineAfterRoundTrip
+                  - PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing
+                  - PdfNamedDestinationBuilder_Add_InvalidArguments_Throw
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each

@@ -82,10 +82,12 @@ here.
       actions, read within bounds, and the builder that writes it
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
-    - **PdfAction (Unit)** — link actions and destinations resolved to pages
+    - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
+      write
+    - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
-    - **TreeWriter (Unit)** — balanced number tree and name tree writing
+    - **TreeWriter (Unit)** — balanced number tree and name tree writing, and name tree editing
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics

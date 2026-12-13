@@ -18,6 +18,7 @@ package PdfKitCore_DocumentSubsystem {
     public import PdfKitCore_PdfOutline::*;
     public import PdfKitCore_PdfXmpInfo::*;
     public import PdfKitCore_PdfAction::*;
+    public import PdfKitCore_PdfNamedDestinationBuilder::*;
     public import PdfKitCore_NameTreeReader::*;
     public import PdfKitCore_NumberTreeReader::*;
     public import PdfKitCore_TreeWriter::*;
@@ -52,6 +53,7 @@ package PdfKitCore_DocumentSubsystem {
         part pdfOutline : PdfOutline;
         part pdfXmpInfo : PdfXmpInfo;
         part pdfAction : PdfAction;
+        part pdfNamedDestinationBuilder : PdfNamedDestinationBuilder;
         part nameTreeReader : NameTreeReader;
         part numberTreeReader : NumberTreeReader;
         part treeWriter : TreeWriter;

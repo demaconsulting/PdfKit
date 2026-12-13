@@ -1800,4 +1800,42 @@ public class DocumentSubsystemTests
         Assert.Equal(["Only"], replacedReopened.Outline.Select(item => item.Title));
         Assert.Empty(appendedReopened.Outline.Issues);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem registers named destinations end to end: names added through the document
+    ///     are merged with the names of a saved file in a full save and in an incremental update, found by links and
+    ///     outline items, and a name tree larger than one node is written as a balanced tree whose every name is found.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline()
+    {
+        // Arrange: a saved two-page file with one name, and a document with 70 names
+        using var source = PdfDocument.Create();
+        var firstPage = source.AddPage(PdfPageSize.A4);
+        source.AddPage(PdfPageSize.A4);
+        source.NamedDestinationBuilder.Add("old", PdfDestinationTarget.Fit(firstPage));
+        var original = source.ToArray();
+        using var large = PdfDocument.Create();
+        var largePage = large.AddPage(PdfPageSize.A4);
+        for (var index = 0; index < 70; index++)
+        {
+            large.NamedDestinationBuilder.Add($"name-{index:D3}", PdfDestinationTarget.Fit(largePage));
+        }
+
+        // Act: add a name and a link to the saved file in an incremental update, and save the large document
+        using var updated = PdfDocument.Open(original);
+        updated.NamedDestinationBuilder.Add("new", PdfDestinationTarget.Fit(updated.Pages[1]));
+        updated.Pages[0].AddNamedDestinationLink(new PdfRectangle(10, 10, 50, 30), "new");
+        updated.OutlineBuilder.Add("Old", PdfDestinationTarget.Named("old"));
+        using var updatedReopened = PdfDocument.Open(updated.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var largeReopened = PdfDocument.Open(large.ToArray());
+
+        // Assert: both names found through the link and the outline, and every name of the large tree
+        var link = Assert.IsType<PdfLinkAnnotation>(Assert.Single(updatedReopened.Pages[0].GetAnnotations()));
+        Assert.Equal(1, Assert.IsType<PdfGoToAction>(link.Action).Destination!.PageIndex);
+        Assert.Equal(0, updatedReopened.Outline[0].PageIndex);
+        var tree = Assert.IsType<PdfDictionary>(largeReopened.Resolve(((PdfDictionary)largeReopened.Resolve(largeReopened.Catalog["Names"]))["Dests"]));
+        Assert.True(tree.ContainsKey("Kids"));
+        Assert.Equal(70, Enumerable.Range(0, 70).Count(index => largeReopened.FindNamedDestination(PdfString.FromText($"name-{index:D3}")) is PdfArray));
+    }
 }
