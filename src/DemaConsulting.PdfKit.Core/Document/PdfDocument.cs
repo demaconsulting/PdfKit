@@ -821,7 +821,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Throws when the document has been disposed.
     /// </summary>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+    internal void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
 
     /// <summary>
     ///     Adds an information dictionary to the document as a new object and names it in the trailer.

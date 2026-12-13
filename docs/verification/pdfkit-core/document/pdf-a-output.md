@@ -49,8 +49,15 @@ samples from 0 to 65535 and is monotonic with the sRGB value at the middle, and 
 scenario is tested by `PdfAOutput_SRgbProfile_Layout_IsAValidIccDisplayProfile`.
 
 **PdfAOutput_CheckHeader_InvalidHeaders_Described** (error path): a short profile, a missing signature, an oversized
-length, a version other than 2 or 4, an unknown class, and a component count that does not match the color space are
+length, a length of zero or below the header size, a version other than 2 or 4, an unknown class, and a component count
+that does not match the color space are
 each described, and version 4 is accepted. This scenario is tested by `PdfAOutput_CheckHeader_InvalidHeaders_Described`.
+
+**PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten** (error path): PDF/UA
+metadata with the prefix `pdfuaid` or another prefix, and with no description, a lone `pdfaSchema:namespaceURI`, or a
+description with the wrong prefix, ends with exactly one complete description that uses the prefix of the metadata, and
+the checker finds no missing extension schema. This scenario is tested by
+`PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten` (four cases).
 
 **PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries**: a tagged document with PDF/UA-1 enabled before
 and after PDF/A-3a gives `pdfaid` part 3 and conformance `A`, the PDF/UA part, the title and author, the extension

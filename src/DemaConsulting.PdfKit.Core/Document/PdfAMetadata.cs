@@ -129,7 +129,8 @@ internal static class PdfAMetadata
     /// <returns>The distinct namespace names, in order of first use.</returns>
     internal static IReadOnlyList<string> FindNamespacesWithoutDescription(XDocument xmp)
     {
-        var described = xmp.Descendants(PdfASchema + "namespaceURI").Select(element => element.Value.Trim()).ToHashSet(StringComparer.Ordinal);
+        var described = SchemaResources(xmp).Where(IsCompleteSchema)
+            .Select(resource => FieldText(resource, PdfASchema + "namespaceURI")!).ToHashSet(StringComparer.Ordinal);
         var used = new List<string>();
         foreach (var description in xmp.Descendants(RdfDescription))
         {
@@ -242,14 +243,25 @@ internal static class PdfAMetadata
     /// <param name="description">The description that receives the extension schemas.</param>
     private static void AddExtensionSchemas(XElement rdf, XElement description)
     {
-        var usesPdfUa = rdf.Elements(RdfDescription)
-            .Any(item => item.Elements().Any(element => element.Name.Namespace == PdfUaId) || item.Attributes().Any(attribute => attribute.Name.Namespace == PdfUaId));
-        var described = rdf.Descendants(PdfASchema + "namespaceURI").Any(element => element.Value.Trim() == PdfUaId.NamespaceName);
-        if (!usesPdfUa || described)
+        var uaUser = rdf.Elements(RdfDescription).FirstOrDefault(item =>
+            item.Elements().Any(element => element.Name.Namespace == PdfUaId) || item.Attributes().Any(attribute => attribute.Name.Namespace == PdfUaId));
+        if (uaUser is null)
         {
             return;
         }
 
+        // The prefix the packet binds is the one the description has to declare, whatever the generator chose
+        var prefix = uaUser.GetPrefixOfNamespace(PdfUaId);
+        prefix = string.IsNullOrEmpty(prefix) ? "pdfuaid" : prefix;
+
+        // A description that lacks the schema name, the prefix, or the part property is repaired, not trusted
+        var resources = SchemaResources(rdf).Where(resource => FieldText(resource, PdfASchema + "namespaceURI") == PdfUaId.NamespaceName).ToList();
+        if (resources.Any(resource => IsCompleteUaSchema(resource, prefix)))
+        {
+            return;
+        }
+
+        resources.ForEach(resource => resource.Remove());
         description.SetAttributeValue(XNamespace.Xmlns + "pdfaExtension", PdfAExtension.NamespaceName);
         description.SetAttributeValue(XNamespace.Xmlns + "pdfaSchema", PdfASchema.NamespaceName);
         description.SetAttributeValue(XNamespace.Xmlns + "pdfaProperty", PdfAProperty.NamespaceName);
@@ -260,20 +272,70 @@ internal static class PdfAMetadata
             description.Add(new XElement(PdfAExtension + "schemas", bag));
         }
 
-        bag.Add(PdfUaSchema());
+        bag.Add(PdfUaSchema(prefix));
     }
+
+    /// <summary>
+    ///     Finds the schema descriptions of the extension schemas of a packet: the <c>rdf:li</c> resources of a
+    ///     <c>pdfaExtension:schemas</c> bag that name a namespace.
+    /// </summary>
+    /// <param name="xmp">The packet or one of its elements.</param>
+    /// <returns>The schema description resources.</returns>
+    private static IEnumerable<XElement> SchemaResources(XContainer xmp) =>
+        xmp.Descendants(PdfAExtension + "schemas").Descendants(Rdf + "li")
+            .Where(resource => FieldText(resource, PdfASchema + "namespaceURI") is not null);
+
+    /// <summary>
+    ///     Gets the text of a field of a schema description, written as an element or as an attribute, directly or in
+    ///     a nested <c>rdf:Description</c>.
+    /// </summary>
+    /// <param name="resource">The schema description resource.</param>
+    /// <param name="name">The field name.</param>
+    /// <returns>The trimmed text, or null when the field is missing.</returns>
+    private static string? FieldText(XElement resource, XName name)
+    {
+        var holder = resource.Element(RdfDescription) ?? resource;
+        return (holder.Element(name)?.Value ?? holder.Attribute(name)?.Value)?.Trim();
+    }
+
+    /// <summary>
+    ///     Determines whether a schema description names the schema, a namespace, a prefix, and at least one property,
+    ///     as PDF/A requires of every extension schema.
+    /// </summary>
+    /// <param name="resource">The schema description resource.</param>
+    /// <returns><see langword="true"/> when the description is complete.</returns>
+    private static bool IsCompleteSchema(XElement resource)
+    {
+        var holder = resource.Element(RdfDescription) ?? resource;
+        return !string.IsNullOrEmpty(FieldText(resource, PdfASchema + "schema"))
+            && !string.IsNullOrEmpty(FieldText(resource, PdfASchema + "prefix"))
+            && holder.Element(PdfASchema + "property") is not null;
+    }
+
+    /// <summary>
+    ///     Determines whether a schema description of the PDF/UA identification is complete: it is a complete schema
+    ///     description with the prefix the packet binds and the <c>part</c> property.
+    /// </summary>
+    /// <param name="resource">The schema description resource.</param>
+    /// <param name="prefix">The prefix the packet binds to the PDF/UA namespace.</param>
+    /// <returns><see langword="true"/> when the description is complete.</returns>
+    private static bool IsCompleteUaSchema(XElement resource, string prefix) =>
+        IsCompleteSchema(resource)
+        && FieldText(resource, PdfASchema + "prefix") == prefix
+        && resource.Descendants(PdfAProperty + "name").Any(element => element.Value.Trim() == "part");
 
     /// <summary>
     ///     Builds the extension schema description of the PDF/UA identification schema.
     /// </summary>
+    /// <param name="prefix">The prefix the packet binds to the PDF/UA namespace.</param>
     /// <returns>The <c>rdf:li</c> element.</returns>
-    private static XElement PdfUaSchema() =>
+    private static XElement PdfUaSchema(string prefix) =>
         new(
             Rdf + "li",
             new XAttribute(Rdf + "parseType", "Resource"),
             new XElement(PdfASchema + "schema", "PDF/UA identification schema"),
             new XElement(PdfASchema + "namespaceURI", PdfUaId.NamespaceName),
-            new XElement(PdfASchema + "prefix", "pdfuaid"),
+            new XElement(PdfASchema + "prefix", prefix),
             new XElement(
                 PdfASchema + "property",
                 new XElement(

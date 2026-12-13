@@ -145,6 +145,8 @@ public class PdfAOutputTests
         Assert.Contains("shorter", PdfIccProfiles.CheckHeader(valid.AsSpan(0, 64), 3));
         Assert.Contains("acsp", PdfIccProfiles.CheckHeader(Changed(profile => profile[36] = 0), 3));
         Assert.Contains("larger", PdfIccProfiles.CheckHeader(valid.AsSpan(0, 200), 3));
+        Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => profile.AsSpan(0, 4).Clear()), 3));
+        Assert.Contains("smaller", PdfIccProfiles.CheckHeader(Changed(profile => BinaryPrimitives.WriteUInt32BigEndian(profile, 127)), 3));
         Assert.Contains("version", PdfIccProfiles.CheckHeader(Changed(profile => profile[8] = 3), 3));
         Assert.Contains("class", PdfIccProfiles.CheckHeader(Changed(profile => profile[12] = (byte)'x'), 3));
         Assert.Contains("/N 4", PdfIccProfiles.CheckHeader(valid, 4));
@@ -279,6 +281,38 @@ public class PdfAOutputTests
         Assert.DoesNotContain("Old title", text);
         Assert.Single(Assert.IsType<PdfArray>(document.Resolve(document.Catalog["OutputIntents"])));
         Assert.Empty(PdfAChecker.Check(document));
+    }
+
+    /// <summary>
+    ///     Proves that an incomplete extension schema description of the PDF/UA identification is repaired, and that the
+    ///     prefix the metadata binds for it is the one the description declares.
+    /// </summary>
+    /// <param name="prefix">The prefix the metadata binds to the PDF/UA namespace.</param>
+    /// <param name="existing">The existing extension schema markup, or empty for none.</param>
+    [Theory]
+    [InlineData("pdfuaid", "")]
+    [InlineData("ua", "")]
+    [InlineData("pdfuaid", "<pdfaExtension:schemas xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\"><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI></rdf:li></rdf:Bag></pdfaExtension:schemas>")]
+    [InlineData("ua", "<pdfaExtension:schemas xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>PDF/UA</pdfaSchema:schema><pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfuaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>part</pdfaProperty:name></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas>")]
+    public void PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten(string prefix, string existing)
+    {
+        // Arrange: PDF/UA metadata with the given prefix and the given (incomplete) description
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.A4);
+        built.SetXmpMetadata(
+            $"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:{prefix}=\"http://www.aiim.org/pdfua/ns/id/\">" +
+            $"<{prefix}:part>1</{prefix}:part>{existing}</rdf:Description></rdf:RDF></x:xmpmeta>");
+
+        // Act
+        built.EnablePdfA(PdfAConformance.A3b);
+        using var document = PdfDocument.Open(built.ToArray());
+        var text = document.GetXmpMetadata()!;
+
+        // Assert: exactly one complete description with the prefix of the metadata, and nothing left to report
+        Assert.Equal(1, text.Split("<pdfaSchema:namespaceURI>http://www.aiim.org/pdfua/ns/id/", StringSplitOptions.None).Length - 1);
+        Assert.Contains($"<pdfaSchema:prefix>{prefix}</pdfaSchema:prefix>", text, StringComparison.Ordinal);
+        Assert.Contains("<pdfaProperty:name>part</pdfaProperty:name>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(PdfAChecker.Check(document), issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema);
     }
 
     /// <summary>

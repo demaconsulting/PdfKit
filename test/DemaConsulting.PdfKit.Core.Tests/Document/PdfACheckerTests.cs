@@ -168,10 +168,12 @@ public class PdfACheckerTests
     public void PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed()
     {
         // Arrange: metadata with the PDF/UA identification and a private schema, then the same with the private schema described
-        const string Head = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" xmlns:my=\"urn:example:my\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><pdfuaid:part>1</pdfuaid:part><my:Value>1</my:Value>";
+        const string Head = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\" xmlns:my=\"urn:example:my\" xmlns:pdfaExtension=\"http://www.aiim.org/pdfa/ns/extension/\" xmlns:pdfaSchema=\"http://www.aiim.org/pdfa/ns/schema#\" xmlns:pdfaProperty=\"http://www.aiim.org/pdfa/ns/property#\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance><pdfuaid:part>1</pdfuaid:part><my:Value>1</my:Value>";
         const string Tail = "</rdf:Description></rdf:RDF></x:xmpmeta>";
-        const string Described = "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>urn:example:my</pdfaSchema:namespaceURI></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+        const string Described = "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>My schema</pdfaSchema:schema><pdfaSchema:namespaceURI>urn:example:my</pdfaSchema:namespaceURI><pdfaSchema:prefix>my</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq><rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Value</pdfaProperty:name></rdf:li></rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas>";
+        const string Stray = "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\"><pdfaSchema:namespaceURI>urn:example:my</pdfaSchema:namespaceURI></rdf:li></rdf:Bag></pdfaExtension:schemas>";
         using var bare = PdfDocument.Open(BuildWithMetadata(Head + Tail));
+        using var stray = PdfDocument.Open(BuildWithMetadata(Head + Stray + Tail));
         using var described = PdfDocument.Open(BuildWithMetadata(Head + Described + Tail));
 
         // Act
@@ -183,6 +185,9 @@ public class PdfACheckerTests
         Assert.Contains(messages, message => message.Contains("urn:example:my", StringComparison.Ordinal));
         var remaining = PdfAChecker.Check(described).Where(issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema).ToList();
         Assert.Contains("pdfua/ns/id", Assert.Single(remaining).Message);
+
+        // A namespace named without the schema name, prefix, and properties is not a description
+        Assert.Equal(2, PdfAChecker.Check(stray).Count(issue => issue.Kind == PdfAIssueKind.MissingExtensionSchema));
     }
 
     /// <summary>
@@ -235,6 +240,12 @@ public class PdfACheckerTests
         var badProfile = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create("not a profile"u8, null, new PdfDictionary { ["N"] = new PdfInteger(3) })));
         var wrongCount = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary { ["N"] = new PdfInteger(1) })));
         var noCount = Issues((built, intent) => intent["DestOutputProfile"] = built.AddObject(PdfStream.Create(PdfIccProfiles.SRgb.Span, null, new PdfDictionary())));
+        var zeroSize = Issues((built, intent) =>
+        {
+            var profile = PdfIccProfiles.SRgb.ToArray();
+            profile.AsSpan(0, 4).Clear();
+            intent["DestOutputProfile"] = built.AddObject(PdfStream.Create(profile, null, new PdfDictionary { ["N"] = new PdfInteger(3) }));
+        });
         var two = Issues((built, _) =>
         {
             var array = (PdfArray)built.Resolve(built.Catalog["OutputIntents"]);
@@ -254,6 +265,7 @@ public class PdfACheckerTests
         Assert.Contains("shorter than the 128-byte ICC header", Assert.Single(badProfile).Message);
         Assert.Contains("/N 1", Assert.Single(wrongCount).Message);
         Assert.Contains("no /N", Assert.Single(noCount).Message);
+        Assert.Contains("smaller than the 128-byte ICC header", Assert.Single(zeroSize).Message);
         Assert.Contains("different ICC profiles", Assert.Single(two).Message);
     }
 
@@ -297,6 +309,8 @@ public class PdfACheckerTests
                 new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR"] = new PdfDictionary() },
                 new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR2"] = new PdfName("Default") },
                 new PdfDictionary { [PdfName.Type] = new PdfName("Annot"), [PdfName.Subtype] = new PdfName("Movie") },
+                new PdfDictionary { [PdfName.Type] = new PdfName("Annot"), [PdfName.Subtype] = new PdfName("Link") },
+                new PdfDictionary { [PdfName.Type] = new PdfName("Annot") },
             });
             built.Catalog["AA"] = new PdfDictionary();
             built.Catalog["AcroForm"] = new PdfDictionary { ["NeedAppearances"] = PdfBoolean.True, ["XFA"] = new PdfArray() };
@@ -318,6 +332,7 @@ public class PdfACheckerTests
         Assert.Contains(messages, message => message.Contains("Named Print", StringComparison.Ordinal));
         Assert.DoesNotContain(messages, message => message.Contains("NextPage", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("Movie annotations", StringComparison.Ordinal));
+        Assert.DoesNotContain(messages, message => message.Contains("Link", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("1 stream(s) use the LZWDecode", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("1 stream(s) refer to external content", StringComparison.Ordinal));
         Assert.Contains(messages, message => message.Contains("1 graphics state(s) set a transfer function", StringComparison.Ordinal));

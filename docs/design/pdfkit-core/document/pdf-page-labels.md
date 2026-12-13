@@ -9,8 +9,8 @@ questions readers ask of it: what is the label of a page, and which page has a l
 equal the position of a page in the file: front matter is numbered with Roman numerals, the body restarts at 1, an
 appendix has a prefix such as `A-`. Citations, tables of contents, and review tools must speak the labels readers see,
 and must read damaged and hostile label trees without failing or growing without bound. The unit exists so that every
-consumer shares one numbering and one set of bounds. New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the
-beta API changes.
+consumer shares one numbering and one set of bounds. The unit is additive: no member of an
+earlier release changes.
 
 The unit also writes page labels: `PdfDocument.SetPageLabels` takes the ranges (the same `PdfPageLabelRange` records the
 reader returns), checks them against the rules the reader applies, and writes the catalog's `/PageLabels` number tree,

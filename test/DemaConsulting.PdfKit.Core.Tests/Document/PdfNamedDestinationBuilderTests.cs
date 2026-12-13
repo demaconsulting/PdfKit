@@ -206,6 +206,45 @@ public class PdfNamedDestinationBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a merge that fails (here, an existing name tree nested deeper than the reader follows) keeps the
+    ///     registered names pending, so that the next save writes them once the cause is removed, and that
+    ///     <c>Set</c> refuses a disposed document.
+    /// </summary>
+    [Fact]
+    public void PdfNamedDestinationBuilder_Complete_FailedMerge_RetriedByNextSave()
+    {
+        // Arrange: a name registered, and an existing name tree that is too deep to merge
+        using var document = AnnotationTestFile.CreateDocument(1);
+        document.NamedDestinationBuilder.Add("pending", PdfDestinationTarget.Fit(document.Pages[0]));
+        document.Catalog["Names"] = new PdfDictionary { ["Dests"] = new PdfDictionary { ["Names"] = OversizedTree.Pairs() } };
+
+        // Act: the save fails, then the cause is removed and the save is repeated
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        ((PdfDictionary)document.Catalog["Names"]).Remove("Dests");
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the pending name was not lost
+        Assert.NotNull(reopened.FindNamedDestination(PdfString.FromText("pending")));
+    }
+
+    /// <summary>
+    ///     Proves that a name cannot be registered with <c>Set</c> once the document has been disposed.
+    /// </summary>
+    [Fact]
+    public void PdfNamedDestinationBuilder_Set_DisposedDocument_Throws()
+    {
+        // Arrange: a builder and a destination of a document that is then disposed
+        var document = AnnotationTestFile.CreateDocument(1);
+        var builder = document.NamedDestinationBuilder;
+        var target = PdfDestinationTarget.Fit(document.Pages[0]);
+        document.Dispose();
+
+        // Act and assert
+        Assert.Throws<ObjectDisposedException>(() => builder.Set("late", target));
+        Assert.Equal(0, builder.Count);
+    }
+
+    /// <summary>
     ///     Proves that a builder that registered no names writes no names dictionary, even after a lookup.
     /// </summary>
     [Fact]

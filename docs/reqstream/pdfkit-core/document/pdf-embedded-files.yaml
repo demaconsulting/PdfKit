@@ -174,14 +174,16 @@ sections:
                   The PdfEmbeddedFiles unit shall write more files than fit one node of the name tree as a balanced
                   tree, merge the files with the attachments the document already has in a full save and in an
                   incremental update that leaves the original bytes unchanged, reuse the objects of the name tree when
-                  saving again, and write nothing when no file was added.
+                  saving again, and write nothing when no file was added, and keep the added files pending when a
+                  merge fails, so that the next save retries it.
                 justification: |
-                  Documents modified by a program keep their existing attachments, and repeated saves must not grow the
-                  file.
+                  Documents modified by a program keep their existing attachments, repeated saves must not grow the
+                  file, and a recoverable failure must not lose the files the caller added.
                 tests:
                   - PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed
                   - PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves
                   - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+                  - PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave
                   - PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames
 
               - id: PdfKitCore-PdfEmbeddedFiles-WritingArguments

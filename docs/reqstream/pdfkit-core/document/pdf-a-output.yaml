@@ -17,15 +17,19 @@ sections:
                 title: >-
                   The PdfAOutput unit shall write, for a document enabled for PDF/A-3 with level A, B, or U, the XMP
                   properties pdfaid:part 3 and pdfaid:conformance with the level's letter, creating the metadata when
-                  there is none, and the extension schema description that PDF/A requires for the PDF/UA identification
-                  (pdfuaid) when the metadata uses it, so that PDF/A-3a and PDF/UA-1 can be combined in either order,
-                  together with the file identifier and the binary header comment of every full save.
+                  there is none, and the complete extension schema description that PDF/A requires for the PDF/UA
+                  identification (pdfuaid, with the prefix the metadata uses and the integer property part) when the
+                  metadata uses it, repairing an incomplete description, so that PDF/A-3a and PDF/UA-1 can be
+                  combined in either order.
                 justification: |
                   PDF/A-3 identifies itself in the XMP metadata, and its predefined schemas do not include the PDF/UA
-                  identification, which a validator rejects without an extension schema description.
+                  identification, which a validator rejects without an extension schema description. The file
+                  identifier and the binary header comment PDF/A also needs are written by the Writing subsystem
+                  (PdfKitCore-Writing-FileIdentifier, PdfKitCore-DocumentWriter-Header), not by this unit.
                 tests:
                   - PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries
                   - PdfAOutput_EnablePdfA_LevelsAndRepeatedSaves_LetterWrittenAndObjectsReused
+                  - PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten
 
               - id: PdfKitCore-PdfAOutput-Synchronization
                 title: >-

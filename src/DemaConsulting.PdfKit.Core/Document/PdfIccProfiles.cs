@@ -52,7 +52,14 @@ public static class PdfIccProfiles
             return "the profile header lacks the 'acsp' signature";
         }
 
-        if (BinaryPrimitives.ReadUInt32BigEndian(profile) > profile.Length)
+        // The declared size is the size of the whole profile: at least the header and not beyond the stream data
+        var declared = BinaryPrimitives.ReadUInt32BigEndian(profile);
+        if (declared < 128)
+        {
+            return "the profile size in its header is smaller than the 128-byte ICC header";
+        }
+
+        if (declared > profile.Length)
         {
             return "the profile size in its header is larger than the stream data";
         }

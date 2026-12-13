@@ -124,6 +124,7 @@ public sealed class PdfNamedDestinationBuilder
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public void Set(string name, PdfDestinationTarget destination)
     {
+        _document.ThrowIfDisposed();
         _entries[name] = Prepare(name, destination);
         _changed = true;
     }
@@ -141,9 +142,11 @@ public sealed class PdfNamedDestinationBuilder
             return;
         }
 
-        _changed = false;
         _editor.Write(_entries.Select(entry =>
             KeyValuePair.Create(PdfDestinationTarget.EncodeName(entry.Key).Bytes.ToArray(), (PdfObject)entry.Value)));
+
+        // Only a completed write clears the pending state, so that a failed merge is retried by the next call
+        _changed = false;
     }
 
     /// <summary>

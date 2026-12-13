@@ -2730,7 +2730,8 @@ foreach (var issue in PdfAChecker.Check(reopened))
 ```
 
 **What is written.** The XMP metadata gets `pdfaid:part` 3 and `pdfaid:conformance` (`A`, `B`, or `U`), and, when the
-metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires. The XMP
+metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires (an
+incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP
 properties are kept equal to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`,
 `Producer`, and both dates) at every save, also for values you set after calling `EnablePdfA`; a producer
 (`DemaConsulting.PdfKit`) and the two dates are set when they are missing. The catalog gets a `GTS_PDFA1` output intent

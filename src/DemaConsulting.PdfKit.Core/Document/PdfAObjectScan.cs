@@ -185,7 +185,7 @@ internal sealed class PdfAObjectScan
             CheckTransfer(dictionary);
         }
 
-        if (subtype is not null && ForbiddenAnnotations.Contains(subtype) && type is null or "Annot")
+        if (subtype is not null && ForbiddenAnnotations.Contains(subtype) && (type is null or "Annot"))
         {
             _annotations.Add(subtype);
         }

@@ -145,6 +145,27 @@ public class PdfEmbeddedFileBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a merge that fails (here, an existing name tree nested deeper than the reader follows) keeps the
+    ///     added files pending, so that the next save writes them once the cause is removed.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave()
+    {
+        // Arrange: a file added, and an existing attachment tree that is too deep to merge
+        using var document = AnnotationTestFile.CreateDocument(1);
+        document.EmbeddedFileBuilder.Add("pending.txt", "kept"u8.ToArray());
+        document.Catalog["Names"] = new PdfDictionary { ["EmbeddedFiles"] = new PdfDictionary { ["Names"] = OversizedTree.Pairs() } };
+
+        // Act: the save fails, then the cause is removed and the save is repeated
+        Assert.Throws<InvalidOperationException>(() => document.ToArray());
+        ((PdfDictionary)document.Catalog["Names"]).Remove("EmbeddedFiles");
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the pending file was not lost
+        Assert.Equal("kept", Encoding.ASCII.GetString(Assert.Single(reopened.EmbeddedFiles, file => file.Name == "pending.txt").GetBytes()));
+    }
+
+    /// <summary>
     ///     Proves that more files than fit one node are written as a balanced tree, and that every file is found again
     ///     with its data.
     /// </summary>

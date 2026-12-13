@@ -9,8 +9,8 @@ items, each with a title, a level, a resolved destination, an action, an open st
 outline is the author's own table of contents, so for an untagged document it is the best available evidence of
 headings: the title is the heading, the level its depth, and the destination its page. The tree is a linked structure
 of references that a damaged or hostile file can make cyclic, very long, or very deep, so the unit exists to give every
-consumer one reading with one set of bounds instead of raw `Catalog` objects. New in PdfKit after `0.1.0-beta.1`, and
-additive: nothing in the beta API changes.
+consumer one reading with one set of bounds instead of raw `Catalog` objects. The unit is additive: no member of
+an earlier release changes.
 
 The unit also writes outlines: `PdfOutlineBuilder` (obtained from `PdfDocument.OutlineBuilder`) and the items it hands
 out (`PdfOutlineItemBuilder`) build a hierarchy of titled items, each with a destination, an open state, and optionally

@@ -12,7 +12,7 @@ packet, and most other requirements are not checked, so a PDF/A validator such a
 conformance. The rules follow the requirements of ISO 19005-3 that can be decided from the object model, and PdfKit's
 PDF/A-3a output was validated with veraPDF 1.30 (see the verification). Transparency is allowed in PDF/A-3 and is not
 checked; LZW, JavaScript, external content, the automatic optional content states, and the other forbidden features are.
-New in PdfKit after `0.1.0-beta.3`, and additive.
+The unit is additive.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAChecker.cs` (the public checker and the document-level
 checks), `PdfAObjectScan.cs` (the internal scan of the reachable objects), `PdfAIssue.cs`, and `PdfAIssueKind.cs`. The
@@ -41,8 +41,9 @@ that holds the visited objects (a set of object identifiers and a stack), the co
 4. The output intents: none of the subtype `GTS_PDFA1` (`MissingOutputIntent`); for each, no
    `/OutputConditionIdentifier`, no `/DestOutputProfile` stream, no `/N`, a stream that cannot be decoded, or a profile
    whose header `CheckHeader` refuses, and more than one distinct profile (`InvalidOutputIntent`).
-5. The metadata: every namespace used by a property of a description that PDF/A does not predefine and no
-   `pdfaSchema:namespaceURI` describes (`MissingExtensionSchema`); and every information entry that has a value whose
+5. The metadata: every namespace used by a property of a description that PDF/A does not predefine and no complete
+   extension schema description (schema name, namespace, prefix, and a property, in a `pdfaExtension:schemas` bag)
+   covers (`MissingExtensionSchema`); and every information entry that has a value whose
    XMP property is missing or different (`InformationMismatch`), with the author compared to the creators joined with
    `; ` or to one creator, and the dates compared as instants to the second.
 6. The catalog: `/AA`, `/NeedAppearances true`, `XFA`, and `/AS` in the default or another optional content

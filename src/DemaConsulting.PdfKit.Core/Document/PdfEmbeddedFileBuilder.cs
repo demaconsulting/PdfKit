@@ -177,9 +177,11 @@ public sealed class PdfEmbeddedFileBuilder
             return;
         }
 
-        _changed = false;
         _editor.Write(_entries.Select(entry =>
             KeyValuePair.Create(PdfString.FromText(entry.Key).Bytes.ToArray(), (PdfObject)entry.Value)));
+
+        // Only a completed write clears the pending state, so that a failed merge is retried by the next call
+        _changed = false;
         _document.InvalidateEmbeddedFiles();
     }
 

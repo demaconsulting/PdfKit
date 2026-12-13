@@ -342,7 +342,7 @@ the document reports.
   before every save; `PdfAChecker.Check` returns the common PDF/A-3 problems found (empty when none, which does not mean
   conformance).
 - *Constraints*: A conformance level that is not defined is refused; an encrypted document cannot be saved without
-  removing the encryption; the checker never throws for damaged metadata or objects; additive to `0.1.0-beta.3`.
+  removing the encryption; the checker never throws for damaged metadata or objects; additive.
 
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.

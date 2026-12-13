@@ -1993,5 +1993,7 @@ sections:
           archival entries written and checked by the library that writes the document.
         children:
           - PdfKitCore-Document-PdfAOutput
+          - PdfKitCore-Writing-FileIdentifier
+          - PdfKitCore-Writing-FullSave
         tests:
           - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked

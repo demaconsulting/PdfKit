@@ -43,7 +43,9 @@ written.
 were registered since the last write. Otherwise it encodes each name as a text string (`PdfString.FromText`, the
 encoding the reader decodes with `ToText`) and has the `NameTreeEditor` merge the pairs into the `/Names /Dests` tree.
 The editor writes a single node for up to 32 names and a balanced tree of nodes of at most 32 entries beyond that,
-reusing the objects of earlier writes, and the existing names and the catalog's legacy `/Dests` dictionary are kept.
+reusing the objects of earlier writes, and the existing names and the catalog's legacy `/Dests` dictionary are kept. The
+pending state is cleared only after the merge succeeded, so a failed merge leaves the registered names pending and the
+next call retries it. `Set` checks the document first, so a disposed document is refused as `Add` refuses it.
 
 **AddNamedDestinationLink(rectangle, name, contents, quadPoints)** (`PdfPage`): checks the name, then adds the link
 annotation of the other link methods with the action `<< /S /GoTo /D (name) >>`; it does not require the name to be

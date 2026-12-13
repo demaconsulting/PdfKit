@@ -140,6 +140,10 @@ document before any save; a 41st gives a new snapshot with 41 files and the same
 the new file's two objects. This scenario is tested by
 `PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects`.
 
+**PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave** (error path): a file is added over an existing tree
+with more pairs than the reader follows; the save throws `InvalidOperationException`, and after the tree is removed the
+next save writes the file. This scenario is tested by `PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave`.
+
 **PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed** (boundary): 70 files are written as a root of `/Kids`,
 all are listed with their data, and nothing is reported. This scenario is tested by
 `PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed`.

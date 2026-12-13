@@ -12,8 +12,8 @@ chooses a conformance level with `PdfDocument.EnablePdfA(PdfAConformance)`, whic
 the sRGB profile that the output intent needs in code (`PdfIccProfiles.SRgb`), because shipping a profile file of
 unclear license is not acceptable for a library that ships under the MIT license. It writes the identification and the
 entries only; it does not make a document conform (fonts must be embedded, level A needs tags), and `PdfAChecker` and a
-validator report what is wrong. PDF/A-3a can be combined with PDF/UA-1 in either order of calls. New in PdfKit after
-`0.1.0-beta.3`, and additive: nothing in the beta API changes.
+validator report what is wrong. PDF/A-3a can be combined with PDF/UA-1 in either order of calls. The unit is
+additive: no member of an earlier release changes.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAConformance.cs` (the public enumeration),
 `PdfIccProfiles.cs` (the public profile access and the internal header check), `SRgbProfileBuilder.cs` (the generator),
@@ -48,12 +48,15 @@ before every full save and incremental update; it does nothing without a level) 
    `x-default`, `dc:creator` as a sequence, `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, and the dates
    `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second, from the date as the information
    dictionary reads back, so that both agree); and, when any description uses the PDF/UA identification namespace and no
-   `pdfaSchema:namespaceURI` describes it, adds the extension schema description of `pdfuaid` (schema, namespace,
-   prefix, and the property `part` of type Integer) to the first `pdfaExtension:schemas` bag, creating it if needed.
-   PDF/A defines `pdfaid` but not `pdfuaid`, so PDF/A-3 with PDF/UA-1 needs the description. The extension schema is
-   added before the properties, which are always appended last, so a rewrite of unchanged information produces an equal
-   tree; the packet is written (`SetXmpMetadata`) only when the tree differs from what was read, so saving twice reuses
-   the metadata stream.
+   complete extension schema description covers it, adds the extension schema description of `pdfuaid` (schema,
+   namespace, the prefix the packet binds to the namespace, and the property `part` of type Integer) to the first
+   `pdfaExtension:schemas` bag, creating it if needed. A description is complete when it is an `rdf:li` of such a bag
+   with a schema name, a namespace, a prefix, and a property (for PDF/UA also the prefix the packet binds and the
+   property `part`); an incomplete description of the namespace (for example a lone `pdfaSchema:namespaceURI`) is
+   removed and replaced, so that the result is never left half described. PDF/A defines `pdfaid` but not `pdfuaid`, so
+   PDF/A-3 with PDF/UA-1 needs the description. The extension schema is added before the properties, which are always
+   appended last, so a rewrite of unchanged information produces an equal tree; the packet is written (`SetXmpMetadata`)
+   only when the tree differs from what was read, so saving twice reuses the metadata stream.
 3. Adds the output intent when the catalog has no `/OutputIntents` entry of the subtype `GTS_PDFA1`: a dictionary
    `/Type /OutputIntent /S /GTS_PDFA1` with `/OutputConditionIdentifier`, `/OutputCondition`, and `/Info` set to
    `sRGB IEC61966-2.1`, `/RegistryName` `http://www.color.org`, and `/DestOutputProfile`, a Flate-compressed stream of
@@ -77,9 +80,10 @@ adapted to D50 with the Bradford transform: (0.43607, 0.22249, 0.01392), (0.3851
 segment below 0.04045 and the power 2.4 above) with the three entries sharing it. The result is deterministic.
 
 **PdfIccProfiles.CheckHeader(profile, components)**: returns the first problem of a profile header or null: shorter than
-128 bytes, no `acsp` at offset 36, a size field larger than the data, a major version other than 2 or 4, a class other
-than `mntr`, `scnr`, `prtr`, or `spac`, or a color space whose component count (`GRAY` 1, `RGB ` 3, `CMYK` 4) differs
-from `/N`.
+128 bytes, no `acsp` at offset 36, a size field smaller than the 128-byte header or larger than the data, a major
+version other than 2 or 4, a class other than `mntr`, `scnr`, `prtr`, or `spac`, or a color space whose component count
+(`GRAY` 1, `RGB ` 3, `CMYK` 4) differs from `/N`. It is a deliberately shallow check of the header, not a validation of
+the tag table.
 
 #### Error Handling
 

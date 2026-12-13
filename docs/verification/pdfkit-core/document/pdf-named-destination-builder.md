@@ -59,3 +59,12 @@ page of another document are refused; `Set` replaces; the builder of a disposed 
 **PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing** (boundary): a builder that is obtained and never used, a
 lookup, and a save leave the catalog without a names dictionary. This scenario is tested by
 `PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing`.
+
+**PdfNamedDestinationBuilder_Complete_FailedMerge_RetriedByNextSave** (error path): a name is registered over an
+existing tree with more pairs than the reader follows; the save throws `InvalidOperationException`, and after the tree
+is removed the next save writes the name. This scenario is tested by
+`PdfNamedDestinationBuilder_Complete_FailedMerge_RetriedByNextSave`.
+
+**PdfNamedDestinationBuilder_Set_DisposedDocument_Throws** (error path): `Set` on a builder of a disposed document
+throws `ObjectDisposedException` and registers nothing. This scenario is tested by
+`PdfNamedDestinationBuilder_Set_DisposedDocument_Throws`.

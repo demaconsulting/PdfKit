@@ -12,7 +12,7 @@ structured data of a hybrid invoice, the sources of a report, the files of a por
 converts, or archives documents needs to list them, to describe them, and to extract their data safely, from damaged
 and hostile files without the read failing or growing without bound, and without the library ever writing a file. The
 unit exists so that every consumer shares one reading of the several places a file can be reached, one decoding rule
-for names, and one set of bounds. New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the beta API changes.
+for names, and one set of bounds. The unit is additive: no member of an earlier release changes.
 
 The unit also embeds files: `PdfEmbeddedFileBuilder` (obtained from `PdfDocument.EmbeddedFileBuilder`) writes
 document-level attachments into the catalog's `/Names /EmbeddedFiles` name tree, each with its embedded file stream
@@ -98,7 +98,8 @@ discarded.
 were added since the last write. Otherwise it has the `NameTreeEditor` merge the file specifications, keyed by the name
 as a text string (`PdfString.FromText`, the encoding the reader decodes with `ToText`), into the `/Names /EmbeddedFiles`
 tree, which writes a single node for up to 32 files and a balanced tree beyond that, reusing the objects of earlier
-writes and keeping the attachments the document has; then discards the snapshot.
+writes and keeping the attachments the document has; then discards the snapshot. The pending state is cleared only after
+the merge succeeded, so a failed merge leaves the added files pending and the next call retries it.
 
 **EnsureAssociated(modified)** (builder, internal; called by `PdfDocument` when PDF/A output is enabled, see the
 `PdfAOutput` unit): for each file added through the builder, a file specification without `/AFRelationship` gets
