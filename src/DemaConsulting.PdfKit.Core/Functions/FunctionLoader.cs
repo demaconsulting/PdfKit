@@ -354,14 +354,23 @@ internal sealed class FunctionLoader
     /// <returns>The range (null when the entry is absent) and whether the entry is acceptable: absent, or a pair for each output.</returns>
     private (double[]? Values, bool IsValid) ReadOptionalRange(PdfDictionary dictionary, int outputCount)
     {
-        if (Resolve(dictionary.Get("Range")) is null)
+        var entry = dictionary.Get("Range");
+        if (IsAbsent(entry))
         {
             return (null, true);
         }
 
-        var range = ReadRange(dictionary.Get("Range"));
+        var range = ReadRange(entry);
         return range is not null && range.Length == 2 * outputCount ? (range, true) : (null, false);
     }
+
+    /// <summary>
+    ///     Determines whether an optional entry is absent: missing, or the null object written in place. A reference
+    ///     is present even when it cannot be resolved, so that a damaged entry is not mistaken for a missing one.
+    /// </summary>
+    /// <param name="value">The entry as stored in the dictionary, or null.</param>
+    /// <returns><see langword="true"/> when there is no value.</returns>
+    private static bool IsAbsent(PdfObject? value) => value is null or PdfNull;
 
     /// <summary>
     ///     Reads a range: a minimum and a maximum for each of 1 to 32 outputs.
@@ -408,7 +417,7 @@ internal sealed class FunctionLoader
     /// <returns>The default when the entry is absent; the numbers when it is a valid array of an acceptable length; null when it is present but malformed.</returns>
     private double[]? ReadOptionalNumbers(PdfObject? value, int minimum, int maximum, double[] defaultValue)
     {
-        if (Resolve(value) is null)
+        if (IsAbsent(value))
         {
             return defaultValue;
         }
@@ -476,7 +485,7 @@ internal sealed class FunctionLoader
     /// </summary>
     /// <param name="value">The entry, possibly a reference, or null.</param>
     /// <returns><see langword="true"/> when the entry is absent, 1, or 3.</returns>
-    private bool IsSupportedOrder(PdfObject? value) => Resolve(value) is null || ReadInteger(value) is 1 or 3;
+    private bool IsSupportedOrder(PdfObject? value) => IsAbsent(value) || ReadInteger(value) is 1 or 3;
 
     /// <summary>
     ///     Makes the default encoding of a sampled function: each input to the whole grid, <c>0</c> to

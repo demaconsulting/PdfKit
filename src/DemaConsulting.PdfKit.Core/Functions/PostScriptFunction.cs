@@ -374,16 +374,34 @@ internal sealed class PostScriptFunction : PdfFunction
         /// <returns>The integer; 0 after a failure.</returns>
         private int PopInteger()
         {
-            var value = Pop();
-            var isInteger = value.IsNumber && IsInt32(value.Value) && double.IsInteger(value.Value);
-            if (isInteger)
+            if (TryGetInteger(Pop(), out var integer))
             {
-                return (int)value.Value;
+                return integer;
             }
 
             Failed = true;
             return 0;
         }
+
+        /// <summary>
+        ///     Reads a value as an integer: an integer, or a real that has no fraction and fits 32 bits.
+        /// </summary>
+        /// <param name="value">The value.</param>
+        /// <param name="integer">The integer; 0 when the value is not one.</param>
+        /// <returns><see langword="true"/> when the value is such a number.</returns>
+        private static bool TryGetInteger(PsValue value, out int integer)
+        {
+            var isInteger = value.IsNumber && IsInt32(value.Value) && double.IsInteger(value.Value);
+            integer = isInteger ? (int)value.Value : 0;
+            return isInteger;
+        }
+
+        /// <summary>
+        ///     Pushes the result of an integer operation: an integer when it fits 32 bits, a real otherwise (so a result
+        ///     such as 2,147,483,648 never carries the integer type).
+        /// </summary>
+        /// <param name="result">The result.</param>
+        private void PushInteger(double result) => Push(new PsValue(result, IsInt32(result) ? PsType.Int : PsType.Real));
 
         /// <summary>
         ///     Pops a boolean; anything else makes the program fail.
@@ -422,8 +440,14 @@ internal sealed class PostScriptFunction : PdfFunction
                 PostScriptOp.Sub => a.Value - b.Value,
                 _ => a.Value * b.Value,
             };
-            var isInteger = a.Type == PsType.Int && b.Type == PsType.Int && IsInt32(result);
-            Push(new PsValue(result, isInteger ? PsType.Int : PsType.Real));
+            if (a.Type == PsType.Int && b.Type == PsType.Int)
+            {
+                PushInteger(result);
+            }
+            else
+            {
+                Push(new PsValue(result, PsType.Real));
+            }
         }
 
         /// <summary>
@@ -444,7 +468,8 @@ internal sealed class PostScriptFunction : PdfFunction
 
         /// <summary>
         ///     <c>idiv</c> and <c>mod</c>: the integer quotient truncated toward zero, and the remainder with the sign of
-        ///     the dividend; a divisor of zero makes the program fail.
+        ///     the dividend; a divisor of zero makes the program fail. The one quotient beyond 32 bits
+        ///     (−2,147,483,648 <c>idiv</c> −1) becomes a real, as for <c>neg</c> and <c>abs</c>.
         /// </summary>
         /// <param name="op">The operator.</param>
         private void IntegerDivide(PostScriptOp op)
@@ -457,7 +482,7 @@ internal sealed class PostScriptFunction : PdfFunction
                 return;
             }
 
-            Push(new PsValue(op == PostScriptOp.Idiv ? (long)a / b : (long)a % b, PsType.Int));
+            PushInteger(op == PostScriptOp.Idiv ? (long)a / b : (long)a % b);
         }
 
         /// <summary>
@@ -601,8 +626,9 @@ internal sealed class PostScriptFunction : PdfFunction
         }
 
         /// <summary>
-        ///     <c>and</c>, <c>or</c>, and <c>xor</c>: logical for two booleans, bitwise for two integers, a failure for
-        ///     anything else.
+        ///     <c>and</c>, <c>or</c>, and <c>xor</c>: logical for two booleans, bitwise for two integers (a real without a
+        ///     fraction that fits 32 bits counts as one, as every function input is a real), a failure for anything
+        ///     else.
         /// </summary>
         /// <param name="op">The operator.</param>
         private void Logical(PostScriptOp op)
@@ -614,9 +640,8 @@ internal sealed class PostScriptFunction : PdfFunction
                 var (x, y) = (!a.Value.Equals(0d), !b.Value.Equals(0d));
                 PushBool(op switch { PostScriptOp.And => x && y, PostScriptOp.Or => x || y, _ => x ^ y });
             }
-            else if (a.Type == PsType.Int && b.Type == PsType.Int)
+            else if (TryGetInteger(a, out var x) && TryGetInteger(b, out var y))
             {
-                var (x, y) = ((int)a.Value, (int)b.Value);
                 Push(new PsValue(op switch { PostScriptOp.And => x & y, PostScriptOp.Or => x | y, _ => x ^ y }, PsType.Int));
             }
             else
@@ -626,22 +651,23 @@ internal sealed class PostScriptFunction : PdfFunction
         }
 
         /// <summary>
-        ///     <c>not</c>: logical for a boolean, the bitwise complement for an integer, a failure for a real.
+        ///     <c>not</c>: logical for a boolean, the bitwise complement for an integer (or a real without a fraction that
+        ///     fits 32 bits), a failure for any other real.
         /// </summary>
         private void Not()
         {
             var a = Pop();
-            switch (a.Type)
+            if (a.Type == PsType.Bool)
             {
-                case PsType.Bool:
-                    PushBool(a.Value.Equals(0d));
-                    break;
-                case PsType.Int:
-                    Push(new PsValue(~(int)a.Value, PsType.Int));
-                    break;
-                default:
-                    Failed = true;
-                    break;
+                PushBool(a.Value.Equals(0d));
+            }
+            else if (TryGetInteger(a, out var integer))
+            {
+                Push(new PsValue(~integer, PsType.Int));
+            }
+            else
+            {
+                Failed = true;
             }
         }
 

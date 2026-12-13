@@ -94,5 +94,6 @@ sections:
                   - PdfFunction_Load_DamagedSampledFunctions_Null
                   - PdfFunction_Load_DamagedStitching_Null
                   - PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault
+                  - PdfFunction_Load_DanglingOptionalEntries_NullWhileExplicitNullDefaults
                   - PdfFunction_Load_CyclicAndTooDeepStitching_NullWithoutRecursionFailure
                   - PdfFunction_Load_MoreFunctionsThanTheLimit_Null

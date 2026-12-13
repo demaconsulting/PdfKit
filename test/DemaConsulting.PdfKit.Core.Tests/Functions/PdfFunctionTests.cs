@@ -353,6 +353,37 @@ public class PdfFunctionTests
     }
 
     /// <summary>
+    ///     Proves that an optional entry that is a reference to a missing object (present but unreadable) makes the
+    ///     function unusable, not the same as an absent entry, while the null object written in place is absent.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_Load_DanglingOptionalEntries_NullWhileExplicitNullDefaults()
+    {
+        // Arrange: each optional entry a reference to a missing object in turn, and the null object in place
+        using var document = Open(builder => builder
+            .Object(10, "<< /FunctionType 2 /Domain [0 1] /N 1 /Range 99 0 R >>")
+            .Object(11, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 99 0 R >>")
+            .Object(12, "<< /FunctionType 2 /Domain [0 1] /N 1 /C1 99 0 R >>")
+            .Stream(13, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range 99 0 R", [0, 255])
+            .Stream(14, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Encode 99 0 R", [0, 255])
+            .Stream(15, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Decode 99 0 R", [0, 255])
+            .Stream(16, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Order 99 0 R", [0, 255])
+            .Object(20, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Object(21, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R] /Bounds [] /Encode [0 1] /Range 99 0 R >>")
+            .Object(22, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R] /Bounds 99 0 R /Encode [0 1] >>")
+            .Object(23, "<< /FunctionType 2 /Domain [0 1] /N 1 /Range null /C0 null /C1 null >>"));
+
+        // Act / Assert: the dangling ones are not loaded
+        foreach (var number in new[] { 10, 11, 12, 13, 14, 15, 16, 21, 22 })
+        {
+            Assert.Null(PdfFunction.Load(document, new PdfReference(new PdfObjectId(number, 0))));
+        }
+
+        // The null objects are absent entries, so the defaults apply (and the output is not clipped)
+        Assert.Equal(0.25, Evaluate(Load(document, 23), 0.25)[0], Precision);
+    }
+
+    /// <summary>
     ///     Proves that stitching functions with bad bounds, a piece with two inputs or another number of outputs, a
     ///     mismatched encoding, a missing piece, or a range that does not fit are not loaded.
     /// </summary>

@@ -26,14 +26,14 @@ N/A - standard test environment.
 
 #### Test Scenarios
 
-**PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult**: 36 programs of the arithmetic,
+**PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult**: 38 programs of the arithmetic,
 rounding, conversion, and analysis operators, of number tokens, and of the 32-bit integer minimum (a literal, a
-`bitshift` result, and `abs` and `neg`, which give a real beyond the integer range). This scenario is tested by
-`PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult`.
+`bitshift` result, `abs` and `neg`, and `idiv` by −1, which give a real beyond the integer range). This scenario is
+tested by `PostScriptFunction_Evaluate_ArithmeticAndAnalysisOperators_ComputeTheStandardResult`.
 
-**PostScriptFunction_Evaluate_BitwiseRelationalAndConditionalOperators_ChooseTheStandardResult**: 28 programs of the
-bitwise, relational, boolean, and conditional operators, nested `ifelse`, and the integer operators on a real without a
-fraction. This scenario is tested by
+**PostScriptFunction_Evaluate_BitwiseRelationalAndConditionalOperators_ChooseTheStandardResult**: 36 programs of the
+bitwise, relational, boolean, and conditional operators, nested `ifelse`, and the integer operators `and or xor not
+bitshift` on a real without a fraction (the form of every function input). This scenario is tested by
 `PostScriptFunction_Evaluate_BitwiseRelationalAndConditionalOperators_ChooseTheStandardResult`.
 
 **PostScriptFunction_Evaluate_StackOperators_ArrangeTheStack**: 14 programs of `copy dup exch index pop roll` with
@@ -46,9 +46,10 @@ skipped, an empty program passes its input through, and the input and output are
 **PostScriptFunction_Evaluate_SeveralInputsAndOutputs_InOrder**: two inputs and three outputs are taken in order. This
 scenario is tested by `PostScriptFunction_Evaluate_SeveralInputsAndOutputs_InOrder`.
 
-**PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs** (error path): 29 programs with a stack underflow, a
+**PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs** (error path): 37 programs with a stack underflow, a
 division by zero, a number outside the domain of an operator, a non-finite result, a wrong type (including a real
-beyond 32 bits for an integer operator), a count or index out of range, too few values, or a boolean output fail with
+with a fraction or beyond 32 bits, such as the `idiv` result 2,147,483,648, for an integer operator), a count or index
+out of range, too few values, or a boolean output fail with
 the zero clipped to the range. This scenario is tested by
 `PostScriptFunction_Evaluate_RuntimeDefects_FailWithZeroOutputs`.
 

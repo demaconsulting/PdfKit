@@ -47,12 +47,13 @@ the domain (`2m` finite numbers), the optional range (`2n`), and `OutputCount`, 
   cycle: null), resolved, loaded, and cached. A dictionary or stream (a stream's dictionary is read for every type; type
   0 and 4 need the stream's data) must have an integer `/FunctionType` and a `/Domain` of 1 to 32 finite pairs. Type 2
   needs one input, `/N`, and equal `/C0` and `/C1` lengths (defaults `[0]` and `[1]` when absent; a `/C0`, `/C1`,
-  `/Encode`, `/Decode`, or single-piece `/Bounds` that is present but malformed is an error, never replaced by the
-  default). Type 3 needs one input, a
-  non-empty `/Functions` array of one-input pieces with equal output counts (loaded recursively at depth + 1), `/Bounds`
-  (one fewer than the pieces, not decreasing, within the domain; an empty array may be left out for one piece), and
-  `/Encode` (two numbers per piece). Type 0 needs the stream, a `/Range`, `/Size` (one positive integer per input),
-  `/BitsPerSample` (1, 2, 4, 8, 12, 16, 24, or 32), `/Order` 1 or 3 when present, the default `/Encode` (`0` to
+  `/Encode`, `/Decode`, `/Range`, `/Order`, or single-piece `/Bounds` that is present but malformed or unreadable (a
+  reference to a missing object included) is an error, never replaced by the default; only a missing entry or the null
+  object written in place takes the default, and an absent `/Range` leaves the output unclipped). Type 3 needs one
+  input, a non-empty `/Functions` array of one-input pieces with equal output counts (loaded recursively at depth + 1),
+  `/Bounds` (one fewer than the pieces, not decreasing, within the domain; an empty array may be left out for one
+  piece), and `/Encode` (two numbers per piece). Type 0 needs the stream, a `/Range`, `/Size` (one positive integer per
+  input), `/BitsPerSample` (1, 2, 4, 8, 12, 16, 24, or 32), `/Order` 1 or 3 when present, the default `/Encode` (`0` to
   `Size − 1`) and `/Decode` (the range), at most 8 inputs, and at most `MaxSamples` samples (computed without overflow);
   the data is decoded with `GetDecodedData(resolver, MaxSampleBytes)` and must hold `ceil(samples × bits / 8)` bytes.
   For types 2 and 3 an optional `/Range` must have a pair for each output. Type 4 is compiled by the

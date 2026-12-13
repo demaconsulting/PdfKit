@@ -66,6 +66,11 @@ a dictionary instead of a stream) are not loaded. This scenario is tested by
 the same functions without those entries load with their defaults. This scenario is tested by
 `PdfFunction_Load_MalformedOptionalEntries_NullWhileAbsentEntriesDefault`.
 
+**PdfFunction_Load_DanglingOptionalEntries_NullWhileExplicitNullDefaults** (error path): an optional `/Range`, `/C0`,
+`/C1`, `/Encode`, `/Decode`, `/Order`, or single-piece `/Bounds` that is a reference to a missing object is not loaded
+(the output is not silently left unclipped), while a null object written in place is an absent entry and takes the
+default. This scenario is tested by `PdfFunction_Load_DanglingOptionalEntries_NullWhileExplicitNullDefaults`.
+
 **PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode**: two pieces, the second encoded backwards, evaluated in both,
 at the bound, and at the ends. This scenario is tested by `PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode`.
 

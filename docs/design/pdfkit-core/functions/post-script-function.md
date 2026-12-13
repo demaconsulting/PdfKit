@@ -48,12 +48,15 @@ Source files: `src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs`, 
   NaN or infinite number.
 - *Operators*: `add sub mul` keep integers when both operands are integers and the result fits 32 bits (else reals);
   `div` gives a real; `idiv mod bitshift copy index roll` and the bitwise `and or xor not` take integers (a real without
-  a fraction is accepted, as other viewers do); `neg abs ceiling floor round truncate` keep the type (`neg` and `abs`
-  of −2,147,483,648 give a real, as the result is beyond 32 bits), `round` being
-  `floor(x + 0.5)`; `cvi` truncates, `cvr` converts; `sqrt ln log exp sin cos atan` give reals (angles in degrees,
-  `atan` from 0 to 360); `eq ne ge gt le lt` give booleans (a number never equals a boolean); `and or xor not` work on
-  two booleans or two integers; `if` and `ifelse` are the compiled jumps; `copy dup exch index pop roll` arrange the
-  stack (`roll` is three reversals).
+  a fraction that fits 32 bits is accepted, as other viewers do and as every function input is a real; a boolean never
+  is); `idiv` and `mod` give an integer when the result fits 32 bits, else a real (the one case is −2,147,483,648 `idiv`
+  −1), as `add sub mul` do; `neg abs ceiling floor round truncate` keep the type (`neg` and `abs` of −2,147,483,648 give
+  a real, as the result is beyond 32 bits), `round` being `floor(x + 0.5)`; `cvi` truncates and fails beyond 32 bits,
+  `cvr` converts; `bitshift` wraps to 32 bits; the counts of `copy`, `index`, and `roll` are 32-bit integers checked
+  against the stack; `sqrt ln log exp sin cos atan` give reals (angles in degrees, `atan` from 0 to 360);
+  `eq ne ge gt le lt` give booleans (a number never equals a boolean); `and or xor not` work on two booleans (logical)
+  or two integers (bitwise); `if` and `ifelse` are the compiled jumps; `copy dup exch index pop roll` arrange the stack
+  (`roll` is three reversals).
 - *Postconditions*: Returns false (and the caller clears the outputs) when the program failed or left fewer values than
   outputs, or a boolean among the outputs. Values below the top `n` are ignored (a program may leave extra operands, as
   other viewers accept).
