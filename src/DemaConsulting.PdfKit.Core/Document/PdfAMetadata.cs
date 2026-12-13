@@ -87,6 +87,25 @@ internal static class PdfAMetadata
     private static readonly XName RdfDescription = Rdf + "Description";
 
     /// <summary>
+    ///     The properties <see cref="Write"/> manages: the identification and every property synchronized with the
+    ///     information dictionary. All are removed before the current values are added, so that a value that was cleared
+    ///     in the information dictionary does not stay behind in the XMP metadata.
+    /// </summary>
+    private static readonly XName[] ManagedProperties =
+    [
+        PdfAId + "part",
+        PdfAId + "conformance",
+        DublinCore + "title",
+        DublinCore + "creator",
+        DublinCore + "description",
+        AdobePdf + "Keywords",
+        AdobePdf + "Producer",
+        XmpBasic + "CreatorTool",
+        XmpBasic + "CreateDate",
+        XmpBasic + "ModifyDate",
+    ];
+
+    /// <summary>
     ///     Writes the PDF/A identification and the properties synchronized with the information dictionary.
     /// </summary>
     /// <param name="document">The document.</param>
@@ -108,7 +127,7 @@ internal static class PdfAMetadata
             new(PdfAId + "conformance", conformance.ToString()[^1..].ToUpperInvariant()),
         };
         properties.AddRange(InfoProperties(document.Info));
-        RemoveProperties(rdf, properties.Select(property => property.Name));
+        RemoveProperties(rdf, ManagedProperties);
         DeclarePrefixes(description);
 
         // The extension schemas come before the properties, which are written last, so that a rewrite is stable

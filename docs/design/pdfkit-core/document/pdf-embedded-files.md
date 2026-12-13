@@ -76,7 +76,10 @@ characters (at most 255) with no other delimiters, a description of at most 65,5
 page association only with a relationship and only for a page of the document); requires that the name is not an
 attachment already (`Contains`: this builder's names, or a lookup in the document's name tree with
 `NameTreeReader.Find`, which does not write the pending files first, so adding many files stays linear); enforces the
-reader's bounds of 10,000 files and of 1,000 entries in an associated files array; then writes, in this order, the
+reader's bounds of 10,000 files (the document's own count, taken once when the first file is added by reading the
+embedded files the document already lists, plus the files this builder added; each added file has a stream of its own,
+so it always counts once, and the check comes before any object is created) and of 1,000 entries in an associated files
+array; then writes, in this order, the
 embedded file stream, the file specification, the association, and the registration, and returns the reference of the
 specification.
 

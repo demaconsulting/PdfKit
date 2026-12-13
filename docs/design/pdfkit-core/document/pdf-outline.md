@@ -113,6 +113,13 @@ item's `/Next` to the first new item (or the root's `/First` when the outline ha
 root's `/Count` to the existing count plus the visible new items. A later write with no items restores the existing
 entries. The existing items are edited in place, so an incremental save writes exactly the changed objects.
 
+Repeated completion is idempotent. The builder holds every item ever added and the `ExistingOutline` snapshot is taken
+once, before the first write, so each later write rewrites all of the builder's items (the objects are reused) after the
+same original tail, sets the tail's `/Next` and the root's `/First`, `/Last`, and `/Count` again from the snapshot plus
+the visible count of the builder's items, and never links an item twice or leaves one outside the chain; items added to
+an item that was already written are written with it. The regression tests save repeatedly, in full and incremental
+mode, and walk the `/Next` chain.
+
 #### Error Handling
 
 Malformed data never throws: links that cannot be used end their list and are reported as `PdfExtractionIssue` values of

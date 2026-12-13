@@ -171,6 +171,38 @@ public class PdfNamedDestinationBuilderTests
     }
 
     /// <summary>
+    ///     Proves that names registered between saves, and a name replaced with <c>Set</c> after it was written, are each
+    ///     listed once with their latest destination, in a full save and in an incremental update.
+    /// </summary>
+    /// <param name="incremental"><see langword="true"/> to save incrementally.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfNamedDestinationBuilder_Complete_SavedRepeatedly_EachNameListedOnce(bool incremental)
+    {
+        // Arrange: a saved document with a name
+        using var source = AnnotationTestFile.CreateDocument(2);
+        source.NamedDestinationBuilder.Add("alpha", PdfDestinationTarget.Fit(source.Pages[0]));
+        using var document = PdfDocument.Open(source.ToArray());
+        var options = incremental ? new PdfSaveOptions { Mode = PdfSaveMode.Incremental } : null;
+
+        // Act: register a name and save, then register another, replace the first, and save again
+        document.NamedDestinationBuilder.Add("beta", PdfDestinationTarget.Fit(document.Pages[0]));
+        document.ToArray(options);
+        document.NamedDestinationBuilder.Add("gamma", PdfDestinationTarget.Fit(document.Pages[0]));
+        document.NamedDestinationBuilder.Set("beta", PdfDestinationTarget.Fit(document.Pages[1]));
+        using var reopened = PdfDocument.Open(document.ToArray(options));
+
+        // Assert: three names, each once, with the latest destinations
+        var names = Assert.IsType<PdfArray>(DestsRoot(reopened)["Names"]);
+        Assert.Equal(6, names.Count);
+        var pages = new[] { "alpha", "beta", "gamma" }
+            .Select(name => PdfDestination.Read(PdfString.FromText(name), reopened, reopened)!.PageIndex)
+            .ToArray();
+        Assert.Equal([0, 1, 0], pages);
+    }
+
+    /// <summary>
     ///     Proves that a name that is already registered, through the builder or in the document, cannot be added
     ///     again, and that invalid names and destinations are refused.
     /// </summary>

@@ -237,6 +237,90 @@ public class PdfEmbeddedFileBuilderTests
     }
 
     /// <summary>
+    ///     Proves that a file cannot be added once the document, counting the attachments it already has, embeds as many
+    ///     files as the reader lists, and that the refused file creates no objects.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused()
+    {
+        // Arrange: a saved document that embeds exactly the most files the reader lists
+        using var source = AnnotationTestFile.CreateDocument(1);
+        for (var index = 0; index < PdfEmbeddedFiles.MaxFiles; index++)
+        {
+            source.EmbeddedFileBuilder.Add($"f{index:D5}", default);
+        }
+
+        using var document = PdfDocument.Open(source.ToArray());
+        var next = document.AddObject(PdfNull.Instance).Id.Number;
+
+        // Act: try to add one more file through a new builder
+        var exception = Assert.Throws<InvalidOperationException>(() => document.EmbeddedFileBuilder.Add("one-too-many", default));
+        var after = document.AddObject(PdfNull.Instance).Id.Number;
+
+        // Assert: refused before any stream or specification was created, and nothing was added
+        Assert.Contains(PdfEmbeddedFiles.MaxFiles.ToString(System.Globalization.CultureInfo.InvariantCulture), exception.Message);
+        Assert.Equal(next + 1, after);
+        Assert.Equal(0, document.EmbeddedFileBuilder.Count);
+        Assert.Equal(PdfEmbeddedFiles.MaxFiles, document.EmbeddedFiles.Count);
+    }
+
+    /// <summary>
+    ///     Proves that a file is accepted while the attachments the document already has leave room, counted together
+    ///     with the files this builder adds, and that repeated saves list each file once.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles()
+    {
+        // Arrange: a saved document that embeds the most files minus two
+        using var source = AnnotationTestFile.CreateDocument(1);
+        for (var index = 0; index < PdfEmbeddedFiles.MaxFiles - 2; index++)
+        {
+            source.EmbeddedFileBuilder.Add($"f{index:D5}", default);
+        }
+
+        using var document = PdfDocument.Open(source.ToArray());
+
+        // Act: add two files with a save between them, and then a third one
+        document.EmbeddedFileBuilder.Add("a", default);
+        document.ToArray();
+        document.EmbeddedFileBuilder.Add("b", default);
+        Assert.Throws<InvalidOperationException>(() => document.EmbeddedFileBuilder.Add("c", default));
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert: the limit is reached exactly, with every file listed once and nothing truncated
+        Assert.Equal(PdfEmbeddedFiles.MaxFiles, reopened.EmbeddedFiles.Count);
+        Assert.Empty(reopened.EmbeddedFiles.Issues);
+        Assert.Equal(2, reopened.EmbeddedFiles.Count(file => file.Name is "a" or "b"));
+    }
+
+    /// <summary>
+    ///     Proves that files added between saves are each written once to the name tree, in a full save and in an
+    ///     incremental update.
+    /// </summary>
+    /// <param name="incremental"><see langword="true"/> to save incrementally.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce(bool incremental)
+    {
+        // Arrange: a saved document with an attachment
+        using var source = AnnotationTestFile.CreateDocument(1);
+        source.EmbeddedFileBuilder.Add("old.txt", "old"u8.ToArray());
+        using var document = PdfDocument.Open(source.ToArray());
+        var options = incremental ? new PdfSaveOptions { Mode = PdfSaveMode.Incremental } : null;
+
+        // Act: add a file and save, then add another and save again
+        document.EmbeddedFileBuilder.Add("one.txt", "1"u8.ToArray());
+        document.ToArray(options);
+        document.EmbeddedFileBuilder.Add("two.txt", "2"u8.ToArray());
+        using var reopened = PdfDocument.Open(document.ToArray(options));
+
+        // Assert: three attachments, each once
+        Assert.Equal(["old.txt", "one.txt", "two.txt"], reopened.EmbeddedFiles.Select(file => file.Name).Order(StringComparer.Ordinal));
+        Assert.Empty(reopened.EmbeddedFiles.Issues);
+    }
+
+    /// <summary>
     ///     Proves that empty data and data that does not compress round-trip with the right size and checksum.
     /// </summary>
     [Fact]

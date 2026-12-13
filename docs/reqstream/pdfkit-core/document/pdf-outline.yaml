@@ -115,15 +115,20 @@ sections:
                   last top-level item (leaving the existing items as they were, in a full save and in an incremental
                   update that leaves the original bytes unchanged) unless replacement is requested, in which case it
                   shall replace the outline, or remove it when there are no items; shall write nothing for a builder
-                  without items; and shall reuse its objects when the document is read or saved again after a change.
+                  without items; and shall reuse its objects, and write every item once, when the document is read or
+                  saved again after items were added (to the builder or to an item already written), in full and
+                  incremental saves.
                 justification: |
                   A document modified by a program keeps its author's bookmarks unless the program says otherwise, and
-                  repeated saves must not grow the file.
+                  repeated saves must neither grow the file nor duplicate or orphan bookmarks.
                 tests:
                   - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
                   - PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline
                   - PdfOutlineBuilder_Complete_NoItems_WritesNothing
                   - PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges
+                  - PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce
+                  - PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce
+                  - PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce
 
               - id: PdfKitCore-PdfOutline-WritingArguments
                 title: >-

@@ -154,6 +154,21 @@ incremental update; both results list the three files with their relationships a
 catalog's associated files, and report nothing, and the update starts with the original bytes. This scenario is tested
 by `PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves`.
 
+**PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce**: a file is added to a saved document and saved,
+another is added and saved again, in a full and an incremental variant; the result lists `old.txt`, `one.txt`, and
+`two.txt` once each and reports nothing. This scenario is tested by
+`PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce`.
+
+**PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused** (boundary, error path): a saved document with 10,000
+attachments refuses a new file through a new builder with `InvalidOperationException` before any stream or
+specification object is created, and still lists 10,000 files. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused`.
+
+**PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles** (boundary): in a saved document with 9,998
+attachments two files (with a save between them) are accepted and a third is refused; the saved result lists exactly
+10,000 files once each and reports nothing. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles`.
+
 **PdfEmbeddedFileBuilder_Add_EmptyAndIncompressibleData_RoundTrip** (boundary): an empty file and 300 KiB of
 pseudo-random bytes read back with sizes 0 and 307,200, the same data, and verified checksums. This scenario is tested
 by `PdfEmbeddedFileBuilder_Add_EmptyAndIncompressibleData_RoundTrip`.

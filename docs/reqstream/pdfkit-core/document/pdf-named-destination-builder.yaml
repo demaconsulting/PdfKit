@@ -41,15 +41,17 @@ sections:
                   The PdfNamedDestinationBuilder unit shall merge the registered names with the names the document
                   already has, in a full save and in an incremental update that leaves the original bytes unchanged,
                   let a name registered with Set replace an existing one, keep the other entries of the names
-                  dictionary, reuse the objects of an earlier write when saving again, write nothing when no name
+                  dictionary, reuse the objects of an earlier write when saving again, list each name once however often
+                  the document is saved, write nothing when no name
                   was registered, and keep the registered names pending when a merge fails, so that the next save
                   retries it.
                 justification: |
                   Documents modified by a program keep the names of their authors, repeated saves must not grow the
-                  file, and a recoverable failure must not lose what the caller registered.
+                  file or duplicate names, and a recoverable failure must not lose what the caller registered.
                 tests:
                   - PdfNamedDestinationBuilder_Complete_ExistingNames_MergedInFullAndIncrementalSaves
                   - PdfNamedDestinationBuilder_Complete_SavedAgain_ReusesTreeObjects
+                  - PdfNamedDestinationBuilder_Complete_SavedRepeatedly_EachNameListedOnce
                   - PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing
                   - PdfNamedDestinationBuilder_Complete_FailedMerge_RetriedByNextSave
 

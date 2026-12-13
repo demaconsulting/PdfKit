@@ -75,6 +75,12 @@ attribute properties and an old title, and an existing output intent, are kept o
 subject, keywords, creator, and a creation date at another offset are set after enabling; the checker finds nothing.
 This scenario is tested by `PdfAOutput_EnablePdfA_ExistingMetadataAndInformationChangedLater_SynchronizedAtSave`.
 
+**PdfAOutput_EnablePdfA_InformationClearedAfterSave_RemovedFromXmpAtNextSave**: a PDF/A document saved with every
+information value has its title, author, subject, keywords, and creator cleared and is saved again, in a full and an
+incremental variant; the XMP of the result has no title, description, keywords, creator tool, or `Title`, `Author`, and
+`Subject` text, and keeps the producer and the creation date. This scenario is tested by
+`PdfAOutput_EnablePdfA_InformationClearedAfterSave_RemovedFromXmpAtNextSave`.
+
 **PdfAOutput_EnablePdfA_EmbeddedFiles_BecomeAssociatedFiles**: a file added without options is read back with the
 relationship `Unspecified`, the media type `application/octet-stream`, a modification date, and the associated flag; a
 file with the relationship `Source` keeps it; the catalog lists both; the checker finds nothing. This scenario is tested

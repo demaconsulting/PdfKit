@@ -174,15 +174,16 @@ sections:
                   The PdfEmbeddedFiles unit shall write more files than fit one node of the name tree as a balanced
                   tree, merge the files with the attachments the document already has in a full save and in an
                   incremental update that leaves the original bytes unchanged, reuse the objects of the name tree when
-                  saving again, and write nothing when no file was added, and keep the added files pending when a
-                  merge fails, so that the next save retries it.
+                  saving again, write each file once however often the document is saved, and write nothing when no
+                  file was added, and keep the added files pending when a merge fails, so that the next save retries it.
                 justification: |
                   Documents modified by a program keep their existing attachments, repeated saves must not grow the
-                  file, and a recoverable failure must not lose the files the caller added.
+                  file or duplicate attachments, and a recoverable failure must not lose the files the caller added.
                 tests:
                   - PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed
                   - PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves
                   - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+                  - PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce
                   - PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave
                   - PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames
 
@@ -191,9 +192,12 @@ sections:
                   The PdfEmbeddedFiles unit shall refuse a missing, empty, too long, or control-character file name, a
                   name that is already an attachment of the document, a media type that is not of the form
                   type/subtype, a description that is too long, an undefined relationship, a page association without a
-                  relationship, and a page of another document, without changing the document.
+                  relationship, and a page of another document, and a file that would make the document embed more than
+                  10,000 files counting the attachments it already has, without changing the document.
                 justification: |
                   A duplicate name would hide an attachment, and the limits are the reader's, so a written file can
                   always be read in full.
                 tests:
                   - PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw
+                  - PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused
+                  - PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles

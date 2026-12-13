@@ -35,7 +35,8 @@ sections:
                 title: >-
                   The PdfAOutput unit shall keep the XMP properties equal to the entries of the information dictionary
                   (title, author, subject, keywords, creator, producer, and the creation and modification dates with
-                  their offsets) at every save, also for information set after PDF/A was enabled, set a producer and
+                  their offsets) at every save, also for information set after PDF/A was enabled, remove a property
+                  whose information value was cleared, set a producer and
                   the two dates when they are missing, keep the other properties of existing metadata, and write the
                   metadata only when it changed, so that saving again reuses the metadata stream.
                 justification: |
@@ -43,6 +44,7 @@ sections:
                   information in any order.
                 tests:
                   - PdfAOutput_EnablePdfA_ExistingMetadataAndInformationChangedLater_SynchronizedAtSave
+                  - PdfAOutput_EnablePdfA_InformationClearedAfterSave_RemovedFromXmpAtNextSave
                   - PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries
                   - PdfAOutput_EnablePdfA_LevelsAndRepeatedSaves_LetterWrittenAndObjectsReused
 

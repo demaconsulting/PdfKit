@@ -284,6 +284,55 @@ public class PdfAOutputTests
     }
 
     /// <summary>
+    ///     Proves that an information value cleared after an earlier PDF/A save is removed from the XMP metadata by the
+    ///     next save, in a full save and in an incremental update, so that the two stay synchronized.
+    /// </summary>
+    /// <param name="incremental"><see langword="true"/> to save incrementally.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfAOutput_EnablePdfA_InformationClearedAfterSave_RemovedFromXmpAtNextSave(bool incremental)
+    {
+        // Arrange: a PDF/A document saved once with every information value
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.A4);
+        source.Info.Title = "Title";
+        source.Info.Author = "Author";
+        source.Info.Subject = "Subject";
+        source.Info.Keywords = "Keywords";
+        source.Info.Creator = "Creator";
+        source.Info.Producer = "Producer";
+        source.Info.CreationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        source.Info.ModificationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 6, TimeSpan.Zero);
+        source.EnablePdfA(PdfAConformance.A3b);
+        using var document = PdfDocument.Open(source.ToArray());
+        document.EnablePdfA(PdfAConformance.A3b);
+        var options = incremental ? new PdfSaveOptions { Mode = PdfSaveMode.Incremental } : null;
+        document.ToArray(options);
+
+        // Act: clear some values and save again
+        document.Info.Title = null;
+        document.Info.Author = null;
+        document.Info.Subject = null;
+        document.Info.Keywords = null;
+        document.Info.Creator = null;
+        using var reopened = PdfDocument.Open(document.ToArray(options));
+        var xmp = Assert.IsType<PdfXmpInfo>(reopened.GetXmpInfo());
+        var text = reopened.GetXmpMetadata()!;
+
+        // Assert: the cleared values are gone from the XMP, the others are kept
+        Assert.Null(xmp.Title);
+        Assert.Null(xmp.Description);
+        Assert.Null(xmp.Keywords);
+        Assert.Null(xmp.CreatorTool);
+        Assert.DoesNotContain("Title", text);
+        Assert.DoesNotContain("Author", text);
+        Assert.DoesNotContain("Subject", text);
+        Assert.Equal("Producer", xmp.Producer);
+        Assert.NotNull(xmp.CreateDate);
+    }
+
+    /// <summary>
     ///     Proves that an incomplete extension schema description of the PDF/UA identification is repaired, and that the
     ///     prefix the metadata binds for it is the one the description declares.
     /// </summary>

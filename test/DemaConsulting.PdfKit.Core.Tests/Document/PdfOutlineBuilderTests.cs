@@ -249,6 +249,124 @@ public class PdfOutlineBuilderTests
     }
 
     /// <summary>
+    ///     Proves that saving again after more items were added to an appended outline writes every item once: the items
+    ///     of the earlier save are neither linked a second time nor orphaned, children added to an item that was already
+    ///     written are listed, and the counts and links follow the actual chain, in full and incremental saves.
+    /// </summary>
+    /// <param name="incremental"><see langword="true"/> to save incrementally.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce(bool incremental)
+    {
+        // Arrange: a saved document with a two-item outline, opened for appending
+        using var source = AnnotationTestFile.CreateDocument(2);
+        var sourceTarget = PdfDestinationTarget.Fit(source.Pages[0]);
+        source.OutlineBuilder.Add("One", sourceTarget, isOpen: true).Add("One a", sourceTarget);
+        source.OutlineBuilder.Add("Two", sourceTarget);
+        using var document = PdfDocument.Open(source.ToArray());
+        var target = PdfDestinationTarget.Fit(document.Pages[1]);
+        var options = incremental ? new PdfSaveOptions { Mode = PdfSaveMode.Incremental } : null;
+
+        // Act: save after each of three changes: a first batch, one more item, and a child of an item already written
+        var three = document.OutlineBuilder.Add("Three", target);
+        document.ToArray(options);
+        document.OutlineBuilder.Add("Four", target);
+        document.ToArray(options);
+        three.IsOpen = true;
+        three.Add("Three a", target);
+        document.OutlineBuilder.Add("Five", target, isOpen: true).Add("Five a", target);
+        using var reopened = PdfDocument.Open(document.ToArray(options));
+
+        // Assert: each item once, in order, with the children and the counts of the actual chain
+        Assert.Equal(["One", "Two", "Three", "Four", "Five"], reopened.Outline.Select(item => item.Title));
+        Assert.Equal(["Three a"], reopened.Outline[2].Children.Select(item => item.Title));
+        Assert.Equal(["Five a"], reopened.Outline[4].Children.Select(item => item.Title));
+        Assert.Equal(8, reopened.Outline.TotalCount);
+        Assert.Empty(reopened.Outline.Issues);
+        var root = Assert.IsType<PdfDictionary>(reopened.Resolve(reopened.Catalog["Outlines"]));
+        Assert.Equal(8L, ((PdfInteger)root["Count"]).Value);
+        var item = Follow(reopened, root, "First");
+        var titles = new List<string>();
+        PdfDictionary? previous = null;
+        while (true)
+        {
+            titles.Add(((PdfString)item[PdfName.Title]).ToText());
+            Assert.Same(previous, previous is null ? null : Follow(reopened, item, "Prev"));
+            previous = item;
+            if (!item.ContainsKey("Next"))
+            {
+                break;
+            }
+
+            item = Follow(reopened, item, "Next");
+        }
+
+        Assert.Equal(["One", "Two", "Three", "Four", "Five"], titles);
+        Assert.Same(previous, Follow(reopened, root, "Last"));
+    }
+
+    /// <summary>
+    ///     Proves that repeated saves of a builder that replaces the existing outline, and of a builder for a document
+    ///     without an outline, write each item once.
+    /// </summary>
+    /// <param name="replace"><see langword="true"/> to replace an existing outline.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce(bool replace)
+    {
+        // Arrange: a document that has an outline to replace, or none
+        using var source = AnnotationTestFile.CreateDocument(1);
+        if (replace)
+        {
+            source.OutlineBuilder.Add("Old", PdfDestinationTarget.Fit(source.Pages[0]));
+        }
+
+        using var document = PdfDocument.Open(source.ToArray());
+        var target = PdfDestinationTarget.Fit(document.Pages[0]);
+        document.OutlineBuilder.ReplaceExisting = replace;
+
+        // Act: save, add an item and a child, and save again
+        document.OutlineBuilder.Add("A", target);
+        document.ToArray();
+        document.OutlineBuilder.Add("B", target);
+        document.OutlineBuilder.Items[0].Add("A1", target);
+        using var reopened = PdfDocument.Open(document.ToArray());
+
+        // Assert
+        Assert.Equal(["A", "B"], reopened.Outline.Select(item => item.Title));
+        Assert.Equal(["A1"], reopened.Outline[0].Children.Select(item => item.Title));
+        Assert.Equal(3, reopened.Outline.TotalCount);
+        Assert.Empty(reopened.Outline.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that an outline can be appended to the existing outline by one save, read, and saved again after an
+    ///     item was added (the read writes the builder's items first).
+    /// </summary>
+    [Fact]
+    public void PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce()
+    {
+        // Arrange: an existing outline with one item
+        using var source = AnnotationTestFile.CreateDocument(1);
+        source.OutlineBuilder.Add("Old", PdfDestinationTarget.Fit(source.Pages[0]));
+        using var document = PdfDocument.Open(source.ToArray());
+        var target = PdfDestinationTarget.Fit(document.Pages[0]);
+
+        // Act: append, read, append, read
+        document.OutlineBuilder.Add("A", target);
+        var first = document.Outline.Select(item => item.Title).ToList();
+        document.OutlineBuilder.Add("B", target);
+        var second = document.Outline.Select(item => item.Title).ToList();
+
+        // Assert
+        Assert.Equal(["Old", "A"], first);
+        Assert.Equal(["Old", "A", "B"], second);
+        Assert.Equal(3, document.Outline.TotalCount);
+    }
+
+    /// <summary>
     ///     Proves that an outline builder that holds no items writes nothing, even after the outline is read.
     /// </summary>
     [Fact]

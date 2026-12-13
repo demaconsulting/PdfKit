@@ -76,6 +76,11 @@ public sealed class PdfEmbeddedFileBuilder
     private bool _changed;
 
     /// <summary>
+    ///     The number of files the document embedded before this builder added any, counted when the first file is added.
+    /// </summary>
+    private int? _existingCount;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfEmbeddedFileBuilder"/> class.
     /// </summary>
     /// <param name="document">The document the files are embedded in.</param>
@@ -129,8 +134,8 @@ public sealed class PdfEmbeddedFileBuilder
     ///     associated page is not a page of the document, or an associated page is given without a relationship.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    ///     Thrown when the document would embed more than 10000 files or have more than 1000 associated files in one
-    ///     array (the limits the reader applies), or no object number is left.
+    ///     Thrown when the document would embed more than 10000 files, counting the files it already has, or have more
+    ///     than 1000 associated files in one array (the limits the reader applies), or no object number is left.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
@@ -144,9 +149,9 @@ public sealed class PdfEmbeddedFileBuilder
             throw new ArgumentException($"The document already has an attachment named '{fileName}'.", nameof(fileName));
         }
 
-        if (_entries.Count >= PdfEmbeddedFiles.MaxFiles)
+        if (ExistingCount() + _entries.Count >= PdfEmbeddedFiles.MaxFiles)
         {
-            throw new InvalidOperationException($"The builder cannot embed more than {PdfEmbeddedFiles.MaxFiles} files.");
+            throw new InvalidOperationException($"The document cannot embed more than {PdfEmbeddedFiles.MaxFiles} files.");
         }
 
         var array = associations ? FindAssociatedFiles(options) : null;
@@ -163,6 +168,16 @@ public sealed class PdfEmbeddedFileBuilder
         _document.InvalidateEmbeddedFiles();
         return specification;
     }
+
+    /// <summary>
+    ///     Counts the files the document embedded before this builder added any: what the reader lists, counted once
+    ///     per embedded file stream wherever it is found (the name tree, file attachment annotations, and associated
+    ///     files), taken when the first file is added and then kept, because only this builder adds files and each file it
+    ///     adds has a stream of its own.
+    /// </summary>
+    /// <returns>The number of files, at most <see cref="PdfEmbeddedFiles.MaxFiles"/>.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
+    private int ExistingCount() => _existingCount ??= PdfEmbeddedFiles.Read(_document.Catalog, _document).Count;
 
     /// <summary>
     ///     Writes the file specifications into the document's name tree when files were added since it was last written;

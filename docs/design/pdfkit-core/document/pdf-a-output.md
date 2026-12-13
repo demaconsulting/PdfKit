@@ -43,20 +43,22 @@ before every full save and incremental update; it does nothing without a level) 
    the current time and the modification date to the creation date when they are missing. Existing values are kept, so
    repeated calls change nothing.
 2. Calls `PdfAMetadata.Write`: reads the existing XMP packet or creates one; removes, from every RDF description, as
-   elements and as attributes, the properties it is about to write; adds `pdfaid:part` 3 and `pdfaid:conformance`, and a
-   property for every information entry that has a value (`dc:title` and `dc:description` as language alternatives with
-   `x-default`, `dc:creator` as a sequence, `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, and the dates
-   `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second, from the date as the information
-   dictionary reads back, so that both agree); and, when any description uses the PDF/UA identification namespace and no
-   complete extension schema description covers it, adds the extension schema description of `pdfuaid` (schema,
-   namespace, the prefix the packet binds to the namespace, and the property `part` of type Integer) to the first
-   `pdfaExtension:schemas` bag, creating it if needed. A description is complete when it is an `rdf:li` of such a bag
-   with a schema name, a namespace, a prefix, and a property (for PDF/UA also the prefix the packet binds and the
-   property `part`); an incomplete description of the namespace (for example a lone `pdfaSchema:namespaceURI`) is
-   removed and replaced, so that the result is never left half described. PDF/A defines `pdfaid` but not `pdfuaid`, so
-   PDF/A-3 with PDF/UA-1 needs the description. The extension schema is added before the properties, which are always
-   appended last, so a rewrite of unchanged information produces an equal tree; the packet is written (`SetXmpMetadata`)
-   only when the tree differs from what was read, so saving twice reuses the metadata stream.
+   elements and as attributes, every property it manages (the identification and each information-derived property,
+   whether or not the information has a value now, so a cleared value does not stay behind); adds `pdfaid:part` 3 and
+   `pdfaid:conformance`, and a property for every information entry that has a value (`dc:title` and `dc:description` as
+   language alternatives with `x-default`, `dc:creator` as a sequence, `pdf:Keywords`, `pdf:Producer`,
+   `xmp:CreatorTool`, and the dates `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second,
+   from the date as the information dictionary reads back, so that both agree); and, when any description uses the
+   PDF/UA identification namespace and no complete extension schema description covers it, adds the extension schema
+   description of `pdfuaid` (schema, namespace, the prefix the packet binds to the namespace, and the property `part` of
+   type Integer) to the first `pdfaExtension:schemas` bag, creating it if needed. A description is complete when it is
+   an `rdf:li` of such a bag with a schema name, a namespace, a prefix, and a property (for PDF/UA also the prefix the
+   packet binds and the property `part`); an incomplete description of the namespace (for example a lone
+   `pdfaSchema:namespaceURI`) is removed and replaced, so that the result is never left half described. PDF/A defines
+   `pdfaid` but not `pdfuaid`, so PDF/A-3 with PDF/UA-1 needs the description. The extension schema is added before the
+   properties, which are always appended last, so a rewrite of unchanged information produces an equal tree; the packet
+   is written (`SetXmpMetadata`) only when the tree differs from what was read, so saving twice reuses the metadata
+   stream.
 3. Adds the output intent when the catalog has no `/OutputIntents` entry of the subtype `GTS_PDFA1`: a dictionary
    `/Type /OutputIntent /S /GTS_PDFA1` with `/OutputConditionIdentifier`, `/OutputCondition`, and `/Info` set to
    `sRGB IEC61966-2.1`, `/RegistryName` `http://www.color.org`, and `/DestOutputProfile`, a Flate-compressed stream of

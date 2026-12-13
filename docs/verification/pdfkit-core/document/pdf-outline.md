@@ -114,6 +114,23 @@ four items in order with the pages, the children, the root count 6, and the link
 update starts with the original bytes. This scenario is tested by
 `PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves`.
 
+**PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce**: a saved file with two top-level items is
+opened, `Three` is appended and the document saved, `Four` is appended and saved again, and then a child is added to the
+already written `Three` and `Five` (with a child) is appended before the last save, in a full and an incremental
+variant; the result lists the five items once and in order with the children, the root count 8 and total count 8, and
+the `/Prev` and `/Next` chain from `/First` visits exactly the five items and ends at the root's `/Last`, so no item is
+orphaned or listed twice. This scenario is tested by
+`PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce`.
+
+**PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce**: for a document without an outline and
+for one whose outline is replaced, an item is saved, then a second item and a child of the first are added and the
+document is saved again; the result lists `A` with its child and `B` once with the count 3. This scenario is tested by
+`PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce` (both modes).
+
+**PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce**: items are appended to an existing outline with a
+read of the document's outline after each; the reads list `Old, A` and then `Old, A, B`, with the total count 3. This
+scenario is tested by `PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce`.
+
 **PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline**: with `ReplaceExisting` set, a new item replaces the
 saved outline, and with no items the outline is removed from the catalog. This scenario is tested by
 `PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline`.

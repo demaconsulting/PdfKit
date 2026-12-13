@@ -51,6 +51,11 @@ the document is saved again; the next object number moved only by the probe obje
 name is found in the second file. This scenario is tested by
 `PdfNamedDestinationBuilder_Complete_SavedAgain_ReusesTreeObjects`.
 
+**PdfNamedDestinationBuilder_Complete_SavedRepeatedly_EachNameListedOnce**: a name is registered in a saved document and
+saved, then a second name is registered, the first replaced with `Set`, and the document saved again, in a full and an
+incremental variant; the name tree has three keys (six array entries), and the names resolve to pages `0 1 0`. This
+scenario is tested by `PdfNamedDestinationBuilder_Complete_SavedRepeatedly_EachNameListedOnce`.
+
 **PdfNamedDestinationBuilder_Add_InvalidArguments_Throw** (error path): a name registered twice (also when it is in the
 document's tree), a null, empty, and 4,097-character name, a null destination, a named destination as a value, and a
 page of another document are refused; `Set` replaces; the builder of a disposed document throws
