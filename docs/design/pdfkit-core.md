@@ -378,18 +378,18 @@ The system exposes the following public API to external consumers:
   enumeration `PdfEmbeddedFileSource`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
   extraction
 - **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`, `TryGetPageIndex`, and
-  `PdfPage.Label`; `PdfPageLabels` (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`,
-  `IsTruncated`, and `Issues`) and the enumeration `PdfPageLabelStyle`; `PdfDocument.Outline` (never null) with
-  `PdfOutline` (a read-only list of top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`,
-  `IsTruncated`, and `Issues`; an item has `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`,
-  `Style`, `IsBold`, `IsItalic`, `PageIndex`, `Dictionary`, and `Descendants()`) and the enumeration
-  `PdfOutlineItemStyles`; `PdfDocument.OutlineBuilder` with `PdfOutlineBuilder` (`Items`, `Count`, `ReplaceExisting`,
-  and `Add`) and `PdfOutlineItemBuilder` (`Title`, `Destination`, `Level`, `Children`, `IsOpen`, `Style`, `Color`, and
-  `Add`), and `PdfDestinationTarget` (factories `Fit`, `FitBoundingBox`, `Position`, `FitWidth`, `FitHeight`,
-  `FitBoundingBoxWidth`, `FitBoundingBoxHeight`, `FitRectangle`, and `Named`); `PdfDocument.Language`;
-  `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema properties, `PdfA` of type
-  `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`, `IsTruncated`, and `Issues`); the issue kinds
-  `MetadataDefect` and `ImageDefect` of extraction
+  `PdfPage.Label`; `PdfDocument.SetPageLabels(IEnumerable<PdfPageLabelRange>)` and `RemovePageLabels()`; `PdfPageLabels`
+  (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and
+  the enumeration `PdfPageLabelStyle`; `PdfDocument.Outline` (never null) with `PdfOutline` (a read-only list of
+  top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`, `IsTruncated`, and `Issues`; an item has
+  `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`, `Style`, `IsBold`, `IsItalic`, `PageIndex`,
+  `Dictionary`, and `Descendants()`) and the enumeration `PdfOutlineItemStyles`; `PdfDocument.OutlineBuilder` with
+  `PdfOutlineBuilder` (`Items`, `Count`, `ReplaceExisting`, and `Add`) and `PdfOutlineItemBuilder` (`Title`,
+  `Destination`, `Level`, `Children`, `IsOpen`, `Style`, `Color`, and `Add`), and `PdfDestinationTarget` (factories
+  `Fit`, `FitBoundingBox`, `Position`, `FitWidth`, `FitHeight`, `FitBoundingBoxWidth`, `FitBoundingBoxHeight`,
+  `FitRectangle`, and `Named`); `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP
+  Basic, and PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
+  `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |

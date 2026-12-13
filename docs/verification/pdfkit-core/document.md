@@ -381,6 +381,13 @@ second document registers 70 names. The reopened update resolves the link to pag
 index 0, and the 70 names are written as a tree with `/Kids` whose every name is found by the document's lookup. This
 scenario is tested by `DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline`.
 
+**DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels**: a hand-written six-page file labeled
+`i`, `ii`, `1` to `4` has its labels replaced by uppercase Roman numerals from the first page and decimal labels with
+the prefix `p` from the fifth page with the first number 10; the pages report `I II III IV p10 p11` in the document at
+once, in a full save, and in an incremental update; after the labels are removed and the file is saved, the pages report
+`1` to `6` and there are no page labels. This scenario is tested by
+`DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

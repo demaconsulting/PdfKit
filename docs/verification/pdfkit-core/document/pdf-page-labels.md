@@ -3,7 +3,9 @@
 #### Verification Approach
 
 The `PdfPageLabels` unit is verified with unit tests in `Document/PdfPageLabelsTests.cs` (the document and page members
-also in `Document/PdfDocumentTests.cs` and `Document/PdfPageTests.cs`). Each test opens a hand-written document from the
+also in `Document/PdfDocumentTests.cs` and `Document/PdfPageTests.cs`) and, for writing, in
+`Document/PdfPageLabelsWriterTests.cs`, which sets labels through the document and checks them with the reader and the
+raw number tree. Each reading test opens a hand-written document from the
 `PageLabelTestFile` helper, whose catalog entries (the `/PageLabels` number tree) and pages are written in PDF syntax by
 the independent `PdfTestFileBuilder`, so the entry that produces each expected label is visible in the test and no
 PdfKit writer is involved in the structure under test. Expected labels are hand-evaluated: the Roman numerals (IV, IX,
@@ -35,6 +37,9 @@ N/A - standard test environment.
   and refuses a null label.
 - Damaged entries are skipped or read as absent with one issue each; the number of ranges and the prefix length are
   bounded and reported; nothing throws for malformed data.
+- Ranges written through the document read back equal (every style, prefix, and first number), with the style, prefix,
+  and first number written only when needed, a balanced tree beyond 32 ranges, replacement of existing labels in full
+  and incremental saves with reuse of the objects, removal, and refusal of invalid ranges without a change.
 
 #### Test Scenarios
 
@@ -90,3 +95,29 @@ index of -1 or of the page count is refused by the document and by the snapshot,
 snapshot is the same instance on every access; the members throw `ObjectDisposedException` after disposal. A page gives
 the labels of its document, the decimal page number without a document and without labels, and again the decimal number
 after it has been removed. These scenarios are tested by the tests of the same names.
+
+**PdfPageLabelsWriter_SetPageLabels_AllStyles_RoundTripAsEqualRanges**: twelve pages get one range of each style (with
+prefixes and first numbers); the ranges read back equal in the same document and after saving and reopening, with no
+issues; the labels are `i ii 1 2 3 App-III App-IV A B xb xc Back`; and `App-IV` is found at index 6. This scenario is
+tested by `PdfPageLabelsWriter_SetPageLabels_AllStyles_RoundTripAsEqualRanges`.
+
+**PdfPageLabelsWriter_SetPageLabels_RangeDictionaries_HaveOnlyNeededEntries**: in the raw tree the keys are the start
+pages; a range with an empty prefix has only `/S` and reads back without a prefix; one with a prefix and the first
+number 7 has `/S`, `/P`, and `/St`; a range without a style has no `/S`; and the Roman and letter style names are `R`,
+`r`, and `A`. This scenario is tested by `PdfPageLabelsWriter_SetPageLabels_RangeDictionaries_HaveOnlyNeededEntries`.
+
+**PdfPageLabelsWriter_SetPageLabels_ManyRanges_BalancedTreeReadBack** (boundary): 100 ranges are written as a root of
+`/Kids` without `/Limits` and read back equal. This scenario is tested by
+`PdfPageLabelsWriter_SetPageLabels_ManyRanges_BalancedTreeReadBack`.
+
+**PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved**: a hand-written file with labels gets new
+ones; a full save and an incremental update both give the labels `A B C N1 N2 N3`; setting labels again adds no object
+(the next object number moves only by the probe), the document labels the fifth page `e`; removing the labels (twice)
+gives the decimal label `5`, no snapshot, and no catalog entry. This scenario is tested by
+`PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved`.
+
+**PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing** (error path): a null list, an empty list, a
+null range, a first range at page 1, repeated and descending start pages, a negative start page, a first number of 0 and
+of 2,000,000 for a Roman style, an undefined style, and a prefix of 1,025 characters are refused with the documented
+exceptions, the document has no labels afterwards, and a disposed document throws `ObjectDisposedException`. This
+scenario is tested by `PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing`.

@@ -927,6 +927,24 @@ sections:
             tests:
               - DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline
 
+          - id: PdfKitCore-Document-PageLabelWriting
+            title: >-
+              The Document subsystem shall write the page labels of a document from ranges (a start page, a style of
+              decimal, Roman, or letters, a prefix, and a first number) as the catalog's page label number tree, show
+              them at once through the pages' labels, replace the labels of an opened file in a full save and in an
+              incremental update, remove them on request, and refuse ranges that the page label reader would not read
+              back, so that the page label reader reads back equal ranges.
+            justification: |
+              Generated documents carry the logical page numbers of their readers (front matter in Roman numerals, the
+              body from 1); the numbers must survive saving and modification of the file.
+            children:
+              - PdfKitCore-PdfPageLabels-Writing
+              - PdfKitCore-PdfPageLabels-WritingExisting
+              - PdfKitCore-PdfPageLabels-WritingArguments
+              - PdfKitCore-PdfDocument-SetPageLabels
+            tests:
+              - DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —

@@ -12,12 +12,18 @@ and must read damaged and hostile label trees without failing or growing without
 consumer shares one numbering and one set of bounds. New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the
 beta API changes.
 
+The unit also writes page labels: `PdfDocument.SetPageLabels` takes the ranges (the same `PdfPageLabelRange` records the
+reader returns), checks them against the rules the reader applies, and writes the catalog's `/PageLabels` number tree,
+so that what is written reads back as equal ranges; `RemovePageLabels` removes the entry.
+
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfPageLabels.cs` (the snapshot, the lookups, and the number
-formatting), `PdfPageLabels.Reader.cs` (the reader of the number tree), `PdfPageLabelRange.cs` (the record), and
-`PdfPageLabelStyle.cs` (the enumeration). `PdfDocument.PageLabels.cs` (the lazy property and the document-level
-lookups) belongs to the `PdfDocument` unit, and `PdfPage.Label` to the `PdfPage` unit. The issue kind `MetadataDefect`,
-its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog` belong to the Extraction subsystem, which
-owns the issue model, and the full-tree read `NumberTreeReader.ReadAll` to the `NumberTreeReader` unit.
+formatting), `PdfPageLabels.Reader.cs` (the reader of the number tree), `PdfPageLabels.Writer.cs` (the checks of the
+ranges and their conversion to the pairs of the tree), `PdfPageLabelRange.cs` (the record), and
+`PdfPageLabelStyle.cs` (the enumeration). `PdfDocument.PageLabels.cs` (the lazy property, the document-level lookups,
+and `SetPageLabels` and `RemovePageLabels`) belongs to the `PdfDocument` unit, and `PdfPage.Label` to the `PdfPage`
+unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the shared `ExtractionIssueLog`
+belong to the Extraction subsystem, which owns the issue model, the full-tree read `NumberTreeReader.ReadAll` to the
+`NumberTreeReader` unit, and the tree writing (`TreeWriter`, `TreeNodePool`) to the `TreeWriter` unit.
 
 #### Data Model
 
@@ -69,6 +75,26 @@ ordinal.
 within the page count (no sign, no leading zeros). `PdfPage.Label` asks its document at each read and falls back to the
 decimal page number when the page has no document or has left it.
 
+**ValidateRanges(ranges)** (internal, writer): refuses a null list (`ArgumentNullException`); copies the ranges and
+refuses an empty list or one with more than 100,000 ranges, and a null range (`ArgumentException`); checks each range
+with `RequireValid` against the one before it; and requires the first range to start at page index 0
+(`ArgumentException`), so that every page has a label. **RequireValid** requires a start page that is not negative and
+is greater than the previous range's (`ArgumentException`), a defined style, a first number of at least 1 that is not
+too large for its style (`IsTooLong`, the reader's numeral limit), both `ArgumentOutOfRangeException`, and a prefix of
+at most 1,024 characters (`ArgumentException`). These are the rules the reader applies, so that every accepted list
+reads back as equal ranges (an empty prefix reads back as none).
+
+**ToTreePairs(ranges)** (internal, writer): one pair for each range, keyed by its start page index, whose value is the
+page label dictionary: `/S` with the name `D`, `R`, `r`, `A`, or `a` for the style (absent for `None`), `/P` with the
+prefix as a text string when it is not empty, and `/St` with the first number when it is not 1.
+
+**SetPageLabels(ranges)** (`PdfDocument`): validates the ranges, then writes them with `TreeWriter.WriteNumberTree`,
+whose nodes are stored through a `TreeNodePool` that the document keeps (so a second call reuses the objects of the
+first and empties those it no longer needs), points the catalog's `/PageLabels` at the new root, and discards the cached
+snapshot (`_pageLabels`, `_pageLabelsRead`), so `PageLabels`, `GetPageLabel`, `TryGetPageIndex`, and `PdfPage.Label`
+reflect the labels at once. Nothing is changed when validation fails. **RemovePageLabels()** removes the entry (a no-op
+when there is none) and discards the snapshot. Both throw `ObjectDisposedException` when the document is disposed.
+
 #### Error Handling
 
 Malformed data never throws: entries that cannot be used are skipped or read as absent and reported as
@@ -82,15 +108,24 @@ every limit that cuts the read short is reported as `LimitReached` with the `Lim
 (`PageLabels` is null). Each distinct message is recorded once; at most 100 defects are kept, followed by one that says
 later ones are not recorded, while limit issues are always kept.
 
+The writer throws before anything changes: `ArgumentNullException` for a null list, `ArgumentException` for an empty
+list, a null range, a first range that does not start at page 0, start pages that are not strictly ascending, and a
+prefix that is too long, and `ArgumentOutOfRangeException` for a first number below 1 or too large for its style and an
+undefined style. `InvalidOperationException` when no object number is left for a node, and `PdfFormatException` when the
+catalog cannot be loaded.
+
 **Approximations (the contract).** The snapshot does not follow later edits of the document, in particular not the
 insertion or removal of pages: the label of a page is computed from the stored ranges and the page count at the time of
-the call. Keys at or beyond the page count are kept and unused. Labels are not checked for uniqueness. A number with a
-Roman or letter style that is too large is written in decimal digits, a deliberate departure from the standard's
-numerals for the sake of the bound.
+the call; `SetPageLabels` and `RemovePageLabels` discard it. Keys at or beyond the page count are kept and unused, and
+the writer does not check the start pages against the page count, so labels can be set before the pages are added.
+Labels are not checked for uniqueness. A number with a Roman or letter style that is too large is written in decimal
+digits, a deliberate departure from the standard's numerals for the sake of the bound; the writer refuses such a first
+number.
 
 #### Dependencies
 
 - **NumberTreeReader** — `ReadAll` of the `/PageLabels` tree; **NameTreeReader** — the shared tolerant resolution.
+  **TreeWriter** unit — `WriteNumberTree` and `TreeNodePool` for the written tree.
 - **PdfForm** — the shared `ReadEntry` helper; **PdfEmbeddedFiles** — the shared `Truncate` text helper.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `IPdfObjectResolver`;
   **PdfException** — the damage it tolerates; **PdfDocument** — the page count.
@@ -100,5 +135,6 @@ numerals for the sake of the bound.
 
 #### Callers
 
-- **PdfDocument** — `PageLabels`, `GetPageLabel`, and `TryGetPageIndex`; **PdfPage** — `Label`.
-- Applications — label pages and find pages by label.
+- **PdfDocument** — `PageLabels`, `GetPageLabel`, `TryGetPageIndex`, `SetPageLabels`, and `RemovePageLabels`;
+  **PdfPage** — `Label`.
+- Applications — label pages and find pages by label, and write the labels of a generated document.

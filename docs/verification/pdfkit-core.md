@@ -1039,6 +1039,16 @@ the chapter page at (72, 760), and an outline item that names it. Saves, reopens
 destination has the name, page index 1, and the position (72, 760), that the outline item leads to page 1, that the link
 annotation maps back to its link element, and that the PDF/UA checker reports nothing.
 
+### Page Labels Writing: Front Matter, Body, and Appendix Read Back and Replaced Incrementally
+
+**Test**: `PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally`
+
+Creates an eight-page document and sets the labels lowercase Roman numerals for the first two pages, decimal numbers
+from the third page, and uppercase letters with the prefix `Appendix ` for the last page; saves and reopens; then
+replaces the labels with decimal numbers from the first page in an incremental update. Asserts the labels
+`i ii 1 2 3 4 5 Appendix A` read from the pages, the label `5` found at index 6, the labels `1` to `8` after the update,
+that the original bytes are unchanged at the start of the update, and no page label issues.
+
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 
 **Test**: `PdfKitCore_XmpInfo_PdfAFile_TypedAccessors`

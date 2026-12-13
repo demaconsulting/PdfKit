@@ -70,7 +70,7 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfPageLabels** — the page labels of a document (`PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`): the
   ranges of the page label number tree, the label of each page, and the page of a label. The document
   (`PdfDocument.PageLabels`, `GetPageLabel`, and `TryGetPageIndex`) and the page (`PdfPage.Label`) give it to
-  consumers.
+  consumers, and `PdfDocument.SetPageLabels` and `RemovePageLabels` write and remove the labels.
 - **PdfOutline** — the outline (bookmarks) of a document (`PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`): the
   tree of items with their titles, levels, resolved destinations, actions, open state, color, and style, read within
   fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers. The unit also writes outlines

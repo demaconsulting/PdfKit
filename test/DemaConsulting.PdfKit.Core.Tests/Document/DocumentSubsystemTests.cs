@@ -1838,4 +1838,33 @@ public class DocumentSubsystemTests
         Assert.True(tree.ContainsKey("Kids"));
         Assert.Equal(70, Enumerable.Range(0, 70).Count(index => largeReopened.FindNamedDestination(PdfString.FromText($"name-{index:D3}")) is PdfArray));
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes page labels end to end: labels set on a document are written with
+    ///     the catalog, replace the labels of an opened file in a full save and in an incremental update, show in the
+    ///     document at once, and are removed again, and that the pages report their labels throughout.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels()
+    {
+        // Arrange: a hand-written six-page file whose labels are Roman then decimal
+        using var document = PageLabelTestFile.Open(6, PageLabelTestFile.Labels("0 << /S /r >> 2 << /S /D >>"));
+        var before = document.Pages.Select(page => page.Label).ToArray();
+
+        // Act: replace the labels, save in full and incrementally, then remove them
+        document.SetPageLabels([new(0, PdfPageLabelStyle.UpperRoman, null, 1), new(4, PdfPageLabelStyle.DecimalArabic, "p", 10)]);
+        var during = document.Pages.Select(page => page.Label).ToArray();
+        using var full = PdfDocument.Open(document.ToArray());
+        using var incremental = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        document.RemovePageLabels();
+        using var removed = PdfDocument.Open(document.ToArray());
+
+        // Assert: before, during, in both saved files, and after removal
+        Assert.Equal(["i", "ii", "1", "2", "3", "4"], before);
+        Assert.Equal(["I", "II", "III", "IV", "p10", "p11"], during);
+        Assert.Equal(during, full.Pages.Select(page => page.Label));
+        Assert.Equal(during, incremental.Pages.Select(page => page.Label));
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], removed.Pages.Select(page => page.Label));
+        Assert.Null(removed.PageLabels);
+    }
 }

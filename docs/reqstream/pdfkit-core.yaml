@@ -1933,6 +1933,20 @@ sections:
         tests:
           - PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker
 
+      - id: PdfKitCore-PageLabelWriting
+        title: >-
+          The library shall write the page labels of a document (Roman front matter, a decimal body, prefixed
+          appendices) so that the labels of the pages and the page of a label are read back after the document is saved
+          and reopened, and the labels can be replaced in an incremental update that keeps the original bytes.
+        tags: [system]
+        justification: |
+          Generated documents carry the page numbers their readers see, which differ from the positions of the pages in
+          the file.
+        children:
+          - PdfKitCore-Document-PageLabelWriting
+        tests:
+          - PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP

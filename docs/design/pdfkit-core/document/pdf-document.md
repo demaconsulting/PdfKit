@@ -317,6 +317,13 @@ access reads the catalog with `PdfPageLabels.Read` and caches the result, which 
 one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
 is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
 
+**SetPageLabels(ranges)** and **RemovePageLabels()** (in `PdfDocument.PageLabels.cs`): both throw
+`ObjectDisposedException` when disposed. `SetPageLabels` validates the ranges with `PdfPageLabels.ValidateRanges`,
+writes the number tree with `TreeWriter.WriteNumberTree` through a `TreeNodePool` the document keeps over `AddObject`
+and the tracker's `Set` (so a later call reuses the objects), sets the catalog's `/PageLabels` to the new root, and
+discards the cached snapshot, so the labels show at once; nothing changes when validation fails. `RemovePageLabels`
+removes the catalog entry when there is one and discards the snapshot.
+
 **Outline** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; under a lock, on
 first access reads the catalog with `PdfOutline.Read` and caches the result, so concurrent first accesses share one
 instance; the result is never null (an outline without items when the catalog has no `/Outlines` dictionary), and a
@@ -389,8 +396,9 @@ The class is not thread-safe: object loading updates shared caches.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
 - **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own)
   and the `PdfOutlineBuilder` that `OutlineBuilder` creates and every save completes.
-- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
-  creates (both report their defects as `MetadataDefect` issues of their own).
+- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads (and the ranges `SetPageLabels`
+  checks and converts) and the typed XMP view `GetXmpInfo` creates (both report their defects as `MetadataDefect` issues
+  of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

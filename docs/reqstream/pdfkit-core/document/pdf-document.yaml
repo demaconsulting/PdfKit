@@ -641,6 +641,21 @@ sections:
                   - PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing
                   - PdfNamedDestinationBuilder_Add_InvalidArguments_Throw
 
+              - id: PdfKitCore-PdfDocument-SetPageLabels
+                title: >-
+                  The PdfDocument unit shall set the page labels of the document from ranges (checked as the page label
+                  reader reads them) by writing the catalog's page label number tree, show them at once through the
+                  page labels, the label of a page, and the lookup of a label's page, remove them on request (leaving
+                  decimal page numbers), change nothing when the ranges are invalid, and throw the disposed-object
+                  exception once the document is disposed.
+                justification: |
+                  Generated documents set the logical page numbers readers see; the labels must be visible in the same
+                  document without saving and reopening.
+                tests:
+                  - PdfPageLabelsWriter_SetPageLabels_AllStyles_RoundTripAsEqualRanges
+                  - PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved
+                  - PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each

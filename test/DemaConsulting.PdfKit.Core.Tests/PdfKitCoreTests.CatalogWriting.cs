@@ -46,6 +46,47 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the logical page labels of a book are written and read back: lowercase Roman front matter, a
+    ///     decimal body from 1, and a lettered appendix with a prefix, with the label of each page and the page of each
+    ///     label, and that the labels of the saved file can be replaced by an incremental update that keeps the original
+    ///     bytes.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally()
+    {
+        // Arrange: eight pages, two of front matter, five of body, and an appendix page
+        using var built = PdfDocument.Create();
+        for (var index = 0; index < 8; index++)
+        {
+            built.AddPage(PdfPageSize.A4);
+        }
+
+        built.SetPageLabels(
+        [
+            new(0, PdfPageLabelStyle.LowerRoman, null, 1),
+            new(2, PdfPageLabelStyle.DecimalArabic, null, 1),
+            new(7, PdfPageLabelStyle.UpperLetters, "Appendix ", 1),
+        ]);
+        var original = built.ToArray();
+
+        // Act: read the labels, then number the whole document in decimal in an incremental update
+        using var reopened = PdfDocument.Open(original);
+        var labels = reopened.Pages.Select(page => page.Label).ToArray();
+        var found = reopened.TryGetPageIndex("5", out var bodyIndex);
+        reopened.SetPageLabels([new(0, PdfPageLabelStyle.DecimalArabic, null, 1)]);
+        var updated = reopened.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+        using var again = PdfDocument.Open(updated);
+
+        // Assert: the labels both ways, and the replacement that keeps the original bytes
+        Assert.Equal(["i", "ii", "1", "2", "3", "4", "5", "Appendix A"], labels);
+        Assert.True(found);
+        Assert.Equal(6, bodyIndex);
+        Assert.Equal(["1", "2", "3", "4", "5", "6", "7", "8"], again.Pages.Select(page => page.Label));
+        Assert.True(updated.AsSpan(0, original.Length).SequenceEqual(original));
+        Assert.Empty(again.PageLabels!.Issues);
+    }
+
+    /// <summary>
     ///     Proves that a tagged, PDF/UA-identified document with a table of contents that links to named destinations
     ///     round-trips: the names resolve to their pages, the link annotations are tagged as links with their object
     ///     references, the outline leads to the same names, and the PDF/UA checker has nothing to report.

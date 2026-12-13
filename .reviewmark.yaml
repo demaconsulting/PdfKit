@@ -903,9 +903,11 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page-labels.md"           # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.Reader.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabels.Writer.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelRange.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPageLabelStyle.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLabelsWriterTests.cs"  # unit tests
 
   # PdfKitCore-Document-PdfOutline Review (one per unit)
   - id: PdfKitCore-Document-PdfOutline

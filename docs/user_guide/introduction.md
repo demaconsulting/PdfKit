@@ -481,6 +481,41 @@ Reading never throws for a damaged tree: a range that cannot be read is skipped 
 bounded, with `IsTruncated` and a `LimitReached` issue when a limit cuts the reading short. The snapshot does not
 follow later edits of the document, in particular not the insertion or removal of pages.
 
+### Writing Page Labels
+
+`document.SetPageLabels(ranges)` writes the page labels of a document, from the same `PdfPageLabelRange` records the
+reader returns: the start page, the style, the prefix, and the first number of each range. For a book with Roman front
+matter, a decimal body, and an appendix:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+for (var index = 0; index < 8; index++)
+{
+    document.AddPage(PdfPageSize.A4);
+}
+
+document.SetPageLabels(
+[
+    new PdfPageLabelRange(0, PdfPageLabelStyle.LowerRoman, null, 1),         // i, ii
+    new PdfPageLabelRange(2, PdfPageLabelStyle.DecimalArabic, null, 1),      // 1 to 5
+    new PdfPageLabelRange(7, PdfPageLabelStyle.UpperLetters, "Appendix ", 1), // Appendix A
+]);
+
+Console.WriteLine(document.Pages[7].Label);    // Appendix A
+document.Save("book.pdf");
+```
+
+The labels take effect at once: `PageLabels`, `GetPageLabel`, `TryGetPageIndex`, and `PdfPage.Label` show them before
+the document is saved. The first range must start at page 0 (so that every page has a label), the start pages must be
+strictly ascending, each first number must be at least 1, and a prefix may have at most 1,024 characters; an invalid
+list throws (`ArgumentException` or `ArgumentOutOfRangeException`) and changes nothing. The ranges are not checked
+against the page count, so labels can be set before the pages are added. The new labels replace the labels the document
+has, in a full save and in an incremental update (`PdfSaveMode.Incremental`), which keeps the original bytes;
+`document.RemovePageLabels()` removes them, which leaves the decimal page numbers. The number tree is one node for up to
+32 ranges and a balanced tree beyond that.
+
 ### Reading the Outline
 
 `PdfDocument.Outline` gives the outline (the bookmarks) of the document: the author's own table of contents. For an
