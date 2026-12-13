@@ -195,10 +195,10 @@ reads "Figure 1. Timing" has no caption block, while the same page without regio
 caption. This scenario is tested by `RegionAssembly_Apply_FigureAboveTable_CellIsNotACaption`.
 
 **RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable**: a ruled table with "Table 2. Parts list" directly
-above it, and one with "Tabelle 4: Teileliste" directly below it, are given that block as `CaptionBlocks`, `CaptionText`,
-and `CaptionSource` `Geometry` (the block stays among the page's blocks and outside the table's items); a table with an
-unlabeled paragraph below it and a labeled block far away has no caption (`CaptionSource` null). This scenario is tested
-by `RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable`.
+above it, and one with "Tabelle 4: Teileliste" directly below it, are given that block as `CaptionBlocks`,
+`CaptionText`, and `CaptionSource` `Geometry` (the block stays among the page's blocks and outside the table's items); a
+table with an unlabeled paragraph below it and a labeled block far away has no caption (`CaptionSource` null). This
+scenario is tested by `RegionAssembly_Apply_LabeledBlockAboveOrBelowTable_CaptionOfTable`.
 
 **RegionAssembly_Apply_FigureAndTable_EachTakesItsOwnCaption**: a figure with "Figure 1. Timing" below it, and a table
 further down with "Table 1. Parts list" above it, each take their own caption. This scenario is tested by

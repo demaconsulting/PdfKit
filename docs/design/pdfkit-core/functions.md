@@ -6,10 +6,10 @@
 
 The `Functions` subsystem reads PDF functions (ISO 32000-2 §7.10) into a typed model and evaluates them. A function maps
 `m` numbers to `n` numbers; documents use functions for the tint transforms of separation and DeviceN color spaces, for
-the color gradients of shadings, for transfer functions, and for halftones. Every consumer that turns a Separation sample
-into a color or samples a shading needs the same evaluator, with the same hardening against hostile documents, so the
-subsystem provides one, next to the typed color space model of the `Extraction` subsystem. It works on component values
-only: it decodes no pixels and does no color management.
+the color gradients of shadings, for transfer functions, and for halftones. Every consumer that turns a Separation
+sample into a color or samples a shading needs the same evaluator, with the same hardening against hostile documents, so
+the subsystem provides one, next to the typed color space model of the `Extraction` subsystem. It works on component
+values only: it decodes no pixels and does no color management.
 
 The subsystem lives in the `Functions/` source folder and the public `DemaConsulting.PdfKit` namespace (one public
 type, `PdfFunction`, the rest internal). It contains two units:
@@ -26,9 +26,9 @@ type, `PdfFunction`, the rest internal). It contains two units:
   `LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` returning `IReadOnlyList<PdfFunction>?`.
 - *Role*: Provider, consumed by applications (shadings, transfer functions) and by `PdfSeparationColorSpace` of the
   `Extraction` subsystem for tint transforms.
-- *Contract*: A function dictionary or stream, direct or by reference, gives the function of its `/FunctionType`; `LoadAll`
-  also accepts an array of functions (a shading's `/Function` entry) and gives them as a list. A missing, unsupported, or
-  damaged function, and any function beyond a limit, gives null.
+- *Contract*: A function dictionary or stream, direct or by reference, gives the function of its `/FunctionType`;
+  `LoadAll` also accepts an array of functions (a shading's `/Function` entry) and gives them as a list. A missing,
+  unsupported, or damaged function, and any function beyond a limit, gives null.
 - *Constraints*: Throws `ArgumentNullException` for a null resolver and passes on `ObjectDisposedException` when the
   document is disposed; never throws for damage.
 
@@ -39,8 +39,8 @@ type, `PdfFunction`, the rest internal). It contains two units:
 - *Role*: Provider, consumed by decoders and shading samplers, once per sample.
 - *Contract*: Clips each input to the domain and each output to the range, computes, and returns true; a function that
   fails at run time returns false with outputs of 0 clipped to the range.
-- *Constraints*: Throws `ArgumentException` for buffers that are too short; allocates nothing; thread-safe (functions are
-  immutable).
+- *Constraints*: Throws `ArgumentException` for buffers that are too short; allocates nothing; thread-safe (functions
+  are immutable).
 
 **Object model and filters** (consumed): `PdfObject`, `PdfDictionary`, `PdfArray`, `PdfStream` (decoded with
 `GetDecodedData(resolver, limit)`), `PdfName`, `PdfInteger`, `PdfReal`, `PdfNumber`, `PdfReference`, `PdfObjectId`, and
@@ -56,9 +56,9 @@ sampled function is decoded once with an output limit of 16 MiB and must hold ev
 the program of a type 4 function is decoded with a limit of 256 KiB and compiled once.
 
 `PdfFunction.Evaluate` is the single public evaluator and applies the clipping of the standard around each type's
-`EvaluateCore`: inputs are clipped to the domain (a NaN input counts as the lower bound), the core computes, a result that
-is not finite makes the evaluation fail, and the outputs are clipped to the range. Failures are results, not exceptions,
-because a decoder calls the evaluator for every pixel of an image.
+`EvaluateCore`: inputs are clipped to the domain (a NaN input counts as the lower bound), the core computes, a result
+that is not finite makes the evaluation fail, and the outputs are clipped to the range. Failures are results, not
+exceptions, because a decoder calls the evaluator for every pixel of an image.
 
 The shapes of the types: exponential interpolation computes `C0 + x^N (C1 − C0)` for each output; the sampled function
 maps each input through `Encode` into the grid and blends the `2^m` samples around the position (multilinear
@@ -85,12 +85,12 @@ flowchart LR
 ### Error Handling
 
 Damage never throws: `Load` and `LoadAll` give null, and `Evaluate` returns false. Only caller defects throw
-(`ArgumentNullException`, `ArgumentException` for short buffers), and `ObjectDisposedException` passes on from a disposed
-document. The limits are listed in the design of the units and in the user guide; they are fixed, not options.
+(`ArgumentNullException`, `ArgumentException` for short buffers), and `ObjectDisposedException` passes on from a
+disposed document. The limits are listed in the design of the units and in the user guide; they are fixed, not options.
 
 ### Provenance
 
-The algorithms (multilinear sampling, bit-packed sample reading, the stack machine and its operators) are ported from the
-function evaluator of the CanvasNet reader (same owner, MIT) and adapted to the PdfKit object model, with run-time
+The algorithms (multilinear sampling, bit-packed sample reading, the stack machine and its operators) are ported from
+the function evaluator of the CanvasNet reader (same owner, MIT) and adapted to the PdfKit object model, with run-time
 failures turned into results, the compiler separated from the interpreter, and the loader hardened with cycle detection,
 a shared-function cache, and the limits above.

@@ -4,6 +4,7 @@
 # - Define requirements for the PdfFunction unit of the Functions subsystem: the public function model, its loader,
 #   and the sampled, exponential, and stitching functions
 
+---
 sections:
   - title: PdfKitCore Requirements
     sections:

@@ -31,17 +31,17 @@ lists in reading order).
 
 The region result types are public immutable classes: `PdfLayoutRegion` (abstract; `Kind`, `StructureElement`,
 `StructureElementId`, `StructurePath`, `DisplayBounds`, `FirstItemIndex`, `FirstPageIndex`, `LastPageIndex`,
-`ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`,
-`FindCellById`) of `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`, `DisplayBounds`) of
-`PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`, `Scope`, `Id`,
-`HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), and `PdfLayoutList` (`ListNumbering`, `ListItems`,
-`ItemCount`) of `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`, `BodyText`,
-`Regions`, `DisplayBounds`). Every region also reports `Source` (`PdfLayoutRegionSource.Tagged` here, confidence 1.0)
-and `Confidence`; the `StructureElement` of regions, rows, cells, and list items is nullable because the
-GeometricRegions unit (see *GeometricRegions*) builds the same types for regions detected by geometry, which have no
-element. Regions are a collection next to the items, not item kinds: the items, `Blocks`, and `GetText` of a page are
-unchanged, which is the compatibility decision (an additional `Kind` among the items would break consumers that switch
-on it; the option `StructuredRegions` only saves the work).
+`ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`, `CaptionBlocks`, `CaptionText`,
+`CaptionSource`, `Summary`, `FindCellById`) of `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`, `Cells`,
+`DisplayBounds`) of `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`,
+`Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), and `PdfLayoutList`
+(`ListNumbering`, `ListItems`, `ItemCount`) of `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`,
+`BodyBlocks`, `BodyText`, `Regions`, `DisplayBounds`). Every region also reports `Source`
+(`PdfLayoutRegionSource.Tagged` here, confidence 1.0) and `Confidence`; the `StructureElement` of regions, rows, cells,
+and list items is nullable because the GeometricRegions unit (see *GeometricRegions*) builds the same types for regions
+detected by geometry, which have no element. Regions are a collection next to the items, not item kinds: the items,
+`Blocks`, and `GetText` of a page are unchanged, which is the compatibility decision (an additional `Kind` among the
+items would break consumers that switch on it; the option `StructuredRegions` only saves the work).
 
 `StructureRole` (internal nested enum): `Container`, `Block`, `Figure`. Private nested types: `Pending` (an item found
 by the walk with its kind, element, letters, and images, before the letters are projected), `PendingKind` (`Block`,

@@ -1655,8 +1655,8 @@ mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own;
 
 `PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
 alternate space in one call, so a decoder does not repeat the tint transform and palette logic. It works on component
-values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate` span
-must be (`null` for a space that has no alternate).
+values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate`
+span must be (`null` for a space that has no alternate).
 
 | Color space | `components` | `alternate` receives |
 | --- | --- | --- |
@@ -1667,7 +1667,8 @@ must be (`null` for a space that has no alternate).
 
 The method returns `false` instead of throwing when the conversion cannot be done: a tint transform that does not load,
 has a different number of inputs than colorants or outputs than the alternate space has components, or fails; a palette
-that does not hold the entry; an index that is NaN; or a span that is too short. The `alternate` span then holds no color.
+that does not hold the entry; an index that is NaN; or a span that is too short. The `alternate` span then holds no
+color.
 
 ```csharp
 if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
@@ -1684,7 +1685,8 @@ if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
 
 PDF functions (ISO 32000-2 §7.10) map numbers to numbers. Documents use them for the tint transforms of separation and
 DeviceN color spaces, the gradients of shadings, transfer functions, and halftones. `PdfFunction` reads and evaluates
-them, so that no consumer needs a copy of the evaluator. It handles component values only: no pixels, no color management.
+them, so that no consumer needs a copy of the evaluator. It handles component values only: no pixels, no color
+management.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -1712,23 +1714,24 @@ IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Ge
   each at the same input and take one output from each, in order); at most 32; one function that cannot be loaded makes
   the whole entry `null`.
 - Types **0** (sampled), **2** (exponential interpolation), **3** (stitching), and **4** (PostScript calculator) are
-  supported; `FunctionType` tells which. A sampled function is evaluated by multilinear interpolation, which is exact for
-  `/Order 1`; for `/Order 3` (cubic splines) it is also linear, so results between the samples can differ slightly from a
-  viewer that uses splines. All operators of §7.10.5 are supported in type 4.
-- **`Evaluate(input, output)`** needs at least `InputCount` inputs and room for `OutputCount` outputs (otherwise it throws
-  `ArgumentException`), clips each input to `Domain` (a NaN input is the lower bound) and each output to `Range` (`null` for
-  type 2 and 3 functions without one), and allocates nothing. It returns `false`, with outputs of 0 clipped to the range,
-  when the function fails at run time: a PostScript program that underflows its stack, divides by zero, or leaves a boolean,
-  a sample table shorter than it declares, or a result that is NaN or infinite. Check the result before using a color.
+  supported; `FunctionType` tells which. A sampled function is evaluated by multilinear interpolation, which is exact
+  for `/Order 1`; for `/Order 3` (cubic splines) it is also linear, so results between the samples can differ slightly
+  from a viewer that uses splines. All operators of §7.10.5 are supported in type 4.
+- **`Evaluate(input, output)`** needs at least `InputCount` inputs and room for `OutputCount` outputs (otherwise it
+  throws `ArgumentException`), clips each input to `Domain` (a NaN input is the lower bound) and each output to `Range`
+  (`null` for type 2 and 3 functions without one), and allocates nothing. It returns `false`, with outputs of 0 clipped
+  to the range, when the function fails at run time: a PostScript program that underflows its stack, divides by zero, or
+  leaves a boolean, a sample table shorter than it declares, or a result that is NaN or infinite. Check the result
+  before using a color.
 - A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
 - **Limits** (not options): a function has at most 32 inputs and 32 outputs; a sampled function at most 8 inputs and
   4,194,304 samples (`product(Size) × outputs`; at most 16 MiB of decoded data); a stitching function nests at most 16
-  deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256 KiB
-  and 8,192 instructions with blocks at most 16 deep, uses a stack of 100 values, and runs at most 65,536 instructions.
-  Anything beyond a limit is `null`.
+  deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256
+  KiB and 8,192 instructions with blocks at most 16 deep, uses a stack of 100 values, and runs at most 65,536
+  instructions. Anything beyond a limit is `null`.
 
-The hidden-text check `SameColorAsBackground` is unchanged by the functions: it still treats Separation and DeviceN colors
-as unknown (see *Hidden Text and Optional Content*).
+The hidden-text check `SameColorAsBackground` is unchanged by the functions: it still treats Separation and DeviceN
+colors as unknown (see *Hidden Text and Optional Content*).
 
 ## Content Operations
 
@@ -2749,9 +2752,9 @@ This is a heuristic: a paragraph that begins "Figure 3 shows" right below a figu
 A table detected by geometry (see *Geometric Regions*) is captioned by the same rule: `PdfLayoutTable.CaptionBlocks`,
 `CaptionText`, and `CaptionSource` (`Geometry`) give the upright body block directly above or below the table, with a
 table label and a number ("Table 3: ...", "Tab. 3", "Table A-1", "Tabelle 3", and the labels *Tabla*, *Tableau*,
-*Tabela*, *Tabella*, *Tabell*, *Tabel*, *Tabulka*, and 表) in at most four lines, or, below the table only, a short bold or
-italic block of at most 92 % of the body font size. A block is the caption of one figure or table, never both, and the
-table label of a block never makes it the caption of a figure; a table of a tagged page keeps its `/Caption`
+*Tabela*, *Tabella*, *Tabell*, *Tabel*, *Tabulka*, and 表) in at most four lines, or, below the table only, a short bold
+or italic block of at most 92 % of the body font size. A block is the caption of one figure or table, never both, and
+the table label of a block never makes it the caption of a figure; a table of a tagged page keeps its `/Caption`
 (`CaptionSource` is `Structure`). A paragraph that begins "Table 3 shows" right below a table is taken for its caption.
 
 ```csharp
@@ -3129,7 +3132,8 @@ cells are all empty has no page and is not reported.
 **Lists.** A `PdfLayoutList` has `ListNumbering` (`/Decimal`, `/Disc`, and so on; `/None` when not stated), `ListItems`,
 and `ItemCount`. A `PdfLayoutListItem` has `LabelBlocks` and `LabelText` (the bullet or number, null when the item has
 no `Lbl`), `BodyItems`, `BodyBlocks`, and `BodyText` (the `LBody`, or the item's own content when it has none),
-`Regions` (nested lists, which are not part of the body; tagged regions only, geometric regions are flat), `Index`, and `DisplayBounds`.
+`Regions` (nested lists, which are not part of the body; tagged regions only, geometric regions are flat), `Index`, and
+`DisplayBounds`.
 
 **Where a region is read.** Every region has `FirstItemIndex`, the reading index of its first item, `DisplayBounds`, and
 `ContentItems`, all its items (nested regions' included) in reading order. `PdfLayoutPage.GetRegionOf(item)` returns the
@@ -6132,11 +6136,11 @@ rule)`.
 `PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
 row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
 `FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
-`CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`, `IsHeader`,
-`Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`, `IsHeader`,
-`Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList` (`ListNumbering`,
-`ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`, `BodyBlocks`,
-`BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
+`CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`,
+`IsHeader`, `Cells`, `DisplayBounds`), `PdfLayoutTableCell` (`Column`, `RowSpan`, `ColSpan`, `IsHeaderCell`, `IsInHead`,
+`IsHeader`, `Scope`, `Id`, `HeaderIds`, `Items`, `Blocks`, `Text`, `Regions`, `DisplayBounds`), `PdfLayoutList`
+(`ListNumbering`, `ListItems`, `ItemCount`), and `PdfLayoutListItem` (`Index`, `LabelBlocks`, `LabelText`, `BodyItems`,
+`BodyBlocks`, `BodyText`, `Regions`, `DisplayBounds`); see *Tables and Lists* under *Layout Analysis*.
 
 `public sealed class PdfLayoutAnnotationText`: `PdfAnnotation Annotation`, `int AnnotationIndex`, `string? FieldName`,
 `PdfAnnotationTextSource Source` (`Appearance` or `FormValue`), `string Text`, `IReadOnlyList<PdfLayoutWord> Words`

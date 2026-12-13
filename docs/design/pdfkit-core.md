@@ -105,27 +105,26 @@ every save, and before its pages are imported elsewhere, the `Document` subsyste
 per-document cache to complete the document's fonts, so that embedded fonts write their font programs for the glyphs
 shown so far. The `Content` subsystem never depends on `Document`, which it reaches only through an internal content
 target interface (and the `PdfRectangle` type). The `Interpretation` subsystem sits on top: applications hand a
-`PdfContentInterpreter` a page (`Document`), a form XObject stream, or an operation list, and a device of their own;
-the interpreter reads the operations with the `Content` subsystem's parser (the page's through
+`PdfContentInterpreter` a page (`Document`), a form XObject stream, or an operation list, and a device of their own; the
+interpreter reads the operations with the `Content` subsystem's parser (the page's through
 `PdfPage.GetContentOperations`), decodes fonts with the `Fonts` subsystem's `PdfDocumentFont`, resolves resources
-through the document, and computes positions with the `Content` subsystem's `PdfMatrix` and the `Document`
-subsystem's `PdfRectangle` and `PdfQuadrilateral`. No other subsystem depends on `Interpretation`; the only reference
-back is the optional location that `PdfContentIssue` (a `Content` type) carries when the interpreter reports it.
-The `Extraction` subsystem sits on top of `Interpretation`: its `PdfTextExtractor` and `PdfImageExtractor` are
-devices that an application runs on a page (`Document`) through a `PdfContentInterpreter`; they map page-space
-geometry to display space with `PdfPage.DisplayTransform`, read `/ActualText` strings and image dictionaries through
-the document, and decode image data through `PdfStream` (`Objects`, which uses `Filters`). No subsystem depends on
-`Extraction`, and `Document` offers no extraction shortcuts, so there is no cycle.
-The `Functions` subsystem depends only on `Objects` (and, through `PdfStream`, `Filters`): applications load functions from
-any object (shadings, transfer functions), and the `Extraction` subsystem's `PdfSeparationColorSpace` loads its tint
-transform with it, so a decoder converts samples of a separation or DeviceN image to their alternate space without an
-evaluator of its own. No other subsystem depends on `Functions`.
-The `Structure` subsystem sits on top of `Extraction`: `PdfStructureTree` reads the structure tree through the
-document's objects (with the `Document` subsystem's name and number tree readers and its page lookup), and
+through the document, and computes positions with the `Content` subsystem's `PdfMatrix` and the `Document` subsystem's
+`PdfRectangle` and `PdfQuadrilateral`. No other subsystem depends on `Interpretation`; the only reference back is the
+optional location that `PdfContentIssue` (a `Content` type) carries when the interpreter reports it. The `Extraction`
+subsystem sits on top of `Interpretation`: its `PdfTextExtractor` and `PdfImageExtractor` are devices that an
+application runs on a page (`Document`) through a `PdfContentInterpreter`; they map page-space geometry to display space
+with `PdfPage.DisplayTransform`, read `/ActualText` strings and image dictionaries through the document, and decode
+image data through `PdfStream` (`Objects`, which uses `Filters`). No subsystem depends on `Extraction`, and `Document`
+offers no extraction shortcuts, so there is no cycle. The `Functions` subsystem depends only on `Objects` (and, through
+`PdfStream`, `Filters`): applications load functions from any object (shadings, transfer functions), and the
+`Extraction` subsystem's `PdfSeparationColorSpace` loads its tint transform with it, so a decoder converts samples of a
+separation or DeviceN image to their alternate space without an evaluator of its own. No other subsystem depends on
+`Functions`. The `Structure` subsystem sits on top of `Extraction`: `PdfStructureTree` reads the structure tree through
+the document's objects (with the `Document` subsystem's name and number tree readers and its page lookup), and
 `PdfStructureContent` runs the extractors on a page and matches their letters and images, by the marked content and
 content scopes the `Interpretation` subsystem reports, with the tree's references and the page's annotations.
-`PdfLogicalStructure` builds the reading order from both. No subsystem depends on `Structure`.
-The `StructureWriting` subsystem is the writing counterpart and works with the `Document` and `Content` subsystems:
+`PdfLogicalStructure` builds the reading order from both. No subsystem depends on `Structure`. The `StructureWriting`
+subsystem is the writing counterpart and works with the `Document` and `Content` subsystems:
 `PdfDocument.StructureBuilder` hands applications the builder of the document (created on first use and completed by
 every save), `PdfContentBuilder.Tag` and `Artifact` of the `Content` subsystem ask it for marked-content identifiers
 through the content target's owner and the per-document cache, `PdfPage.AddLinkAnnotation` makes the annotations that
@@ -133,8 +132,8 @@ elements refer to, and at save the builder writes its parent tree and ID tree wi
 `TreeWriter`. `Document` and `Content` therefore refer to its builder types while it works on their documents, pages,
 and form XObjects; the references are among types of one assembly, and the builder reaches pages and forms only through
 their public members and the content target interface. Writing never needs the `Structure` reader, which only the tests
-use to read the output back.
-Every subsystem produces and consumes `Objects` types and reports failures with `PdfException` types.
+use to read the output back. Every subsystem produces and consumes `Objects` types and reports failures with
+`PdfException` types.
 
 ```mermaid
 flowchart TD
@@ -313,9 +312,9 @@ The system exposes the following public API to external consumers:
   a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source,
   names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and
   the hidden members of the letter; the typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with
-  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`; `PdfSeparationColorSpace` also
-  gives its `TintTransformFunction` and `PdfColorSpaceInfo` its `AlternateComponentCount` and `TryToAlternate`), and
-  `PdfPageImageSource`
+  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`; `PdfSeparationColorSpace`
+  also gives its `TintTransformFunction` and `PdfColorSpaceInfo` its `AlternateComponentCount` and `TryToAlternate`),
+  and `PdfPageImageSource`
 - **Functions**: `PdfFunction` (`Load`, `LoadAll`, `FunctionType`, `Domain`, `Range`, `InputCount`, `OutputCount`, and
   `Evaluate`; the sampled, exponential, stitching, and PostScript calculator functions are internal)
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,

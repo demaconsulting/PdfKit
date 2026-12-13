@@ -4,6 +4,7 @@
 # - Define requirements for the PostScriptFunction unit of the Functions subsystem: the PostScript calculator
 #   function (type 4) with its compiler and evaluator
 
+---
 sections:
   - title: PdfKitCore Requirements
     sections:
@@ -14,11 +15,11 @@ sections:
               - id: PdfKitCore-PostScriptFunction-Operators
                 title: >-
                   The PostScriptFunction unit shall evaluate the operators of ISO 32000-2 §7.10.5 — arithmetic (abs add
-                  atan ceiling cos cvi cvr div exp floor idiv ln log mod mul neg round sin sqrt sub truncate), relational,
-                  boolean, and bitwise (and bitshift eq ge gt le lt ne not or xor true false), conditional (if, ifelse),
-                  and stack (copy dup exch index pop roll) — on integers, reals, and booleans with their type rules,
-                  take the outputs from the top of the stack, skip comments and white space, and take the inputs
-                  clipped to the domain.
+                  atan ceiling cos cvi cvr div exp floor idiv ln log mod mul neg round sin sqrt sub truncate),
+                  relational, boolean, and bitwise (and bitshift eq ge gt le lt ne not or xor true false), conditional
+                  (if, ifelse), and stack (copy dup exch index pop roll) — on integers, reals, and booleans with their
+                  type rules, take the outputs from the top of the stack, skip comments and white space, and take the
+                  inputs clipped to the domain.
                 justification: |
                   A calculator function is the tint transform that producers write when no table or interpolation
                   describes a color; every operator the standard defines must give the standard's result.
@@ -47,8 +48,8 @@ sections:
                   The PostScriptFunction unit shall compile the program once and not load a function whose program is
                   not a single block in the language of the standard (a name that is no operator, a block no if or
                   ifelse uses, the wrong number of blocks, text after the program, an unclosed block), that has more
-                  than 8,192 instructions, blocks nested deeper than 16, or more than 256 KiB, or that has no range, more
-                  than 32 inputs, or more than 32 outputs, and shall not load a type 4 function from a dictionary.
+                  than 8,192 instructions, blocks nested deeper than 16, or more than 256 KiB, or that has no range,
+                  more than 32 inputs, or more than 32 outputs, and shall not load a type 4 function from a dictionary.
                 justification: |
                   The compiler turns the program into forward jumps, so that no program can loop, and bounds every
                   dimension of its work; anything outside the language is reported as no function.

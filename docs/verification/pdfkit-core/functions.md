@@ -29,7 +29,7 @@ sampled pieces) and a compressed calculator function load by reference; the stit
 and beyond its domain, and the calculator function inverts its input. This scenario is tested by
 `FunctionsSubsystem_AllFunctionTypes_LoadedFromDocumentAndEvaluated`.
 
-**FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing**: an array of three functions loads as a list;
-a function that is its own piece, a sampled function whose table is too short, and a program with an unclosed block give
-null; a program that divides by zero loads and fails its evaluation with an output of 0. This scenario is tested by
-`FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing`.
+**FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing**: an array of three functions loads as a
+list; a function that is its own piece, a sampled function whose table is too short, and a program with an unclosed
+block give null; a program that divides by zero loads and fails its evaluation with an output of 0. This scenario is
+tested by `FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing`.

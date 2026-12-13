@@ -1473,8 +1473,8 @@ sections:
           PostScript calculator functions, and the array of functions of a shading — into a typed model that evaluates
           with the domain and range clipping of the standard without allocating, with bounded loading and run-time
           failures reported without exceptions; and shall give the tint transform of a separation or DeviceN color space
-          as such a function and convert the components of a sample of a separation, DeviceN, indexed, or ICC-based color
-          space to its alternate space, component values only.
+          as such a function and convert the components of a sample of a separation, DeviceN, indexed, or ICC-based
+          color space to its alternate space, component values only.
         tags: [system]
         justification: |
           Every consumer that turns Separation or DeviceN samples into colors, samples a shading, or applies a transfer

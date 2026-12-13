@@ -112,7 +112,8 @@ here.
     - **PdfEncryptionInfo (Unit)** — public description of a document's encryption, permissions, and credential
     - **StandardKeyDerivation (Unit)** — key derivation and password algorithms
     - **Rc4 (Unit)** — RC4 stream cipher
-  - **Functions (Subsystem)** — PDF functions (sampled, exponential, stitching, and PostScript calculator), loaded and evaluated
+  - **Functions (Subsystem)** — PDF functions (sampled, exponential, stitching, and PostScript calculator), loaded and
+    evaluated
     - **PdfFunction (Unit)** — public function model, its loader, and the sampled, exponential, and stitching functions
     - **PostScriptFunction (Unit)** — PostScript calculator function with its compiler and interpreter
   - **Writing (Subsystem)** — serializing objects and writing PDF files
@@ -292,18 +293,18 @@ items listed in Scope never ship, so they are the parts of the `Toolchain` in `d
 ![Software Structure](SoftwareStructureView.svg)
 
 PdfKitCore is structured as the `PdfException` unit plus the Document, Objects, Filters, Parsing, Security, Functions,
-Writing, Fonts, Images, Content, Interpretation, Extraction, Structure, and StructureWriting subsystems. Applications use the
-Document subsystem, the object model, the fonts, the images, the content builder and parser, the content interpreter
-with their own devices, the text and image extractors, the PDF functions, and the structure reader and writer; the Parsing, Filters, and
-Security subsystems are internal, and so is the Writing subsystem apart from its save options and result types; they are
-reached through the Document subsystem (see *System Design*). The planned capabilities will add further subsystems.
-PdfKitLayout is structured as ten units directly under the system: the public `PdfLayoutAnalyzer` facade,
-`StructureLayout` for tagged pages, the opt-in `GeometricRegions` for the tables and lists of untagged pages, and the
-geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`,
-`BlockSegmenter`, `FigureDetector`, `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public
-API of PdfKitCore; its units name the PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing
-of PdfKitLayout. PdfKitSigning is structured as twelve units directly under the system: the public `PdfDocumentSigner`
-and `PdfSignatureVerifier` facades, the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with
+Writing, Fonts, Images, Content, Interpretation, Extraction, Structure, and StructureWriting subsystems. Applications
+use the Document subsystem, the object model, the fonts, the images, the content builder and parser, the content
+interpreter with their own devices, the text and image extractors, the PDF functions, and the structure reader and
+writer; the Parsing, Filters, and Security subsystems are internal, and so is the Writing subsystem apart from its save
+options and result types; they are reached through the Document subsystem (see *System Design*). The planned
+capabilities will add further subsystems. PdfKitLayout is structured as ten units directly under the system: the public
+`PdfLayoutAnalyzer` facade, `StructureLayout` for tagged pages, the opt-in `GeometricRegions` for the tables and lists
+of untagged pages, and the geometric pipeline `LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`,
+`FigureDetector`, `ReadingOrderDetector`, and `HeaderFooterDetector`. It depends only on the public API of PdfKitCore;
+its units name the PdfKitCore units they use as model dependencies, and PdfKitCore depends on nothing of PdfKitLayout.
+PdfKitSigning is structured as twelve units directly under the system: the public `PdfDocumentSigner` and
+`PdfSignatureVerifier` facades, the shared public types (`PdfSigningTypes`), the signer and timestamp contracts with
 their implementations (`PdfCertificateSigner`, `PdfHttpTimestampClient`), the CMS units (`CmsSignatureBuilder`,
 `CmsSignatureReader`), the PDF structure units (`SignatureByteRange`, `SignatureFieldReader`, `SignatureFieldBuilder`,
 `SignatureAppearanceBuilder`), and `RevisionChangeAnalyzer`. It depends on the public API of PdfKitCore and on the
@@ -494,14 +495,13 @@ src/
 Namespaces do not follow every folder. The consumer-facing types of the `Document/` folder, the save options and result
 types of the `Writing/` folder, the font types of the `Fonts/` folder, the image types of the `Images/` folder, the
 content types of the `Content/` folder, the interpretation types of the `Interpretation/` folder, the extraction types
-of the `Extraction/` folder and `PdfFunction` of the `Functions/` folder (all of which are public), the public structure types of the `Structure/` and
-`StructureWriting/` folders, and the
-exceptions are in the root namespace `DemaConsulting.PdfKit`, and the object model is in
-`DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security subsystems and the other Writing, Fonts, Images,
-Content, Interpretation, Structure, and StructureWriting units are `internal`, in `DemaConsulting.PdfKit.Parsing`,
-`.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and
-`.StructureWriting`, so they can change
-without breaking consumers. As the planned capabilities are added, the library gains further subsystem folders.
+of the `Extraction/` folder and `PdfFunction` of the `Functions/` folder (all of which are public), the public structure
+types of the `Structure/` and `StructureWriting/` folders, and the exceptions are in the root namespace
+`DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security
+subsystems and the other Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting units are
+`internal`, in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
+`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers. As the planned
+capabilities are added, the library gains further subsystem folders.
 
 Each public namespace has a `NamespaceDoc.cs` (an `internal static class NamespaceDoc` that carries only an XML
 documentation comment: summary, remarks, and a compiling example). `DemaConsulting.PdfKit` has its file at the root of

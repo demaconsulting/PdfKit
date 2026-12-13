@@ -149,8 +149,8 @@ one flattened to a line is zero-sized, and an opaque one is visible. This scenar
 `PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged`.
 
 **PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction**: with a crop box of [0 0 200 200], an image fully
-inside has a visible fraction of 1, one reaching past two edges 0.25, one half inside a clip 0.5, and one beyond the crop
-box 0 (and only that one is hidden). This scenario is tested by
+inside has a visible fraction of 1, one reaching past two edges 0.25, one half inside a clip 0.5, and one beyond the
+crop box 0 (and only that one is hidden). This scenario is tested by
 `PdfImageExtractor_Extract_PartlyClippedAndOffPage_VisibleFraction`.
 
 **PdfImageExtractor_Extract_UndrawnImage_VisibleFractionIsOne**: an image the content does not draw has no geometry and
@@ -253,15 +253,15 @@ types and input and output counts; concurrent first reads return one instance; b
 alternate components; a separation space whose function type is unknown gives null. This scenario is tested by
 `PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared`.
 
-**PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform**: a 75 % tint of a separation space and a two-colorant
-DeviceN sample convert to the expected CMYK and RGB components; a tint beyond the domain clips and a NaN counts as 0; a
-short alternate span, an empty sample, a function with two inputs for one colorant, a function with three outputs for a
-four-component alternate space, and an unloadable function are all `false` and none throws. This scenario is tested by
-`PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform`.
+**PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform**: a 75 % tint of a separation space and a
+two-colorant DeviceN sample convert to the expected CMYK and RGB components; a tint beyond the domain clips and a NaN
+counts as 0; a short alternate span, an empty sample, a function with two inputs for one colorant, a function with three
+outputs for a four-component alternate space, and an unloadable function are all `false` and none throws. This scenario
+is tested by `PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform`.
 
 **PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse**: an indexed RGB space converts indexes
-(rounded, clipped to both ends of the palette) to their entries scaled to 0 to 1, a Lab base scales `L` to 0 to 100 and `a`
-and `b` to their range, an index that is NaN, an index whose entry the palette does not hold, and short spans are `false`;
-an ICC-based space copies its three components and is `false` for short spans; a device space and a pattern have no
-alternate (`AlternateComponentCount` is null, the conversion `false`). This scenario is tested by
+(rounded, clipped to both ends of the palette) to their entries scaled to 0 to 1, a Lab base scales `L` to 0 to 100 and
+`a` and `b` to their range, an index that is NaN, an index whose entry the palette does not hold, and short spans are
+`false`; an ICC-based space copies its three components and is `false` for short spans; a device space and a pattern
+have no alternate (`AlternateComponentCount` is null, the conversion `false`). This scenario is tested by
 `PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse`.
