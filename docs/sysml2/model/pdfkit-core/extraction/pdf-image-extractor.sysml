@@ -11,6 +11,7 @@ package PdfKitCore_PdfImageExtractor {
     private import PdfKitCore_PdfDictionary::*;
     private import PdfKitCore_PdfStream::*;
     private import PdfKitCore_PdfOptionalContent::*;
+    private import PdfKitCore_PdfFunction::*;
 
     part def PdfImageExtractor {
         doc /* The public image listing device: lists every image XObject and inline image drawn, once per draw in content order, with its resource name, object, dictionary, size, bits per component, color space (an inline resource name resolved through the resources of the drawing content) with its number of color components, filters, parameters, masks, interpolation, decode array as stored (reported as an image defect when unusable), rendering intent, encoded data, placement, outline and bounds in page and display space, location, and marked content; additionally types the color space (family, components, and the parameters of indexed, ICC based, separation, DeviceN, and CIE based spaces, never throwing for a damaged, cyclic, or deeply nested one) and the masks (the soft mask and stencil mask as images of their own, the matte, and the color-key ranges), and optionally the image XObjects of the page's and drawn forms' resources never drawn; the parameters of each image dictionary read once and shared by all its draws; each image decodes its data through the general-purpose filters only; reports the typed extraction issues of the content it ran; and offers overloads that honor a cancellation token by throwing; flags each drawn image with the reasons a reader does not see it, including (decided when the result is read) a later opaque rectangle or image that covers its bounds. */
@@ -66,4 +67,7 @@ package PdfKitCore_PdfImageExtractor {
     dependency PdfImageExtractor to PdfName;
     dependency PdfImageExtractor to PdfDictionary;
     dependency PdfImageExtractor to PdfStream;
+
+    // Gives the tint transform of a separation or DeviceN color space as a typed function and converts samples with it
+    dependency PdfImageExtractor to PdfFunction;
 }

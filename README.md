@@ -36,6 +36,8 @@ The diagram below shows how an application calls the libraries and how a user or
 - ⚙️ **Content**: Parse, edit, and interpret content (active resources, pattern colors, typed soft masks, transparency
   groups, state events, and shared font caches for devices); extract text and images (diagnostics, cancellation)
 - ♿ **Tagged PDF Reading**: Structure tree, roles, artifacts, and logical reading order
+- 🧮 **PDF Functions**: Sampled, exponential, stitching, and PostScript calculator functions as a typed, evaluable
+  model (tint transforms of Separation and DeviceN colors, shading functions), with bounded loading
 - 🏷️ **Tagged PDF Writing**: Write tags and artifacts, mark PDF/UA, and check common problems
 - 🧱 **Layout Analysis**: Words, lines, blocks, and columns in reading order, tags first, with tagged tables and lists
   as regions, superscript and subscript words, and monospace (code) text

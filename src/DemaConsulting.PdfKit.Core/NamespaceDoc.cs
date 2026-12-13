@@ -47,6 +47,17 @@ namespace DemaConsulting.PdfKit;
 ///         </item>
 ///         <item>
 ///             <description>
+///                 <b>PDF functions</b>: <see cref="PdfFunction.Load"/> reads a function object (sampled,
+///                 exponential interpolation, stitching, or PostScript calculator; <see cref="PdfFunction.LoadAll"/>
+///                 also a shading's array of functions) into a typed function that
+///                 <see cref="PdfFunction.Evaluate"/> computes with the domain and range clipping of the standard.
+///                 <see cref="PdfSeparationColorSpace.TintTransformFunction"/> gives the tint transform of a separation
+///                 or DeviceN color space, and <see cref="PdfColorSpaceInfo.TryToAlternate"/> maps a sample to its
+///                 alternate space (component values only; no pixels are decoded and no colors are managed).
+///             </description>
+///         </item>
+///         <item>
+///             <description>
 ///                 <b>Optional content</b>: <see cref="PdfDocument.OptionalContent"/> gives the layers of a document
 ///                 (<see cref="PdfOptionalContent"/>) and evaluates whether content in a layer is visible in a
 ///                 <see cref="PdfOptionalContentContext"/>; the interpreter flags (and can skip) hidden content, and

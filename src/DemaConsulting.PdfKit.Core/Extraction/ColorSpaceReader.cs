@@ -280,7 +280,7 @@ internal sealed class ColorSpaceReader
         List<PdfName> colorants,
         int depth) =>
         Resolve(array[3]) is PdfDictionary or PdfStream
-            ? new PdfSeparationColorSpace(family, array, colorants.AsReadOnly(), ReadSpace(array[2], depth + 1), Resolve(array[3])!)
+            ? new PdfSeparationColorSpace(family, array, colorants.AsReadOnly(), ReadSpace(array[2], depth + 1), Resolve(array[3])!, _resolver)
             : null;
 
     /// <summary>

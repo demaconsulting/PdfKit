@@ -35,6 +35,9 @@ thirteen subsystems and one unit:
   image compression filters, and encodes stream data with the Flate, ASCIIHex, and ASCII85 filters
 - **Security Subsystem**: Authenticates passwords against the Standard security handler and decrypts strings and
   streams
+- **Functions Subsystem**: Reads PDF functions (sampled, exponential interpolation, stitching, and PostScript
+  calculator) into a typed model and evaluates them with domain and range clipping, bounded loading, and run-time
+  failures reported without exceptions; component values only
 - **Writing Subsystem**: Writes the object model as PDF syntax and performs the two save operations: a full save with
   dense renumbering and an incremental update appended to the original bytes
 - **Fonts Subsystem**: Provides the 14 standard fonts with Adobe's metrics and loads TrueType and OpenType fonts for
@@ -113,6 +116,10 @@ devices that an application runs on a page (`Document`) through a `PdfContentInt
 geometry to display space with `PdfPage.DisplayTransform`, read `/ActualText` strings and image dictionaries through
 the document, and decode image data through `PdfStream` (`Objects`, which uses `Filters`). No subsystem depends on
 `Extraction`, and `Document` offers no extraction shortcuts, so there is no cycle.
+The `Functions` subsystem depends only on `Objects` (and, through `PdfStream`, `Filters`): applications load functions from
+any object (shadings, transfer functions), and the `Extraction` subsystem's `PdfSeparationColorSpace` loads its tint
+transform with it, so a decoder converts samples of a separation or DeviceN image to their alternate space without an
+evaluator of its own. No other subsystem depends on `Functions`.
 The `Structure` subsystem sits on top of `Extraction`: `PdfStructureTree` reads the structure tree through the
 document's objects (with the `Document` subsystem's name and number tree readers and its page lookup), and
 `PdfStructureContent` runs the extractors on a page and matches their letters and images, by the marked content and
@@ -165,6 +172,9 @@ flowchart TD
     Extraction --> Interpretation
     Extraction --> Document
     Extraction --> Objects
+    Extraction --> Functions
+    Functions --> Objects
+    App --> Functions
     App --> Structure
     Structure --> Extraction
     Structure --> Interpretation
@@ -303,7 +313,11 @@ The system exposes the following public API to external consumers:
   a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source,
   names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and
   the hidden members of the letter; the typed `ColorSpaceInfo` of `PdfColorSpaceInfo` and its subclasses with
-  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`), and `PdfPageImageSource`
+  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`; `PdfSeparationColorSpace` also
+  gives its `TintTransformFunction` and `PdfColorSpaceInfo` its `AlternateComponentCount` and `TryToAlternate`), and
+  `PdfPageImageSource`
+- **Functions**: `PdfFunction` (`Load`, `LoadAll`, `FunctionType`, `Domain`, `Range`, `InputCount`, `OutputCount`, and
+  `Evaluate`; the sampled, exponential, stitching, and PostScript calculator functions are internal)
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,

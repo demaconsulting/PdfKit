@@ -188,6 +188,32 @@ sections:
                   - PdfImageExtractor_Extract_OffCropBoxImage_OutsideOnly
                   - PdfImageExtractor_Extract_ZeroAlphaAndDegeneratePlacement_Flagged
 
+              - id: PdfKitCore-PdfImageExtractor-TintTransformFunction
+                title: >-
+                  The PdfImageExtractor unit shall give a separation or DeviceN color space its tint transform as a typed
+                  PdfFunction, loaded on first use and shared by concurrent first reads, and null when the transform is
+                  not a supported function or is damaged.
+                justification: |
+                  The raw function object is not usable without an evaluator; the typed function lets a decoder compute
+                  the alternate components, and a color space with a transform that does not load must still be readable.
+                tests:
+                  - PdfPageImage_TintTransformFunction_SeparationDeviceNAndUnloadable_TypedAndShared
+
+              - id: PdfKitCore-PdfImageExtractor-ToAlternate
+                title: >-
+                  The PdfImageExtractor unit shall convert the components of a sample of a separation or DeviceN space
+                  through its tint transform, of an indexed space through its palette (the index rounded and clipped, each
+                  byte scaled to the range of its component of the base space), and of an ICC-based space by copying its
+                  components, report the number of components of the alternate space, and return false, never throw, when
+                  a space has no alternate, a span is too short, the function does not fit the space or cannot be loaded,
+                  or the palette does not hold the entry.
+                justification: |
+                  A decoder maps every sample to the alternate space in one call; a damaged space must be told from a
+                  color, and the palette scaling (including Lab) is PDF semantics.
+                tests:
+                  - PdfColorSpaceInfo_TryToAlternate_SeparationAndDeviceN_TintTransform
+                  - PdfColorSpaceInfo_TryToAlternate_IndexedIccBasedAndOthers_LookupCopyOrFalse
+
               - id: PdfKitCore-PdfImageExtractor-VisibleFraction
                 title: >-
                   The PdfImageExtractor unit shall give each image the fraction of its axis-aligned page-space bounds,

@@ -47,9 +47,24 @@ streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the num
 object). Its sealed subclasses carry the parameters: `PdfIndexedColorSpace` (`Base`, `HighValue` 0 to 255, `Lookup`
 bytes), `PdfIccBasedColorSpace` (`N`, `Profile`, `Alternate`, `Range`, and `GetProfileBytes()`, which decodes the
 profile stream on each call with a limit of 64 MiB), `PdfSeparationColorSpace` for both separation and DeviceN
-(`Colorants`, `Alternate`, `TintTransform`, the function object as stored, since PdfKit has no function model), and
+(`Colorants`, `Alternate`, `TintTransform`, the function object as stored, and `TintTransformFunction`, the same function as
+a typed `PdfFunction` of the *Functions* subsystem, loaded on first use under a lock (`System.Threading.Lock` on .NET 9 and
+later) from the document the color space was read with, kept, and null when it cannot be loaded), and
 `PdfCalibratedColorSpace` for CalGray, CalRGB, and Lab (`WhitePoint`, `BlackPoint`, `Gamma`, `Matrix`, `Range`, with the
 defaults of ISO 32000-2 applied and members that the family lacks null). `ColorSpaceReader` (internal) builds them.
+
+`PdfColorSpaceInfo` also has `AlternateComponentCount` (`int?`) and `bool TryToAlternate(ReadOnlySpan<double> components,
+Span<double> alternate)`, which converts the components of one sample to the components of its alternate space, component
+values only. It is a bool (not a void method that throws) so that a decoder calling it per sample can tell a damaged
+color space from a color without exception handling in its loop. Each subclass overrides two internal virtual members:
+`PdfSeparationColorSpace` requires a tint transform function with one input for each colorant and as many outputs as the
+alternate space has components, room in both spans, and a successful `PdfFunction.Evaluate`; `PdfIndexedColorSpace` rounds
+the index (away from zero), clips it to `0..HighValue`, requires the palette to hold the whole entry (`(index + 1) ×` base
+components bytes), and scales each byte `b` to `min + b / 255 × (max − min)` of its component's range (`0..1`; `0..100` for
+the `L` and `/Range` for the `a` and `b` of a Lab base; the `/Range` of an ICC base that has one), and false for a NaN index;
+`PdfIccBasedColorSpace` copies its `N` components. Every other family has no alternate: `AlternateComponentCount` is null and
+the conversion is false. None throws for the contents of the document; the first use of a separation space can pass on an
+`ObjectDisposedException` from loading its function.
 
 `PdfImageExtractionOptions` (public sealed record): `IncludeUndrawnImages` (false) and `Default`.
 
@@ -187,6 +202,7 @@ is not thread-safe (one per page and run); a `CancellationToken` is.
 - **PdfMatrix** (Content subsystem) — placements and the display transformation.
 - **PdfObject**, **PdfName**, **PdfDictionary**, and **PdfStream** (Objects subsystem) — image dictionaries,
   resources, and `PdfStream.Decode`, which applies the Filters subsystem's pipeline.
+- **PdfFunction** (Functions subsystem) — the typed tint transform of a separation or DeviceN color space.
 
 #### Callers
 

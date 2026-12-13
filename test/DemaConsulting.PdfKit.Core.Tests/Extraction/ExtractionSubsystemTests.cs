@@ -650,4 +650,39 @@ public class ExtractionSubsystemTests
         Assert.Equal([0.0, 0, 0], soft.Matte);
         Assert.Null(images[1].Matte);
     }
+
+    /// <summary>
+    ///     Proves that the Extraction subsystem gives the tint transform of a separation image as a typed function and
+    ///     converts the samples of a separation, an indexed, and an ICC-based image to their alternate spaces.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_SeparationIndexedAndIccImages_ConvertedToAlternate()
+    {
+        // Arrange: a separation image (tint to CMYK by an exponential function), an indexed RGB image, and an
+        // ICC-based image, drawn on one page
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R >>",
+            objects: builder => builder
+                .Stream(5, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/Separation /Spot /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0.5 0] /N 1 >>]", [128])
+                .Stream(6, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceRGB 1 <FF0000 0000FF>]", [1])
+                .Stream(7, "/Type /XObject /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace [/ICCBased 20 0 R]", [1, 2, 3])
+                .Stream(20, "/N 3", [0]));
+
+        // Act: list the images and convert one sample of each
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var separation = Assert.IsType<PdfSeparationColorSpace>(images[0].ColorSpaceInfo);
+        var cmyk = new double[images[0].ColorSpaceInfo!.AlternateComponentCount!.Value];
+        var rgb = new double[3];
+        var icc = new double[3];
+
+        // Assert: the typed function and the converted samples
+        Assert.Equal(2, separation.TintTransformFunction!.FunctionType);
+        Assert.True(images[0].ColorSpaceInfo!.TryToAlternate([0.5], cmyk));
+        Assert.Equal([0.0, 0.5, 0.25, 0.0], cmyk);
+        Assert.True(images[1].ColorSpaceInfo!.TryToAlternate([1.0], rgb));
+        Assert.Equal([0.0, 0.0, 1.0], rgb);
+        Assert.True(images[2].ColorSpaceInfo!.TryToAlternate([0.1, 0.2, 0.3], icc));
+        Assert.Equal([0.1, 0.2, 0.3], icc);
+    }
 }

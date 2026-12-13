@@ -1,0 +1,73 @@
+namespace DemaConsulting.PdfKit;
+
+/// <summary>
+///     A function of type 3, stitching (ISO 32000-2 §7.10.4): one input whose domain is divided into subdomains, each
+///     served by another one-input function whose input is rescaled to its own domain.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Stitching builds the piecewise gradients of axial and radial shadings from simple exponential pieces. The
+///         subdomain <c>i</c> is <c>[Bounds[i−1], Bounds[i])</c> (the first starts at the domain's start and the last
+///         includes its end); the input there is mapped from the subdomain to the two numbers of <c>Encode</c> for
+///         that piece and handed to the piece, which clips it to its own domain. The pieces all have the same number
+///         of outputs. The loader limits the depth of nested stitching functions and the number of functions of a
+///         document, and rejects a function that contains itself, so the evaluation depth is bounded.
+///     </para>
+///     <para>
+///         A piece that fails at run time makes this function fail. Immutable and thread-safe.
+///     </para>
+/// </remarks>
+internal sealed class PdfStitchingFunction : PdfFunction
+{
+    /// <summary>
+    ///     The functions of the subdomains (<c>/Functions</c>), at least one.
+    /// </summary>
+    private readonly PdfFunction[] _functions;
+
+    /// <summary>
+    ///     The bounds between the subdomains (<c>/Bounds</c>): one fewer than the functions.
+    /// </summary>
+    private readonly double[] _bounds;
+
+    /// <summary>
+    ///     The encoding of each subdomain (<c>/Encode</c>): two numbers for each function.
+    /// </summary>
+    private readonly double[] _encode;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfStitchingFunction"/> class.
+    /// </summary>
+    /// <param name="domain">The domain, one pair.</param>
+    /// <param name="range">The range with one pair for each output, or null.</param>
+    /// <param name="functions">The functions of the subdomains: one input each and the same number of outputs; at least one.</param>
+    /// <param name="bounds">The bounds, one fewer than the functions, not decreasing and within the domain.</param>
+    /// <param name="encode">The encoding, two numbers for each function.</param>
+    internal PdfStitchingFunction(double[] domain, double[]? range, PdfFunction[] functions, double[] bounds, double[] encode)
+        : base(3, domain, range, functions[0].OutputCount)
+    {
+        _functions = functions;
+        _bounds = bounds;
+        _encode = encode;
+    }
+
+    /// <inheritdoc/>
+    internal override bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
+    {
+        // Find the subdomain: the first whose upper bound is above the input; the last takes the rest
+        var x = input[0];
+        var piece = 0;
+        while (piece < _bounds.Length && x >= _bounds[piece])
+        {
+            piece++;
+        }
+
+        // The subdomain's edges: the domain's edges at the ends, the bounds between
+        var low = piece == 0 ? Domain[0] : _bounds[piece - 1];
+        var high = piece == _bounds.Length ? Domain[1] : _bounds[piece];
+
+        // Rescale the input to the piece's encoding and let the piece compute (it clips to its own domain)
+        Span<double> encoded = stackalloc double[1];
+        encoded[0] = Interpolate(x, low, high, _encode[2 * piece], _encode[(2 * piece) + 1]);
+        return _functions[piece].Evaluate(encoded, output);
+    }
+}

@@ -1634,10 +1634,11 @@ An `Indexed` space has its `Base`, its `HighValue` (0 to 255), and its `Lookup` 
 decoded stream. An `ICCBased` space has `N`, the optional `Alternate` and `Range`, and `GetProfileBytes()`, which
 decodes the profile stream when you call it (limited to 64 MiB). `Separation` and `DeviceN` spaces are a
 `PdfSeparationColorSpace` (check `Family`): the `Colorants`, the `Alternate` space, and the `TintTransform`, the
-function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored; PdfKit does not
-evaluate functions. `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with `WhitePoint`,
-`BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the standard where
-the entry is absent.
+function object (a dictionary, or a stream for a sampled or PostScript function) exactly as stored, and
+`TintTransformFunction`, the same function as a `PdfFunction` you can evaluate (see *PDF Functions*; `null` when the
+function is not supported or is damaged). `CalGray`, `CalRGB`, and `Lab` spaces are a `PdfCalibratedColorSpace` with
+`WhitePoint`, `BlackPoint`, and, where the family has them, `Gamma`, `Matrix`, and `Range`, with the defaults of the
+standard where the entry is absent.
 
 A color space that is damaged (a missing required entry), contains itself, or nests more than 8 levels deep is reported
 with the family `Unknown` and its `Definition` as found; reading it never throws. `ColorSpaceInfo` is read when you
@@ -1649,6 +1650,85 @@ with), which is `null` unless the dictionary has one. `StencilMaskImage` is an e
 image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the integers of a `/Mask` array, a minimum and
 a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
 mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
+
+### Converting Samples to the Alternate Space
+
+`PdfColorSpaceInfo.TryToAlternate(components, alternate)` maps the components of one sample to the components of its
+alternate space in one call, so a decoder does not repeat the tint transform and palette logic. It works on component
+values only: no pixels are read and no colors are managed. `AlternateComponentCount` tells how large the `alternate` span
+must be (`null` for a space that has no alternate).
+
+| Color space | `components` | `alternate` receives |
+| --- | --- | --- |
+| Separation, DeviceN | the tints, one for each colorant (0 to 1) | the components of `Alternate`, by the tint transform function |
+| Indexed | the index (rounded, clipped to 0 to `HighValue`) | the palette entry in the `Base` space, each byte scaled to the component's range (0 to 1; Lab: `L` 0 to 100, `a` and `b` by its `Range`; an ICC `Range` when it has one) |
+| ICCBased | the `N` components | the same `N` components (the profile is not read; they are those of `Alternate`, or of the device space with that many components) |
+| any other | - | nothing: `TryToAlternate` is `false` |
+
+The method returns `false` instead of throwing when the conversion cannot be done: a tint transform that does not load,
+has a different number of inputs than colorants or outputs than the alternate space has components, or fails; a palette
+that does not hold the entry; an index that is NaN; or a span that is too short. The `alternate` span then holds no color.
+
+```csharp
+if (image.ColorSpaceInfo is { AlternateComponentCount: { } count } space)
+{
+    Span<double> alternate = stackalloc double[count];
+    if (space.TryToAlternate([0.75], alternate))
+    {
+        Console.WriteLine($"A 75 % tint is {string.Join(' ', alternate.ToArray())} in the alternate space");
+    }
+}
+```
+
+## PDF Functions
+
+PDF functions (ISO 32000-2 §7.10) map numbers to numbers. Documents use them for the tint transforms of separation and
+DeviceN color spaces, the gradients of shadings, transfer functions, and halftones. `PdfFunction` reads and evaluates
+them, so that no consumer needs a copy of the evaluator. It handles component values only: no pixels, no color management.
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("report.pdf");
+
+// A tint transform of a color space
+if (image.ColorSpaceInfo is PdfSeparationColorSpace { TintTransformFunction: { } tint })
+{
+    Span<double> alternate = stackalloc double[tint.OutputCount];
+    if (tint.Evaluate([0.75], alternate))                 // 75 % tint -> alternate-space components
+    {
+        Console.WriteLine(string.Join(' ', alternate.ToArray()));
+    }
+}
+
+// Any function object: a shading's /Function entry may be one function or an array of one-output functions
+IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Get("Function"));
+```
+
+- **`PdfFunction.Load(resolver, object)`** loads a function dictionary or stream (direct or by reference) and returns
+  `null` for anything that is not a function or is damaged; it never throws for damage. Pass the `PdfDocument` as the
+  resolver. **`LoadAll`** also accepts an array of functions, as a shading holds them (`/Function [f1 f2 f3]`: evaluate
+  each at the same input and take one output from each, in order); at most 32; one function that cannot be loaded makes
+  the whole entry `null`.
+- Types **0** (sampled), **2** (exponential interpolation), **3** (stitching), and **4** (PostScript calculator) are
+  supported; `FunctionType` tells which. A sampled function is evaluated by multilinear interpolation, which is exact for
+  `/Order 1`; for `/Order 3` (cubic splines) it is also linear, so results between the samples can differ slightly from a
+  viewer that uses splines. All operators of §7.10.5 are supported in type 4.
+- **`Evaluate(input, output)`** needs at least `InputCount` inputs and room for `OutputCount` outputs (otherwise it throws
+  `ArgumentException`), clips each input to `Domain` (a NaN input is the lower bound) and each output to `Range` (`null` for
+  type 2 and 3 functions without one), and allocates nothing. It returns `false`, with outputs of 0 clipped to the range,
+  when the function fails at run time: a PostScript program that underflows its stack, divides by zero, or leaves a boolean,
+  a sample table shorter than it declares, or a result that is NaN or infinite. Check the result before using a color.
+- A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
+- **Limits** (not options): a function has at most 32 inputs and 32 outputs; a sampled function at most 8 inputs and
+  4,194,304 samples (`product(Size) × outputs`; at most 16 MiB of decoded data); a stitching function nests at most 16
+  deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256 KiB
+  and 8,192 instructions with blocks at most 16 deep, uses a stack of 100 values, and runs at most 65,536 instructions.
+  Anything beyond a limit is `null`.
+
+The hidden-text check `SameColorAsBackground` is unchanged by the functions: it still treats Separation and DeviceN colors
+as unknown (see *Hidden Text and Optional Content*).
 
 ## Content Operations
 
@@ -5740,10 +5820,20 @@ sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpaceInfo Base`, `int Hig
 `PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpaceInfo? Alternate`, `IReadOnlyList<double>? Range`,
 and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
 `IReadOnlyList<PdfName> Colorants`, `PdfColorSpaceInfo Alternate`, and `PdfObject TintTransform`, the function object as
-stored), and `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
-`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none). The members of
+stored, and `PdfFunction? TintTransformFunction`, the same function as a typed model, loaded on first use), and
+`PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
+`BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none).
+`PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
+`bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
 `PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
 `PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
+
+`public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
+calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
+`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`,
+`bool Evaluate(ReadOnlySpan<double> input, Span<double> output)`,
+`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`, and
+`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` (see *PDF Functions*).
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 

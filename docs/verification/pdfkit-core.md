@@ -1085,6 +1085,12 @@ per reason (11 same color, 7 occluded, 4 below the minimum size; 22 hidden), the
 
 ### Extract Images: Built and Other Producer Files
 
+**Test**: `PdfKitCore_Functions_SeparationImage_TintTransformEvaluatedToAlternate`
+
+Opens a one-page file whose image has a separation color space with a PostScript calculator tint transform, converts a
+full tint and an empty tint to CMYK with `TryToAlternate`, and loads a shading-style array of two functions. Asserts the
+components `[0 0 0 1]` and `[0 0 0 0]` and a list of two functions.
+
 **Test**: `PdfKitCore_ExtractImages_BuiltAndOtherProducerFiles_PlacementAndData`
 
 Lists the images of a saved page with an RGB PNG, transparent pixels, and a JPEG (asking for undrawn images too), and

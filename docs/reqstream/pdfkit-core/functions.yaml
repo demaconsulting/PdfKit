@@ -1,0 +1,61 @@
+# Functions Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfKitCore Functions subsystem: the typed PDF function model (sampled,
+#   exponential, stitching, and PostScript calculator functions) with its loader and evaluator
+# - Subsystem requirements describe the behavior as a whole and list the unit requirements that decompose them
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Functions Subsystem Requirements
+        requirements:
+          - id: PdfKitCore-Functions-Evaluate
+            title: >-
+              The Functions subsystem shall evaluate PDF functions of type 0 (sampled), 2 (exponential
+              interpolation), 3 (stitching), and 4 (PostScript calculator) with the domain clipping of the inputs and
+              the range clipping of the outputs of ISO 32000-2 §7.10, without allocating, and report a function that
+              fails at run time as a failed evaluation with outputs of 0 rather than an exception.
+            justification: |
+              Every consumer that turns Separation or DeviceN samples into colors, samples a shading, or applies a
+              transfer function needs the same PDF semantics; one evaluator next to the typed color space model
+              replaces a copy in each consumer, and a consumer that evaluates per sample must not fail on a damaged
+              document.
+            children:
+              - PdfKitCore-PdfFunction-Exponential
+              - PdfKitCore-PdfFunction-Sampled
+              - PdfKitCore-PdfFunction-Stitching
+              - PdfKitCore-PdfFunction-Clipping
+              - PdfKitCore-PostScriptFunction-Operators
+            tests:
+              - FunctionsSubsystem_AllFunctionTypes_LoadedFromDocumentAndEvaluated
+
+          - id: PdfKitCore-Functions-Load
+            title: >-
+              The Functions subsystem shall load a function from the object a document stores it as (a dictionary or
+              stream, direct or by reference), also as a list of functions from an entry that holds one function or an
+              array of them, keep the loaded function usable after the document is disposed, and give null, never an
+              exception, for a missing or unsupported function, a damaged entry, or a program that does not parse.
+            justification: |
+              Documents are damaged and hostile; the model must say "no function" and leave the decision to the
+              consumer, and a shading holds its functions either as one function or as an array.
+            children:
+              - PdfKitCore-PdfFunction-Load
+              - PdfKitCore-PostScriptFunction-Language
+            tests:
+              - FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing
+
+          - id: PdfKitCore-Functions-Hardening
+            title: >-
+              The Functions subsystem shall bound the work and memory of loading and evaluation — at most 4,194,304
+              samples and 8 inputs of a sampled function, a stitching depth of 16 with at most 1,024 pieces and no
+              function containing itself, a PostScript program of at most 256 KiB, 8,192 instructions, 16 nested blocks,
+              and a stack of 100 values — and treat a NaN or infinite result as a failure.
+            justification: |
+              A function is read from untrusted content, and a consumer may evaluate it for every pixel; no document may
+              make it spend unbounded memory or time or pass a NaN into a color.
+            children:
+              - PdfKitCore-PdfFunction-Limits
+              - PdfKitCore-PostScriptFunction-RuntimeFailures
+            tests:
+              - FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing

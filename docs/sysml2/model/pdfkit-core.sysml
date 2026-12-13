@@ -4,6 +4,7 @@ package PdfKitCore {
     public import PdfKitCore_FiltersSubsystem::*;
     public import PdfKitCore_ParsingSubsystem::*;
     public import PdfKitCore_SecuritySubsystem::*;
+    public import PdfKitCore_FunctionsSubsystem::*;
     public import PdfKitCore_DocumentSubsystem::*;
     public import PdfKitCore_WritingSubsystem::*;
     public import PdfKitCore_FontsSubsystem::*;
@@ -52,6 +53,7 @@ package PdfKitCore {
         part parsing : ParsingSubsystem;
         part filters : FiltersSubsystem;
         part security : SecuritySubsystem;
+        part functions : FunctionsSubsystem;
         part writing : WritingSubsystem;
         part fonts : FontsSubsystem;
         part images : ImagesSubsystem;

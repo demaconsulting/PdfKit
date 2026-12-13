@@ -59,6 +59,10 @@ package PdfKitDesignViews {
         expose SecuritySubsystem;
     }
 
+    view FunctionsView {
+        expose FunctionsSubsystem;
+    }
+
     view DocumentView {
         expose DocumentSubsystem;
     }
