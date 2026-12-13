@@ -256,6 +256,32 @@ public class PdfAnnotationReviewTests
     }
 
     /// <summary>
+    ///     Proves that the overall author and date prefer a dated change of either model over an undated one.
+    /// </summary>
+    [Fact]
+    public void PdfAnnotation_GetReviewState_OneModelDated_DatedChangeIsOverall()
+    {
+        // Arrange: one comment whose Marked reply is dated and Review reply is not, and one the other way around
+        using var document = AnnotationTestFile.CreateDocument(1);
+        var page = document.Pages[0];
+        var markedDated = AnnotationTestFile.Add(document, page, AnnotationTestFile.Annotation("Text"));
+        AddState(document, page, markedDated, "Accepted", "Review", "A", null);
+        AddState(document, page, markedDated, "Marked", "Marked", "B", "D:20240106000000Z");
+        var reviewDated = AnnotationTestFile.Add(document, page, AnnotationTestFile.Annotation("Text"));
+        AddState(document, page, reviewDated, "Accepted", "Review", "C", "D:20240107000000Z");
+        AddState(document, page, reviewDated, "Marked", "Marked", "D", null);
+
+        // Act: resolve both
+        var states = page.GetAnnotations().Where(annotation => annotation.Replies.Count > 0).Select(annotation => annotation.GetReviewState()).ToArray();
+
+        // Assert: the dated change is the overall one in both cases
+        Assert.Equal("B", states[0].Author);
+        Assert.Equal(new DateTimeOffset(2024, 1, 6, 0, 0, 0, TimeSpan.Zero), states[0].Date);
+        Assert.Equal("C", states[1].Author);
+        Assert.Equal(new DateTimeOffset(2024, 1, 7, 0, 0, 0, TimeSpan.Zero), states[1].Date);
+    }
+
+    /// <summary>
     ///     Proves that an annotation without state-change replies has an empty state, and that other replies and
     ///     states of other models do not count.
     /// </summary>

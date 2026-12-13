@@ -407,13 +407,18 @@ public sealed class PdfImageExtractor : PdfContentDevice
     ///     are not read.
     /// </param>
     /// <param name="isStencilMask">Whether the image is a stencil mask whatever its <c>/ImageMask</c> entry says.</param>
+    /// <param name="matteComponents">
+    ///     For a soft mask image, the number of color components of the image it belongs to, or -1 when that is
+    ///     unknown; null for every other image, which has no matte.
+    /// </param>
     /// <returns>The parameters.</returns>
     private ImageDescription Describe(
         ImageOrigin origin,
         PdfDictionary? nameResources,
         string label,
         bool readMasks,
-        bool isStencilMask = false)
+        bool isStencilMask = false,
+        int? matteComponents = null)
     {
         // Resolve references and an inline image's color space resource name
         var dictionary = origin.Dictionary;
@@ -433,10 +438,10 @@ public sealed class PdfImageExtractor : PdfContentDevice
             IsImageMask = isMask,
             SoftMask = Resolve(dictionary.Get("SMask")) as PdfStream,
             Mask = mask,
-            SoftMaskImage = readMasks ? ReadMaskImage(dictionary.Get("SMask"), origin, $"the soft mask of {label}", false) : null,
-            StencilMaskImage = readMasks && mask is PdfStream ? ReadMaskImage(dictionary.Get("Mask"), origin, $"the stencil mask of {label}", true) : null,
+            SoftMaskImage = readMasks ? ReadMaskImage(dictionary.Get("SMask"), origin, $"the soft mask of {label}", false, components ?? -1) : null,
+            StencilMaskImage = readMasks && mask is PdfStream ? ReadMaskImage(dictionary.Get("Mask"), origin, $"the stencil mask of {label}", true, null) : null,
             ColorKeyMask = readMasks ? ReadColorKeyMask(mask, components, label, origin.ObjectId) : null,
-            Matte = ReadMatte(dictionary),
+            Matte = matteComponents is { } expected ? ReadMatte(dictionary, expected, label, origin.ObjectId) : null,
             Interpolate = Resolve(dictionary.Get("Interpolate")) is PdfBoolean { Value: true },
             DecodeArray = ReadDecodeArray(dictionary, components, label, origin.ObjectId),
             ComponentCount = components,
@@ -451,8 +456,11 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <param name="parent">The image the mask belongs to, whose resources the mask image shares.</param>
     /// <param name="label">The description of the mask, for messages.</param>
     /// <param name="isStencilMask">Whether the mask is a stencil mask.</param>
+    /// <param name="matteComponents">
+    ///     For a soft mask, the number of color components of the parent image, or -1 when unknown; null for a stencil mask.
+    /// </param>
     /// <returns>The mask image, undrawn and without masks of its own; null when the entry is not a stream.</returns>
-    private PdfPageImage? ReadMaskImage(PdfObject? entry, ImageOrigin parent, string label, bool isStencilMask)
+    private PdfPageImage? ReadMaskImage(PdfObject? entry, ImageOrigin parent, string label, bool isStencilMask, int? matteComponents)
     {
         if (Resolve(entry) is not PdfStream stream)
         {
@@ -466,7 +474,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             parent.Resources,
             null,
             (entry as PdfReference)?.Id);
-        return CreatePageImage(origin, Describe(origin, null, label, readMasks: false, isStencilMask), null);
+        return CreatePageImage(origin, Describe(origin, null, label, readMasks: false, isStencilMask, matteComponents), null);
     }
 
     /// <summary>
@@ -511,16 +519,31 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <summary>
     ///     Reads the <c>/Matte</c> color of an image, which a soft mask image gives.
     /// </summary>
-    /// <param name="dictionary">The image dictionary.</param>
-    /// <returns>The numbers; null when the entry is absent or not an array of one or more finite numbers.</returns>
-    private ReadOnlyCollection<double>? ReadMatte(PdfDictionary dictionary)
+    /// <param name="dictionary">The soft mask image dictionary.</param>
+    /// <param name="components">The number of color components of the image the mask belongs to, or -1 when unknown.</param>
+    /// <param name="label">The description of the mask, for the message.</param>
+    /// <param name="objectId">The object identifier of the mask, or null, for the issue.</param>
+    /// <returns>
+    ///     The numbers; null when the entry is absent, or is not an array of one finite number for each component of
+    ///     the parent image (an <see cref="PdfExtractionIssueKind.ImageDefect"/> is recorded then).
+    /// </returns>
+    private ReadOnlyCollection<double>? ReadMatte(PdfDictionary dictionary, int components, string label, PdfObjectId? objectId)
     {
-        if (Resolve(dictionary.Get("Matte")) is not PdfArray { Count: > 0 } array)
+        var entry = Resolve(dictionary.Get("Matte"));
+        if (entry is null)
         {
             return null;
         }
 
-        return ReadFiniteNumbers(array)?.AsReadOnly();
+        var numbers = entry is PdfArray { Count: > 0 } array && (components < 0 || array.Count == components)
+            ? ReadFiniteNumbers(array)
+            : null;
+        if (numbers is null)
+        {
+            ReportImageDefect($"The /Matte entry of {label} is not an array of one finite number for each color component of the image; it is ignored.", objectId);
+        }
+
+        return numbers?.AsReadOnly();
     }
 
     /// <summary>

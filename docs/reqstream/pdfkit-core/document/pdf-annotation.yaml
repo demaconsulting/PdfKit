@@ -110,6 +110,7 @@ sections:
                 tests:
                   - PdfAnnotation_GetReviewState_LatestPerModelByDate_Resolved
                   - PdfAnnotation_GetReviewState_NoDatesOrTies_LaterReplyWins
+                  - PdfAnnotation_GetReviewState_OneModelDated_DatedChangeIsOverall
                   - PdfAnnotation_GetReviewState_NoStateReplies_Empty
                   - PdfAnnotation_GetReviewState_ManyAnnotations_RepliesIndexedOncePerPage
 

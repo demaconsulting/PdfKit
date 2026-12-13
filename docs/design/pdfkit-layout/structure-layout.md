@@ -100,8 +100,10 @@ elements and c content items.
    by `ReadingOrderDetector.Order` and appended after the structured items.
 5. *Decorations.* When artifacts are honored, `HeaderFooterDetector.Artifacts` turns the artifact glyphs into one
    decoration per artifact sequence. Finally `PdfLayoutItem.Number` numbers the items in their final order.
-6. *Regions.* Unless `LayoutSettings.StructuredRegions` is off, `StructureRegions` groups the numbered items into
-   tables and lists (see below) and `StructurePage.Regions` carries the outermost ones in reading order.
+6. *Regions.* `StructureRegions` groups the numbered items into tables and lists (see below) and
+   `StructurePage.Regions` carries the outermost ones in reading order. When `LayoutSettings.StructuredRegions` is
+   off the regions are not reported, and they are built only for a page with figures, so `FigureCaptions.Assign`
+   still excludes the blocks of tables and lists from the caption candidates.
 
 **StructureRegions(ranges, pageIndex, items, token).Build(roots)** (`StructureRegions.cs`, one instance per page).
 An index maps each structure element to its items (every item carries its element). `FindRegions` walks the elements

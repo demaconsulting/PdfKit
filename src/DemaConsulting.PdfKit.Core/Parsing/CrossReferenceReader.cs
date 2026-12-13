@@ -271,6 +271,7 @@ internal static class CrossReferenceReader
         int maxEntries)
     {
         var isFirst = true;
+        long rows = 0;
         while (true)
         {
             // Each subsection starts with its first object number and entry count
@@ -287,7 +288,8 @@ internal static class CrossReferenceReader
                 throw new PdfFormatException("Malformed cross-reference subsection header.", start.Offset);
             }
 
-            ReadClassicEntries(lexer, start.IntegerValue, count.IntegerValue, isFirst, offsetBase, entries, maxEntries);
+            // Count the rows read, not the unique object numbers, so duplicate rows cannot evade the limit
+            rows += ReadClassicEntries(lexer, start.IntegerValue, count.IntegerValue, isFirst, offsetBase, entries, maxEntries - rows);
             isFirst = false;
         }
     }
@@ -301,25 +303,27 @@ internal static class CrossReferenceReader
     /// <param name="isFirstSubsection">Whether this is the first subsection of the table.</param>
     /// <param name="offsetBase">The correction added to every offset written in the file.</param>
     /// <param name="entries">The entries to add to.</param>
-    /// <param name="maxEntries">The largest number of entries the section may define.</param>
+    /// <param name="remainingRows">The number of rows the section may still define.</param>
+    /// <returns>The number of rows read.</returns>
     /// <exception cref="PdfFormatException">Thrown when an entry is malformed or the section is too large.</exception>
-    private static void ReadClassicEntries(
+    private static long ReadClassicEntries(
         Lexer lexer,
         long start,
         long count,
         bool isFirstSubsection,
         long offsetBase,
         Dictionary<int, CrossReferenceEntry> entries,
-        int maxEntries)
+        long remainingRows)
     {
-        for (long i = 0; i < count; i++)
+        long i = 0;
+        for (; i < count; i++)
         {
             // Tolerate a subsection that ends early: stop at the trailer keyword and leave it to the caller
             var offsetToken = lexer.NextToken();
             if (offsetToken.IsKeyword("trailer"))
             {
                 lexer.Position = offsetToken.Offset;
-                return;
+                return i;
             }
 
             // Each entry is a ten-digit offset, a five-digit generation, and n or f
@@ -335,7 +339,7 @@ internal static class CrossReferenceReader
             }
 
             var number = start + i;
-            if (number > int.MaxValue || entries.Count >= maxEntries)
+            if (number > int.MaxValue || i >= remainingRows)
             {
                 throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset);
             }
@@ -347,6 +351,8 @@ internal static class CrossReferenceReader
                 : CrossReferenceEntry.Free(generation);
             entries.TryAdd((int)number, entry);
         }
+
+        return i;
     }
 
     /// <summary>

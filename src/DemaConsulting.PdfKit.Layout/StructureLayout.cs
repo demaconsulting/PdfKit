@@ -313,10 +313,13 @@ internal sealed class StructureLayout
             ? HeaderFooterDetector.Artifacts(glyphs, _settings.Words, _settings.Lines, _settings.MarkHidden, cancellationToken)
             : [];
         PdfLayoutItem.Number(builder.Items);
-        var regions = _settings.StructuredRegions
+        // Captions must not take a table or list block, so the regions are also built, but not reported, for a page
+        // with figures when the regions are switched off
+        var built = _settings.StructuredRegions || builder.Items.OfType<PdfLayoutFigure>().Any()
             ? new StructureRegions(_pageRanges, page.Index, builder.Items, cancellationToken).Build(_roots)
             : [];
-        FigureCaptions.Assign(builder.Items, regions);
+        FigureCaptions.Assign(builder.Items, built);
+        var regions = _settings.StructuredRegions ? built : [];
         return new StructurePage(builder.Items, decorations, isTruncated, isApproximate, isLetterLimitReached, regions);
     }
 

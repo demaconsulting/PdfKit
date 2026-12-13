@@ -38,9 +38,14 @@ public sealed class PdfPageImage
     private readonly IPdfObjectResolver _resolver;
 
     /// <summary>
-    ///     The typed color space, read on first use.
+    ///     Guards the creation of the typed color space, so concurrent first reads share one instance.
     /// </summary>
-    private PdfColorSpaceInfo? _colorSpaceInfo;
+    private readonly object _colorSpaceLock = new();
+
+    /// <summary>
+    ///     The typed color space, read on first use; written only while holding <see cref="_colorSpaceLock"/>.
+    /// </summary>
+    private volatile PdfColorSpaceInfo? _colorSpaceInfo;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfPageImage"/> class.
@@ -133,8 +138,28 @@ public sealed class PdfPageImage
     ///     needs the document to be open. Pixels are not decoded and colors not converted.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public PdfColorSpaceInfo? ColorSpaceInfo =>
-        ColorSpace is null ? null : _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(ColorSpace);
+    public PdfColorSpaceInfo? ColorSpaceInfo
+    {
+        get
+        {
+            if (ColorSpace is null)
+            {
+                return null;
+            }
+
+            // Double-checked creation: a failed read (a disposed document) leaves nothing cached
+            var info = _colorSpaceInfo;
+            if (info is not null)
+            {
+                return info;
+            }
+
+            lock (_colorSpaceLock)
+            {
+                return _colorSpaceInfo ??= new ColorSpaceReader(_resolver, Resources).Read(ColorSpace);
+            }
+        }
+    }
 
     /// <summary>
     ///     Gets the filters of the data in the order they are applied when decoding (<c>/Filter</c>); empty for
@@ -203,7 +228,9 @@ public sealed class PdfPageImage
     ///     dictionary has a usable array.
     /// </summary>
     /// <remarks>
-    ///     Read for every image, but only a soft mask image (<see cref="SoftMaskImage"/>) states one.
+    ///     Read only for a soft mask image (<see cref="SoftMaskImage"/>). An array that does not have one finite
+    ///     number for each color component of the image the mask belongs to is ignored, and an
+    ///     <see cref="PdfExtractionIssueKind.ImageDefect"/> is reported.
     /// </remarks>
     public IReadOnlyList<double>? Matte { get; internal init; }
 

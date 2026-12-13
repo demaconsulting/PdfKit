@@ -407,6 +407,30 @@ public class CrossReferenceReaderTests
     }
 
     /// <summary>
+    ///     Proves that the entry limit counts the rows a classic table declares, not the unique object numbers, so a
+    ///     table repeating the same object number cannot evade it.
+    /// </summary>
+    [Fact]
+    public void CrossReferenceReader_Read_DuplicateRowsBeyondLimit_ThrowsPdfFormatException()
+    {
+        // Arrange: a table of five rows for only three object numbers (1 to 3, then 1 and 2 again), in two subsections
+        var builder = new PdfTestFileBuilder().Object(1, Catalog);
+        var xref = builder.Position;
+        var row = $"{builder.ObjectOffsets[1]:D10} 00000 n\r\n";
+        builder.Raw($"xref\n1 3\n{row}{row}{row}1 2\n{row}{row}");
+        builder.Raw($"trailer\n<< /Size 2 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        var data = builder.Build();
+
+        // Act: read with a limit equal to the rows, and one row below
+        var atLimit = CrossReferenceReader.Read(data, 5);
+        var below = Assert.Throws<PdfFormatException>(() => CrossReferenceReader.Read(data, 4));
+
+        // Assert: three unique entries are read at the limit of five rows, and the limit counts rows
+        Assert.Equal(3, atLimit.Entries.Count);
+        Assert.Contains("too many entries", below.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that in-use entries at offset 0 and stream entries of undefined type are read as free.
     /// </summary>
     [Fact]

@@ -212,8 +212,9 @@ public sealed record PdfLayoutOptions
     /// </summary>
     /// <remarks>
     ///     The regions are reported next to the items and change none of them (see <see cref="PdfLayoutRegion"/>), so
-    ///     the default is on; set it to <see langword="false"/> to skip building them (their cost is linear in the
-    ///     elements of the tables and lists on the page). It has no effect on pages laid out by geometry, which have
+    ///     the default is on; set it to <see langword="false"/> to skip reporting them (their cost is linear in the
+    ///     elements of the tables and lists on the page; a page with figures still builds them internally, so that a
+    ///     caption never takes a block of a table or list). It has no effect on pages laid out by geometry, which have
     ///     no regions.
     /// </remarks>
     public bool StructuredRegions { get; init; } = true;

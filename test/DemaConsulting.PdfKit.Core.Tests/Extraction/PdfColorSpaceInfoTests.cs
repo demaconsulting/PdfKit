@@ -428,6 +428,65 @@ public class PdfColorSpaceInfoTests
     }
 
     /// <summary>
+    ///     Proves that a matte that is not an array of one finite number for each color component of the image the mask
+    ///     belongs to is not returned and is reported as an image defect, and that an image that is not a soft mask has
+    ///     no matte.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect()
+    {
+        // Arrange: an RGB image with a soft mask whose matte has two numbers, one whose matte is a name, and one whose
+        // matte is right; the images themselves carry a matte too
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do",
+            "/XObject << /Im0 5 0 R /Im1 7 0 R /Im2 9 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceRGB /Matte [0 0 0] /SMask 6 0 R", [0, 0, 0])
+                .Stream(6, $"{Image} /ColorSpace /DeviceGray /Matte [0 0]", [0])
+                .Stream(7, $"{Image} /ColorSpace /DeviceRGB /SMask 8 0 R", [0, 0, 0])
+                .Stream(8, $"{Image} /ColorSpace /DeviceGray /Matte /Black", [0])
+                .Stream(9, $"{Image} /ColorSpace /DeviceRGB /SMask 10 0 R", [0, 0, 0])
+                .Stream(10, $"{Image} /ColorSpace /DeviceGray /Matte [0 0.5 1]", [0]));
+
+        // Act: list the images and read the issues
+        var extractor = new PdfImageExtractor(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        var images = extractor.GetResult();
+
+        // Assert: only the right matte is returned, the wrong ones are reported, and no image has a matte of its own
+        Assert.Null(images[0].SoftMaskImage!.Matte);
+        Assert.Null(images[1].SoftMaskImage!.Matte);
+        Assert.Equal([0.0, 0.5, 1], images[2].SoftMaskImage!.Matte);
+        Assert.All(images, image => Assert.Null(image.Matte));
+        Assert.Equal(2, extractor.Issues.Count);
+        Assert.All(extractor.Issues, issue => Assert.Equal(PdfExtractionIssueKind.ImageDefect, issue.Kind));
+        Assert.Contains("/Matte", extractor.Issues[0].Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Proves that concurrent first reads of the typed color space share one instance.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance()
+    {
+        // Arrange: an indexed image, whose typed color space is read on first use
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>]", [1]));
+        var image = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken)[0];
+
+        // Act: read it from many threads at once
+        var results = new PdfColorSpaceInfo?[16];
+        Parallel.For(0, results.Length, index => results[index] = image.ColorSpaceInfo);
+
+        // Assert: every read returns the same instance
+        Assert.NotNull(results[0]);
+        Assert.All(results, result => Assert.Same(results[0], result));
+    }
+
+    /// <summary>
     ///     Proves that the mask image of an image that is drawn twice is shared by both draws.
     /// </summary>
     [Fact]

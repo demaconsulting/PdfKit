@@ -169,6 +169,38 @@ public class FigureCaptionTests
     }
 
     /// <summary>
+    ///     Proves that the blocks of a table are never the caption of a nearby figure, whether or not the regions are
+    ///     reported.
+    /// </summary>
+    /// <param name="structuredRegions">Whether the page reports its regions.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions(bool structuredRegions)
+    {
+        // Arrange: a tagged figure with a table cell right below it whose text reads like a caption
+        using var document = LayoutTestDocuments.BuildTagged(1, (pages, structure) =>
+        {
+            pages[0].BeginContent()
+                .Tagged("Figure", 0, content => content.Picture(72, 450, 200, 150))
+                .Tagged("TD", 1, content => content.TextLines(PdfStandardFont.Helvetica, Size, 72, 436, Leading, "Figure 1. Timing diagram"))
+                .Finish();
+            var root = structure.Element(null, "Sect", pages[0]);
+            structure.Mcid(structure.Element(root, "Figure", pages[0]), 0);
+            var row = structure.Element(structure.Element(root, "Table", pages[0]), "TR");
+            structure.Mcid(structure.Element(row, "TD"), 1);
+        });
+
+        // Act: analyze the document
+        var options = new PdfLayoutOptions { StructuredRegions = structuredRegions };
+        var page = Assert.Single(PdfLayoutAnalyzer.Analyze(document, options, TestContext.Current.CancellationToken).Pages);
+
+        // Assert: the figure has no caption, and the regions are reported only when asked for
+        Assert.Empty(Assert.Single(page.Figures).CaptionBlocks);
+        Assert.Equal(structuredRegions ? 1 : 0, page.Regions.Count);
+    }
+
+    /// <summary>
     ///     Analyzes the first page of a one-page document drawn by a callback.
     /// </summary>
     /// <param name="draw">Draws the page content.</param>

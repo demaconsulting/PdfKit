@@ -112,3 +112,7 @@ the caption of the closer one only. This scenario is tested by
 **FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure**: a `Caption` that is the first child of the
 figure element is read before the figure and is its caption. This scenario is tested by
 `FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure`.
+
+**FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions**: a table cell whose text reads like a
+caption, right below a figure, is not the figure's caption, whether `StructuredRegions` is on or off. This scenario is
+tested by `FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions`.

@@ -2696,11 +2696,13 @@ var layout = PdfLayoutAnalyzer.Analyze(document);
 var paragraph = new PdfBlockTextOptions { LineBreaks = false };
 foreach (var block in layout.Pages.SelectMany(page => page.Blocks).Where(block => !block.ContinuesFromPrevious))
 {
-    // A part that ends in a hyphen should be joined to the next one without the space
+    // A part that ends in a hyphen after a letter, or in a soft hyphen, joins the next one without a space
     var text = new StringBuilder(block.GetText(paragraph));
     for (var part = block.NextPart; part is not null; part = part.NextPart)
     {
-        text.Append(' ').Append(part.GetText(paragraph));
+        var last = text.Length > 0 ? text[^1] : ' ';
+        var joinsWord = last == '\u00AD' || (last == '-' && text.Length > 1 && char.IsLetter(text[^2]));
+        text.Append(joinsWord ? "" : " ").Append(part.GetText(paragraph));
     }
 
     Console.WriteLine(text);

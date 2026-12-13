@@ -262,4 +262,6 @@ sections:
                   - PdfPageImage_SoftMaskImage_OwnParametersAndMatte
                   - PdfPageImage_StencilMaskImageAndColorKeyMask_TypedMasks
                   - PdfPageImage_ColorKeyMask_Unusable_NullWithImageDefect
+                  - PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect
+                  - PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance
                   - PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks

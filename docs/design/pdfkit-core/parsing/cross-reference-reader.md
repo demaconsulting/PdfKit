@@ -71,9 +71,10 @@ the `endstream` search.
 - The data is decoded through `FilterPipeline`, with a resolver that refuses references, and must be complete.
 - `/W` must hold three widths from 0 to 8 with a positive sum.
 - The ranges come from `/Index` pairs, or from 0 to `/Size`. Every object number of a range must lie between 0 and
-  `int.MaxValue`, checked by comparison without adding the start and count so that huge values cannot wrap around.
-  Their total must not exceed the entry limit (`MaxEntriesPerSection` unless the caller passed another), and the data
-  must hold them all. A classic table is held to the same limit as entries are added.
+  `int.MaxValue`, checked by comparison without adding the start and count so that huge values cannot wrap around. Their
+  total must not exceed the entry limit (`MaxEntriesPerSection` unless the caller passed another), and the data must
+  hold them all. A classic table is held to the same limit as its rows are read: the rows of all subsections are
+  counted, not the unique object numbers, so repeated rows cannot evade it.
 - Rows are big-endian fields; a missing type field means type 1. Type 0 is free and type 1 is in use (offset 0 is
   free). Type 2 is compressed, and any other type is free, as the standard requires.
 

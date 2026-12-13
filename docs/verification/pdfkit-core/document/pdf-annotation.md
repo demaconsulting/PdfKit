@@ -113,6 +113,10 @@ authors and dates, and the later change overall; `Replies` lists all seven repli
 date stands in for a missing modification date; equal dates fall back to position. This scenario is tested by
 `PdfAnnotation_GetReviewState_NoDatesOrTies_LaterReplyWins`.
 
+**PdfAnnotation_GetReviewState_OneModelDated_DatedChangeIsOverall** (boundary): when only one of the two models has a
+dated change, that change gives the overall author and date, whichever model it is. This scenario is tested by
+`PdfAnnotation_GetReviewState_OneModelDated_DatedChangeIsOverall`.
+
 **PdfAnnotation_GetReviewState_NoStateReplies_Empty** (error path): an annotation without replies, one with only a
 stateless reply, and one with a reply of another state model have the same empty state. This scenario is tested by
 `PdfAnnotation_GetReviewState_NoStateReplies_Empty`.

@@ -109,6 +109,7 @@ sections:
               - FigureCaptions_Assign_BlockBetweenTwoFigures_CaptionOfTheCloser
               - FigureCaptions_Assign_TaggedCaptionChild_CaptionBlockAfterFigure
               - FigureCaptions_Assign_TaggedCaptionFirst_CaptionBlockBeforeFigure
+              - FigureCaptions_Assign_TableBlockNearFigure_NotACaptionWithOrWithoutRegions
 
           - id: PdfKitLayout-FigureDetector-Cancellation
             title: >-

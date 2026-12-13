@@ -117,13 +117,15 @@ resolved value. The family is the name or the array's first element.
 
 **ReadMaskImage(entry, parent, label, isStencilMask)**: when the `/SMask` or `/Mask` entry resolves to a stream, the
 stream's own page image: an undrawn XObject (the reference's object identifier) that shares the parent's resources,
-described with `Describe(origin, null, label, readMasks: false, isStencilMask)`, so a mask's own masks are never read
-(a mask that refers to itself cannot recurse) and a stencil mask is an image mask with 1 bit and one component whether
-or not it says `/ImageMask`. The mask image is part of the cached description, so every draw of the image shares it; its
+described with `Describe(origin, null, label, readMasks: false, isStencilMask)`, so a mask's own masks are never read (a
+mask that refers to itself cannot recurse) and a stencil mask is an image mask with 1 bit and one component whether or
+not it says `/ImageMask`. The mask image is part of the cached description, so every draw of the image shares it; its
 `/Decode` problems are reported with the label `the soft mask of image /Im0` (or `the stencil mask of …`).
 **ReadColorKeyMask(mask, components, label, objectId)**: the integers of a `/Mask` array when it has an even, non-zero
 number of integers (exactly two for each component when the component count is known); otherwise null and one
-`ImageDefect` warning. **ReadMatte(dictionary)**: the finite numbers of a non-empty `/Matte` array, else null.
+`ImageDefect` warning. **ReadMatte(dictionary, components, label, objectId)**: read only for a soft mask image; the
+finite numbers of a `/Matte` array with one number for each color component of the parent image (any non-empty array
+when that count is unknown), else null with an `ImageDefect` warning.
 
 **ColorSpaceReader.Read(colorSpace)** (`PdfPageImage.ColorSpaceInfo` creates a reader with the document and the image's
 resources): the device names, `/Pattern`, and any other name looked up in the resources' `/ColorSpace` dictionary

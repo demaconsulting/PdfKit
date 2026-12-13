@@ -216,5 +216,14 @@ element is not returned, and a usable one is returned as six integers. This scen
 number, and no elements are not returned, and each image has one `ImageDefect` warning that names it, the first with
 its object. This scenario is tested by `PdfPageImage_ColorKeyMask_Unusable_NullWithImageDefect`.
 
+**PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect** (error path): a soft mask whose matte has too few
+numbers and one whose matte is not an array are not given a matte, each with one `ImageDefect` warning; a matte of the
+right size is returned, and an image that is not a soft mask has none. This scenario is tested by
+`PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect`.
+
+**PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance**: reading the typed color space from many threads
+at once returns one instance. This scenario is tested by
+`PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance`.
+
 **PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks**: an image with a soft mask drawn twice lists the same soft
 mask image for both draws. This scenario is tested by `PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks`.

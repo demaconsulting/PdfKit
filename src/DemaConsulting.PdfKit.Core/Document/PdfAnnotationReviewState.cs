@@ -16,7 +16,8 @@ namespace DemaConsulting.PdfKit;
 ///         The review state is the state of the latest <c>Review</c> reply and <see cref="Marked"/> that of the latest
 ///         <c>Marked</c> reply; a model that has no reply is <see langword="null"/>. The state is kept as written, so a
 ///         producer's own state name is returned unchanged (compare with the constants of this class using ordinal comparison).
-///         <see cref="Author"/> and <see cref="Date"/> are those of the most recent change of either model.
+///         <see cref="Author"/> and <see cref="Date"/> are those of the most recent change of either model: a dated
+///         change beats an undated one, the later date wins, and the review wins a tie or when neither has a date.
 ///         See <see cref="PdfAnnotation.GetReviewState"/> for how the latest reply is chosen.
 ///     </para>
 ///     <para>
@@ -75,9 +76,10 @@ public sealed class PdfAnnotationReviewState
         MarkedAuthor = marked?.Title;
         MarkedDate = marked is null ? null : PdfAnnotation.GetStateDate(marked);
 
-        // The most recent change of either model; the review wins a tie or when only one has a date
+        // The most recent change of either model: a dated change beats an undated one, the later date wins, and
+        // the review wins a tie or when neither has a date
         var markedIsLater = marked is not null &&
-            (review is null || (MarkedDate is { } markedDate && ReviewDate is { } reviewDate && markedDate > reviewDate));
+            (review is null || (MarkedDate is { } markedDate && (ReviewDate is not { } reviewDate || markedDate > reviewDate)));
         Author = markedIsLater ? MarkedAuthor : ReviewAuthor;
         Date = markedIsLater ? MarkedDate : ReviewDate;
     }

@@ -120,3 +120,8 @@ reported as an invalid `/Index`. This scenario is tested by
 and a cross-reference stream of three entries are read with an entry limit of 3 and refused with a limit of 2 ("too many
 entries"); the default limit is 8,388,608 and reads the table. This scenario is tested by
 `CrossReferenceReader_Read_EntryLimitParameter_RefusesOnlyBeyondLimit`.
+
+**CrossReferenceReader_Read_DuplicateRowsBeyondLimit_ThrowsPdfFormatException** (boundary): a classic table of five rows
+for three object numbers, in two subsections, is read with a limit of 5 and refused with a limit of 4, because the limit
+counts rows, not unique object numbers. This scenario is tested by
+`CrossReferenceReader_Read_DuplicateRowsBeyondLimit_ThrowsPdfFormatException`.
