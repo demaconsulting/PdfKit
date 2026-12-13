@@ -130,6 +130,19 @@ sections:
             tests:
               - PdfLayoutBlock_GetText_HyphenatedLines_JoinedAndDehyphenated
 
+          - id: PdfKitLayout-BlockSegmenter-TextNormalization
+            title: >-
+              The BlockSegmenter unit shall, on request, expand the ligature characters of a block's joined text into
+              letters and apply Unicode normalization form C or KC to it (after the lines are joined and the hyphens
+              handled), for the block, the page, and the document text alike, keep the text exactly as the fonts map it
+              by default and in the block's text property, and refuse an undefined normalization form.
+            justification: |
+              Ligature glyphs and presentation forms in the text of a layout are artifacts of typesetting that harm
+              search and language models; the lines, words, and letters keep the text of their glyphs.
+            tests:
+              - PdfLayoutBlock_GetText_LigatureOptions_ExpandedOnRequestOnly
+              - PdfLayoutBlock_GetText_NormalizationForm_ComposesAndRefusesUndefined
+
           - id: PdfKitLayout-BlockSegmenter-ContentKeys
             title: >-
               The BlockSegmenter unit shall give every layout item a content-order key shared by text and images, in

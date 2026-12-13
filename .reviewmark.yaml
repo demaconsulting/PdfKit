@@ -1728,6 +1728,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextNormalizer.cs"      # unit source (normalization)
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfUnicodeNormalization.cs"  # unit source (normalization)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssue.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueKind.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExtractionIssueSeverity.cs"  # unit source
@@ -1737,6 +1739,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenReason.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfHiddenTextHandling.cs"  # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextNormalizationTests.cs"  # unit tests (normalization)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorHiddenTextTests.cs"  # unit tests (hidden)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
@@ -2007,6 +2010,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockOptions.cs"               # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfBlockTextOptions.cs"           # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockSegmenterTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Layout.Tests/BlockTextNormalizationTests.cs"  # unit tests (text normalization)
 
   # PdfKitLayout-FigureDetector Review (one per unit)
   - id: PdfKitLayout-FigureDetector
@@ -2108,6 +2112,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs"  # unit tests (text under regions)
       - "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs"  # unit tests (paragraph continuation)
+      - "test/DemaConsulting.PdfKit.Layout.Tests/LayoutTextQualityTests.cs"  # unit tests (private use, ActualText)
 
   # PdfKitSigning-Architecture Review (one per system)
   - id: PdfKitSigning-Architecture

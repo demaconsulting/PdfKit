@@ -81,6 +81,28 @@ internal static class RawPdfFile
     }
 
     /// <summary>
+    ///     Builds and opens a one-page document whose font <c>/F1</c> has a ToUnicode map: the lowercase letters and the
+    ///     space map to themselves, and the codes A, B, C, and D map to the ligature U+FB01, the private use character
+    ///     U+F0B7, a letter e with a combining acute accent, and the ligature U+FB00.
+    /// </summary>
+    /// <param name="content">The page's content stream text.</param>
+    /// <returns>The opened document; the caller disposes it.</returns>
+    public static PdfDocument OpenMappedText(string content)
+    {
+        const string CMap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> " +
+                            "endcodespacerange 1 beginbfrange <61> <7A> <0061> endbfrange " +
+                            "4 beginbfchar <20> <0020> <41> <FB01> <42> <F0B7> <43> <00650301> <44> <FB00> endbfchar endcmap end end";
+        return Open(
+            content,
+            HelveticaResources,
+            new Dictionary<int, string>
+            {
+                [5] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>",
+                [6] = $"<< /Length {CMap.Length} >>\nstream\n{CMap}\nendstream",
+            });
+    }
+
+    /// <summary>
     ///     Builds and opens a one-page document that defines Helvetica as <c>/F1</c> and, optionally, a CID font
     ///     without a ToUnicode map as <c>/F2</c> (a Type 0 font with Identity-H encoding).
     /// </summary>

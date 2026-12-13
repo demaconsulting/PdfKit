@@ -265,18 +265,49 @@ internal static class LayoutIssues
     /// <param name="applyActualText">Whether replacement text is applied.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <returns>The number of unmapped letters, and one <see cref="PdfExtractionIssueKind.UnmappedGlyphs"/> warning per font.</returns>
-    internal static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) Unmapped(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex)
+    internal static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) Unmapped(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
+        TallyByFont(
+            letters,
+            letter => !(letter.HasUnicode || (applyActualText && letter.ActualTextSpan is not null)),
+            (first, count) => Summarize(first, count, pageIndex));
+
+    /// <summary>
+    ///     Counts the letters whose text is a private use character, and creates one issue per font that has some.
+    /// </summary>
+    /// <remarks>
+    ///     A letter counts when <see cref="PdfLetter.IsPrivateUse"/> is true and no applied replacement text supplies
+    ///     its text (<paramref name="applyActualText"/> and an <see cref="PdfLetter.ActualTextSpan"/>), the rule of the
+    ///     text extractor. The issues are in the order the fonts first occur and have the kind
+    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> with severity information.
+    /// </remarks>
+    /// <param name="letters">The letters.</param>
+    /// <param name="applyActualText">Whether replacement text is applied.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <returns>The number of such letters, and one issue per font.</returns>
+    internal static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) PrivateUse(IReadOnlyList<PdfLetter> letters, bool applyActualText, int pageIndex) =>
+        TallyByFont(
+            letters,
+            letter => !(applyActualText && letter.ActualTextSpan is not null) && letter.IsPrivateUse,
+            (first, count) => SummarizePrivateUse(first, count, pageIndex));
+
+    /// <summary>
+    ///     Counts the letters a test selects and creates one issue per font that has some, in the order the fonts first
+    ///     occur.
+    /// </summary>
+    /// <param name="letters">The letters.</param>
+    /// <param name="counts">Decides whether a letter is counted.</param>
+    /// <param name="summarize">Creates the issue of a font from its first counted letter and the number counted.</param>
+    /// <returns>The number of letters counted, and the issues.</returns>
+    private static (int Count, IReadOnlyList<PdfExtractionIssue> Issues) TallyByFont(
+        IReadOnlyList<PdfLetter> letters,
+        Func<PdfLetter, bool> counts,
+        Func<PdfLetter, int, PdfExtractionIssue> summarize)
     {
         var count = 0;
         var tallies = new List<(PdfLetter First, int Count)>();
         var byFont = new Dictionary<PdfDocumentFont, int>(ReferenceEqualityComparer.Instance);
-        foreach (var letter in letters)
+        foreach (var letter in letters.Where(counts))
         {
-            if (letter.HasUnicode || (applyActualText && letter.ActualTextSpan is not null))
-            {
-                continue;
-            }
-
             count++;
             if (byFont.TryGetValue(letter.Font, out var slot))
             {
@@ -289,7 +320,30 @@ internal static class LayoutIssues
             }
         }
 
-        return (count, [.. tallies.Select(tally => Summarize(tally.First, tally.Count, pageIndex))]);
+        return (count, [.. tallies.Select(tally => summarize(tally.First, tally.Count))]);
+    }
+
+    /// <summary>
+    ///     Creates the private-use issue of one font.
+    /// </summary>
+    /// <param name="first">The first such letter of the font.</param>
+    /// <param name="count">The number of such letters of the font.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <returns>The issue.</returns>
+    private static PdfExtractionIssue SummarizePrivateUse(PdfLetter first, int count, int pageIndex)
+    {
+        var name = first.Font.BaseFontName.Length == 0 ? null : first.Font.BaseFontName;
+        var glyphs = count == 1 ? "1 glyph maps" : $"{count} glyphs map";
+        return new PdfExtractionIssue(
+            PdfExtractionIssueKind.PrivateUseCharacters,
+            PdfExtractionIssueSeverity.Information,
+            $"font{(name is null ? string.Empty : $" ({name})")}: {glyphs} to private use characters, which have no standard meaning")
+        {
+            PageIndex = pageIndex,
+            Location = first.Location,
+            FontName = name,
+            Count = count,
+        };
     }
 
     /// <summary>

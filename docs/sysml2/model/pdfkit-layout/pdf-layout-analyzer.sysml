@@ -39,6 +39,7 @@ package PdfKitLayout_PdfLayoutAnalyzer {
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutAnalyzerTests.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/PdfLayoutPageTextTests.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/BlockContinuationTests.cs",
+                "test/DemaConsulting.PdfKit.Layout.Tests/LayoutTextQualityTests.cs",
                 "test/DemaConsulting.PdfKit.Layout.Tests/TestSupport/AnnotationTestFile.cs"
             );
             designFiles = ("docs/design/pdfkit-layout/pdf-layout-analyzer.md");

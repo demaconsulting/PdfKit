@@ -232,6 +232,22 @@ sections:
             tests:
               - ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported
 
+          - id: PdfKitCore-Extraction-TextQuality
+            title: >-
+              The Extraction subsystem shall, on request, expand the ligature characters of a page's plain text into
+              letters and apply Unicode normalization form C or KC to it, keeping the letters and the default text as
+              the fonts map them, and shall mark each letter whose text is a private use character, count them per
+              page, and report for each affected font one information issue with the number of its glyphs.
+            justification: |
+              Ligature glyphs, presentation forms, and private use characters are typesetting artifacts that are
+              meaningless or harmful to search, indexing, and language models; callers need to clean the text and to
+              find the pages and fonts that cannot be read without the font.
+            children:
+              - PdfKitCore-PdfTextExtractor-PrivateUse
+              - PdfKitCore-PdfTextExtractor-Normalization
+            tests:
+              - ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported
+
           - id: PdfKitCore-Extraction-Cancellation
             title: >-
               The Extraction subsystem shall let a caller cancel the extraction of the text or the images of a page with

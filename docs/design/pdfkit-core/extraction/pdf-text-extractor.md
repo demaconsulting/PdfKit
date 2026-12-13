@@ -15,8 +15,13 @@ Opt-in, it also extracts the text of annotations (filled-in form fields, free te
 drawn by their appearance streams and not by the page's content: after the page it runs the normal appearance of each
 selected annotation, tags the letters with the annotation and form field, and reports each annotation's text.
 
+Opt-in, it also cleans the plain text: `ExpandLigatures` and `UnicodeNormalization` rewrite `PdfPageText.Text` (letters
+keep the text of their glyphs), by the public `PdfTextNormalizer`. It always counts the letters whose text is a private
+use character (`PdfPageText.PrivateUseCount`, `PdfLetter.IsPrivateUse`) and reports them with one issue per font.
+
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
-annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfAnnotationAppearanceKinds.cs`,
+annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfTextNormalizer.cs`,
+`PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
 `PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfExtractionIssue.cs`, `PdfExtractionIssueKind.cs`,
 `PdfExtractionIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
 `ExtractionIssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
@@ -50,9 +55,27 @@ appearance draws.
 string means known to be no text and is not unmapped.
 
 `PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null),
-`UnmappedGlyphCount`, and `AnnotationTexts` (empty by default). `PdfTextExtractionOptions` (public sealed record):
+`UnmappedGlyphCount`, `PrivateUseCount`, and `AnnotationTexts` (empty by default). `PdfTextExtractionOptions` (public
+sealed record):
 `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
-`MaxIssues` (1,000), `AnnotationAppearances` (`PdfAnnotationAppearanceKinds.None`), and `Default`.
+`MaxIssues` (1,000), `AnnotationAppearances` (`PdfAnnotationAppearanceKinds.None`), `ExpandLigatures` (false),
+`UnicodeNormalization` (`PdfUnicodeNormalization.None`), and `Default`.
+
+`PdfUnicodeNormalization` (public enum, explicit values): `None` (0), `NFC` (1), `NFKC` (2).
+`PdfTextNormalizer` (public static class): `Normalize(text, expandLigatures, normalization)`, `ExpandLigatures(text)`,
+and `ContainsPrivateUse(text)`. `ExpandLigatures` replaces U+FB00 to U+FB04 by `ff`, `fi`, `fl`, `ffi`, `ffl`, U+FB05
+and U+FB06 by `st` (the long s t is written as `st`), and the Armenian ligatures U+FB13 to U+FB17 by their two letters
+(`ExpansionOf`), after a vectorized search (`IndexOfAnyInRange`) for the first character of U+FB00 to U+FB17 that
+returns the same instance when there is none. `Normalize` expands first (when asked), then applies
+`string.Normalize` with form C or KC (`IsNormalized` first, so an already normalized text is not copied); text that is
+not valid Unicode (an unpaired surrogate) makes the platform throw `ArgumentException`, which is caught and the text
+is returned as it is; an undefined form throws `ArgumentOutOfRangeException`. `ContainsPrivateUse` returns false at
+once when the text has no UTF-16 unit of U+D800 to U+F8FF (the BMP private use range and the surrogates are the only
+places a private use code point can be), and otherwise enumerates the runes and compares the Unicode category with
+`PrivateUse` (U+E000 to U+F8FF, U+F0000 to U+FFFFD, U+100000 to U+10FFFD).
+
+`PdfLetter.IsPrivateUse` (derived) is `Text is { } text && ContainsPrivateUse(text)`. `PdfExtractionIssueKind` has
+`PrivateUseCharacters` (24).
 
 `PdfAnnotationAppearanceKinds` (public `[Flags]` enum): `None` (0), `Widgets` (1), `FreeText` (2), `Stamps` (4),
 `Others` (8, every other subtype except `Popup`), and `All` (15). `PdfAnnotationText` (public sealed class, internal
@@ -162,12 +185,20 @@ the page's content separately. The cost of the pass is bounded per run by the in
 annotations by `MaxTextLength`, `MaxIssues`, the annotation count, and the token; a hostile page whose annotations each
 approach the interpreter's per-run limits costs their sum, which is why the token is honored.
 
-**GetResult()**: a new `PdfPageText` of a copy of the letters, the text so far, the truncated flag, the issues, and the
-unmapped glyph count. It appends to a copy of the issues found so far one `UnmappedGlyphs` warning per font in the
-unmapped tally (message `font F2 (Name): 3 glyphs had no Unicode mapping (<reason>)`, where the reason is
+**GetResult()**: a new `PdfPageText` of a copy of the letters, the (normalized, see below) text so far, the truncated
+flag, the issues, and the unmapped and private use glyph counts. It appends to a copy of the issues found so far
+(`AddGlyphSummaries`) one `UnmappedGlyphs` warning per font in the unmapped tally (message
+`font F2 (Name): 3 glyphs had no Unicode mapping (<reason>)`, where the reason is
 `PdfDocumentFont.GetUnmappedReason()`; `Count`, the font's names, and the location of the font's first unmapped glyph),
+then one `PrivateUseCharacters` information issue per font in the private use tally (message
+`font F (Name): 2 glyphs map to private use characters, which have no standard meaning`, with the same members),
 each counted against the issue budget, and, when any issue was dropped, the `IssueLimitReached` issue, so every
-snapshot is consistent with the letters it holds.
+snapshot is consistent with the letters it holds. The plain text is rewritten at the end, after the whole text is
+built and before it is returned, when `ExpandLigatures` is set or `UnicodeNormalization` is not `None`
+(`PdfTextNormalizer.Normalize`; with both defaults the same string as the builder gives, so the default output is
+unchanged): it covers replacement texts and the annotation text that follows the page text; the letters, the
+annotation text entries, `MaxTextLength` (charged before the rewrite), and the counts are not affected. The
+constructor refuses an undefined `UnicodeNormalization`.
 
 **ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an interpreter limit);
 for the interpreter's font summary (the issue that carries `Font`) it calls `ReportFontWarnings` and nothing else;
@@ -184,22 +215,22 @@ set of fonts compared by reference (and the last font checked, so that glyph aft
 ensures each font adds its `Warnings` once, each as a `FontDefect` warning with the message
 `font F1 (BaseFont): <warning>`, `FontResourceName`, `FontName`, and the location.
 
-**CountUnmapped(font, resourceName, location)**: called by `ShowGlyph` for a recorded letter whose `Unicode` is null,
-except when an applied `/ActualText` span stands for the letter in the plain text (the span exists and
-`ApplyActualText` is set); it adds to the total and to the font's tally, which keeps the resource name and location of
-the first unmapped glyph.
+**CountUnmapped(font, resourceName, location)** and **CountPrivateUse(font, resourceName, location)**: called through
+`CountUnreadable(e)` by `ShowGlyph` for a recorded letter, except when an applied `/ActualText` span stands for the
+letter in the plain text (the span exists and `ApplyActualText` is set): `CountUnmapped` when its `Unicode` is null,
+`CountPrivateUse` when it has a private use character (`ContainsPrivateUse`). Each adds to its total and to the font's
+tally (`AddToTally`), which keeps the resource name and location of the first such glyph.
 
 **ShowGlyph(e)**: returns for a glyph whose scope chain holds a Type 3 glyph scope (text drawn by a glyph procedure is
-part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it reports
-the font's warnings (`ReportFontWarnings`), finds the glyph's span and charges its replacement text once to
-`ChargeSpan` (returning when that truncated the text), charges
-the letter's text (or the unmapped-character text) to `TryCountText`,
+part of the glyph), for an invisible glyph when invisible text is excluded, and once truncated. Otherwise it reports the
+font's warnings (`ReportFontWarnings`), finds the glyph's span and charges its replacement text once to `ChargeSpan`
+(returning when that truncated the text), charges the letter's text (or the unmapped-character text) to `TryCountText`,
 builds the letter (`PointSize = hypot(TRM.c, TRM.d)`; `EndPoint = Origin + Advance`; `DisplayBounds` with
 `PdfDisplayRectangle.TryCreate(display, Quad)`; `Rotation` from the baseline `(TRM.a, TRM.b)` mapped by the linear part
 of the display transformation, `atan2(dy, dx)` in degrees, negative angles plus 360), adds it, counts it with
-`CountUnmapped` when its text is unknown and no applied span supplies it, and appends to the text:
-the span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for
-the span's other letters; otherwise the letter's text or the unmapped-character text.
+`CountUnreadable` (unmapped, or private use text) when no applied span supplies its text, and appends to the text: the
+span's replacement when the span exists, replacement text is applied, and it was not yet written; nothing more for the
+span's other letters; otherwise the letter's text or the unmapped-character text.
 
 **BeginMarkedContent(e)**: remembers the sequence's outermost sequence with replacement text (its parent's, else itself
 when it has a string `/ActualText`), so no event walks the stack of open sequences; then, when the sequence is not

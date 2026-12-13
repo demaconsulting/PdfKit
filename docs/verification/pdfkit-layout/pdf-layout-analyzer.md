@@ -36,6 +36,9 @@ N/A - standard test environment; the documents are built in memory.
   items, and the words and text under a region or an annotation follow the overlap rule of the words' letters, in
   reading order, with the body first and then the decorations, exactly for rotated text, regions, and pages.
 - Mark splits a word where visible letters meet hidden ones on the geometry path as on the others.
+- Private use letters are counted per page and document and reported once per font on every path, leaving the text
+  unchanged; replacement text reaches the layout's text only when both the word and the text extraction options apply
+  it.
 - The two parts of a paragraph cut by a column or page break are linked both ways with their page indexes (by the
   structure element when tagged, otherwise by an open end and a lowercase start of body-sized, alike blocks), pages
   that are not neighbors and a page analyzed alone are not linked, and a closed end, a capital start, a different size,
@@ -83,6 +86,21 @@ to bottom; the defaults flag nothing. This scenario is tested by
 612, a 10-point body size for the page and the document, blocks and figures filtered from the items, page and document
 text with and without line breaks, and its description; an empty page has no items, no body size, and no text. This
 scenario is tested by `PdfLayoutAnalyzer_Analyze_Result_PropertiesAndText`.
+
+**PdfLayoutAnalyzer_Analyze_PrivateUseLetters_CountAndIssue**: a page with three letters of a symbol font mapped to
+U+F0B7 and ordinary text has a page and a document count of 3, one `PrivateUseCharacters` issue of severity information
+with count 3, the character still in the page text, and no unmapped glyph; a page without such letters has no count and
+no issue. This scenario is tested by `PdfLayoutAnalyzer_Analyze_PrivateUseLetters_CountAndIssue`.
+
+**PdfLayoutAnalyzer_AnalyzeLetters_PrivateUseLetters_CountAndIssue**: letters a caller extracted from a page with two
+private use letters and one inside a replacement text count 2 (one issue with count 2) when replacement text is applied
+and 3 (one issue with count 3) when the text options do not apply it. This scenario is tested by
+`PdfLayoutAnalyzer_AnalyzeLetters_PrivateUseLetters_CountAndIssue`.
+
+**PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff**: a span with the replacement text "xy" around
+the glyphs "ab" gives the word, the block, and the document text "xy" by default and "ab" when `Text.ApplyActualText` is
+false and when `Words.ApplyActualText` is false. This scenario is tested by
+`PdfLayoutAnalyzer_Analyze_ActualText_AppliedUnlessEitherOptionIsOff`.
 
 **BlockContinuation_Link_ParagraphAcrossPageBreak_PartsLinked**: a paragraph that ends without punctuation on page 1 and
 its lowercase rest on page 2 are linked both ways (`NextPart`, `PreviousPart`, the two flags, the page indexes) when the

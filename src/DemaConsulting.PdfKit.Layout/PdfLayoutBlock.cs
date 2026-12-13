@@ -256,12 +256,36 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///         <item><description>Any other line end is joined with one space.</description></item>
     ///     </list>
     ///     <para>Lines without text are skipped.</para>
+    ///     <para>
+    ///         Then, as <see cref="PdfBlockTextOptions.ExpandLigatures"/> and
+    ///         <see cref="PdfBlockTextOptions.UnicodeNormalization"/> say (both off by default), the ligature characters
+    ///         are expanded and the whole text is normalized. The text of an <c>/ActualText</c> span is in the lines as
+    ///         <see cref="PdfWordOptions.ApplyActualText"/> (and <see cref="PdfTextExtractionOptions.ApplyActualText"/>)
+    ///         decide, before this method sees it.
+    ///     </para>
     /// </remarks>
     /// <param name="options">The text options, or null for <see cref="PdfBlockTextOptions.Default"/>.</param>
     /// <returns>The text of the block.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <see cref="PdfBlockTextOptions.UnicodeNormalization"/> is not a defined value.</exception>
     public string GetText(PdfBlockTextOptions? options)
     {
         var effective = options ?? PdfBlockTextOptions.Default;
+        var joined = Join(effective);
+
+        // Ligature expansion and normalization come last, on the joined text, so that a hyphen or a space that was
+        // removed or added first does not change what is normalized
+        return effective.ExpandLigatures || effective.UnicodeNormalization != PdfUnicodeNormalization.None
+            ? PdfTextNormalizer.Normalize(joined, effective.ExpandLigatures, effective.UnicodeNormalization)
+            : joined;
+    }
+
+    /// <summary>
+    ///     Joins the line texts of the block as the options say.
+    /// </summary>
+    /// <param name="effective">The text options.</param>
+    /// <returns>The joined text, before ligatures are expanded and the text is normalized.</returns>
+    private string Join(PdfBlockTextOptions effective)
+    {
         var texts = Lines.Select(line => line.Text).Where(text => text.Length > 0);
 
         // With line breaks, each line keeps its text as drawn

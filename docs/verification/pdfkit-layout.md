@@ -183,6 +183,13 @@ A figure with the line "Fig. 7 Block diagram" 5 points below it, between two par
 (text and source `Geometry`), and the line stays among the blocks, the page text, and the reading sequence. This
 scenario is tested by `PdfKitLayout_Analyze_FigureWithCaption_CaptionBlocksTiedAndKept`.
 
+### Text Quality: Ligatures, Private Use Characters
+
+A page with the word "office" drawn with a ligature glyph and a symbol-font bullet reads "o", the ligature U+FB00, "ice"
+and the bullet U+F0B7 by default, reads "office" and the bullet with normalization form KC, and has one private use
+letter on the page and in the document with one `PrivateUseCharacters` issue. This scenario is tested by
+`PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported`.
+
 ### Block Continuation: Paragraph Across Pages
 
 A paragraph that ends in the middle of a sentence on page 1, and its lowercase rest on page 2, are linked both ways with

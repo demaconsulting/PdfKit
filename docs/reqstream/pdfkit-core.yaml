@@ -1351,6 +1351,21 @@ sections:
         tests:
           - PdfKitCore_ExtractionDiagnostics_MalformedAndCidPage_IssuesReported
 
+      - id: PdfKitCore-TextQuality
+        title: >-
+          The library shall let a caller get the text of a page without typesetting artifacts: expand the ligature
+          characters into letters and apply Unicode normalization form C or KC on request (the default keeps the text
+          exactly as the fonts map it), and tell the caller how many letters are private use characters, which have no
+          standard meaning, with one issue per affected font.
+        tags: [system]
+        justification: |
+          Text for search, indexing, and language models must not hold ligature glyphs or symbol-font characters
+          unnoticed, while callers that need the text as the file gives it must be able to keep it.
+        children:
+          - PdfKitCore-Extraction-TextQuality
+        tests:
+          - PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied
+
       - id: PdfKitCore-Cancellation
         title: >-
           The library shall let a caller cancel content interpretation, text and image extraction, and the reading of

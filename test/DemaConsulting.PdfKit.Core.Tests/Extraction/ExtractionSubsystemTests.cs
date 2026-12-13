@@ -18,6 +18,32 @@ public class ExtractionSubsystemTests
     private const int Precision = 6;
 
     /// <summary>
+    ///     Proves that the Extraction subsystem reports the private use glyphs of a page, and normalizes its text on
+    ///     request while the letters keep the text of their glyphs, with the page text, count, and issues agreeing.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported()
+    {
+        // Arrange: a page with a ligature, a private use glyph, and a decomposed letter, drawn twice
+        using var document = ExtractionTestFile.OpenLigatureFont("BT /F 10 Tf (ABC) Tj (ABC) Tj ET");
+        var page = document.Pages[0];
+
+        // Act: extract with the defaults and with the ligatures expanded and normalization form C
+        var raw = PdfTextExtractor.Extract(page, null, TestContext.Current.CancellationToken);
+        var composed = PdfTextExtractor.Extract(
+            page, new PdfTextExtractionOptions { ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC }, TestContext.Current.CancellationToken);
+
+        // Assert: both glyph runs count, in one issue for the font; the letters are the same either way
+        Assert.Equal(2, raw.PrivateUseCount);
+        Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfExtractionIssueKind.PrivateUseCharacters).Count);
+        Assert.Equal(raw.Letters.Select(letter => letter.Text), composed.Letters.Select(letter => letter.Text));
+
+        // Assert: the text is rewritten as asked
+        Assert.Equal("\uFB01\uF0B7e\u0301\uFB01\uF0B7e\u0301", raw.Text);
+        Assert.Equal("fi\uF0B7\u00E9fi\uF0B7\u00E9", composed.Text);
+    }
+
+    /// <summary>
     ///     Proves that the Extraction subsystem selects the letters under regions by an overlap rule on a page with
     ///     tilted text: a tilted quadrilateral selects exactly its letter, the axis-aligned bounds of that letter reach
     ///     the next, and a display-space region on a rotated page finds the letters the same way.

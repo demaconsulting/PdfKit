@@ -206,7 +206,8 @@ public static class PdfLayoutAnalyzer
                     text.IsTruncated,
                     LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
                     text.UnmappedGlyphCount,
-                    (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts)),
+                    (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts),
+                    text.PrivateUseCount),
                 images,
                 settings,
                 logical.Page?.Coverage,
@@ -374,12 +375,14 @@ public static class PdfLayoutAnalyzer
         var excluded = settings.HiddenText == PdfHiddenTextHandling.Exclude && hidden.Count > 0;
         var analyzed = excluded ? [.. letters.Where(letter => !letter.IsHidden)] : letters;
         var (unmapped, unmappedIssues) = LayoutIssues.Unmapped(analyzed, applyActualText, page.Index);
+        var (privateUse, privateUseIssues) = LayoutIssues.PrivateUse(analyzed, applyActualText, page.Index);
+        var glyphIssues = privateUseIssues.Count == 0 ? unmappedIssues : [.. unmappedIssues, .. privateUseIssues];
         var issues = settings.HiddenText != PdfHiddenTextHandling.Include && hidden.Count > 0
-            ? [.. unmappedIssues, LayoutIssues.HiddenText(page.Index, hidden.Count, hidden.Reasons, letters.Count, excluded)]
-            : unmappedIssues;
+            ? [.. glyphIssues, LayoutIssues.HiddenText(page.Index, hidden.Count, hidden.Reasons, letters.Count, excluded)]
+            : glyphIssues;
         var prepared = PrepareGeometry(
             page,
-            new PageExtraction(analyzed, false, issues, unmapped, hidden),
+            new PageExtraction(analyzed, false, issues, unmapped, hidden, privateUse),
             settings.IncludeImages ? images ?? [] : [],
             settings,
             null,
@@ -634,6 +637,7 @@ public static class PdfLayoutAnalyzer
             Regions = result.Regions ?? [],
             DisplayTransform = page.DisplayTransform,
             UnmappedGlyphCount = logical.UnmappedGlyphCount,
+            PrivateUseCount = logical.PrivateUseCount,
             HiddenGlyphCount = logical.HiddenGlyphCount,
             HiddenGlyphReasonCounts = logical.HiddenGlyphReasonCounts,
         };
@@ -660,7 +664,7 @@ public static class PdfLayoutAnalyzer
         AnnotationLayout annotations,
         CancellationToken cancellationToken)
     {
-        var (letters, textTruncated, issues, unmappedGlyphCount, hidden) = extraction;
+        var (letters, textTruncated, issues, unmappedGlyphCount, hidden, privateUseCount) = extraction;
         // Analyze the first letters up to the limit, and say so when letters were left out
         var isLetterLimitReached = letters.Count > settings.MaxLetters;
         var kept = isLetterLimitReached ? letters.Take(settings.MaxLetters).ToList() : letters;
@@ -679,7 +683,7 @@ public static class PdfLayoutAnalyzer
         // Words, lines, and blocks; with hidden text marked, a word never mixes hidden and visible letters
         var words = WordGrouper.Group(body, settings.Words, settings.MarkHidden, cancellationToken);
         var blocks = BlockSegmenter.Segment(LineGrouper.Group(words, settings.Lines, cancellationToken), settings.Blocks, cancellationToken);
-        return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts);
+        return new GeometryPage(page, glyphs, blocks, decorations, images, textTruncated || isLetterLimitReached || annotations.IsTruncated, coverage, pageIssues, unmappedGlyphCount, hidden.Count, hidden.Reasons, annotations.Texts, privateUseCount);
     }
 
     /// <summary>
@@ -717,6 +721,7 @@ public static class PdfLayoutAnalyzer
             IsReadingOrderApproximate = isApproximate,
             Issues = isApproximate ? [.. prepared.Issues, LayoutIssues.GraphLimit(settings.ReadingOrder.MaxGraphItems, page.Index)] : prepared.Issues,
             UnmappedGlyphCount = prepared.UnmappedGlyphCount,
+            PrivateUseCount = prepared.PrivateUseCount,
             HiddenGlyphCount = prepared.HiddenGlyphCount,
             HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
             AnnotationTexts = prepared.AnnotationTexts,
@@ -740,12 +745,14 @@ public static class PdfLayoutAnalyzer
     /// <param name="Issues">The issues of the page's extraction, or what the letters show when nothing was extracted.</param>
     /// <param name="UnmappedGlyphCount">The number of letters without Unicode text.</param>
     /// <param name="Hidden">The number of hidden letters of the page and the count per single reason.</param>
+    /// <param name="PrivateUseCount">The number of letters whose text is a private use character that no replacement text covers.</param>
     private sealed record PageExtraction(
         IReadOnlyList<PdfLetter> Letters,
         bool IsTruncated,
         IReadOnlyList<PdfExtractionIssue> Issues,
         int UnmappedGlyphCount,
-        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden);
+        (int Count, IReadOnlyDictionary<PdfHiddenReason, int> Reasons) Hidden,
+        int PrivateUseCount = 0);
 
     /// <summary>
     ///     A page on the geometry path between block segmentation and header and footer detection.
@@ -762,6 +769,7 @@ public static class PdfLayoutAnalyzer
     /// <param name="HiddenGlyphCount">The number of the page's hidden letters.</param>
     /// <param name="HiddenGlyphReasonCounts">The number of hidden letters per single reason.</param>
     /// <param name="AnnotationTexts">The annotation texts of the page.</param>
+    /// <param name="PrivateUseCount">The number of the page's letters whose text is a private use character.</param>
     private sealed record GeometryPage(
         PdfPage Page,
         IReadOnlyList<LayoutGlyph> Glyphs,
@@ -774,5 +782,6 @@ public static class PdfLayoutAnalyzer
         int UnmappedGlyphCount,
         int HiddenGlyphCount,
         IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts,
-        IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts);
+        IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts,
+        int PrivateUseCount = 0);
 }

@@ -1102,6 +1102,16 @@ of 3 with letters that tell the mapped glyph from the three that are not, a `Con
 `UnmappedGlyphs` issue with count 3 and font name `CidFont`, and a result that is not truncated; and that the cut result
 is truncated and holds a `LimitReached` issue naming `MaxTextLength` and the value 2.
 
+### Text Quality: Ligatures, Private Use Characters, and Normalization
+
+**Test**: `PdfKitCore_TextQuality_LigaturePrivateUseAndNormalization_ReportedAndApplied`
+
+Extracts a hand-written page that shows the codes A, B, and C of a font whose ToUnicode map gives a ligature, a private
+use character, and a letter with a combining accent, with the default options and with ligature expansion and form KC.
+Asserts that the default text is exactly what the font maps, that one private use glyph is counted and reported by one
+`PrivateUseCharacters` issue, and that the normalized text is "fi", the private use character, and the composed letter
+with the same count.
+
 ### Cancellation: Extraction and Structure Reading Honor the Token
 
 **Test**: `PdfKitCore_Cancellation_ExtractText_Honored`

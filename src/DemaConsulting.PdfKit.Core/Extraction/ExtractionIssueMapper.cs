@@ -127,6 +127,36 @@ internal static class ExtractionIssueMapper
     }
 
     /// <summary>
+    ///     Creates the issue that summarizes the glyphs of one font whose Unicode text is a private use character.
+    /// </summary>
+    /// <param name="font">The font.</param>
+    /// <param name="resourceName">The font's resource name, or null when unknown.</param>
+    /// <param name="count">The number of such glyphs; at least 1.</param>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="location">Where the first such glyph was shown, or null.</param>
+    /// <returns>A <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> information issue with <see cref="PdfExtractionIssue.Count"/>.</returns>
+    internal static PdfExtractionIssue CreatePrivateUse(
+        PdfDocumentFont font,
+        PdfName? resourceName,
+        int count,
+        int? pageIndex,
+        PdfContentLocation? location)
+    {
+        var glyphs = count == 1 ? "1 glyph maps" : $"{count} glyphs map";
+        return new PdfExtractionIssue(
+            PdfExtractionIssueKind.PrivateUseCharacters,
+            PdfExtractionIssueSeverity.Information,
+            $"{DescribeFont(font, resourceName)}: {glyphs} to private use characters, which have no standard meaning")
+        {
+            PageIndex = pageIndex,
+            Location = location,
+            FontResourceName = resourceName,
+            FontName = GetFontName(font),
+            Count = count,
+        };
+    }
+
+    /// <summary>
     ///     Creates the issue that names a limit that was reached.
     /// </summary>
     /// <param name="message">The description.</param>

@@ -186,6 +186,25 @@ sections:
         tests:
           - PdfKitLayout_BlockText_HyphenatedParagraph_JoinedAndDehyphenated
 
+      - id: PdfKitLayout-TextQuality
+        title: >-
+          The library shall let a caller clean the text of a layout of typesetting artifacts on request (expanding
+          ligature characters into letters and applying Unicode normalization form C or KC to the text of blocks, pages,
+          and the document), count the letters of each page and of the document whose text is a private use character
+          with one issue per affected font, and apply the replacement text of marked content to the words, lines, and
+          blocks only when both the text extraction options and the word options allow it, keeping the default text
+          unchanged.
+        tags: [system]
+        justification: |
+          Text for search, indexing, and language models must not hold ligature glyphs or symbol-font characters
+          unnoticed, and a caller must know whether replacement text reaches the text of the layout.
+        children:
+          - PdfKitLayout-BlockSegmenter-TextNormalization
+          - PdfKitLayout-PdfLayoutAnalyzer-PrivateUse
+          - PdfKitLayout-PdfLayoutAnalyzer-ActualText
+        tests:
+          - PdfKitLayout_Analyze_LigatureAndPrivateUseText_NormalizedOnRequestAndReported
+
       - id: PdfKitLayout-HeadersFooters
         title: >-
           The library shall detect running headers, footers, page numbers, and margin texts that repeat across pages,

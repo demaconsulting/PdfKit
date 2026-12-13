@@ -22,6 +22,7 @@ public sealed class PdfLogicalPage
         IsTruncated = content.Text.IsTruncated;
         Issues = content.Issues;
         UnmappedGlyphCount = content.Text.UnmappedGlyphCount;
+        PrivateUseCount = content.Text.PrivateUseCount;
         HiddenGlyphCount = content.Text.HiddenGlyphCount;
         HiddenGlyphReasonCounts = content.Text.HiddenGlyphReasonCounts;
         IsUsable = treeUsable && !IsTruncated && IsCovered(Coverage, options.MinimumCoverage);
@@ -75,6 +76,12 @@ public sealed class PdfLogicalPage
     ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/>).
     /// </summary>
     public int UnmappedGlyphCount { get; }
+
+    /// <summary>
+    ///     Gets the number of the page's letters whose text is a private use character and that no applied
+    ///     replacement text covers (see <see cref="PdfPageText.PrivateUseCount"/>).
+    /// </summary>
+    public int PrivateUseCount { get; }
 
     /// <summary>
     ///     Gets the number of hidden glyphs the page's text extraction saw (see <see cref="PdfPageText.HiddenGlyphCount"/>);

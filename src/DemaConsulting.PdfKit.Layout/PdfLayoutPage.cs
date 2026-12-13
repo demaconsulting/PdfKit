@@ -281,6 +281,22 @@ public sealed partial class PdfLayoutPage
     public int UnmappedGlyphCount { get; internal init; }
 
     /// <summary>
+    ///     Gets the number of the page's letters whose text is a private use character (see
+    ///     <see cref="PdfLetter.IsPrivateUse"/> and <see cref="PdfPageText.PrivateUseCount"/>) and that no applied
+    ///     replacement text covers. Default 0.
+    /// </summary>
+    /// <remarks>
+    ///     Private use characters have no standard meaning (symbol and icon fonts map bullets and pictograms to them),
+    ///     so their text is as little readable as an unmapped glyph's. Counted by the extraction, so it is not limited by
+    ///     <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///     it is counted from the letters given. The affected fonts are named by issues of kind
+    ///     <see cref="PdfExtractionIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
+    ///     not changed (the characters stay in the words and blocks).
+    /// </remarks>
+    public int PrivateUseCount { get; internal init; }
+
+    /// <summary>
     ///     Gets the number of the page's letters that a reader cannot see for any reason (see
     ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
     ///     kept or left out by <see cref="PdfLayoutOptions.HiddenText"/>. Default 0.

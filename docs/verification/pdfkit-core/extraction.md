@@ -95,6 +95,12 @@ unmapped count of 3 and the issues `ContentOperation`, `MissingResource`, and `U
 interpreter of its own reports the same content defects with the same kinds, messages, and page index, has no font
 issue, and lists no image. This scenario is tested by `ExtractionSubsystem_MalformedPage_IssuesAndUnmappedReported`.
 
+**ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported**: a page with the codes A, B, and C twice,
+of a font whose ToUnicode map gives a ligature, a private use character, and a decomposed letter, has a private use
+count of 2 and one issue with count 2 by default, the same letters with ligature expansion and form C, and the text
+rewritten as asked ("fi", the private use character, and the composed letter, twice). This scenario is tested by
+`ExtractionSubsystem_LigatureFontPage_NormalizedTextAndPrivateUseReported`.
+
 **ExtractionSubsystem_Cancellation_TextAndImages** (boundary, error path): with a token that is already cancelled, the
 text and the image extraction both throw `OperationCanceledException`; a page of 10,000 text-showing operations run
 into a text extractor through a device that cancels the token after 200 operations throws, the device having been shown

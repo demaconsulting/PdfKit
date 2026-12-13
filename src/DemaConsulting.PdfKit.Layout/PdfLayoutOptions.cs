@@ -50,6 +50,16 @@ public sealed record PdfLayoutOptions
     ///     Gets the text extraction options for the pages laid out by geometry (and for the structure path when
     ///     <see cref="Reading"/> sets no content options), or null for the PdfKitCore defaults. Default null.
     /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> (default true) decides, together with
+    ///     <see cref="PdfWordOptions.ApplyActualText"/> of <see cref="Words"/>, whether the replacement text of an
+    ///     <c>/ActualText</c> span stands for the span's letters in the text of the layout: the words, and so the lines,
+    ///     blocks, and page text, hold the replacement once, at the span's first letter, only when both are true; when
+    ///     either is false they hold the letters' own text. It also decides which letters are unmapped or private use
+    ///     (a letter inside an applied span is neither). The ligature and normalization options of
+    ///     <see cref="PdfTextExtractionOptions"/> do not apply to the layout, whose text is normalized by
+    ///     <see cref="PdfBlockTextOptions"/> when it is read.
+    /// </remarks>
     public PdfTextExtractionOptions? Text { get; init; }
 
     /// <summary>
@@ -240,10 +250,11 @@ public sealed record PdfLayoutOptions
             handling = text.HiddenText;
         }
 
-        // The settings both analysis paths share
+        // The settings both analysis paths share. The replacement text of /ActualText reaches the words of the layout
+        // only when both the word options and the text extraction options apply it
         return new LayoutSettings
         {
-            Words = Words,
+            Words = Text is { ApplyActualText: false } && Words.ApplyActualText ? Words with { ApplyActualText = false } : Words,
             Lines = Lines,
             Blocks = Blocks,
             Figures = Figures,

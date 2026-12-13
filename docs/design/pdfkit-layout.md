@@ -66,30 +66,29 @@ The system exposes the following public API to external consumers (namespace `De
   the token is always passed with the options, so no call that compiled before is ambiguous)
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
   `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, and the step options `Words`, `Lines`,
-  `Blocks`, `Figures`,
-  `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`, `PdfLineOptions`,
-  `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and `PdfBlockTextOptions`
-  (`LineBreaks`, `Dehyphenate`); `PdfLineOptions` also takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and
-  `ScriptMinShiftRatio`; the hidden text types `PdfHiddenTextHandling`, `PdfHiddenReason`, and
-  `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
-  belong to PdfKitCore
+  `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`), `PdfLayoutMode` (`Automatic`, `Geometry`), `PdfWordOptions`,
+  `PdfLineOptions`, `PdfBlockOptions`, `PdfFigureOptions`, `PdfReadingOrderOptions`, `PdfHeaderFooterOptions`, and
+  `PdfBlockTextOptions` (`LineBreaks`, `Dehyphenate`, `ExpandLigatures`, `UnicodeNormalization`); `PdfLineOptions` also
+  takes `DetectBaselineShift`, `ScriptMaxSizeRatio`, and `ScriptMinShiftRatio`; the hidden text types
+  `PdfHiddenTextHandling`, `PdfHiddenReason`, and `PdfOptionalContentContext`, and the annotation types
+  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `Width`, `Height`,
-  `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
-  `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`,
-  `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`,
-  `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of PdfKitCore for the issues, `PdfLayoutSource`
-  (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `PageIndex`,
-  `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock`
-  (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`,
-  `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`, `ContinuesFromPrevious`,
-  `ContinuesOnNext`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`, `CaptionBlocks`,
-  `CaptionText`, `CaptionSource`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`),
-  `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`,
-  `IsMonospace`, `BaselineShift`, `IsHidden`, `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`),
-  `PdfFontStatistics` (with `MonospaceRatio`, `IsMonospace`), `PdfLayoutColumn` (`Index`, `DisplayBounds`),
-  `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`,
-  `Footer`, `PageNumber`, `Margin`, `Artifact`)
+  `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`,
+  `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`,
+  `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `PrivateUseCount`,
+  `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `GetText`), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`,
+  `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the `PdfExtractionIssue` type of
+  PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
+  `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind`
+  (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`,
+  `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`,
+  `ContinuesFromPrevious`, `ContinuesOnNext`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`,
+  `CaptionBlocks`, `CaptionText`, `CaptionSource`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`,
+  `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
+  `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`, `HiddenReasons`), `PdfBaselineShift` (`None`,
+  `Superscript`, `Subscript`), `PdfFontStatistics` (with `MonospaceRatio`, `IsMonospace`), `PdfLayoutColumn` (`Index`,
+  `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and
+  `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`)
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
@@ -239,6 +238,13 @@ footers, and page numbers (their score is close to 1).
 
 **De-hyphenation.** A hyphen at a line end before a lowercase continuation is removed only on request
 (`PdfBlockTextOptions.Dehyphenate`), because the rule also joins genuine compound words broken at their hyphen.
+
+**Text normalization: on the block text, on request (decision).** Ligature expansion and Unicode normalization
+(`PdfBlockTextOptions.ExpandLigatures`, `UnicodeNormalization`) are applied by `PdfLayoutBlock.GetText` to the joined
+text, not to the words, lines, or letters: normalization such as form C composes across letters (a base letter and its
+accent are two glyphs), so it only makes sense on the text a reader sees, and the words keep the glyph text that
+positions and `PdfLetter` refer to. The defaults keep every output as it was. The extraction's own options
+(`PdfTextExtractionOptions`) rewrite only the plain text of PdfKitCore.
 
 **Paragraph continuation: links, not merged blocks (decision).** A paragraph cut by a column or page break stays two
 blocks, each with the text of its column or page, linked by `PreviousPart` and `NextPart`. Merging them would make a

@@ -2,15 +2,17 @@
 
 #### Verification Approach
 
-The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextExtractorTests.cs`. Each test opens a
-hand-written one-page document from the `ExtractionTestFile` helper (written with the independent `PdfTestFileBuilder`)
-whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every code, and descent and
-ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with its documented
-dependencies, the content interpreter and the page; nothing is mocked. Damaged content, broken fonts, and CID fonts
-without a ToUnicode map are written directly in the content and resources of the test document. Tests that run one
-interpreter over several pages use the `ForwardingContentDevice` test double, which forwards the interpreter's events to
-a `PdfTextExtractor` that the test can replace between runs. Cancellation tests never depend on timing: they use a token
-that is cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a
+The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextExtractorTests.cs` (and, for the text
+normalization and the private use glyphs, `Extraction/PdfTextNormalizationTests.cs`, which opens a page whose font has a
+ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). Each test
+opens a hand-written one-page document from the `ExtractionTestFile` helper (written with the independent
+`PdfTestFileBuilder`) whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every
+code, and descent and ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with
+its documented dependencies, the content interpreter and the page; nothing is mocked. Damaged content, broken fonts, and
+CID fonts without a ToUnicode map are written directly in the content and resources of the test document. Tests that run
+one interpreter over several pages use the `ForwardingContentDevice` test double, which forwards the interpreter's
+events to a `PdfTextExtractor` that the test can replace between runs. Cancellation tests never depend on timing: they
+use a token that is cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a
 `CancellationTokenSource` after it has been shown a given number of operations or glyphs and counts the operations,
 glyphs, and content runs it was shown, so the tests assert counts within the polling interval of the interpreter.
 
@@ -47,6 +49,14 @@ N/A - standard test environment; all inputs are created in memory.
   count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
 - The issue limit (`MaxIssues`, 1,000 by default) bounds the issues kept; the issue that says so is added once, the
   limit issue that explains a stopped run is kept, and the text is not marked truncated by the issue limit.
+- Private use glyphs (U+E000 to U+F8FF and the supplementary planes) are counted in `PdfPageText.PrivateUseCount`,
+  flagged on their letters, and reported once per font with an information issue that counts against the issue
+  budget; a glyph whose text an applied `/ActualText` supplies is not counted.
+- By default the text is exactly as the fonts map it. `ExpandLigatures` turns the ligature characters into letters and
+  `UnicodeNormalization` applies form C or KC to the plain text only (the letters keep their text, the ligatures are
+  expanded first, text that is not valid Unicode is kept, an undefined form is refused); `PdfTextNormalizer` expands
+  the Latin and Armenian ligatures, returns the same instance when nothing changes, and finds private use code points at
+  the ends of the BMP range and in the supplementary planes but not their neighbors.
 - A cancelled token stops extraction with `OperationCanceledException`: a token cancelled before the call, before any
   event is delivered; a token cancelled during the run, within `CancellationCheckInterval` (64) units of work after the
   cancellation, with the end-of-content event of the open run delivered before the exception; the interpreter is not
@@ -196,6 +206,49 @@ extract with an issue limit of 3 as three `ContentOperation` issues followed by 
 `MaxIssues` with the value 3, the text "a", and no truncated mark; the default is 1,000. With an issue limit of 0 and a
 stopping operation limit of 8, the result is truncated and holds the `LimitReached` issue followed by the
 `IssueLimitReached` issue. This scenario is tested by `PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated`.
+
+**PdfTextExtractor_Extract_PrivateUseGlyph_CountedFlaggedAndReported**: a page showing the codes A, B, and C of a font
+that maps them to the ligature U+FB01, the private use character U+F0B7, and an e with a combining accent has, with the
+default options, exactly that text, one private use glyph (the second letter only is `IsPrivateUse`), no unmapped
+glyph, and one `PrivateUseCharacters` issue of severity information with count 1, page 0, and the message
+`font F (Helvetica): 1 glyph maps to private use characters, which have no standard meaning`; the kind has the value 24.
+This scenario is tested by `PdfTextExtractor_Extract_PrivateUseGlyph_CountedFlaggedAndReported`.
+
+**PdfTextExtractor_Extract_ExpandLigatures_TextExpandedLettersKept**: with `ExpandLigatures` the text is "fi", the
+private use character, and the decomposed letter, while the first letter still has the ligature as its text and the
+private use glyph is still counted. This scenario is tested by
+`PdfTextExtractor_Extract_ExpandLigatures_TextExpandedLettersKept`.
+
+**PdfTextExtractor_Extract_UnicodeNormalization_NfcComposesNfkcExpands**: form C composes the letter and its accent and
+keeps the ligature; form KC and form C with `ExpandLigatures` give "fi" and the composed letter; the private use
+character and its count are the same in all. This scenario is tested by
+`PdfTextExtractor_Extract_UnicodeNormalization_NfcComposesNfkcExpands`.
+
+**PdfTextExtractor_Extract_ActualTextCoversPrivateUse_NotCounted** (boundary): a private use glyph inside a span whose
+replacement text is "-" gives the text "-", no count, and no issue when replacement text is applied; without it the
+text is the private use character, the count is 1, and the issue is there. This scenario is tested by
+`PdfTextExtractor_Extract_ActualTextCoversPrivateUse_NotCounted`.
+
+**PdfTextExtractor_Extract_PrivateUseIssue_CountsAgainstIssueLimit** (boundary): with an issue limit of 0 the private
+use glyph is counted, its issue is dropped, and the one `IssueLimitReached` issue says so. This scenario is tested by
+`PdfTextExtractor_Extract_PrivateUseIssue_CountsAgainstIssueLimit`.
+
+**PdfTextExtractor_Constructor_UndefinedNormalization_Throws** (error path): a normalization form that is not defined is
+refused by the constructor with `ArgumentOutOfRangeException`. This scenario is tested by
+`PdfTextExtractor_Constructor_UndefinedNormalization_Throws`.
+
+**PdfTextNormalizer_ExpandLigatures_LatinAndArmenian_Letters**: U+FB00 to U+FB06 become `ff`, `fi`, `fl`, `ffi`, `ffl`,
+`st`, `st`, the five Armenian ligatures their two letters, a text without ligatures comes back as the same instance, and
+null is refused. This scenario is tested by `PdfTextNormalizer_ExpandLigatures_LatinAndArmenian_Letters`.
+
+**PdfTextNormalizer_Normalize_FormsAndInvalidText_Applied**: with no form and no expansion the same instance comes back;
+form C composes and keeps a ligature; form KC expands it; form C after the expansion does both; text with an unpaired
+surrogate is returned as it is; null and an undefined form are refused. This scenario is tested by
+`PdfTextNormalizer_Normalize_FormsAndInvalidText_Applied`.
+
+**PdfTextNormalizer_ContainsPrivateUse_RangesAndNeighbors**: U+E000, U+F8FF, U+F0000, and U+10FFFD are private use;
+U+F900, a ligature, an emoji, an unpaired surrogate, and the empty text are not; null is refused. This scenario is
+tested by `PdfTextNormalizer_ContainsPrivateUse_RangesAndNeighbors`.
 
 **PdfTextExtractor_Extract_PreCancelledToken_ThrowsWithoutEvents** (error path): with a token that is already cancelled,
 `Extract`, an interpreter running the page into an extractor, and an interpreter running it into a counting device all

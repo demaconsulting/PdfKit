@@ -978,10 +978,11 @@ Console.WriteLine(raw.Text);                 // exam-ple
 Glyph runs drawn with `ShowGlyphs` carry their text as replacement text (see *Glyph Runs*), so they extract as the text
 that was shaped. Replacement text given in the structure tree of a tagged document is not applied.
 
-`PdfTextExtractionOptions` has five settings: `IncludeInvisibleText` (`true` by default; `false` leaves out rendering
-mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), `MaxTextLength` (16,000,000 by default), and
-`MaxIssues` (1,000 by default; see *Diagnostics and Unmapped Text*).
-Malformed content never makes extraction fail: what can be read is extracted.
+`PdfTextExtractionOptions` has these main settings: `IncludeInvisibleText` (`true` by default; `false` leaves out
+rendering mode 3), `UnmappedCharacter`, `ApplyActualText` (`true` by default), `MaxTextLength` (16,000,000 by default),
+and `MaxIssues` (1,000 by default; see *Diagnostics and Unmapped Text*), and the text cleaning options `ExpandLigatures`
+and `UnicodeNormalization` (see *Ligatures, Normalization, and Private Use Characters*). Malformed content never makes
+extraction fail: what can be read is extracted.
 
 Extraction is bounded, so a small hostile file cannot exhaust memory by repeating text: a form drawn many times repeats
 its text, and an empty span repeats its replacement text each time. `MaxTextLength` counts the text of every letter and
@@ -1047,6 +1048,7 @@ severities are **not exhaustive**: later versions add members, so handle values 
 | `MetadataDefect` | A defect of document-level metadata (page labels, the language, or XMP) |
 | `ImageDefect` | A defect of an image's description that does not stop it from being listed |
 | `ConflictingTrailers` | The trailers of a repaired file disagree on `/Encrypt`; reported in `PdfDocument.Issues` |
+| `PrivateUseCharacters` | Glyphs of one font map to private use characters; `Count` says how many (information) |
 | `Other` | Anything not covered above |
 
 `PdfExtractionIssueSeverity` is `Information` (tolerated, nothing lost), `Warning` (tolerated, but content may be wrong
@@ -1085,6 +1087,46 @@ what only the image pass found, such as a defect after the text pass stopped at 
 structure tree itself stay in `PdfStructureTree.Issues`, which have no page. The layout analysis attributes them to the
 pages they concern (see *Diagnostics* under *Layout Analysis*), and `pdfkit text --show-issues` prints them (see
 *Inspecting Files*).
+
+### Ligatures, Normalization, and Private Use Characters
+
+Text as the fonts map it is not always the text a program wants to read. A ligature glyph maps to one character such as
+U+FB01 (fi), symbol and icon fonts map bullets and pictograms to private use code points that mean nothing without the
+font, and a letter with an accent can be one character or two. PdfKit never shapes or rewrites text on its own: with the
+default options `PdfPageText.Text` is exactly what the fonts give, as in earlier releases. Two options clean it up, and
+a count and an issue tell you where the text cannot be read:
+
+```csharp
+var options = new PdfTextExtractionOptions
+{
+    ExpandLigatures = true,                          // U+FB00..U+FB06 and U+FB13..U+FB17 become letters
+    UnicodeNormalization = PdfUnicodeNormalization.NFKC, // None (default), NFC, or NFKC
+};
+var text = PdfTextExtractor.Extract(page, options);
+Console.WriteLine(text.Text);
+if (text.PrivateUseCount > 0)
+{
+    Console.WriteLine($"{text.PrivateUseCount} letters are private use characters (symbol fonts, icons).");
+}
+```
+
+`ExpandLigatures` replaces the Latin ligatures U+FB00 to U+FB06 (`ff`, `fi`, `fl`, `ffi`, `ffl`, and `st` for both
+st forms) and the Armenian ligatures U+FB13 to U+FB17 by their letters. `UnicodeNormalization` applies Unicode
+normalization form C (composes a letter and its accent, keeps compatibility characters) or form KC (also turns
+ligatures, presentation forms, full-width letters, superscripts, and fractions into ordinary characters; use it for
+search and language models, not where the difference matters, such as a formula) after the ligatures are expanded; text
+that is not valid Unicode (an unpaired surrogate) is kept as it is. Both options rewrite `PdfPageText.Text` only: the
+letters keep the text of their glyphs (a ligature glyph is one letter whose `Text` can be several characters), the text
+length limit counts the text as extracted, and an undefined `UnicodeNormalization` value is refused. The static
+`PdfTextNormalizer` (`Normalize`, `ExpandLigatures`, and `ContainsPrivateUse`) does the same on any string.
+
+A private use character is a code point of U+E000 to U+F8FF or of the supplementary private use planes.
+`PdfLetter.IsPrivateUse` tells for a letter, `PdfPageText.PrivateUseCount` counts the letters of a page (a letter inside
+an applied `/ActualText` replacement is not counted, as for unmapped glyphs), and one `PrivateUseCharacters` issue of
+severity information per font names the font and the number of its glyphs. The text itself is not changed: PdfKit cannot
+know what the character stands for. The layout analysis reports the same count as `PdfLayoutPage.PrivateUseCount` and
+`PdfLayoutDocument.PrivateUseCount`, and the layout's text is cleaned when you read it (see *Block Text and
+Hyphenation*).
 
 ### CJK Text
 
@@ -2621,6 +2663,25 @@ removed, and a word broken at a hyphen is joined without a space ("under-" and "
 while "well-" and "Known" stay "well-Known". De-hyphenation is off by default because it also joins compound words
 broken at their own hyphen. `PdfLayoutPage.GetText` and `PdfLayoutDocument.GetText` join the block texts with blank
 lines and take the same options.
+
+`PdfBlockTextOptions` can also clean the text of a block, page, or document when you read it: `ExpandLigatures = true`
+turns the ligature characters U+FB00 to U+FB06 (and the Armenian U+FB13 to U+FB17) into letters, and
+`UnicodeNormalization` (`None`, `NFC`, or `NFKC`) applies a Unicode normalization form after that (see *Ligatures,
+Normalization, and Private Use Characters*). Both are off by default, so the text is exactly what the fonts map, and
+`PdfLayoutBlock.Text` always is; they apply to the joined text of the block, and the words, lines, and letters keep the
+text of their glyphs:
+
+```csharp
+var clean = new PdfBlockTextOptions { LineBreaks = false, ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC };
+Console.WriteLine(layout.GetText(clean));
+```
+
+**Replacement text.** The `/ActualText` replacement of a marked-content span is part of the layout's text by default:
+the words hold it once, at the span's first letter, so lines, blocks, and the page and document text do too. It is
+applied only when both `PdfLayoutOptions.Words.ApplyActualText` and `PdfLayoutOptions.Text.ApplyActualText` are true
+(both are by default); turn either off to get the letters' own text. `PdfLayoutPage.PrivateUseCount` and
+`PdfLayoutDocument.PrivateUseCount` count the letters whose text is a private use character, with one
+`PrivateUseCharacters` issue per font in `Issues`.
 
 ### Paragraphs Cut by Column and Page Breaks
 
@@ -5382,7 +5443,11 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 `public sealed record PdfTextExtractionOptions`: `static Default`, `bool IncludeInvisibleText` (`true`),
 `string UnmappedCharacter` (U+FFFD), `bool ApplyActualText` (`true`), `int MaxTextLength` (16,000,000), and
 `int MaxIssues` (1,000), `PdfHiddenTextHandling HiddenText` (`Include`), and
-`PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`).
+`PdfOptionalContentContext? OptionalContent` (null), and `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
+`bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`; the enum is `None`, `NFC`,
+and `NFKC`).
+`public static class PdfTextNormalizer`: `string Normalize(string text, bool expandLigatures, PdfUnicodeNormalization
+normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivateUse(string text)`.
 `PdfHiddenTextHandling` is `Include`, `Mark`, or `Exclude`;
 `PdfHiddenReason` is the flags enum `None`, `InvisibleRenderMode`, `Transparent`, `ClippedOut`, `OutsideCropBox`,
 `OptionalContentHidden`, and `ZeroSize`. `PdfAnnotationAppearanceKinds` is the flags enum `None`, `Widgets`, `FreeText`,
@@ -5390,7 +5455,7 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed class PdfPageText`: `IReadOnlyList<PdfLetter> Letters` and `string Text`, in content order,
 `bool IsTruncated`, true when a limit cut the text short (a `LimitReached` issue explains it),
-`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int HiddenGlyphCount`,
+`IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`, `int PrivateUseCount`, `int HiddenGlyphCount`,
 `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`, and
 `IReadOnlyList<PdfAnnotationText> AnnotationTexts` (empty unless annotation text was requested). `PdfLetter` and
 `PdfPageImage` have
@@ -5730,17 +5795,19 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed class PdfLayoutDocument`: `Pages`, `IsTagged`, `UsedStructure`, `double BodyFontSize`, `IsTruncated`,
 `IReadOnlyList<PdfExtractionIssue> Issues` (document-level issues first, then the pages'), `int UnmappedGlyphCount`,
+`int PrivateUseCount`,
 `int HiddenGlyphCount`, and `string GetText(PdfBlockTextOptions? options = null)`.
 
 `public sealed class PdfLayoutPage`: `PageIndex`, `Source`, `double Width` and `Height` (display size), `Items`,
 `Blocks`, `Figures`, `Decorations`, `IReadOnlyList<PdfLayoutAnnotationText> AnnotationTexts` (empty unless annotation
 text was requested), `Columns`, `PdfStructureCoverage? Coverage`, `double BodyFontSize`, `IsTruncated`,
 `IsReadingOrderApproximate`, `IReadOnlyList<PdfExtractionIssue> Issues`, `int UnmappedGlyphCount`,
-`int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
+`int PrivateUseCount`, `int HiddenGlyphCount`, `IReadOnlyDictionary<PdfHiddenReason, int> HiddenGlyphReasonCounts`,
 `IReadOnlyList<PdfLayoutRegion> Regions` (tagged tables and lists, outermost only; empty by geometry),
-`PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`, `IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule
-rule = Center)` and `string GetTextIn(region, rule)` (for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a
-`PdfRectangle`, or a `PdfDisplayRectangle`), and `string GetText(PdfBlockTextOptions? options = null)`.
+`PdfLayoutRegion? GetRegionOf(PdfLayoutItem item)`,
+`IReadOnlyList<PdfLayoutWord> GetWordsIn(region, PdfOverlapRule rule = Center)` and `string GetTextIn(region, rule)`
+(for a `PdfQuadrilateral`, an `IReadOnlyList<PdfQuadrilateral>`, a `PdfRectangle`, or a `PdfDisplayRectangle`), and
+`string GetText(PdfBlockTextOptions? options = null)`.
 
 `public static class PdfLayoutAnnotationExtensions`: `GetMarkedWords`/`GetMarkedText(this PdfTextMarkupAnnotation,
 PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(this PdfLinkAnnotation, PdfLayoutPage,
@@ -5776,8 +5843,8 @@ feeds), `string GetText(PdfBlockTextOptions? options)`, `PdfFontStatistics Font`
 `string? Text`, and `Letters` (the last three from a tagged figure), `IReadOnlyList<PdfLayoutBlock> CaptionBlocks`,
 `string? CaptionText`, and `PdfLayoutSource? CaptionSource`.
 
-`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), and `bool Dehyphenate`
-(`false`).
+`public sealed record PdfBlockTextOptions`: `static Default`, `bool LineBreaks` (`true`), `bool Dehyphenate`
+(`false`), `bool ExpandLigatures` (`false`), and `PdfUnicodeNormalization UnicodeNormalization` (`None`).
 
 ### PdfLayoutLine, PdfLayoutWord, and PdfFontStatistics
 
