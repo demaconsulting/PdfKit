@@ -1,0 +1,90 @@
+---
+# PdfAChecker Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfAChecker unit of the Document subsystem: the checks for common PDF/A-3 problems
+#   (PdfAChecker, PdfAIssue, PdfAIssueKind), a checker and not a validator
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfAChecker Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfAChecker-Clean
+                title: >-
+                  The PdfAChecker unit shall report nothing for a document written with PDF/A-3 output, refuse a null
+                  document, and report a document without PDF/A output with the missing identification, the missing
+                  output intent, and the fonts that are not embedded.
+                justification: |
+                  The checker must agree with the writer, and a caller learns first that the identification is missing.
+                tests:
+                  - PdfAChecker_Check_CleanDocument_ReportsNothing
+                  - PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont
+                  - PdfAChecker_Issue_RecordEquality_ByValue
+
+              - id: PdfKitCore-PdfAChecker-Identification
+                title: >-
+                  The PdfAChecker unit shall report a PDF/A identification of another part than 3 or of a conformance
+                  other than A, B, or U, and, for level A, a document that is not tagged or has no language, but not for
+                  levels B and U.
+                justification: |
+                  Level A adds tags and a language to the other levels; the identification decides which rules apply.
+                tests:
+                  - PdfAChecker_Check_WrongIdentification_ReportsMismatch
+                  - PdfAChecker_Check_LevelA_NeedsTagsAndLanguage
+
+              - id: PdfKitCore-PdfAChecker-OutputIntent
+                title: >-
+                  The PdfAChecker unit shall report a missing GTS_PDFA1 output intent (also one of another subtype) and
+                  an output intent without an identifier, without a profile, with a profile that has no component
+                  count, an invalid header or a color space that does not match it, or two different profiles.
+                justification: |
+                  PDF/A requires one valid output intent profile.
+                tests:
+                  - PdfAChecker_Check_OutputIntents_ProblemsDescribed
+
+              - id: PdfKitCore-PdfAChecker-Metadata
+                title: >-
+                  The PdfAChecker unit shall report the schemas that the XMP metadata uses without PDF/A predefining or
+                  describing them, and every information entry that the XMP metadata lacks or has with another value,
+                  comparing the same instant in another offset as equal.
+                justification: |
+                  PDF/A requires extension schema descriptions and metadata that agrees with the information dictionary.
+                tests:
+                  - PdfAChecker_Check_SchemasWithoutDescription_ReportedUntilDescribed
+                  - PdfAChecker_Check_InformationDiffersFromMetadata_ReportedPerEntry
+
+              - id: PdfKitCore-PdfAChecker-Fonts
+                title: >-
+                  The PdfAChecker unit shall report a font whose font program is not embedded, and for levels A and U a
+                  font without a Unicode mapping, but not for level B.
+                justification: |
+                  PDF/A requires embedded fonts, and the levels A and U require Unicode text.
+                tests:
+                  - PdfAChecker_Check_FontsWithoutProgramOrUnicode_ReportedByLevel
+                  - PdfAChecker_Check_PlainDocument_ReportsMissingIdentificationIntentAndFont
+
+              - id: PdfKitCore-PdfAChecker-ForbiddenContent
+                title: >-
+                  The PdfAChecker unit shall report content that PDF/A forbids (LZW and crypt filters, external
+                  streams, JavaScript, launch and other forbidden actions, named actions other than page navigation,
+                  additional actions of the catalog, form flags, automatic optional content states, transfer functions,
+                  and sound, movie, screen, 3D, and rich media annotations), encryption, and a header version after 1.7,
+                  and shall not report transparency, which PDF/A-3 allows.
+                justification: |
+                  These are the features that PDF/A-3 forbids and that can be found in the object model.
+                tests:
+                  - PdfAChecker_Check_ForbiddenContent_Reported
+                  - PdfAChecker_Check_EncryptionAndVersion_Reported
+                  - PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles
+
+              - id: PdfKitCore-PdfAChecker-EmbeddedFiles
+                title: >-
+                  The PdfAChecker unit shall report an embedded file without a relationship, without a media type, or
+                  not listed in an associated files array, naming what is missing.
+                justification: |
+                  PDF/A-3 requires embedded files to be associated files.
+                tests:
+                  - PdfAChecker_Check_EmbeddedFilesAndTransparency_ReportsOnlyFiles

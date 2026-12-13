@@ -198,15 +198,19 @@ sections:
           - id: PdfKitCore-Fonts-EmbeddedKerning
             title: >-
               The Fonts subsystem shall report the kerning adjustment of glyph pairs of an embedded font from the
-              font's kern table, and report no kerning for fonts without one.
+              font's GPOS kern feature (pair adjustment lookups) when it has one, otherwise from its kern table, and
+              report no kerning for fonts with neither.
             justification: |
-              Kerned text is drawn and measured with the font's pair adjustments; the kern table is the kerning that
-              applies without a shaping engine.
+              Kerned text is drawn and measured with the font's pair adjustments; the GPOS pair adjustments and the kern
+              table are the kerning that applies without a shaping engine, and GPOS takes precedence so that a pair is
+              never kerned twice.
             children:
               - PdfKitCore-SfntReader-Kerning
+              - PdfKitCore-SfntReader-GposKerning
               - PdfKitCore-PdfEmbeddedFont-Kerning
             tests:
               - FontsSubsystem_EmbeddedKerning_KernTable_ReportsPairAdjustments
+              - FontsSubsystem_EmbeddedKerning_GposAndKernTable_GposTakesPrecedence
 
           - id: PdfKitCore-Fonts-Subsetting
             title: >-

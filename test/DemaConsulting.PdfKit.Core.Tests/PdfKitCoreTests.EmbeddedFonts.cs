@@ -91,6 +91,38 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that a font that has a GPOS kern feature is kerned by it, with the kern table ignored, in both the
+    ///     measured width and the saved content stream.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_EmbeddedFontText_GposKerning_MeasuredAndDrawnConsistently()
+    {
+        // Arrange: a synthetic font with the kern table (A V -80, V A -70) and a GPOS kern of A V (-90) and V B (-40)
+        var gpos = SyntheticFontBuilder.GposKern(
+            SyntheticFontBuilder.PairPosFormat1([(SyntheticFontBuilder.AGlyph, [(SyntheticFontBuilder.VGlyph, -90)])]),
+            SyntheticFontBuilder.PairPosFormat2(
+                [SyntheticFontBuilder.VGlyph],
+                [(SyntheticFontBuilder.VGlyph, 1)],
+                [(SyntheticFontBuilder.BGlyph, 1)],
+                [[0, 0], [0, -40]]));
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().AddTable("GPOS", gpos).Build());
+
+        // Act: measure with and without kerning, then draw kerned text with it and save
+        var plain = font.MeasureWidth("AVB", 10);
+        var kerned = font.MeasureWidth("AVB", 10, kerning: true);
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A4).BeginContent()
+            .BeginText().SetFont(font, 10).MoveText(72, 700).ShowText("AVB", kerning: true).EndText()
+            .Finish();
+        using var saved = PdfDocument.Open(document.ToArray());
+
+        // Assert: the measured width shrinks by the GPOS pairs, and the TJ array holds exactly those pairs
+        Assert.Equal(plain - 1.30, kerned, 10);
+        var content = Encoding.Latin1.GetString(saved.Pages[0].GetContentData());
+        Assert.Contains("[(\0\u0001) 90 (\0\u0003) 40 (\0\u0002)] TJ", content, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that one embedded font used on two pages is saved once as a Type0 font whose subset is a valid font
     ///     program holding exactly the glyphs shown, with matching widths and a tagged name.
     /// </summary>

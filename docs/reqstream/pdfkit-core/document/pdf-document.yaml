@@ -612,6 +612,64 @@ sections:
                   - PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance
                   - PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached
 
+              - id: PdfKitCore-PdfDocument-OutlineBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that writes the document's outline, created on first
+                  access, write what it holds into the catalog before every full save and incremental update and before
+                  the outline is read (which then includes the written items), and throw the disposed-object exception
+                  once the document is disposed.
+                justification: |
+                  Generated documents add bookmarks through the document; completing the outline when the document is
+                  saved or read keeps the caller from ordering the work.
+                tests:
+                  - PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges
+                  - PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves
+                  - PdfOutlineBuilder_Add_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfDocument-NamedDestinationBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that registers named destinations, created on first
+                  access, write the registered names into the catalog's name tree before every full save and
+                  incremental update and before a named destination is looked up (so that links and outline items read
+                  from the same document find them), and throw the disposed-object exception once the document is
+                  disposed.
+                justification: |
+                  Names registered through the document must be found by every reader of the document, in memory and
+                  after saving, without the caller ordering the work.
+                tests:
+                  - PdfNamedDestinationBuilder_Add_FewNames_ResolvedByLinksAndOutlineAfterRoundTrip
+                  - PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing
+                  - PdfNamedDestinationBuilder_Add_InvalidArguments_Throw
+
+              - id: PdfKitCore-PdfDocument-SetPageLabels
+                title: >-
+                  The PdfDocument unit shall set the page labels of the document from ranges (checked as the page label
+                  reader reads them) by writing the catalog's page label number tree, show them at once through the
+                  page labels, the label of a page, and the lookup of a label's page, remove them on request (leaving
+                  decimal page numbers), change nothing when the ranges are invalid, and throw the disposed-object
+                  exception once the document is disposed.
+                justification: |
+                  Generated documents set the logical page numbers readers see; the labels must be visible in the same
+                  document without saving and reopening.
+                tests:
+                  - PdfPageLabelsWriter_SetPageLabels_AllStyles_RoundTripAsEqualRanges
+                  - PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved
+                  - PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing
+
+              - id: PdfKitCore-PdfDocument-EmbeddedFileBuilder
+                title: >-
+                  The PdfDocument unit shall give the builder that embeds files, created on first access, write the
+                  attachments the builder holds into the catalog's embedded files name tree before every full save and
+                  incremental update and before the embedded files are read (so that the snapshot lists the files added
+                  so far, with a new snapshot after a change), and throw the disposed-object exception once the document
+                  is disposed.
+                justification: |
+                  Files embedded through the document must be listed by every reader of the document, in memory and
+                  after saving, without the caller ordering the work.
+                tests:
+                  - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+                  - PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw
+
               - id: PdfKitCore-PdfDocument-GetXmpInfo
                 title: >-
                   The PdfDocument unit shall give the typed view of the document's XMP metadata, read afresh on each

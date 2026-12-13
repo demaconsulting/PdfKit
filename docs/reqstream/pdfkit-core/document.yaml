@@ -884,6 +884,87 @@ sections:
             tests:
               - DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations
 
+          - id: PdfKitCore-Document-OutlineWriting
+            title: >-
+              The Document subsystem shall write the outline (bookmarks) of a document from items added through the
+              document's outline builder, with titles, destinations (a page with a view, or a named destination), open
+              state, color, and style, as the catalog's outline tree with its links and counts, when the document is
+              saved in full or as an incremental update or its outline is read, appending to an outline the document
+              already has unless replacement is requested, so that the outline reader reads back what was written.
+            justification: |
+              Generated documents need a table of contents that viewers can navigate, and a document modified by a
+              program must keep the author's bookmarks unless told otherwise.
+            children:
+              - PdfKitCore-PdfAction-DestinationWriting
+              - PdfKitCore-PdfOutline-Writing
+              - PdfKitCore-PdfOutline-WritingLinks
+              - PdfKitCore-PdfOutline-WritingExisting
+              - PdfKitCore-PdfOutline-WritingArguments
+              - PdfKitCore-PdfDocument-OutlineBuilder
+            tests:
+              - DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack
+
+          - id: PdfKitCore-Document-NamedDestinationWriting
+            title: >-
+              The Document subsystem shall register named destinations through the document's builder and write them
+              into the catalog's name tree for destinations (a single node or a balanced tree of nodes of at most 32
+              names, in ascending byte order), merged with the names the document already has in a full save and in an
+              incremental update, reusing the objects of earlier writes, and add link annotations that lead to a name,
+              so that links, outline items, and actions that name a destination resolve to its page and view in the
+              document and after it is saved and reopened, and a tagged document can attach such a link to its
+              structure.
+            justification: |
+              Table of contents entries and cross-references lead to places by name, which survives page insertion and
+              is how other producers' links work; the names must be found by the reader every consumer uses.
+            children:
+              - PdfKitCore-PdfNamedDestinationBuilder-Register
+              - PdfKitCore-PdfNamedDestinationBuilder-LargeTrees
+              - PdfKitCore-PdfNamedDestinationBuilder-Merge
+              - PdfKitCore-PdfNamedDestinationBuilder-Arguments
+              - PdfKitCore-PdfPage-LinkNamedDestinations
+              - PdfKitCore-PdfDocument-NamedDestinationBuilder
+              - PdfKitCore-TreeWriter-NameTreeEditing
+            tests:
+              - DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline
+
+          - id: PdfKitCore-Document-PageLabelWriting
+            title: >-
+              The Document subsystem shall write the page labels of a document from ranges (a start page, a style of
+              decimal, Roman, or letters, a prefix, and a first number) as the catalog's page label number tree, show
+              them at once through the pages' labels, replace the labels of an opened file in a full save and in an
+              incremental update, remove them on request, and refuse ranges that the page label reader would not read
+              back, so that the page label reader reads back equal ranges.
+            justification: |
+              Generated documents carry the logical page numbers of their readers (front matter in Roman numerals, the
+              body from 1); the numbers must survive saving and modification of the file.
+            children:
+              - PdfKitCore-PdfPageLabels-Writing
+              - PdfKitCore-PdfPageLabels-WritingExisting
+              - PdfKitCore-PdfPageLabels-WritingArguments
+              - PdfKitCore-PdfDocument-SetPageLabels
+            tests:
+              - DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels
+
+          - id: PdfKitCore-Document-EmbeddedFileWriting
+            title: >-
+              The Document subsystem shall embed files given to the document's builder as attachments in the catalog's
+              embedded files name tree (an embedded file stream compressed with Flate with its size, dates, and MD5
+              checksum, and a file specification with its name, description, and stream) and, when a relationship is
+              given, as associated files with the relationship listed in the associated files array of the catalog or of
+              a page, merged with the attachments the document already has in a full save and in an incremental update,
+              listed at once by the embedded files reader and after the document is saved and reopened.
+            justification: |
+              Generated documents embed their sources and data, and compliance archives need them as associated files
+              that readers can find and verify.
+            children:
+              - PdfKitCore-PdfEmbeddedFiles-Writing
+              - PdfKitCore-PdfEmbeddedFiles-WritingAssociated
+              - PdfKitCore-PdfEmbeddedFiles-WritingMerge
+              - PdfKitCore-PdfEmbeddedFiles-WritingArguments
+              - PdfKitCore-PdfDocument-EmbeddedFileBuilder
+            tests:
+              - DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged
+
           - id: PdfKitCore-Document-XmpInfo
             title: >-
               The Document subsystem shall give the language of the document and a typed view of its XMP metadata —
@@ -908,6 +989,35 @@ sections:
               - PdfKitCore-PdfDocument-GetXmpInfo
             tests:
               - DocumentSubsystem_PageLabelsAndXmp_Document_Read
+
+          - id: PdfKitCore-Document-PdfAOutput
+            title: >-
+              The Document subsystem shall write a document enabled for PDF/A-3 (level A, B, or U) with the PDF/A
+              identification, the extension schema description of the PDF/UA identification when used, the XMP
+              properties kept equal to the information dictionary, a GTS_PDFA1 output intent with an embedded sRGB
+              profile generated in code, and its embedded files as associated files, at once and at every save, so that
+              a tagged document can be written as PDF/A-3a and PDF/UA-1, and shall report the common PDF/A-3 problems of
+              a document (identification, output intent, metadata, fonts, forbidden content, encryption, and embedded
+              files that are not associated files) without reporting transparency.
+            justification: |
+              Compliance documents are archived as PDF/A, and the writer and the checker must agree on what the entries
+              are, so that a producer can write and verify an archival file without another tool.
+            children:
+              - PdfKitCore-PdfAOutput-Identification
+              - PdfKitCore-PdfAOutput-Synchronization
+              - PdfKitCore-PdfAOutput-OutputIntent
+              - PdfKitCore-PdfAOutput-SRgbProfile
+              - PdfKitCore-PdfAOutput-AssociatedFiles
+              - PdfKitCore-PdfAOutput-Arguments
+              - PdfKitCore-PdfAChecker-Clean
+              - PdfKitCore-PdfAChecker-Identification
+              - PdfKitCore-PdfAChecker-OutputIntent
+              - PdfKitCore-PdfAChecker-Metadata
+              - PdfKitCore-PdfAChecker-Fonts
+              - PdfKitCore-PdfAChecker-ForbiddenContent
+              - PdfKitCore-PdfAChecker-EmbeddedFiles
+            tests:
+              - DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked
 
           - id: PdfKitCore-Document-AnnotationAppearance
             title: >-

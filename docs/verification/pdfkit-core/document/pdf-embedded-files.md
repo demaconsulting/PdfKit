@@ -3,7 +3,9 @@
 #### Verification Approach
 
 The `PdfEmbeddedFiles` unit is verified with unit tests in `Document/PdfEmbeddedFilesTests.cs` (the document member also
-in `Document/PdfDocumentTests.cs`). Each test opens a hand-written document from the `EmbeddedFileTestFile` helper,
+in `Document/PdfDocumentTests.cs`) and, for writing, in `Document/PdfEmbeddedFileBuilderTests.cs`, which embeds files
+through the document and checks them with the reader, an MD5 digest computed in the test, and the raw dictionaries. Each
+reading test opens a hand-written document from the `EmbeddedFileTestFile` helper,
 whose catalog entries, file specifications, annotations, and pages (objects 3 and up) are written in PDF syntax by the
 independent `PdfTestFileBuilder`, with the embedded file streams added by the helper (stored plain, or compressed with
 `PdfStream.Create` and `FlateDecode`), so the entry that produces each expected value is visible in the test and no
@@ -41,6 +43,10 @@ N/A - standard test environment.
   absent without a `/Collection`.
 - Cycles, the number of files, the associated files per array, and the length of names are bounded and reported;
   specifications without an embedded stream are skipped and reported; nothing throws for malformed data.
+- Files embedded through the builder read back with their name, media type, description, size, dates, verified MD5
+  checksum, data, relationship, page, and places; they are listed at once and after saving; they are merged with the
+  attachments of a saved file in full and incremental saves, written as a balanced tree beyond 32 files with the objects
+  reused; and invalid names and options are refused without a change.
 
 #### Test Scenarios
 
@@ -118,3 +124,63 @@ are tested by the tests of the same names.
 can be enumerated and indexed only in range, no portfolio, no issues, and no truncation; the snapshot is the same
 instance on every access; a created document has an empty one and the member throws `ObjectDisposedException` after
 disposal. These scenarios are tested by the tests of the same names.
+
+**PdfEmbeddedFileBuilder_Add_Attachments_RoundTripEveryEntry**: a Markdown source with a media type, a description, two
+dates, and the relationship `Source`, a plain binary attachment, and a file with a Unicode name associated with the
+second page as `Supplement` are embedded; the reopened document lists them with the name, media type, description, size,
+dates (equal instants), a checksum equal to the MD5 digest computed in the test, a verified checksum, the data, the
+compressed size below the data size, the relationship, the page index, and the sources `NameTree` and `Associated`; the
+raw specification has `/Type /Filespec`, `/F` in ASCII (`Caf_-__.txt`) and `/UF` as the Unicode text, the stream has
+`/Type /EmbeddedFile` and `FlateDecode`, the saved bytes contain the media type with its slash escaped as `#2F`, the
+catalog and the second page each have one associated file, and nothing is reported. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_Attachments_RoundTripEveryEntry`.
+
+**PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects**: 40 files are listed by the
+document before any save; a 41st gives a new snapshot with 41 files and the same tree shape, and saving again adds only
+the new file's two objects. This scenario is tested by
+`PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects`.
+
+**PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave** (error path): a file is added over an existing tree
+with more pairs than the reader follows; the save throws `InvalidOperationException`, and after the tree is removed the
+next save writes the file. This scenario is tested by `PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave`.
+
+**PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed** (boundary): 70 files are written as a root of `/Kids`,
+all are listed with their data, and nothing is reported. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed`.
+
+**PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves**: a saved file with the
+associated attachment `old.txt` gets an associated XML schema file and a plain attachment, in a full save and in an
+incremental update; both results list the three files with their relationships and data, have two entries in the
+catalog's associated files, and report nothing, and the update starts with the original bytes. This scenario is tested
+by `PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves`.
+
+**PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce**: a file is added to a saved document and saved,
+another is added and saved again, in a full and an incremental variant; the result lists `old.txt`, `one.txt`, and
+`two.txt` once each and reports nothing. This scenario is tested by
+`PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce`.
+
+**PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused** (boundary, error path): a saved document with 10,000
+attachments refuses a new file through a new builder with `InvalidOperationException` before any stream or
+specification object is created, and still lists 10,000 files. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused`.
+
+**PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles** (boundary): in a saved document with 9,998
+attachments two files (with a save between them) are accepted and a third is refused; the saved result lists exactly
+10,000 files once each and reports nothing. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles`.
+
+**PdfEmbeddedFileBuilder_Add_EmptyAndIncompressibleData_RoundTrip** (boundary): an empty file and 300 KiB of
+pseudo-random bytes read back with sizes 0 and 307,200, the same data, and verified checksums. This scenario is tested
+by `PdfEmbeddedFileBuilder_Add_EmptyAndIncompressibleData_RoundTrip`.
+
+**PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames**: one file for each of the eight relationships is
+read back with the name of the standard, the catalog lists all eight as associated files, and a builder that is obtained
+and never used leaves no names dictionary and no associated files. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames`.
+
+**PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw** (error path): a name that is already an attachment (also when it
+is in a saved file), a null, empty, control-character, and 4,097-character name, seven media types that are not
+`type/subtype`, a description of 65,537 characters, an undefined relationship, a page association without a
+relationship, and a page of another document are refused with the documented exceptions, nothing is added (one file, no
+associated files), and the builder of a disposed document throws `ObjectDisposedException`. This scenario is tested by
+`PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw`.

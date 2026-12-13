@@ -21,10 +21,13 @@ input-files:
   - docs/verification/pdfkit-core/document/pdf-optional-content.md
   - docs/verification/pdfkit-core/document/pdf-form.md
   - docs/verification/pdfkit-core/document/pdf-embedded-files.md
+  - docs/verification/pdfkit-core/document/pdf-a-output.md
+  - docs/verification/pdfkit-core/document/pdf-a-checker.md
   - docs/verification/pdfkit-core/document/pdf-page-labels.md
   - docs/verification/pdfkit-core/document/pdf-outline.md
   - docs/verification/pdfkit-core/document/pdf-xmp-info.md
   - docs/verification/pdfkit-core/document/pdf-action.md
+  - docs/verification/pdfkit-core/document/pdf-named-destination-builder.md
   - docs/verification/pdfkit-core/document/name-tree-reader.md
   - docs/verification/pdfkit-core/document/number-tree-reader.md
   - docs/verification/pdfkit-core/document/tree-writer.md

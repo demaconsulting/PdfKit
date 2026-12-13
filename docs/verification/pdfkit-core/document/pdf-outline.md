@@ -2,7 +2,8 @@
 
 #### Verification Approach
 
-The `PdfOutline` unit is verified with unit tests in `Document/PdfOutlineTests.cs`. Each test creates a document with
+The `PdfOutline` unit is verified with unit tests in `Document/PdfOutlineTests.cs` (reading) and
+`Document/PdfOutlineBuilderTests.cs` (writing). Each reading test creates a document with
 `PdfDocument.Create` (through the `AnnotationTestFile` helper) and writes the outline as low-level objects into its
 catalog, so the entries that produce each expected title, level, and target are visible in the test and no PdfKit
 writer is involved in the structure under test. Links (`/First`, `/Next`, `/Parent`) are set by a small helper in the
@@ -32,8 +33,15 @@ N/A - standard test environment.
 - Items beyond 100,000 and levels beyond 64 are not read and are reported as limits with the truncated flag set.
 - The property returns one instance, also under concurrent first access, and throws `ObjectDisposedException` after
   disposal.
+- The outline builder writes nested items that the reader reads back with the same titles, levels, destinations, states,
+  colors, and styles; the links and counts follow ISO 32000-2 §12.3.3; an existing outline is appended to (in full and
+  incremental saves) or replaced when asked; an unused builder writes nothing; and invalid items are refused.
 
 #### Test Scenarios
+
+The writing scenarios are listed after the reading scenarios. The builder tests are in
+`Document/PdfOutlineBuilderTests.cs` and write through the public builder, then check the result with the reader of a
+reopened document and with the raw dictionaries for the entries the reader does not expose.
 
 **PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached**: a document without `/Outlines` has an empty outline (the
 same instance on every access, no issues) and one whose `/Outlines` is a number has an empty outline and one
@@ -77,3 +85,61 @@ These scenarios are tested by the tests of the same names.
 **PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance** (error path): eight concurrent first accesses
 return one instance, and the property throws `ObjectDisposedException` after disposal. This scenario is tested by
 `PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance`.
+
+**PdfOutlineBuilder_Add_NestedItems_RoundTrip**: a three-page document gets an outline with an open chapter, a section
+with a position view and magnification, a section with a UTF-16 title (`Café – 概要`), a fit width view, a bold
+italic style, and an RGB color, and a chapter with a named destination and a child with a fit rectangle view; the saved
+and reopened document gives the titles, levels, pages, kinds, positions, open states, color, style, the unresolved named
+destination with its name, five items in all, and no issues. This scenario is tested by
+`PdfOutlineBuilder_Add_NestedItems_RoundTrip`.
+
+**PdfOutlineBuilder_Complete_LinksAndCounts_FollowSpecification**: an outline of `A` (open) with `A1` (open, two
+children) and `A2`, and `B` (closed) with two children gives, in the raw dictionaries of the reopened file, the root
+count 6, the counts 4 for `A`, 2 for `A1`, and -2 for `B`, no count for the leaf `A2`, and the `/First`, `/Last`,
+`/Next`, `/Prev`, and `/Parent` links in both directions. This scenario is tested by
+`PdfOutlineBuilder_Complete_LinksAndCounts_FollowSpecification`.
+
+**PdfOutlineBuilder_Complete_Titles_UseTextStringEncoding**: the title `Plain Café` is stored in PDFDocEncoding (no byte
+order mark) and `概要` as UTF-16BE with the byte order mark, and both decode back. This scenario is tested by
+`PdfOutlineBuilder_Complete_Titles_UseTextStringEncoding`.
+
+**PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges**: reading the outline of the document writes
+the builder's items; opening the parent and reading again shows the change at once with a new snapshot, and saving twice
+gives files whose sizes differ by only the sign of one count, so the objects were reused. This scenario is tested by
+`PdfOutlineBuilder_Complete_ReadAndSaveAgain_ReusesObjectsAndShowsChanges`.
+
+**PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves**: a saved file with two top-level items
+(one with a child) gets two more, one with a child, in a full save and in an incremental update; both results list the
+four items in order with the pages, the children, the root count 6, and the links around the join, and the incremental
+update starts with the original bytes. This scenario is tested by
+`PdfOutlineBuilder_Complete_ExistingOutline_AppendsInFullAndIncrementalSaves`.
+
+**PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce**: a saved file with two top-level items is
+opened, `Three` is appended and the document saved, `Four` is appended and saved again, and then a child is added to the
+already written `Three` and `Five` (with a child) is appended before the last save, in a full and an incremental
+variant; the result lists the five items once and in order with the children, the root count 8 and total count 8, and
+the `/Prev` and `/Next` chain from `/First` visits exactly the five items and ends at the root's `/Last`, so no item is
+orphaned or listed twice. This scenario is tested by
+`PdfOutlineBuilder_Complete_AppendedAndSavedRepeatedly_EveryItemWrittenOnce`.
+
+**PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce**: for a document without an outline and
+for one whose outline is replaced, an item is saved, then a second item and a child of the first are added and the
+document is saved again; the result lists `A` with its child and `B` once with the count 3. This scenario is tested by
+`PdfOutlineBuilder_Complete_FreshOutlineSavedRepeatedly_EveryItemWrittenOnce` (both modes).
+
+**PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce**: items are appended to an existing outline with a
+read of the document's outline after each; the reads list `Old, A` and then `Old, A, B`, with the total count 3. This
+scenario is tested by `PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce`.
+
+**PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline**: with `ReplaceExisting` set, a new item replaces the
+saved outline, and with no items the outline is removed from the catalog. This scenario is tested by
+`PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline`.
+
+**PdfOutlineBuilder_Complete_NoItems_WritesNothing** (boundary): a builder obtained and never used leaves no `/Outlines`
+entry after the outline is read and the document is saved. This scenario is tested by
+`PdfOutlineBuilder_Complete_NoItems_WritesNothing`.
+
+**PdfOutlineBuilder_Add_InvalidArguments_Throw** (error path): a null title or destination, a title of 4,097
+characters, a destination page of another document, undefined style bits (as an argument and as a property), and a gray
+color are refused; a chain of 64 levels is accepted and the 65th level is refused; and the builder of a disposed
+document throws `ObjectDisposedException`. This scenario is tested by `PdfOutlineBuilder_Add_InvalidArguments_Throw`.

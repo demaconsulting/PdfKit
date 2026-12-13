@@ -135,3 +135,69 @@ sections:
                   - PdfEmbeddedFiles_NoEmbeddedStream_SkippedWithIssue
                   - PdfEmbeddedFiles_TooManyEntries_Truncated_LimitIssue
                   - PdfEmbeddedFiles_DamagedParams_WarnsAndNull
+
+              - id: PdfKitCore-PdfEmbeddedFiles-Writing
+                title: >-
+                  The PdfEmbeddedFiles unit shall embed a file given to the document's embedded file builder as an
+                  attachment: an embedded file stream with the data compressed with Flate, the media type as its
+                  subtype (the slash escaped in the name), and parameters with the size of the uncompressed data, the
+                  creation and modification dates when given, and the MD5 checksum of the uncompressed data, and a file
+                  specification with the name as a text string and in ASCII, the description when given, and the stream,
+                  listed in the catalog's embedded files name tree under the name, so that the embedded files reader
+                  lists the file with the name, media type, description, size, dates, verified checksum, and data as
+                  given, in the same document at once and after it is saved and reopened.
+                justification: |
+                  Generated documents embed their sources and data; the writer must be the exact counterpart of the
+                  reader, with the checksum and size that consumers verify.
+                tests:
+                  - PdfEmbeddedFileBuilder_Add_Attachments_RoundTripEveryEntry
+                  - PdfEmbeddedFileBuilder_Add_EmptyAndIncompressibleData_RoundTrip
+                  - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+
+              - id: PdfKitCore-PdfEmbeddedFiles-WritingAssociated
+                title: >-
+                  The PdfEmbeddedFiles unit shall, when a relationship is given for a file (Source, Data, Alternative,
+                  Supplement, EncryptedPayload, FormData, Schema, or Unspecified), write it as the file specification's
+                  /AFRelationship and list the specification in the /AF array of the catalog, or of a given page of the
+                  document, extending an existing array, so that the reader lists the file as an associated file with
+                  the relationship and the page.
+                justification: |
+                  PDF/A-3 requires every embedded file to be an associated file with a relationship; consumers find the
+                  sources and data of a document through them.
+                tests:
+                  - PdfEmbeddedFileBuilder_Add_Attachments_RoundTripEveryEntry
+                  - PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames
+                  - PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves
+
+              - id: PdfKitCore-PdfEmbeddedFiles-WritingMerge
+                title: >-
+                  The PdfEmbeddedFiles unit shall write more files than fit one node of the name tree as a balanced
+                  tree, merge the files with the attachments the document already has in a full save and in an
+                  incremental update that leaves the original bytes unchanged, reuse the objects of the name tree when
+                  saving again, write each file once however often the document is saved, and write nothing when no
+                  file was added, and keep the added files pending when a merge fails, so that the next save retries it.
+                justification: |
+                  Documents modified by a program keep their existing attachments, repeated saves must not grow the
+                  file or duplicate attachments, and a recoverable failure must not lose the files the caller added.
+                tests:
+                  - PdfEmbeddedFileBuilder_Add_ManyFiles_BalancedTreeAllListed
+                  - PdfEmbeddedFileBuilder_Complete_ExistingAttachments_MergedInFullAndIncrementalSaves
+                  - PdfEmbeddedFileBuilder_Complete_ReadBeforeSave_ListsFilesAndSavesReuseTreeObjects
+                  - PdfEmbeddedFileBuilder_Complete_SavedRepeatedly_EachFileListedOnce
+                  - PdfEmbeddedFileBuilder_Complete_FailedMerge_RetriedByNextSave
+                  - PdfEmbeddedFileBuilder_Add_Relationships_WrittenAsStandardNames
+
+              - id: PdfKitCore-PdfEmbeddedFiles-WritingArguments
+                title: >-
+                  The PdfEmbeddedFiles unit shall refuse a missing, empty, too long, or control-character file name, a
+                  name that is already an attachment of the document, a media type that is not of the form
+                  type/subtype, a description that is too long, an undefined relationship, a page association without a
+                  relationship, and a page of another document, and a file that would make the document embed more than
+                  10,000 files counting the attachments it already has, without changing the document.
+                justification: |
+                  A duplicate name would hide an attachment, and the limits are the reader's, so a written file can
+                  always be read in full.
+                tests:
+                  - PdfEmbeddedFileBuilder_Add_InvalidArguments_Throw
+                  - PdfEmbeddedFileBuilder_Add_ExistingFilesAtLimit_Refused
+                  - PdfEmbeddedFileBuilder_Add_ExistingFilesBelowLimit_CountedWithAddedFiles

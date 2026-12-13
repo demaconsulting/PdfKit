@@ -21,8 +21,12 @@ namespace DemaConsulting.PdfKit;
 ///         scalar value, without shaping: there are no ligatures, contextual forms, or reordering, so complex
 ///         scripts need a shaping engine whose glyph IDs are drawn as glyph runs. Characters the font lacks become
 ///         <c>.notdef</c> (glyph 0) or are rejected, as <see cref="PdfUnmappableCharacterHandling"/> selects.
-///         Kerning comes from the font's <c>kern</c> table only (format 0); the kerning of the <c>GPOS</c> table is
-///         not applied. Widths and metrics are in glyph space units (1/1000 of the font size); glyph widths are
+///         Kerning (when requested, see <see cref="PdfFont.MeasureWidth"/>) comes from the pair adjustments of the
+///         <c>kern</c> feature of the font's <c>GPOS</c> table (lookup type 2, formats 1 and 2, also through Extension
+///         lookups; only the first glyph's advance adjustment of the default language system of the <c>DFLT</c> or
+///         <c>latn</c> script), and when the font has no such feature from its <c>kern</c> table (format 0); the two
+///         are never combined. Substitution (<c>GSUB</c>), mark positioning, and contextual lookups are not applied.
+///         Widths and metrics are in glyph space units (1/1000 of the font size); glyph widths are
 ///         rounded to whole units, the values the saved font's <c>/W</c> array states.
 ///     </para>
 ///     <para>
@@ -387,11 +391,12 @@ public sealed class PdfEmbeddedFont : PdfFont
 
     /// <inheritdoc/>
     /// <remarks>
-    ///     The adjustment of the pair in the font's <c>kern</c> table, converted to glyph space units without
-    ///     rounding; 0 when the font has no usable <c>kern</c> table or the pair is not kerned.
+    ///     The adjustment of the pair, converted to glyph space units without rounding: from the <c>kern</c> feature
+    ///     of the font's <c>GPOS</c> table when it has a usable one, otherwise from its <c>kern</c> table (never both);
+    ///     0 when the font has neither or the pair is not kerned.
     /// </remarks>
     internal override double GetKerning(PdfGlyph left, PdfGlyph right) =>
-        _face.Kerning.GetKerning((int)left.Code, (int)right.Code) * _scale;
+        _face.GetKerning((int)left.Code, (int)right.Code) * _scale;
 
     /// <inheritdoc/>
     /// <remarks>

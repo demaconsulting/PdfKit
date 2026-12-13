@@ -368,6 +368,39 @@ the levels `0 1 0`, the pages `0 1 1`, the name `end` of the third item's destin
 repeat, with the truncated flag not set. This scenario is tested by
 `DocumentSubsystem_Outline_HandWrittenFile_TitlesLevelsAndDestinations`.
 
+**DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack**: a two-page document with a bookmark
+`First` that has a child `First child` is saved. A copy of the saved file gets a second bookmark `Second` (a position
+view of page 2) through the outline builder and is saved as an incremental update; another copy has its outline
+replaced by the bookmark `Only` and is saved in full. The appended file lists `First` and `Second` with the pages `0 1`,
+keeps the child of `First`, and has no outline issues; the replaced file lists only `Only`. This scenario is tested by
+`DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack`.
+
+**DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline**: a two-page file with the name
+`old` gets the name `new` (page 2), a link to `new`, and an outline item that names `old` in an incremental update; a
+second document registers 70 names. The reopened update resolves the link to page index 1 and the outline item to page
+index 0, and the 70 names are written as a tree with `/Kids` whose every name is found by the document's lookup. This
+scenario is tested by `DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline`.
+
+**DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels**: a hand-written six-page file labeled
+`i`, `ii`, `1` to `4` has its labels replaced by uppercase Roman numerals from the first page and decimal labels with
+the prefix `p` from the fifth page with the first number 10; the pages report `I II III IV p10 p11` in the document at
+once, in a full save, and in an incremental update; after the labels are removed and the file is saved, the pages report
+`1` to `6` and there are no page labels. This scenario is tested by
+`DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels`.
+
+**DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged**: a one-page file with the
+attachment `first.txt` gets, through the document, an associated Markdown source for the catalog and an associated file
+for page 1 (relationship `Alternative`); the embedded files are listed as three at once, before saving, and, after a
+full save and after an incremental update, with the relationships `Source` and none, the page index 0 of the page file,
+the data, verified checksums, and no issues, and the update starts with the original bytes. This scenario is tested by
+`DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged`.
+
+**DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked**: a tagged document with a title, a language,
+and an author, enabled for PDF/UA-1 and PDF/A-3a with an embedded Markdown source as a `Source` associated file, is
+saved and reopened: the identification reads part 3, conformance `A`, and the PDF/UA part 1, the single associated file
+has the relationship `Source`, the catalog has one output intent, and the PDF/A and PDF/UA checkers report nothing. This
+scenario is tested by `DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked`.
+
 **DocumentSubsystem_AnnotationAppearance_WidgetAndFreeText_SelectedAndMapped**: a check box in the state Yes, a text
 field with one appearance stream, and a free text note whose 200 by 40 form is turned 90 degrees give the state Yes, a
 pure translation to (100, 580), and a page map that sends the form's corners (0, 0) and (200, 40) to (340, 300) and

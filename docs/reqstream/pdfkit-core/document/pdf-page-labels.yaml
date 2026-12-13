@@ -93,3 +93,41 @@ sections:
                   damage visible.
                 tests:
                   - PdfPageLabels_Issues_DamagedEntries_SkippedOrAbsentAndReported
+
+              - id: PdfKitCore-PdfPageLabels-Writing
+                title: >-
+                  The PdfPageLabels unit shall write the ranges given to the document (a start page, a style of
+                  decimal, uppercase or lowercase Roman, uppercase or lowercase letters, or none, a prefix, and a first
+                  number) as the catalog's /PageLabels number tree, with the style name, the prefix only when it is not
+                  empty, and the first number only when it is not 1, as one node for up to 32 ranges and otherwise as a
+                  balanced tree, so that the page label reader reads back equal ranges and the labels of the pages and
+                  the page of a label follow them at once and after the document is saved and reopened.
+                justification: |
+                  Generated documents need the logical page numbers their readers see (front matter in Roman numerals,
+                  the body from 1, appendices with prefixes); the writer must be the exact counterpart of the reader.
+                tests:
+                  - PdfPageLabelsWriter_SetPageLabels_AllStyles_RoundTripAsEqualRanges
+                  - PdfPageLabelsWriter_SetPageLabels_RangeDictionaries_HaveOnlyNeededEntries
+                  - PdfPageLabelsWriter_SetPageLabels_ManyRanges_BalancedTreeReadBack
+
+              - id: PdfKitCore-PdfPageLabels-WritingExisting
+                title: >-
+                  The PdfPageLabels unit shall let new ranges replace the labels a document already has (in a full
+                  save and in an incremental update), reuse the objects of an earlier call when the labels are set
+                  again, and remove the labels on request, leaving the pages with their decimal page numbers.
+                justification: |
+                  Documents modified by a program must be relabeled without growing the file or keeping stale labels.
+                tests:
+                  - PdfPageLabelsWriter_SetPageLabels_ExistingLabels_ReplacedReusedAndRemoved
+
+              - id: PdfKitCore-PdfPageLabels-WritingArguments
+                title: >-
+                  The PdfPageLabels unit shall refuse no ranges, a missing range, a first range that does not start at
+                  the first page, start pages that are not strictly ascending, a first number below 1 or too large for
+                  its style, a style that is not defined, and a prefix longer than 1,024 characters, without changing
+                  the document.
+                justification: |
+                  These are the rules the reader applies, so what is accepted always reads back; invalid input must fail
+                  where it is given.
+                tests:
+                  - PdfPageLabelsWriter_SetPageLabels_InvalidRanges_ThrowAndChangeNothing

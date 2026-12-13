@@ -734,6 +734,14 @@ widths; a CJK character Open Sans lacks becomes `.notdef` or is rejected naming 
 kerned "AV", encodes an emoji beyond the Basic Multilingual Plane as one two-byte code, and draws kerned "AVA", saved
 as a `TJ` array of two-byte codes and the negated pair adjustments.
 
+### Embedded Font Text: GPOS Kerning
+
+**Test**: `PdfKitCore_EmbeddedFontText_GposKerning_MeasuredAndDrawnConsistently`
+
+Loads a synthetic font with both a `kern` table and a GPOS kern feature (A V in a format 1 subtable, V B in a format 2
+subtable), measures "AVB" with and without kerning, and draws it kerned and saved. Asserts that the width shrinks by
+exactly the GPOS pairs and that the `TJ` array holds those two negated adjustments and not the `kern` table's.
+
 ### Font Subsetting: One Font on Two Pages
 
 **Test**: `PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened`
@@ -1018,6 +1026,57 @@ Opens a hand-written three-page document whose outline has the chapter `Introduc
 1 through an explicit destination) with the section `Background` under it (a go-to action to page 2), and the chapter
 `Findings` (a named destination for page 3). Asserts the titles in document order, the levels `0 1 0`, the pages
 `0 1 2`, two top-level items and three in all, the open, bold, and red first chapter, and no issues.
+
+### Outline Writing: Nested Bookmarks Read Back After Full and Incremental Save
+
+**Test**: `PdfKitCore_OutlineWriting_NestedBookmarks_ReadBackAfterFullAndIncrementalSave`
+
+Creates a three-page document and writes an outline with the open chapter `Chapter 1`, the section `Section 1.1` under
+it (a position view of page 2), and the bold chapter `Chapter 2`; saves and reopens; then appends the bookmark
+`Appendix` to the reopened file in an incremental update. Asserts the titles `Chapter 1`, `Section 1.1`, `Chapter 2`,
+the levels `0 1 0`, the pages `0 1 2`, the open and bold flags, the appended outline `Chapter 1`, `Chapter 2`,
+`Appendix`, that the original bytes are unchanged at the start of the update, and no issues.
+
+### Named Destinations: Tagged Links Resolve and Pass the PDF/UA Checker
+
+**Test**: `PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker`
+
+Creates a tagged, PDF/UA-identified two-page document: a contents page with a link element whose link annotation leads
+to the name `chapter-1` (tagged with its annotation reference), a chapter page with a heading, the name registered for
+the chapter page at (72, 760), and an outline item that names it. Saves, reopens, and asserts that the link's
+destination has the name, page index 1, and the position (72, 760), that the outline item leads to page 1, that the link
+annotation maps back to its link element, and that the PDF/UA checker reports nothing.
+
+### Page Labels Writing: Front Matter, Body, and Appendix Read Back and Replaced Incrementally
+
+**Test**: `PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally`
+
+Creates an eight-page document and sets the labels lowercase Roman numerals for the first two pages, decimal numbers
+from the third page, and uppercase letters with the prefix `Appendix ` for the last page; saves and reopens; then
+replaces the labels with decimal numbers from the first page in an incremental update. Asserts the labels
+`i ii 1 2 3 4 5 Appendix A` read from the pages, the label `5` found at index 6, the labels `1` to `8` after the update,
+that the original bytes are unchanged at the start of the update, and no page label issues.
+
+### Embedded File Writing: Markdown Source as an Associated File, Read Back and Extended Incrementally
+
+**Test**: `PdfKitCore_EmbeddedFileWriting_MarkdownSourceAssociatedFile_ReadBackAndAddedIncrementally`
+
+Creates a one-page document that embeds `guide.md` as an associated file (media type `text/markdown`, a description, a
+modification date, the relationship `Source`); saves and reopens; reads the embedded files; then attaches `data.csv`
+(media type `text/csv`, relationship `Data`) to the reopened file in an incremental update. Asserts the name, media
+type, relationship, description, modification date, size, data, and verified checksum of the first file, one entry in
+the catalog's associated files before the update and two after it, both files with verified checksums after the update,
+that the original bytes are unchanged at the start of the update, and no issues.
+
+### PDF/A-3 Output: Tagged Report with Its Source, Identified and Checked
+
+**Test**: `PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked`
+
+Creates a tagged one-page report (an embedded font, a paragraph, a language, an author, the PDF/UA-1 title), enables
+PDF/A-3a, embeds `report.md` as a `Source` associated file, saves, and reopens. Asserts conformance `A` with part 3 and
+PDF/UA part 1, one `GTS_PDFA1` output intent, the associated file with the relationship `Source`, and no issue from
+`PdfAChecker` or `PdfUaChecker`. The output was also validated manually with veraPDF 1.30.4 for the flavors 3a, 3b, 3u,
+and ua1.
 
 ### Typed Metadata: PDF/A File Read Through Typed Accessors
 

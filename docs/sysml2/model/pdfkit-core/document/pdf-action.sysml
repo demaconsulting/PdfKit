@@ -10,15 +10,19 @@ package PdfKitCore_PdfAction {
     private import PdfKitCore_NameTreeReader::*;
 
     part def PdfAction {
-        doc /* Reads the actions of links into typed snapshots (URI addresses decoded from ASCII, UTF-8, or text strings; go-to destinations; remote go-to and launch file specifications and names as written; named commands; other types generically) and destinations of every view type with their parameters, resolved to page indexes through the document's page list and named destinations, reporting unresolvable ones without throwing. */
+        doc /* Reads the actions of links into typed snapshots (URI addresses decoded from ASCII, UTF-8, or text strings; go-to destinations; remote go-to and launch file specifications and names as written; named commands; other types generically) and destinations of every view type with their parameters, resolved to page indexes through the document's page list and named destinations, reporting unresolvable ones without throwing; and describes the destinations to write (a page with any view, or a name) and writes them as the explicit arrays and name strings the reader reads back. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfAction.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfDestination.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationKind.cs"
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationKind.cs",
+                "src/DemaConsulting.PdfKit.Core/Document/PdfDestinationTarget.cs"
             );
-            testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfActionTests.cs");
+            testFiles = (
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfActionTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDestinationTargetTests.cs"
+            );
             designFiles = ("docs/design/pdfkit-core/document/pdf-action.md");
             verificationFiles = ("docs/verification/pdfkit-core/document/pdf-action.md");
             requirementFiles = ("docs/reqstream/pdfkit-core/document/pdf-action.yaml");

@@ -30,6 +30,57 @@ public sealed partial class PdfDocument
     private Dictionary<PdfDictionary, int>? _pageIndexes;
 
     /// <summary>
+    ///     The named destination builder, created on first access.
+    /// </summary>
+    private PdfNamedDestinationBuilder? _namedDestinationBuilder;
+
+    /// <summary>
+    ///     Gets the builder that registers named destinations in this document and writes them into the catalog's
+    ///     <c>/Names /Dests</c> name tree.
+    /// </summary>
+    /// <remarks>
+    ///     Created on first access. Nothing is added to the document until a name is registered; see
+    ///     <see cref="PdfNamedDestinationBuilder"/> for what it writes, when, and how it merges with the names the
+    ///     document already has. Use <see cref="PdfPage.AddNamedDestinationLink(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+    ///     for a link to a name and <see cref="PdfDestinationTarget.Named(string)"/> for an outline item.
+    /// </remarks>
+    /// <example>
+    ///     Register a destination and link to it from another page, in a tagged document:
+    ///     <code language="csharp">
+    ///     using DemaConsulting.PdfKit;
+    ///
+    ///     using var document = PdfDocument.Create();
+    ///     var contents = document.AddPage(PdfPageSize.A4);
+    ///     var chapter = document.AddPage(PdfPageSize.A4);
+    ///
+    ///     document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, 72, 760));
+    ///     contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 200, 714), "chapter-1", "Chapter 1");
+    ///
+    ///     document.Save("linked.pdf");
+    ///     </code>
+    /// </example>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfNamedDestinationBuilder NamedDestinationBuilder
+    {
+        get
+        {
+            ThrowIfDisposed();
+            return _namedDestinationBuilder ??= new PdfNamedDestinationBuilder(
+                this,
+                new NameTreeEditor(this, DestsKey, new TreeNodePool(AddObject, _tracker.Set)));
+        }
+    }
+
+    /// <summary>
+    ///     Determines whether the <c>/Names /Dests</c> name tree has a key, without writing pending names first.
+    /// </summary>
+    /// <param name="key">The bytes of the name.</param>
+    /// <returns><see langword="true"/> when the tree has the key.</returns>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
+    internal bool HasNamedDestinationInTree(byte[] key) => FromTree(Catalog, key) is not null;
+
+    /// <summary>
     ///     Finds the index of the page with the given dictionary.
     /// </summary>
     /// <remarks>
@@ -78,6 +129,8 @@ public sealed partial class PdfDocument
     /// <exception cref="PdfFormatException">Thrown when the catalog cannot be loaded.</exception>
     internal PdfObject? FindNamedDestination(PdfObject name)
     {
+        // Names registered through the builder are written first, so that they are found
+        _namedDestinationBuilder?.Complete();
         var key = name switch
         {
             PdfName pdfName => pdfName.Bytes.ToArray(),

@@ -2,11 +2,12 @@
 
 #### Verification Approach
 
-The `SfntReader` unit (`SfntReader`, `SfntFace`, and `SfntKernTable`) is verified with unit tests in
-`Fonts/SfntReaderTests.cs`. The inputs are synthetic fonts from the `SyntheticFontBuilder` test support class, so
-every reported value can be checked against the table it was built from, and every malformed or unsupported variant is
-produced by building or patching specific bytes, without a third-party font. The unit has no dependencies beyond the
-exception types, so no mocking is used.
+The `SfntReader` unit (`SfntReader`, `SfntFace`, `SfntKernTable`, and `SfntGposKerning`) is verified with unit tests in
+`Fonts/SfntReaderTests.cs` and `Fonts/SfntGposKerningTests.cs`. The inputs are synthetic fonts and GPOS tables from the
+`SyntheticFontBuilder` test support class, so every reported value can be checked against the table it was built from,
+and every malformed or unsupported variant is produced by building or patching specific bytes, without a third-party
+font; one test compares the GPOS kerning of the Source Sans 3 fixture with values from the fontTools library. The unit
+has no dependencies beyond the exception types, so no mocking is used.
 
 #### Test Environment
 
@@ -18,7 +19,9 @@ N/A - standard test environment.
 - TrueType (`0x00010000` and `true`) and CFF (`OTTO`) fonts and every face of version 1 and 2 collections are read.
 - Every header, metric, `OS/2`, and `post` value is read as written; values a table version lacks are absent.
 - The PostScript name is sanitized, truncated to 120 characters, and falls back as specified.
-- Kerning pairs come only from horizontal format 0 subtables of version 0 tables, bounded by the table.
+- Kerning pairs come from the GPOS `kern` feature (PairPos formats 1 and 2, also through Extension lookups) when the
+  face has a usable one, else only from horizontal format 0 subtables of version 0 `kern` tables, never both, bounded
+  by the table; a malformed GPOS table never throws and leaves the face on its `kern` table.
 - Every structural defect is a `PdfFormatException` with an offset inside the data; every unsupported format is a
   `PdfUnsupportedFeatureException`.
 - The lenient directory read keeps the tables present in an embedded subset without requiring any, cuts or drops
@@ -119,6 +122,50 @@ present reads two pairs. This scenario is tested by `SfntKernTable_Read_PairCoun
 
 **SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable**: a horizontal subtable after a vertical one is used.
 This scenario is tested by `SfntKernTable_Read_FirstSubtableVertical_UsesSecondSubtable`.
+
+**SfntGposKerning_Read_PairPosFormat1_ReportsAdjustments**: a format 1 subtable gives its pair adjustments with glyph
+array and range coverage, with a placement value before the advance, and with a second value record; unlisted pairs,
+uncovered glyphs, and IDs outside 16 bits give 0. This scenario is tested by
+`SfntGposKerning_Read_PairPosFormat1_ReportsAdjustments`.
+
+**SfntGposKerning_Read_PairPosFormat2_ReportsClassAdjustments**: a format 2 subtable with format 1 and format 2
+ClassDefs gives each class pair's value, class 0 for glyphs a ClassDef does not list, and 0 for a covered glyph whose
+class pair is 0. This scenario is tested by `SfntGposKerning_Read_PairPosFormat2_ReportsClassAdjustments`.
+
+**SfntGposKerning_Read_ExtensionLookup_ReportsAdjustments**: subtables wrapped in Extension lookups (type 9) give the
+same adjustments as direct ones. This scenario is tested by `SfntGposKerning_Read_ExtensionLookup_ReportsAdjustments`.
+
+**SfntGposKerning_Read_SeveralSubtablesAndLookups_FirstSubtableWinsLookupsAdd**: in one lookup the first subtable that
+holds the pair decides and a later subtable serves the pairs the earlier lacks; the values of two lookups add up. This
+scenario is tested by `SfntGposKerning_Read_SeveralSubtablesAndLookups_FirstSubtableWinsLookupsAdd`.
+
+**SfntGposKerning_Read_ScriptFeatureAndLookupSelection_OnlyKernOfDefaultScriptOrLatn**: the `kern` feature of `DFLT` or
+`latn` is read; another script, another feature, and a contextual lookup give no kerning. This scenario is tested by
+`SfntGposKerning_Read_ScriptFeatureAndLookupSelection_OnlyKernOfDefaultScriptOrLatn`.
+
+**SfntGposKerning_Read_MissingOrWrongVersion_ReportsNoKerning** (error path): an empty table, one shorter than the
+header, and an unknown major version give no kerning. This scenario is tested by
+`SfntGposKerning_Read_MissingOrWrongVersion_ReportsNoKerning`.
+
+**SfntGposKerning_Read_TruncatedOrCorruptedTable_NeverThrows** (error path): a valid table cut at every length, and with
+each byte set to 0x00, 0x7F, and 0xFF in turn, is read and queried without an exception. This scenario is tested by
+`SfntGposKerning_Read_TruncatedOrCorruptedTable_NeverThrows`.
+
+**SfntGposKerning_Read_LimitsAndCountsBeyondTable_Bounded** (boundary): 64 lookups and 1024 subtables are accepted and
+one more of each gives no kerning; a class matrix of 65535 by 65535 classes is skipped; a pair set that states 65535
+records but holds one reads that one. This scenario is tested by
+`SfntGposKerning_Read_LimitsAndCountsBeyondTable_Bounded`.
+
+**SfntFace_GetKerning_GposAndKernTable_GposTakesPrecedence**: with both tables only the GPOS adjustments apply; the
+`kern` table serves a face without GPOS, with GPOS but no `kern` feature, or with a damaged GPOS table; the GPOS table
+is parsed once. This scenario is tested by `SfntFace_GetKerning_GposAndKernTable_GposTakesPrecedence`.
+
+**SfntFace_GposKerning_ConcurrentUse_ParsedOnceAndConsistent**: 64 parallel queries share one parsed instance and see
+the same value. This scenario is tested by `SfntFace_GposKerning_ConcurrentUse_ParsedOnceAndConsistent`.
+
+**SfntFace_GetKerning_SourceSansGpos_MatchesReferenceValues**: Source Sans 3, which has a GPOS kern lookup of Extension
+subtables (format 1 and 2) and no `kern` table, gives the values the fontTools library reports for A V, V A, T o, and
+T y. This scenario is tested by `SfntFace_GetKerning_SourceSansGpos_MatchesReferenceValues`.
 
 **SfntReader_TryReadTableDirectory_SubsetWithoutTables_ReadsPresentTables**: a subset with only `cmap`, `loca`, and an
 empty `glyf` (no `maxp`, `name`, `OS/2`, or `post`) gives those three tables at their positions and no glyph count, and

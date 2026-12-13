@@ -79,6 +79,7 @@ public sealed partial class PdfDocument
 
         // Write the embedded fonts' programs, widths, and ToUnicode maps for the glyphs shown so far
         CompleteEmbeddedFonts();
+        CompleteCatalogWriters();
         CompleteStructure();
         return DocumentWriter.Write(output, new FullSaveInput(this, _trailer, _version, IsEncrypted), options);
     }
@@ -163,6 +164,7 @@ public sealed partial class PdfDocument
 
         // Complete the embedded fonts before collecting the changes, so their final objects are written
         CompleteEmbeddedFonts();
+        CompleteCatalogWriters();
         CompleteStructure();
 
         // Append to the newest section, in the original's offset convention
@@ -177,5 +179,22 @@ public sealed partial class PdfDocument
             _tracker.CollectChanges(store.LoadedObjects),
             this);
         return IncrementalWriter.Write(output, input, options);
+    }
+
+    /// <summary>
+    ///     Writes what the outline, named destination, and embedded file builders hold into the catalog.
+    /// </summary>
+    /// <remarks>
+    ///     Called before every save, and by each builder's reader when it is used; each builder does nothing when
+    ///     nothing changed since it last wrote, and the objects it wrote are reused by later writes.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when a destination's page is not a page of the document.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when no object number is left for an object to write.</exception>
+    private void CompleteCatalogWriters()
+    {
+        CompletePdfA();
+        _outlineBuilder?.Complete();
+        _namedDestinationBuilder?.Complete();
+        _embeddedFileBuilder?.Complete();
     }
 }

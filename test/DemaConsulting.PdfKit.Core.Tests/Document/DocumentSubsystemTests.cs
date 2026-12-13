@@ -1768,4 +1768,180 @@ public class DocumentSubsystemTests
         Assert.Equal("Annual report", info.Title);
         Assert.Empty(info.Issues);
     }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes an outline end to end through the document: the items of the
+    ///     builder are written when the document is saved in full, appended after the outline of the saved file in an
+    ///     incremental update, and replace it when asked, and each result reads back through the outline reader.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_OutlineWriting_BuilderSavedFullAppendedAndReplaced_ReadsBack()
+    {
+        // Arrange: a two-page document with one bookmark
+        using var built = PdfDocument.Create();
+        var first = built.AddPage(PdfPageSize.A4);
+        var second = built.AddPage(PdfPageSize.A4);
+        built.OutlineBuilder.Add("First", PdfDestinationTarget.Fit(first)).Add("First child", PdfDestinationTarget.Fit(second));
+        var original = built.ToArray();
+
+        // Act: append one bookmark in an incremental update, and replace the outline in a full save
+        using var appended = PdfDocument.Open(original);
+        appended.OutlineBuilder.Add("Second", PdfDestinationTarget.Position(appended.Pages[1], 10, 20));
+        using var appendedReopened = PdfDocument.Open(appended.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var replaced = PdfDocument.Open(original);
+        replaced.OutlineBuilder.ReplaceExisting = true;
+        replaced.OutlineBuilder.Add("Only", PdfDestinationTarget.Fit(replaced.Pages[0]));
+        using var replacedReopened = PdfDocument.Open(replaced.ToArray());
+
+        // Assert: the appended and the replaced outlines
+        Assert.Equal(["First", "Second"], appendedReopened.Outline.Select(item => item.Title));
+        Assert.Equal([0, 1], appendedReopened.Outline.Select(item => item.PageIndex));
+        Assert.Equal(["First child"], appendedReopened.Outline[0].Children.Select(item => item.Title));
+        Assert.Equal(["Only"], replacedReopened.Outline.Select(item => item.Title));
+        Assert.Empty(appendedReopened.Outline.Issues);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem registers named destinations end to end: names added through the document
+    ///     are merged with the names of a saved file in a full save and in an incremental update, found by links and
+    ///     outline items, and a name tree larger than one node is written as a balanced tree whose every name is found.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_NamedDestinations_MergedSavedAndLargeTree_FoundByLinksAndOutline()
+    {
+        // Arrange: a saved two-page file with one name, and a document with 70 names
+        using var source = PdfDocument.Create();
+        var firstPage = source.AddPage(PdfPageSize.A4);
+        source.AddPage(PdfPageSize.A4);
+        source.NamedDestinationBuilder.Add("old", PdfDestinationTarget.Fit(firstPage));
+        var original = source.ToArray();
+        using var large = PdfDocument.Create();
+        var largePage = large.AddPage(PdfPageSize.A4);
+        for (var index = 0; index < 70; index++)
+        {
+            large.NamedDestinationBuilder.Add($"name-{index:D3}", PdfDestinationTarget.Fit(largePage));
+        }
+
+        // Act: add a name and a link to the saved file in an incremental update, and save the large document
+        using var updated = PdfDocument.Open(original);
+        updated.NamedDestinationBuilder.Add("new", PdfDestinationTarget.Fit(updated.Pages[1]));
+        updated.Pages[0].AddNamedDestinationLink(new PdfRectangle(10, 10, 50, 30), "new");
+        updated.OutlineBuilder.Add("Old", PdfDestinationTarget.Named("old"));
+        using var updatedReopened = PdfDocument.Open(updated.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        using var largeReopened = PdfDocument.Open(large.ToArray());
+
+        // Assert: both names found through the link and the outline, and every name of the large tree
+        var link = Assert.IsType<PdfLinkAnnotation>(Assert.Single(updatedReopened.Pages[0].GetAnnotations()));
+        Assert.Equal(1, Assert.IsType<PdfGoToAction>(link.Action).Destination!.PageIndex);
+        Assert.Equal(0, updatedReopened.Outline[0].PageIndex);
+        var tree = Assert.IsType<PdfDictionary>(largeReopened.Resolve(((PdfDictionary)largeReopened.Resolve(largeReopened.Catalog["Names"]))["Dests"]));
+        Assert.True(tree.ContainsKey("Kids"));
+        Assert.Equal(70, Enumerable.Range(0, 70).Count(index => largeReopened.FindNamedDestination(PdfString.FromText($"name-{index:D3}")) is PdfArray));
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes page labels end to end: labels set on a document are written with
+    ///     the catalog, replace the labels of an opened file in a full save and in an incremental update, show in the
+    ///     document at once, and are removed again, and that the pages report their labels throughout.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PageLabelsWriting_SetReplacedAndRemoved_PagesReportLabels()
+    {
+        // Arrange: a hand-written six-page file whose labels are Roman then decimal
+        using var document = PageLabelTestFile.Open(6, PageLabelTestFile.Labels("0 << /S /r >> 2 << /S /D >>"));
+        var before = document.Pages.Select(page => page.Label).ToArray();
+
+        // Act: replace the labels, save in full and incrementally, then remove them
+        document.SetPageLabels([new(0, PdfPageLabelStyle.UpperRoman, null, 1), new(4, PdfPageLabelStyle.DecimalArabic, "p", 10)]);
+        var during = document.Pages.Select(page => page.Label).ToArray();
+        using var full = PdfDocument.Open(document.ToArray());
+        using var incremental = PdfDocument.Open(document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
+        document.RemovePageLabels();
+        using var removed = PdfDocument.Open(document.ToArray());
+
+        // Assert: before, during, in both saved files, and after removal
+        Assert.Equal(["i", "ii", "1", "2", "3", "4"], before);
+        Assert.Equal(["I", "II", "III", "IV", "p10", "p11"], during);
+        Assert.Equal(during, full.Pages.Select(page => page.Label));
+        Assert.Equal(during, incremental.Pages.Select(page => page.Label));
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], removed.Pages.Select(page => page.Label));
+        Assert.Null(removed.PageLabels);
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem embeds files end to end: attachments, a catalog associated file, and a
+    ///     page associated file added through the document are listed by the embedded files reader in the same
+    ///     document at once and after saving, merged with the attachment of a saved file in a full save and in an
+    ///     incremental update, with data, checksums, and relationships intact.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_EmbeddedFileWriting_AttachmentsAndAssociatedFiles_ListedAndMerged()
+    {
+        // Arrange: a saved one-page file with an attachment
+        using var source = PdfDocument.Create();
+        source.AddPage(PdfPageSize.A4);
+        source.EmbeddedFileBuilder.Add("first.txt", "first"u8.ToArray());
+        var original = source.ToArray();
+
+        // Act: embed a catalog file and a page file, read before saving, and save in full and incrementally
+        byte[] Update(PdfSaveOptions? options, out int listedBeforeSave)
+        {
+            using var copy = PdfDocument.Open(original);
+            copy.EmbeddedFileBuilder.Add("source.md", "# Title"u8.ToArray(), new PdfEmbeddedFileOptions
+            {
+                MediaType = "text/markdown",
+                Relationship = PdfAssociatedFileRelationship.Source,
+            });
+            copy.EmbeddedFileBuilder.Add("page.txt", "page"u8.ToArray(), new PdfEmbeddedFileOptions
+            {
+                Relationship = PdfAssociatedFileRelationship.Alternative,
+                AssociatedPage = copy.Pages[0],
+            });
+            listedBeforeSave = copy.EmbeddedFiles.Count;
+            return copy.ToArray(options);
+        }
+
+        var full = Update(null, out var listedFull);
+        var incremental = Update(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, out var listedIncremental);
+
+        // Assert: three files listed at once, and in both saved files with their data, places, and checksums
+        Assert.Equal((3, 3), (listedFull, listedIncremental));
+        foreach (var bytes in new[] { full, incremental })
+        {
+            using var reopened = PdfDocument.Open(bytes);
+            var files = reopened.EmbeddedFiles.ToDictionary(file => file.Name!, StringComparer.Ordinal);
+            Assert.Equal(["first.txt", "page.txt", "source.md"], files.Keys.Order(StringComparer.Ordinal));
+            Assert.Equal("Source", files["source.md"].Relationship);
+            Assert.Equal(0, files["page.txt"].PageIndex);
+            Assert.Null(files["first.txt"].Relationship);
+            Assert.Equal("# Title"u8.ToArray(), files["source.md"].GetBytes());
+            Assert.All(files.Values, file => Assert.True(file.VerifyCheckSum()));
+            Assert.Empty(reopened.EmbeddedFiles.Issues);
+        }
+
+        Assert.True(incremental.AsSpan(0, original.Length).SequenceEqual(original));
+    }
+
+    /// <summary>
+    ///     Proves that the Document subsystem writes PDF/A-3 end to end: a tagged document with an embedded source file
+    ///     is enabled for PDF/A-3a and PDF/UA-1, and the saved file carries the identification, the output intent with the
+    ///     embedded profile, the extension schema, the associated file, and passes both checkers.
+    /// </summary>
+    [Fact]
+    public void DocumentSubsystem_PdfAOutput_TaggedDocumentWithSource_WrittenAndChecked()
+    {
+        // Arrange and act: build, save, and reopen
+        using var built = PdfAOutputTests.BuildTagged();
+        built.EmbeddedFileBuilder.Add("source.md", "# Report"u8.ToArray(), new PdfEmbeddedFileOptions { MediaType = "text/markdown", Relationship = PdfAssociatedFileRelationship.Source });
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Assert
+        var identification = document.GetXmpInfo();
+        Assert.Equal(new PdfAIdentification(3, "A", null, null), identification!.PdfA);
+        Assert.Equal(1, identification.PdfUaPart);
+        Assert.Equal("Source", Assert.Single(document.EmbeddedFiles).Relationship);
+        Assert.Single(Assert.IsType<PdfArray>(document.Resolve(document.Catalog["OutputIntents"])));
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(PdfUaChecker.Check(document));
+    }
 }

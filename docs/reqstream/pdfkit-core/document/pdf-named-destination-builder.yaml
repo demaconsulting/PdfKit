@@ -1,0 +1,68 @@
+---
+# PdfNamedDestinationBuilder Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfNamedDestinationBuilder unit of the Document subsystem: registering named
+#   destinations and writing them into the catalog's /Names /Dests name tree, merged with the names the document
+#   already has (PdfNamedDestinationBuilder)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfNamedDestinationBuilder Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfNamedDestinationBuilder-Register
+                title: >-
+                  The PdfNamedDestinationBuilder unit shall register a name (a text string, in PDFDocEncoding when it
+                  fits and in UTF-16BE otherwise) for an explicit destination of a page of the document, write the names
+                  into the catalog's /Names /Dests name tree in strictly ascending byte order when the document is saved
+                  or a named destination is looked up, and so make links, outline items, and actions that lead to the
+                  name resolve to the registered page and view in the document and after it is saved and reopened.
+                justification: |
+                  Table of contents entries and cross-references lead to places by name, which survives page insertion;
+                  the names must be found by the same destination reader that finds the names of other producers.
+                tests:
+                  - PdfNamedDestinationBuilder_Add_FewNames_ResolvedByLinksAndOutlineAfterRoundTrip
+
+              - id: PdfKitCore-PdfNamedDestinationBuilder-LargeTrees
+                title: >-
+                  The PdfNamedDestinationBuilder unit shall write more names than fit one node as a balanced tree of
+                  nodes of at most 32 names or kids with limits and a root of kids, so that every name is found again.
+                justification: |
+                  A table of contents of a long document has many targets; small nodes keep every save and every lookup
+                  cheap.
+                tests:
+                  - PdfNamedDestinationBuilder_Add_ManyNames_BalancedTreeAllFound
+
+              - id: PdfKitCore-PdfNamedDestinationBuilder-Merge
+                title: >-
+                  The PdfNamedDestinationBuilder unit shall merge the registered names with the names the document
+                  already has, in a full save and in an incremental update that leaves the original bytes unchanged,
+                  let a name registered with Set replace an existing one, keep the other entries of the names
+                  dictionary, reuse the objects of an earlier write when saving again, list each name once however often
+                  the document is saved, write nothing when no name
+                  was registered, and keep the registered names pending when a merge fails, so that the next save
+                  retries it.
+                justification: |
+                  Documents modified by a program keep the names of their authors, repeated saves must not grow the
+                  file or duplicate names, and a recoverable failure must not lose what the caller registered.
+                tests:
+                  - PdfNamedDestinationBuilder_Complete_ExistingNames_MergedInFullAndIncrementalSaves
+                  - PdfNamedDestinationBuilder_Complete_SavedAgain_ReusesTreeObjects
+                  - PdfNamedDestinationBuilder_Complete_SavedRepeatedly_EachNameListedOnce
+                  - PdfNamedDestinationBuilder_Complete_NoNames_WritesNothing
+                  - PdfNamedDestinationBuilder_Complete_FailedMerge_RetriedByNextSave
+
+              - id: PdfKitCore-PdfNamedDestinationBuilder-Arguments
+                title: >-
+                  The PdfNamedDestinationBuilder unit shall refuse a missing, empty, or too long name, a name that is
+                  already registered (for Add), a missing destination, a named destination as the value, a page of
+                  another document, and a disposed document (for Add and Set), without changing the names.
+                justification: |
+                  A duplicate name would silently change where existing links lead, and invalid input must fail where
+                  it is given.
+                tests:
+                  - PdfNamedDestinationBuilder_Add_InvalidArguments_Throw
+                  - PdfNamedDestinationBuilder_Set_DisposedDocument_Throws

@@ -294,6 +294,13 @@ coordinates as kind `Fit`; the two annotations are different objects. A page of 
 left, an infinite top, a null URI, an empty URI, and a URI with a non-ASCII character are refused with the documented
 exceptions. This scenario is tested by `PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid`.
 
+**PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString**: a plain link and one with a description, a non-ASCII
+name, and quad points are added next to a URI link; the plain link has the `GoTo` action with the name as a string, the
+`Link` subtype, the print flag, three border zeros, and no description, and the three annotations are in the page's
+`/Annots` in order. After saving and reopening, the described link reads back as a go-to action whose destination has
+the name `Café`, with the description and one quadrilateral, and the URI link is still a URI action. An empty and a null
+name are refused. This scenario is tested by `PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString`.
+
 **PdfPage_Label_DocumentLabels_FromDocumentOrDecimal**: a page constructed without a document has the decimal page
 number as its label; the pages of a document with Roman labels from the first page and prefixed decimal labels from the
 second are labeled `i`, `p1`, and `p2`; the pages of a document without labels are `1` and `2`; and a page removed from

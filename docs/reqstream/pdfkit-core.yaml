@@ -786,8 +786,9 @@ sections:
       - id: PdfKitCore-EmbeddedFontText
         title: >-
           The library shall encode and measure text with an embedded font through the font's character map,
-          including characters beyond the Basic Multilingual Plane, kerned by the font's kern table on request, and
-          shall show characters the font lacks as .notdef or reject them, as the caller chooses.
+          including characters beyond the Basic Multilingual Plane, kerned on request by the font's GPOS pair
+          adjustments, or else by its kern table, and shall show characters the font lacks as .notdef or reject them, as
+          the caller chooses.
         tags: [system]
         justification: |
           Callers draw and lay out Unicode text without shaping it themselves; the font's own character map and
@@ -799,6 +800,7 @@ sections:
           - PdfKitCore-Fonts-GlyphIdentifiers
         tests:
           - PdfKitCore_EmbeddedFontText_OpenSans_EncodesMeasuresAndKerns
+          - PdfKitCore_EmbeddedFontText_GposKerning_MeasuredAndDrawnConsistently
 
       - id: PdfKitCore-FontSubsetting
         title: >-
@@ -1905,6 +1907,62 @@ sections:
         tests:
           - PdfKitCore_Outline_Bookmarks_TitlesLevelsAndPages
 
+      - id: PdfKitCore-OutlineWriting
+        title: >-
+          The library shall write the outline (bookmarks) of a document: nested items with titles, destinations (a page
+          with a view, or a named destination), open or closed state, color, and style, saved in full or appended to a
+          saved file in an incremental update, so that the outline reads back as written.
+        tags: [system]
+        justification: |
+          Tools that generate documents need a navigable table of contents, and a modified document must keep the
+          bookmarks of its author.
+        children:
+          - PdfKitCore-Document-OutlineWriting
+        tests:
+          - PdfKitCore_OutlineWriting_NestedBookmarks_ReadBackAfterFullAndIncrementalSave
+
+      - id: PdfKitCore-NamedDestinationWriting
+        title: >-
+          The library shall register named destinations in a document and add links to them, so that links and outline
+          items that name a destination resolve to its page and view after the document is saved and reopened, also in a
+          tagged PDF/UA document whose links are tagged with their annotation references.
+        tags: [system]
+        justification: |
+          Tables of contents and cross-references in generated documents lead to places by name, and compliance
+          documents must remain accessible.
+        children:
+          - PdfKitCore-Document-NamedDestinationWriting
+        tests:
+          - PdfKitCore_NamedDestinations_TaggedLinks_ResolveAndPassPdfUaChecker
+
+      - id: PdfKitCore-PageLabelWriting
+        title: >-
+          The library shall write the page labels of a document (Roman front matter, a decimal body, prefixed
+          appendices) so that the labels of the pages and the page of a label are read back after the document is saved
+          and reopened, and the labels can be replaced in an incremental update that keeps the original bytes.
+        tags: [system]
+        justification: |
+          Generated documents carry the page numbers their readers see, which differ from the positions of the pages in
+          the file.
+        children:
+          - PdfKitCore-Document-PageLabelWriting
+        tests:
+          - PdfKitCore_PageLabelsWriting_FrontMatterBodyAppendix_ReadBackAndReplacedIncrementally
+
+      - id: PdfKitCore-EmbeddedFileWriting
+        title: >-
+          The library shall embed files in a document as attachments and as PDF/A-3 associated files (with a media
+          type, a description, dates, the size and MD5 checksum, and a relationship such as Source or Data), so that the
+          files are read back with their data and verified checksum after the document is saved and reopened, and
+          further files can be added to the saved file in an incremental update that keeps the original bytes.
+        tags: [system]
+        justification: |
+          Compliance documents generated from sources embed those sources and data in the PDF itself.
+        children:
+          - PdfKitCore-Document-EmbeddedFileWriting
+        tests:
+          - PdfKitCore_EmbeddedFileWriting_MarkdownSourceAssociatedFile_ReadBackAndAddedIncrementally
+
       - id: PdfKitCore-TypedMetadata
         title: >-
           The library shall give the language of a document (the catalog's language entry) and a typed view of its XMP
@@ -1921,3 +1979,21 @@ sections:
           - PdfKitCore-Document-XmpInfo
         tests:
           - PdfKitCore_XmpInfo_PdfAFile_TypedAccessors
+
+      - id: PdfKitCore-PdfAOutput
+        title: >-
+          The library shall write a document as PDF/A-3 (level A, B, or U, combinable with PDF/UA-1) on request — the
+          identification, the synchronized metadata with the extension schema of the PDF/UA identification, an sRGB
+          output intent with a profile generated in code, and associated files — and shall report the common PDF/A-3
+          problems of a document, so that a tagged report with its source embedded is written, saved, reopened, and
+          checked without a further tool.
+        tags: [system]
+        justification: |
+          Regulated documentation workflows archive their documents as PDF/A-3 with the sources attached, and need the
+          archival entries written and checked by the library that writes the document.
+        children:
+          - PdfKitCore-Document-PdfAOutput
+          - PdfKitCore-Writing-FileIdentifier
+          - PdfKitCore-Writing-FullSave
+        tests:
+          - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked

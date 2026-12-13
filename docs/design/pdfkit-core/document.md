@@ -20,7 +20,7 @@ decodes and encodes streams, the `Security` subsystem decrypts encrypted documen
 saved file, and the `Objects` subsystem is the vocabulary in which all of them exchange values.
 
 The subsystem lives in the `Document/` source folder but uses the root `DemaConsulting.PdfKit` namespace, so that a
-consumer needs a single `using` directive for the common types. It contains twenty-one units:
+consumer needs a single `using` directive for the common types. It contains twenty-three units:
 
 - **PdfDocument** — the public entry point: the `Open` overloads, `Create`, versions, trailer, catalog, revisions,
   object access, adding and replacing objects, saving, the lazily built page list and document information, the XMP
@@ -66,25 +66,41 @@ consumer needs a single `using` directive for the common types. It contains twen
 - **PdfEmbeddedFiles** — the files embedded in a document (`PdfEmbeddedFiles`, `PdfEmbeddedFile`,
   `PdfEmbeddedFileSource`, `PdfPortfolio`, `PdfPortfolioField`): the name-tree attachments, file attachment
   annotations, and associated files, each with its name, descriptive entries, and lazily decoded data, and the portfolio
-  description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers.
+  description. The document (`PdfDocument.EmbeddedFiles`) gives it to consumers. The unit also embeds files
+  (`PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`), given by
+  `PdfDocument.EmbeddedFileBuilder` and completed when the document is saved.
 - **PdfPageLabels** — the page labels of a document (`PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`): the
   ranges of the page label number tree, the label of each page, and the page of a label. The document
   (`PdfDocument.PageLabels`, `GetPageLabel`, and `TryGetPageIndex`) and the page (`PdfPage.Label`) give it to
-  consumers.
+  consumers, and `PdfDocument.SetPageLabels` and `RemovePageLabels` write and remove the labels.
 - **PdfOutline** — the outline (bookmarks) of a document (`PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`): the
   tree of items with their titles, levels, resolved destinations, actions, open state, color, and style, read within
-  fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers.
+  fixed bounds. The document (`PdfDocument.Outline`) gives it to consumers. The unit also writes outlines
+  (`PdfOutlineBuilder`, `PdfOutlineItemBuilder`), given by `PdfDocument.OutlineBuilder` and completed when the document
+  is saved.
 - **PdfXmpInfo** — the typed view of the XMP metadata of a document (`PdfXmpInfo`, `PdfAIdentification`): the Dublin
   Core, XMP Basic, and PDF schema properties and the PDF/A and PDF/UA identification, read from either RDF form without
   throwing. The document (`PdfDocument.GetXmpInfo`) gives it to consumers.
+- **PdfAOutput** — PDF/A-3 output (`PdfAConformance`, `PdfIccProfiles`, and `PdfDocument.EnablePdfA`,
+  `PdfDocument.PdfA`): the identification, the extension schema description of the PDF/UA identification, the XMP
+  properties kept equal to the information dictionary, a `GTS_PDFA1` output intent with an sRGB profile generated in
+  code, and the associated files, written at once and before every save.
+- **PdfAChecker** — the checker of common PDF/A-3 problems (`PdfAChecker`, `PdfAIssue`, `PdfAIssueKind`):
+  identification, output intent, metadata, fonts, forbidden content, encryption, and embedded files that are not
+  associated files.
 - **PdfAction** — the actions of links (`PdfAction`, `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`,
-  `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`).
+  `PdfLaunchAction`, `PdfNamedAction`) and destinations (`PdfDestination`, `PdfDestinationKind`), and the description of
+  a destination to write (`PdfDestinationTarget`).
 - **NameTreeReader** — the internal, bounded, cycle-safe lookup of a key in a name tree, the read of all its pairs
   (used for the embedded files), and the tolerant resolution shared by the readers of document structure.
 - **NumberTreeReader** — the internal, bounded, cycle-safe read of all key and value pairs of a number tree, used by the
   `Structure` subsystem for the parent tree of tagged documents and for the page labels.
 - **TreeWriter** — the internal writer of number trees and name trees as balanced trees of small nodes, used by the
-  `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents.
+  `StructureWriting` subsystem for the parent tree and the ID tree of tagged documents, and, with its name tree editor
+  and node pool, by the writers of the catalog's name trees.
+- **PdfNamedDestinationBuilder** — registers named destinations (`PdfDocument.NamedDestinationBuilder`) and writes them
+  into the catalog's `/Names /Dests` name tree, merged with the names the document has; links that lead to a name are
+  added by `PdfPage.AddNamedDestinationLink`.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
@@ -254,7 +270,8 @@ the document reports.
 
 - *Type*: The sealed public classes `PdfEmbeddedFiles` (created only by `PdfDocument.EmbeddedFiles`),
   `PdfEmbeddedFile`, and `PdfPortfolio`, the record `PdfPortfolioField`, and the flags enumeration
-  `PdfEmbeddedFileSource`.
+  `PdfEmbeddedFileSource`; and for writing the sealed public classes `PdfEmbeddedFileBuilder` (created only by
+  `PdfDocument.EmbeddedFileBuilder`) and `PdfEmbeddedFileOptions` and the enumeration `PdfAssociatedFileRelationship`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access: the files of the catalog's `/Names /EmbeddedFiles` name tree, of file
   attachment annotations (with page index and annotation), and of the `/AF` arrays of the catalog and the pages, each
@@ -271,12 +288,14 @@ the document reports.
 **PdfOutline and its companions**: the outline (bookmarks) of a document.
 
 - *Type*: The sealed public classes `PdfOutline` (created only by `PdfDocument.Outline`, a read-only list of the
-  top-level items) and `PdfOutlineItem`, and the enumeration `PdfOutlineItemStyles`.
+  top-level items) and `PdfOutlineItem`, and the enumeration `PdfOutlineItemStyles`; and for writing the sealed public
+  classes `PdfOutlineBuilder` (created only by `PdfDocument.OutlineBuilder`) and `PdfOutlineItemBuilder`.
 - *Role*: Provider, consumed by applications.
 - *Contract*: A snapshot read on first access, under a lock, and cached (never null; without items when the catalog has
   no `/Outlines` dictionary) of the tree of items: each has its title (a PDF text string), level (0 for the top level),
   children, destination (its `/Dest` or that of a go-to action, resolved to a page index), action, open state, color,
-  and style, and `Descendants()` walks the items depth first in pre-order.
+  and style, and `Descendants()` walks the items depth first in pre-order. The builder writes what it holds when the
+  document is saved or its outline is read: appended after an existing outline, or replacing it when asked.
 - *Constraints*: Never throw for malformed data; each item is read once (a cycle or a shared item ends its list), at
   most 100,000 items, 64 levels, and 4,096 characters of title are kept; defects are `MetadataDefect` issues and limits
   `LimitReached` issues (`OutlineItems`, `OutlineDepth`) in `Issues`, with `IsTruncated`; `ObjectDisposedException` once
@@ -310,6 +329,21 @@ the document reports.
   and carries the reason in `Issues`); document type definitions are refused and no resolver is used; at most 1,000
   descriptions, 1,000 items per property, and 65,536 characters per value are read; defects are `MetadataDefect` issues
   and the description limit a `LimitReached` issue; additive to `0.1.0-beta.1`.
+
+**PdfAOutput and PdfAChecker**: PDF/A-3 output and its checker.
+
+- *Type*: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance` (`A3a`,
+  `A3b`, `A3u`), the static class `PdfIccProfiles` (`SRgb`, `SRgbName`), the static class `PdfAChecker` with
+  `Check(PdfDocument)`, the record `PdfAIssue`, and the enumeration `PdfAIssueKind`.
+- *Role*: Provider, consumed by applications that produce archival documents.
+- *Contract*: `EnablePdfA` writes the identification (`pdfaid:part` 3 and `pdfaid:conformance`), the extension schema
+  description of the PDF/UA identification when used, the XMP properties of the information dictionary, a `GTS_PDFA1`
+  output intent with the generated sRGB profile, and the associated file entries of the embedded files, at once and
+  before every save; `PdfAChecker.Check` returns the common PDF/A-3 problems found (empty when none, which does not mean
+  conformance).
+- *Constraints*: A conformance level that is not defined is refused; an encrypted document cannot be saved without
+  removing the encryption; the checker never throws for damaged metadata or objects; additive.
+
 **System.Xml and System.Xml.Linq** (consumed, part of .NET): `XmlReader` with prohibited DTD processing and no
 resolver, `XmlWriter`, and `XDocument` for the XMP metadata.
 
@@ -484,19 +518,31 @@ Metadata and annotations work as follows:
    file attachment annotations (the page's annotation objects are listed only for pages that have one) and collects the
    pages' `/AF` arrays, then the `/AF` arrays. A file reached twice is listed once, keyed by its embedded file stream.
    No stream is decoded during the read; `PdfEmbeddedFile.GetBytes` decodes through the stream's filters with the
-   decoded-size limit. The rules and the bounds are in the design of `PdfEmbeddedFiles`.
+   decoded-size limit. The rules and the bounds are in the design of `PdfEmbeddedFiles`. Files are embedded through
+   `PdfDocument.EmbeddedFileBuilder`: each `Add` writes the compressed embedded file stream and the file specification
+   (and, for an associated file, the `/AF` entry) at once, and the file is listed in the `/Names /EmbeddedFiles` name
+   tree, merged with the attachments the document has, when the document is saved or its `EmbeddedFiles` is read.
 8. **Page labels, language, and typed metadata.** `PdfDocument.PageLabels` reads the catalog's `/PageLabels` number tree
    once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (null without a tree);
    `GetPageLabel` and `PdfPage.Label` compute a label from the ranges, and `TryGetPageIndex` looks it up in a dictionary
    built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call.
    `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
    document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
-   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`.
+   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output (`PdfDocument.EnablePdfA`) is written
+   by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters` completes it (the information defaults,
+   the synchronized XMP metadata, the output intent, and the associated files) before every save, so that information
+   set after enabling is synchronized; `PdfAChecker` reads the saved document back and reports common problems.
 9. **Outline.** `PdfDocument.Outline` reads the catalog's `/Outlines` tree once, on first access and under a lock, into
    a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
    identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items
    are numbered in document order, and resolves each destination with `PdfDestination.Read` (or that of a go-to action
-   read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`.
+   read with `PdfAction.Read`). The rules and the bounds are in the design of `PdfOutline`. Outlines are written through
+   `PdfDocument.OutlineBuilder`: the builder collects the items, and every save (and every read of `Outline`) writes
+   them with their links and counts into the catalog, after the existing outline or in place of it. Named destinations
+   are registered through `PdfDocument.NamedDestinationBuilder`, which writes them into the catalog's `/Names /Dests`
+   name tree, merged with the names the document has, when the document is saved or a named destination is looked up
+   (`FindNamedDestination` completes the builder first); `PdfPage.AddNamedDestinationLink` adds links that lead to a
+   name.
 10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an

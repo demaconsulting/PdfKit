@@ -1,0 +1,96 @@
+---
+# PdfAOutput Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the PdfAOutput unit of the Document subsystem: PDF/A-3 output (PdfDocument.EnablePdfA with
+#   PdfAConformance): the identification, the synchronized metadata with the extension schema of the PDF/UA
+#   identification, the output intent with the generated sRGB profile (PdfIccProfiles), and the associated files
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Document Subsystem Requirements
+        sections:
+          - title: PdfAOutput Unit Requirements
+            requirements:
+              - id: PdfKitCore-PdfAOutput-Identification
+                title: >-
+                  The PdfAOutput unit shall write, for a document enabled for PDF/A-3 with level A, B, or U, the XMP
+                  properties pdfaid:part 3 and pdfaid:conformance with the level's letter, creating the metadata when
+                  there is none, and the complete extension schema description that PDF/A requires for the PDF/UA
+                  identification (pdfuaid, with the prefix the metadata uses and the integer property part) when the
+                  metadata uses it, repairing an incomplete description, so that PDF/A-3a and PDF/UA-1 can be
+                  combined in either order.
+                justification: |
+                  PDF/A-3 identifies itself in the XMP metadata, and its predefined schemas do not include the PDF/UA
+                  identification, which a validator rejects without an extension schema description. The file
+                  identifier and the binary header comment PDF/A also needs are written by the Writing subsystem
+                  (PdfKitCore-Writing-FileIdentifier, PdfKitCore-DocumentWriter-Header), not by this unit.
+                tests:
+                  - PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries
+                  - PdfAOutput_EnablePdfA_LevelsAndRepeatedSaves_LetterWrittenAndObjectsReused
+                  - PdfAOutput_EnablePdfA_IncompleteOrOtherPrefixExtensionSchema_CompleteDescriptionWritten
+
+              - id: PdfKitCore-PdfAOutput-Synchronization
+                title: >-
+                  The PdfAOutput unit shall keep the XMP properties equal to the entries of the information dictionary
+                  (title, author, subject, keywords, creator, producer, and the creation and modification dates with
+                  their offsets) at every save, also for information set after PDF/A was enabled, remove a property
+                  whose information value was cleared, set a producer and
+                  the two dates when they are missing, keep the other properties of existing metadata, and write the
+                  metadata only when it changed, so that saving again reuses the metadata stream.
+                justification: |
+                  PDF/A requires the information dictionary and the XMP metadata to agree, and callers set the
+                  information in any order.
+                tests:
+                  - PdfAOutput_EnablePdfA_ExistingMetadataAndInformationChangedLater_SynchronizedAtSave
+                  - PdfAOutput_EnablePdfA_InformationClearedAfterSave_RemovedFromXmpAtNextSave
+                  - PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries
+                  - PdfAOutput_EnablePdfA_LevelsAndRepeatedSaves_LetterWrittenAndObjectsReused
+
+              - id: PdfKitCore-PdfAOutput-OutputIntent
+                title: >-
+                  The PdfAOutput unit shall add to the catalog a GTS_PDFA1 output intent with the output condition
+                  identifier sRGB IEC61966-2.1 and the generated sRGB profile as an embedded stream with three
+                  components, once, keeping an existing GTS_PDFA1 output intent.
+                justification: |
+                  PDF/A requires an output intent with an embedded profile when device color spaces are used.
+                tests:
+                  - PdfAOutput_EnablePdfA_TaggedDocument_WritesAllDocumentLevelEntries
+                  - PdfAOutput_EnablePdfA_ExistingMetadataAndInformationChangedLater_SynchronizedAtSave
+                  - PdfAOutput_EnablePdfA_LevelsAndRepeatedSaves_LetterWrittenAndObjectsReused
+
+              - id: PdfKitCore-PdfAOutput-SRgbProfile
+                title: >-
+                  The PdfAOutput unit shall generate in code a deterministic ICC version 2.1 display profile for sRGB
+                  with the header fields, a tag table with 4-byte aligned tags inside the profile (copyright,
+                  description, white point, the three colorants, and the three tone curves as a sampled sRGB curve),
+                  and expose its bytes, and shall check the header of a profile (size, signature, version, class, and
+                  color space against the component count).
+                justification: |
+                  No profile of unclear license is shipped; the generated profile must be a valid profile that
+                  validators accept.
+                tests:
+                  - PdfAOutput_SRgbProfile_Layout_IsAValidIccDisplayProfile
+                  - PdfAOutput_CheckHeader_InvalidHeaders_Described
+
+              - id: PdfKitCore-PdfAOutput-AssociatedFiles
+                title: >-
+                  The PdfAOutput unit shall make every file added through the embedded file builder an associated file
+                  when PDF/A is enabled: a file without a relationship gets the relationship Unspecified and is listed
+                  in the catalog's associated files, and its embedded file stream gets a media type and a modification
+                  date when it has none, while a file with a relationship keeps it.
+                justification: |
+                  PDF/A-3 requires embedded files to be associated files with a relationship and a media type.
+                tests:
+                  - PdfAOutput_EnablePdfA_EmbeddedFiles_BecomeAssociatedFiles
+
+              - id: PdfKitCore-PdfAOutput-Arguments
+                title: >-
+                  The PdfAOutput unit shall refuse an undefined conformance level and a disposed document, report no
+                  level for a document that was not enabled, and, for an encrypted document, refuse the save as it is
+                  and write the identification into a decrypted copy.
+                justification: |
+                  PDF/A forbids encryption, and a wrong level must not be written silently.
+                tests:
+                  - PdfAOutput_EnablePdfA_InvalidUse_Refused

@@ -123,6 +123,7 @@ words:
   - glyf
   - glyphlist
   - GPOS
+  - DFLT
   - GSUB
   - gstate
   - Helv
@@ -223,6 +224,19 @@ words:
   - Tczkc
   - pdfuaid
   - pdfaid
+  # PDF/A and PDF/UA namespace and identifier fragments (pdfaExtension, GTS_PDFA1, the pdfua namespace path, GTS_PDFX)
+  # and the four-character ICC profile signatures that the generated sRGB profile and its header check name
+  - pdfa
+  - PDFA
+  - pdfua
+  - PDFX
+  - acsp
+  - curv
+  - mntr
+  - prtr
+  - scnr
+  - spac
+  - wtpt
   - DCCC
   - LXXX
   - XLIX

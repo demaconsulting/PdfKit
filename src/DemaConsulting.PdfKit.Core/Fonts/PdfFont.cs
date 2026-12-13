@@ -120,7 +120,10 @@ public abstract class PdfFont
     /// </remarks>
     /// <param name="text">The text to measure; must not be null.</param>
     /// <param name="fontSize">The font size in points; must be finite. The result scales linearly with it.</param>
-    /// <param name="kerning">Whether to apply the font's kerning pairs.</param>
+    /// <param name="kerning">
+    ///     Whether to apply the font's kerning pairs: for an embedded font those of the <c>GPOS</c> <c>kern</c> feature
+    ///     when it has one, otherwise those of its <c>kern</c> table; no shaping is done.
+    /// </param>
     /// <returns>The width in points (text space units at the given size).</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="fontSize"/> is NaN or infinite.</exception>

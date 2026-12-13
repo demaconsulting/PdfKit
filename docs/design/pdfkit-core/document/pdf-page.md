@@ -230,6 +230,13 @@ not a page of the same document or has no object identifier (`ArgumentException`
 `<< /S /GoTo /D [target /Fit] >>` when both coordinates are null, else `<< /S /GoTo /D [target /XYZ left top null] >>`
 where a missing coordinate is null (keep the current value) and the zoom is null. It is passed to `AddLink`.
 
+**AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)**: refuses a null name
+(`ArgumentNullException`) and a name that is empty or longer than 4,096 characters (`ArgumentException`), builds the
+action `<< /S /GoTo /D (name) >>` with the name as a text string (`PdfDestinationTarget.EncodeName`, which is how
+`PdfDestination` decodes it), and passes it to `AddLink`. It does not check that the name is registered, so a link may
+be added before its destination. It has its own name because `AddLinkAnnotation(PdfRectangle, string, …)` takes a
+string, the URI, and a second string overload would be ambiguous for callers.
+
 **AddLink(rectangle, actionKey, action, contents, quadPoints)** (private): the single implementation of both. It
 requires the tracker (`InvalidOperationException` for a page without a document) and builds the annotation dictionary
 `/Type /Annot /Subtype /Link /Rect /Border [0 0 0] /F 4` with the action, the `/Contents` text (`PdfString.FromText`)
@@ -279,7 +286,8 @@ axis-aligned `PdfRectangle` of the four corners.
 - `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` from `AddLinkAnnotation` for a null
   URI or target, an empty or non-ASCII URI, a target of another document, and a coordinate that is not finite, all
   before anything is added; `InvalidOperationException` for a page without a tracker; `ObjectDisposedException` after
-  the document is disposed (the tracker is closed).
+  the document is disposed (the tracker is closed). `AddNamedDestinationLink` throws `ArgumentNullException` and
+  `ArgumentException` for a null, empty, or too long name, before anything is added.
 
 A page from before a structural edit of its document is out of date (its index and inherited values describe the old
 tree); the document's page list is rebuilt after every such edit. The dictionaries the page returns are the

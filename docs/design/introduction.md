@@ -43,7 +43,8 @@ signatures and timestamps of a document (integrity, certificates, trust under a 
 changes made after each signature); long-term validation data is planned. PdfKitCjk, the optional CJK data package built
 on the public API of PdfKitCore, carries Adobe's predefined CMaps of the Japanese, Chinese, and Korean character
 collections so that text of CJK fonts without a ToUnicode map is extracted. PdfKit does not shape text (no OpenType
-`GSUB`, `GPOS`, or bidirectional processing), does not subset CFF outlines, does not decode image pixels or render
+`GSUB`, contextual or mark `GPOS`, or bidirectional processing; only `GPOS` pair kerning is applied), does not subset
+CFF outlines, does not decode image pixels or render
 pages, and does not include the data of the predefined CJK character maps, which the optional PdfKitCjk package carries.
 PdfKitTool provides the PDF commands `info`, `text`, `structure`, `merge`, `pages`, `metadata`, `decrypt`, `verify`, and
 `check-ua`, its standard options, built-in help, and self-validation; signing and image extraction with the tool are
@@ -76,16 +77,22 @@ here.
       evaluation of whether content in a layer is visible
     - **PdfForm (Unit)** — interactive form (AcroForm) of a document: fields, values, button states, and widgets
     - **PdfEmbeddedFiles (Unit)** — files embedded in a document: attachments, file attachment annotations, associated
-      files, and the portfolio description
-    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label
+      files, and the portfolio description, and the builder that embeds files
+    - **PdfPageLabels (Unit)** — page labels of a document: ranges, the label of each page, and the page of a label, and
+      the writing of the labels
     - **PdfOutline (Unit)** — outline (bookmarks) of a document: the tree of titled items with levels, destinations, and
-      actions, read within bounds
+      actions, read within bounds, and the builder that writes it
     - **PdfXmpInfo (Unit)** — typed XMP metadata of a document: Dublin Core, PDF/A and PDF/UA identification, tolerant
       of damage
-    - **PdfAction (Unit)** — link actions and destinations resolved to pages
+    - **PdfAOutput (Unit)** — PDF/A-3 output: identification, synchronized metadata, sRGB output intent with a profile
+      generated in code, and associated files
+    - **PdfAChecker (Unit)** — checker of common PDF/A-3 problems
+    - **PdfAction (Unit)** — link actions and destinations resolved to pages, and the description of a destination to
+      write
+    - **PdfNamedDestinationBuilder (Unit)** — named destinations registered and written into the destinations name tree
     - **NameTreeReader (Unit)** — bounded, cycle-safe name tree lookup
     - **NumberTreeReader (Unit)** — bounded, cycle-safe read of a number tree's pairs
-    - **TreeWriter (Unit)** — balanced number tree and name tree writing
+    - **TreeWriter (Unit)** — balanced number tree and name tree writing, and name tree editing
   - **Objects (Subsystem)** — the public PDF object model
     - **PdfObject (Unit)** — object hierarchy root, scalars, identifiers, references, and resolver
     - **PdfName (Unit)** — name objects with byte-exact value semantics
@@ -361,13 +368,21 @@ src/
 │   │                               PdfFormChoiceOption.cs, PdfFormFieldType.cs, PdfFormFieldFlag.cs,
 │   │                               PdfDocument.Form.cs,
 │   │                               PdfEmbeddedFiles.cs, PdfEmbeddedFiles.Reader.cs, PdfEmbeddedFile.cs,
-│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfDocument.EmbeddedFiles.cs,
-│   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabelRange.cs,
+│   │                               PdfEmbeddedFileSource.cs, PdfPortfolio.cs, PdfEmbeddedFileBuilder.cs,
+│   │                               PdfEmbeddedFileOptions.cs, PdfAssociatedFileRelationship.cs,
+│   │                               PdfDocument.EmbeddedFiles.cs,
+│   │                               PdfPageLabels.cs, PdfPageLabels.Reader.cs, PdfPageLabels.Writer.cs,
+│   │                               PdfPageLabelRange.cs,
 │   │                               PdfPageLabelStyle.cs, PdfDocument.PageLabels.cs, PdfOutline.cs, PdfOutline.Reader.cs,
-│   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
+│   │                               PdfOutlineItem.cs, PdfOutlineItemStyles.cs, PdfOutlineBuilder.cs,
+│   │                               PdfOutlineItemBuilder.cs, PdfDocument.Outline.cs, PdfXmpInfo.cs,
 │   │                               PdfXmpInfo.Reader.cs, PdfAIdentification.cs, XmpDate.cs,
-│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, NameTreeReader.cs,
-│   │                               NumberTreeReader.cs, TreeWriter.cs)
+│   │                               PdfAConformance.cs, PdfIccProfiles.cs, SRgbProfileBuilder.cs, PdfAMetadata.cs,
+│   │                               PdfDocument.PdfA.cs, PdfAChecker.cs, PdfAObjectScan.cs, PdfAIssue.cs,
+│   │                               PdfAIssueKind.cs,
+│   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
+│   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
+│   │                               TreeWriter.cs, TreeNodePool.cs, NameTreeEditor.cs)
 │   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
@@ -386,7 +401,8 @@ src/
 │   ├── Fonts/                    — Fonts subsystem (PdfFont.cs, PdfFontMetrics.cs, PdfGlyph.cs, PdfFontResource.cs,
 │   │   │                           PdfUnmappableCharacterHandling.cs, PdfStandardFont.cs, PdfStandardFontName.cs,
 │   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
-│   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, CmapTable.cs, GlyfTable.cs,
+│   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, SfntGposKerning.cs, CmapTable.cs,
+│   │   │                           GlyfTable.cs,
 │   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
 │   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs,
 │   │   │                           BaseEncodingTables.cs, PdfDocumentFont.cs and its .Simple, .Composite, .Type3,

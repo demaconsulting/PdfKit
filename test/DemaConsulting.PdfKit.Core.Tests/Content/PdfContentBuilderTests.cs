@@ -216,6 +216,35 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that text kerned by a GPOS table is written as a TJ array with the negated GPOS adjustments, so the
+    ///     drawn width matches the measured width, and that the font's kern table is not applied on top.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos()
+    {
+        // Arrange: a builder with a synthetic font whose GPOS kerns A V (-90, format 1) and V B (-40, format 2), and
+        // whose kern table kerns A V and V A differently
+        var gpos = SyntheticFontBuilder.GposKern(
+            SyntheticFontBuilder.PairPosFormat1([(SyntheticFontBuilder.AGlyph, [(SyntheticFontBuilder.VGlyph, -90)])]),
+            SyntheticFontBuilder.PairPosFormat2(
+                [SyntheticFontBuilder.VGlyph],
+                [(SyntheticFontBuilder.VGlyph, 1)],
+                [(SyntheticFontBuilder.BGlyph, 1)],
+                [[0, 0], [0, -40]]));
+        var font = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().AddTable("GPOS", gpos).Build());
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, 10);
+
+        // Act: show kerned text, text whose only pair the kern table kerns, and text without kerning
+        builder.ShowText("AVB", kerning: true).ShowText("VA", kerning: true).ShowText("AVB").EndText().Finish();
+
+        // Assert: TJ adjustments from GPOS only, Tj where there is no GPOS pair or kerning is off
+        Assert.Equal(
+            "BT\n/F1 10 Tf\n[(\0\u0001) 90 (\0\u0003) 40 (\0\u0002)] TJ\n(\0\u0003\0\u0001) Tj\n(\0\u0001\0\u0003\0\u0002) Tj\nET\n",
+            target.Text);
+    }
+
+    /// <summary>
     ///     Proves that explicit TJ items are encoded and written with their adjustments.
     /// </summary>
     [Fact]

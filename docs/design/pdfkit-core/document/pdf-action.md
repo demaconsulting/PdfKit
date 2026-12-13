@@ -10,8 +10,13 @@ launch actions are reported as written, named actions give their viewer command,
 generically. It exists so that applications can turn PDF links into hyperlinks and cross-references without
 interpreting action and destination syntax. New in PdfKit.
 
+The unit also writes destinations: `PdfDestinationTarget` describes a destination to write — a page with a view of any
+kind, or a name — and is what the outline builder, the named destination builder, and the link methods of `PdfPage`
+take. It is the counterpart of `PdfDestination`: the array it writes reads back with the same kind, page, and values.
+
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAction.cs` (`PdfAction`, `PdfUriAction`, `PdfGoToAction`,
-`PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`), `PdfDestination.cs`, and `PdfDestinationKind.cs`.
+`PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`), `PdfDestination.cs`, `PdfDestinationKind.cs`, and
+`PdfDestinationTarget.cs`.
 
 #### Data Model
 
@@ -26,6 +31,11 @@ Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfAction.cs` (`PdfA
   text), `Kind` (`PdfDestinationKind`), `PageIndex` (`int?`), `PageObjectId` (`PdfObjectId?`), `Left`, `Top`, `Right`,
   `Bottom`, `Zoom` (`double?`), `ExplicitDestination` (`PdfArray?`), and `IsResolved` (`PageIndex` has a value).
 - **PdfDestinationKind** (enum): `Unknown`, `XYZ`, `Fit`, `FitH`, `FitV`, `FitR`, `FitB`, `FitBH`, `FitBV`.
+- **PdfDestinationTarget** (public sealed class, private constructor, created by static factories): `Page`
+  (`PdfPage?`), `Kind` (`PdfDestinationKind`, `Unknown` for a named destination), `Name` (`string?`), `IsNamed`, `Left`,
+  `Top`, `Right`, `Bottom`, `Zoom` (`double?`). Factories: `Fit`, `FitBoundingBox`, `Position` (XYZ), `FitWidth` (FitH),
+  `FitHeight` (FitV), `FitBoundingBoxWidth` (FitBH), `FitBoundingBoxHeight` (FitBV), `FitRectangle` (FitR), and `Named`.
+  Immutable.
 
 All values are read when the instance is created; `Dictionary` and `ExplicitDestination` are the document's own objects.
 
@@ -53,20 +63,33 @@ destination of unknown kind.
   integer within the page count is taken as the page index (non-conforming but written by some producers). Without a
   document, or when the page tree cannot be read, the index stays unknown.
 
+**PdfDestinationTarget factories and writing**: every factory checks its page (not null) and its numbers (finite; a
+magnification of `Position` not negative) and keeps the position values by view type: `XYZ` left, top, zoom; `FitH` and
+`FitBH` top; `FitV` and `FitBV` left; `FitR` left, bottom, right, top. `Named` checks the name (not null, 1 to 4,096
+characters). `Validate(document)` (internal) requires an explicit destination's page to be an indirect page of the given
+document. `ToArray(document)` writes `[page /Kind parameters…]` with a null parameter as the PDF null, and
+`ToObject(document)` writes the array, or, for a named destination, the name as a text string (`PdfString.FromText`, the
+encoding the reader decodes with `ToText`).
+
 #### Error Handling
 
 Never throws for malformed data: every entry is resolved with `NameTreeReader.TryResolve`, and the lookups in the
 document are guarded against `PdfException`; unresolvable destinations are reported through `IsResolved` and `Kind`.
-`ObjectDisposedException` from the document propagates. The snapshots are immutable and thread-safe.
+`ObjectDisposedException` from the document propagates. The snapshots are immutable and thread-safe. The destination
+factories throw `ArgumentNullException` for a missing page or name, `ArgumentOutOfRangeException` for a number that is
+not finite (or a negative magnification), and `ArgumentException` for an empty or too long name, and `Validate` throws
+`ArgumentException` for a page of another document; `ToArray` throws `ArgumentException` for a named destination.
 
 #### Dependencies
 
 - **PdfDocument** — `FindPageIndex` and `FindNamedDestination`.
 - **NameTreeReader** — tolerant resolution (and, through the document, the name tree lookup).
 - **Objects subsystem** — `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfNumber`, `PdfInteger`,
-  `PdfBoolean`, `PdfNull`, `PdfReference`, `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — tolerated damage.
+  `PdfBoolean`, `PdfNull`, `PdfReal`, `PdfReference`, `PdfObjectId`, `IPdfObjectResolver`; **PdfException** — tolerated
+  damage. **PdfPage** — the page a destination target leads to (its identity and object).
 
 #### Callers
 
 - **PdfAnnotation** — `PdfLinkAnnotation` reads `/A` and `/Dest`.
-- Applications — follow link targets.
+- **PdfOutlineBuilder** — writes the destination of each item with `PdfDestinationTarget`.
+- Applications — follow link targets and describe the targets they write.

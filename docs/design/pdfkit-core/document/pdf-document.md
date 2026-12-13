@@ -229,6 +229,28 @@ objects of an incremental update stay consistent.
 and forms reach it to tag content; the same instance is returned afterwards. Nothing is added to the document until an
 element is begun.
 
+**CompleteCatalogWriters()** (private, in `PdfDocument.Saving.cs`): first completes the PDF/A entries when
+`EnablePdfA` was called (the `PdfAOutput` unit: information defaults, synchronized XMP metadata, output intent, and
+`PdfEmbeddedFileBuilder.EnsureAssociated`), then calls `Complete` of each catalog builder that exists
+(the outline builder, the named destination builder, and the embedded file builder) and does nothing for builders
+the document never asked for, so a document that never used them saves exactly as before. It runs after
+`CompleteEmbeddedFonts` and before `CompleteStructure` in every full save and in every incremental save that passes its
+refusals, before the changes are collected, so the objects the builders wrote and the catalog entries they changed are
+among them. Each builder's `Complete` does nothing unless something changed since it last wrote, and reuses the objects
+of its earlier writes.
+
+**NamedDestinationBuilder** (property, in `PdfDocument.Destinations.cs`): throws `ObjectDisposedException` when
+disposed; creates the `PdfNamedDestinationBuilder` on first access, with a `NameTreeEditor` for the `Dests` tree and a
+`TreeNodePool` over `AddObject` and the tracker's `Set`, and returns the same instance afterwards.
+**FindNamedDestination** (internal) first calls the builder's `Complete`, so names registered so far are found by the
+links, outline items, and actions that read destinations; **HasNamedDestinationInTree(key)** (internal) looks a key up
+in the `/Names /Dests` tree only, without writing pending names, for the builder's duplicate check.
+
+**OutlineBuilder** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; creates the
+`PdfOutlineBuilder` on first access with the document, `AddObject`, and the tracker's `Set`, and returns the same
+instance afterwards. **Outline** completes the builder before it reads the snapshot, and the builder's `Complete` calls
+`InvalidateOutline` (internal) to discard the cached snapshot, so the next read sees the written outline.
+
 **CompleteStructure()** (private, in `PdfDocument.Structure.cs`): calls `PdfStructureBuilder.Complete` when the
 builder exists, and does nothing otherwise, so a document that never asked for the builder saves exactly as before. It
 runs after `CompleteEmbeddedFonts` in every full save and in every incremental save that passes its refusals, before
@@ -288,7 +310,15 @@ included. The snapshot does not follow later edits of the catalog.
 **EmbeddedFiles** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed; on
 first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the result; a `PdfException` while loading the
 catalog gives an empty snapshot with one `EmbeddedFileDefect` issue (never null). The snapshot does not follow later
-edits of the document.
+edits of the document (except that completing the embedded file builder discards it).
+
+**EmbeddedFileBuilder** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed;
+creates the `PdfEmbeddedFileBuilder` on first access, with a `NameTreeEditor` for the `EmbeddedFiles` tree and a
+`TreeNodePool` over `AddObject` and the tracker's `Set`, and returns the same instance afterwards. **EmbeddedFiles**
+completes the builder before it reads the snapshot, and the builder discards the cached snapshot
+(`InvalidateEmbeddedFiles`, internal) when a file is added and when the tree is written, so the next read lists the
+files added so far. **HasEmbeddedFileInTree(key)** (internal) looks a key up in the `/Names /EmbeddedFiles` tree only,
+without writing the pending files, for the builder's duplicate check.
 
 **PageLabels** (property, in `PdfDocument.PageLabels.cs`): throws `ObjectDisposedException` when disposed; on first
 access reads the catalog with `PdfPageLabels.Read` and caches the result, which is null when the catalog has no
@@ -296,6 +326,13 @@ access reads the catalog with `PdfPageLabels.Read` and caches the result, which 
 **TryGetPageIndex(label, out pageIndex)** use the snapshot when there is one; without one the label is the decimal
 one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
 is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
+
+**SetPageLabels(ranges)** and **RemovePageLabels()** (in `PdfDocument.PageLabels.cs`): both throw
+`ObjectDisposedException` when disposed. `SetPageLabels` validates the ranges with `PdfPageLabels.ValidateRanges`,
+writes the number tree with `TreeWriter.WriteNumberTree` through a `TreeNodePool` the document keeps over `AddObject`
+and the tracker's `Set` (so a later call reuses the objects), sets the catalog's `/PageLabels` to the new root, and
+discards the cached snapshot, so the labels show at once; nothing changes when validation fails. `RemovePageLabels`
+removes the catalog entry when there is one and discards the snapshot.
 
 **Outline** (property, in `PdfDocument.Outline.cs`): throws `ObjectDisposedException` when disposed; under a lock, on
 first access reads the catalog with `PdfOutline.Read` and caches the result, so concurrent first accesses share one
@@ -367,9 +404,11 @@ The class is not thread-safe: object loading updates shared caches.
   completed.
 - **CrossReferenceReader** — `FindHeaderOffset`.
 - **NameTreeReader** — the `/Names /Dests` lookup and tolerant resolution.
-- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own).
-- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads and the typed XMP view `GetXmpInfo`
-  creates (both report their defects as `MetadataDefect` issues of their own).
+- **PdfOutline** — the outline snapshot `Outline` reads (it reports its defects as `MetadataDefect` issues of its own)
+  and the `PdfOutlineBuilder` that `OutlineBuilder` creates and every save completes.
+- **PdfPageLabels** and **PdfXmpInfo** — the page label snapshot `PageLabels` reads (and the ranges `SetPageLabels`
+  checks and converts) and the typed XMP view `GetXmpInfo` creates (both report their defects as `MetadataDefect` issues
+  of their own).
 - **PdfStream** (*Objects* subsystem) — decoding and creating the metadata stream; `System.Xml` and `System.Xml.Linq`
   (part of .NET) — parsing and writing XML.
 - **DocumentWriter** and **IncrementalWriter** (*Writing* subsystem) — the two save operations, with their inputs

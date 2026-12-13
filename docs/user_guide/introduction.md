@@ -481,6 +481,41 @@ Reading never throws for a damaged tree: a range that cannot be read is skipped 
 bounded, with `IsTruncated` and a `LimitReached` issue when a limit cuts the reading short. The snapshot does not
 follow later edits of the document, in particular not the insertion or removal of pages.
 
+### Writing Page Labels
+
+`document.SetPageLabels(ranges)` writes the page labels of a document, from the same `PdfPageLabelRange` records the
+reader returns: the start page, the style, the prefix, and the first number of each range. For a book with Roman front
+matter, a decimal body, and an appendix:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+for (var index = 0; index < 8; index++)
+{
+    document.AddPage(PdfPageSize.A4);
+}
+
+document.SetPageLabels(
+[
+    new PdfPageLabelRange(0, PdfPageLabelStyle.LowerRoman, null, 1),         // i, ii
+    new PdfPageLabelRange(2, PdfPageLabelStyle.DecimalArabic, null, 1),      // 1 to 5
+    new PdfPageLabelRange(7, PdfPageLabelStyle.UpperLetters, "Appendix ", 1), // Appendix A
+]);
+
+Console.WriteLine(document.Pages[7].Label);    // Appendix A
+document.Save("book.pdf");
+```
+
+The labels take effect at once: `PageLabels`, `GetPageLabel`, `TryGetPageIndex`, and `PdfPage.Label` show them before
+the document is saved. The first range must start at page 0 (so that every page has a label), the start pages must be
+strictly ascending, each first number must be at least 1, and a prefix may have at most 1,024 characters; an invalid
+list throws (`ArgumentException` or `ArgumentOutOfRangeException`) and changes nothing. The ranges are not checked
+against the page count, so labels can be set before the pages are added. The new labels replace the labels the document
+has, in a full save and in an incremental update (`PdfSaveMode.Incremental`), which keeps the original bytes;
+`document.RemovePageLabels()` removes them, which leaves the decimal page numbers. The number tree is one node for up to
+32 ranges and a balanced tree beyond that.
+
 ### Reading the Outline
 
 `PdfDocument.Outline` gives the outline (the bookmarks) of the document: the author's own table of contents. For an
@@ -517,6 +552,80 @@ a cycle or a shared item ends its list, a link that leads to nothing ends its li
 characters) are bounded, with `IsTruncated` and a `LimitReached` issue (`OutlineItems` or `OutlineDepth`) when a limit
 cuts the reading short. The snapshot is read once, safely from several threads, and does not follow later edits of the
 document.
+
+### Writing an Outline
+
+`PdfDocument.OutlineBuilder` writes the outline (bookmarks) of a document, for example from the headings of a generated
+document. `Add(title, destination)` adds a top-level item and returns it; the item's own `Add` nests items under it. A
+destination is a `PdfDestinationTarget`: a page with a view (`Fit`, `Position` with a point and magnification,
+`FitWidth`, `FitHeight`, `FitRectangle`, and the bounding-box variants), or `Named(name)` for a named destination (see
+*Named Destinations and Links to Them*). An item can be open (`isOpen`, which has an effect for an item with children),
+and can have a bold or italic `Style` and an RGB `Color`:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var first = document.AddPage(PdfPageSize.A4);
+var second = document.AddPage(PdfPageSize.A4);
+
+var chapter = document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Fit(first), isOpen: true);
+chapter.Add("Section 1.1", PdfDestinationTarget.Position(first, left: 72, top: 500));
+var section = chapter.Add("Café", PdfDestinationTarget.FitWidth(second, top: 700));
+section.Style = PdfOutlineItemStyles.Bold;
+section.Color = PdfColor.FromRgb(0.8, 0, 0);
+document.OutlineBuilder.Add("Appendix", PdfDestinationTarget.Fit(second));
+
+document.Save("outlined.pdf");
+```
+
+Nothing is written until the document is saved or `document.Outline` is read, which then includes the written items.
+Titles are written as PDF text strings (PDFDocEncoding when every character fits, UTF-16 otherwise), and each item with
+children gets the `/Count` that tells a viewer how many items to show, positive for an open item and negative for a
+closed one. By default the items are appended after the last top-level item of the outline a document already has, which
+makes the builder safe for a file you open and modify, also in an incremental update (`PdfSaveMode.Incremental`), which
+keeps the original bytes and any signature; set `OutlineBuilder.ReplaceExisting` to `true`, before the first save, to
+replace the existing outline instead (a replacement without items removes it). The builder refuses nesting deeper than
+64 levels and more than 100,000 items, the limits the reader applies, and a destination whose page belongs to another
+document.
+
+### Named Destinations and Links to Them
+
+A named destination gives a place in the document a name, so that an outline item, a link, or an action can lead to it
+without holding the page. `PdfDocument.NamedDestinationBuilder.Add(name, destination)` registers a name for a page with
+a view (`PdfDestinationTarget`, as for the outline); `Set` registers it and replaces a name that is already registered,
+and `Contains`, `Count`, and `Names` tell what is registered. `PdfDestinationTarget.Named(name)` leads an outline item
+to a name, and `page.AddNamedDestinationLink(rectangle, name, contents, quadPoints)` adds a link annotation to it (a
+link method of its own, because `AddLinkAnnotation(rectangle, string, …)` takes a URI). A name does not have to be
+registered before it is used:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+var contents = document.AddPage(PdfPageSize.A4);
+var chapter = document.AddPage(PdfPageSize.A4);
+
+document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, left: 72, top: 760));
+document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Named("chapter-1"));
+contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+
+document.Save("linked.pdf");
+
+// Reading it back: the link's destination has the name and the page it leads to
+using var reopened = PdfDocument.Open("linked.pdf");
+var link = (PdfLinkAnnotation)reopened.Pages[0].GetAnnotations()[0];
+var destination = ((PdfGoToAction)link.Action!).Destination!;
+Console.WriteLine($"{destination.Name} -> page {destination.PageIndex + 1}");    // chapter-1 -> page 2
+```
+
+The names are written into the catalog's `/Names /Dests` name tree when the document is saved, and also when a named
+destination is looked up, so a link or outline item read from the same document already finds them. The names are
+written as text strings (PDFDocEncoding when every character fits, UTF-16 otherwise), in ascending byte order, as one
+node for up to 32 names and otherwise as a balanced tree of nodes of at most 32 names with `/Kids` and `/Limits`. Names
+the document already has are kept, and a name registered with `Set` replaces an existing one, in a full save and in an
+incremental update (`PdfSaveMode.Incremental`), which keeps the original bytes. For a tagged document, tag the link like
+any other (see *Links and Annotations*): the checker accepts it as it does a link to a URI or a page.
 
 ### Page Geometry
 
@@ -2522,6 +2631,132 @@ and reported. Each defect is an issue of kind `EmbeddedFileDefect` in `Issues`, 
 `EmbeddedFileAnnotationScan`, `EmbeddedFileAssociated`, or `PortfolioSchemaFields`), and `IsTruncated` is then set. The
 list is a snapshot, read when first requested.
 
+## Embedding Files
+
+`PdfDocument.EmbeddedFileBuilder.Add(fileName, data, options)` embeds a file in a document: for example the Markdown
+sources a document was compiled from, or the data behind a table. The file name is also the key of the attachment in the
+document's name tree, so it must be unique among the attachments, and the method returns the reference of the file
+specification. `PdfEmbeddedFileOptions` gives the optional details; the ones that PDF/A-3 asks of an embedded file are
+the `MediaType`, the `Modified` date, and the `Relationship`:
+
+```csharp
+using System.Text;
+using DemaConsulting.PdfKit;
+
+using var document = PdfDocument.Create();
+document.AddPage(PdfPageSize.A4);
+
+var markdown = Encoding.UTF8.GetBytes("# Guide\n\nWritten in Markdown.\n");
+document.EmbeddedFileBuilder.Add("guide.md", markdown, new PdfEmbeddedFileOptions
+{
+    MediaType = "text/markdown",
+    Description = "Markdown source of this document",
+    Created = DateTimeOffset.UtcNow,
+    Modified = DateTimeOffset.UtcNow,
+    Relationship = PdfAssociatedFileRelationship.Source,
+});
+document.EmbeddedFileBuilder.Add("notes.txt", Encoding.UTF8.GetBytes("Notes"));
+
+document.Save("attached.pdf");
+
+// Reading it back
+using var reopened = PdfDocument.Open("attached.pdf");
+var file = reopened.EmbeddedFiles.Find("guide.md")!;
+Console.WriteLine($"{file.Name} ({file.MediaType}, {file.Size} bytes, {file.Relationship}, checksum ok: {file.VerifyCheckSum()})");
+// guide.md (text/markdown, 31 bytes, Source, checksum ok: True)
+```
+
+**What is written.** The data is compressed with Flate into an embedded file stream (`/Type /EmbeddedFile`) whose
+`/Params` give the size of the uncompressed data, the dates you gave, and the MD5 checksum of the uncompressed data; the
+media type is the stream's `/Subtype`, written as a name with the slash escaped as `#2F`. The file
+specification (`/Type /Filespec`) has the name as `/UF` (a Unicode text string) and as `/F` (in ASCII; a character
+outside ASCII becomes an underscore), the description, and the stream in `/EF`. The file is listed in the catalog's
+`/Names /EmbeddedFiles` name tree, which is written when the document is saved, or when `document.EmbeddedFiles` is read
+(which then lists the files added so far): one node for up to 32 files, otherwise a balanced tree, with the attachments
+the document already has kept.
+
+**Associated files.** Setting `Relationship` (`Source`, `Data`, `Alternative`, `Supplement`, `EncryptedPayload`,
+`FormData`, `Schema`, or `Unspecified`) makes the file an associated file: the specification gets `/AFRelationship` and
+is added to the catalog's `/AF` array, or to the `/AF` array of the page you give as `AssociatedPage`. An existing `/AF`
+array is extended. The builder does not change the PDF version and does not make a document PDF/A by itself; it only
+writes the entries PDF/A-3 needs for the files.
+
+The builder works for a document you opened and modify, also with an incremental update (`PdfSaveMode.Incremental`),
+which keeps the original bytes and any signature. It refuses a name that is empty, has control characters, or is already
+an attachment (`Contains(fileName)` asks), a media type that is not `type/subtype`, a relationship that is not defined,
+a page association without a relationship, and a page of another document, with `ArgumentException`; and more than
+10,000 files or 1,000 associated files in one array (the limits of the reader) with `InvalidOperationException`.
+
+## Writing PDF/A-3
+
+`PdfDocument.EnablePdfA(PdfAConformance)` marks a document as PDF/A-3 (ISO 19005-3), level `A3a`, `A3b`, or `A3u`, and
+writes the document-level entries that PDF/A needs, at once and again whenever the document is saved. It can be combined
+with PDF/UA-1 (call `structure.EnablePdfUa` before or after). This example writes a tagged report as PDF/A-3a and
+PDF/UA-1 with its Markdown source embedded, and checks the saved file:
+
+```csharp
+using DemaConsulting.PdfKit;
+
+var font = PdfEmbeddedFont.Load(File.ReadAllBytes("OpenSans-Regular.ttf"));
+using var document = PdfDocument.Create();
+var page = document.AddPage(PdfPageSize.A4);
+
+var content = page.BeginContent();
+var paragraph = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+using (content.Tag(paragraph))
+{
+    content.BeginText().SetFont(font, 12).MoveText(72, 700).ShowText("Archived report").EndText();
+}
+
+content.Finish();
+paragraph.End();
+
+document.StructureBuilder.Language = "en-US";            // level A needs a language and tags
+document.Info.Author = "Jane Doe";
+document.StructureBuilder.EnablePdfUa("Archived report"); // PDF/UA-1 identification and title
+document.EnablePdfA(PdfAConformance.A3a);                 // PDF/A-3a identification and entries
+document.EmbeddedFileBuilder.Add("report.md", "# Archived report\n"u8.ToArray(), new PdfEmbeddedFileOptions
+{
+    MediaType = "text/markdown",
+    Relationship = PdfAssociatedFileRelationship.Source,
+});
+document.Save("report.pdf");
+
+using var reopened = PdfDocument.Open("report.pdf");
+foreach (var issue in PdfAChecker.Check(reopened))
+{
+    Console.WriteLine($"{issue.Kind}: {issue.Message}");
+}
+```
+
+**What is written.** The XMP metadata gets `pdfaid:part` 3 and `pdfaid:conformance` (`A`, `B`, or `U`), and, when the
+metadata uses the PDF/UA identification, the extension schema description for `pdfuaid` that PDF/A requires (an
+incomplete description of it is replaced, and it uses the prefix the metadata binds). The XMP
+properties are kept equal to the information dictionary (`Title`, `Author`, `Subject`, `Keywords`, `Creator`,
+`Producer`, and both dates) at every save, also for values you set after calling `EnablePdfA`; a producer
+(`DemaConsulting.PdfKit`) and the two dates are set when they are missing. The catalog gets a `GTS_PDFA1` output intent
+with `sRGB IEC61966-2.1` and an embedded ICC profile. The profile is generated in code from the published sRGB
+parameters (no profile file is shipped, so there is no license to carry); `PdfIccProfiles.SRgb` gives its bytes. Files
+embedded without a relationship become associated files with the relationship `Unspecified`, a media type
+(`application/octet-stream` when you gave none), and a modification date. Every full save writes the file identifier
+(`/ID`) and the binary comment after the header, and a created document has PDF version 1.7.
+
+**What you must take care of.** `EnablePdfA` writes the entries; it does not make a document conform. Embed every font
+(`PdfEmbeddedFont`; the standard 14 fonts are not embedded and are not allowed), tag the content for level A, do not use
+what PDF/A-3 forbids (encryption, JavaScript, LZW streams, external content, and others; transparency is allowed in
+PDF/A-3), and let the checker find what you missed. An encrypted document cannot be saved as it is
+(`PdfSaveOptions.RemoveEncryption` writes a decrypted copy).
+
+`PdfAChecker.Check(document)` returns a list of `PdfAIssue` (`Kind` and `Message`). It reports a missing or wrong
+identification, a missing or invalid output intent and profile, schemas without an extension schema description,
+information that differs from the XMP metadata, fonts that are not embedded or (levels A and U) have no Unicode mapping,
+level A documents that are not tagged or have no language, encryption, a header version after 1.7, a missing file
+identifier, LZW and crypt filters, external content, forbidden actions, forbidden catalog entries and annotation types,
+and embedded files that are not associated files. It is a checker, not a validator: an empty result does not mean that
+the document conforms (color spaces, glyph widths, annotation appearances, and many other requirements are not checked),
+so use a validator such as veraPDF for conformance. Check the saved file, because saving writes entries such as the file
+identifier. The sample above, saved with PdfKit, passes the PDF/A-3a, 3b, 3u, and PDF/UA-1 profiles of veraPDF 1.30.4.
+
 ## Reading Tagged Structure
 
 A tagged PDF describes its logical content (headings, paragraphs, lists, tables, figures, links) as a structure tree
@@ -3906,9 +4141,14 @@ page.BeginContent()
 - **Widths.** Glyph widths are the font's advances converted to 1/1000 of the font size and rounded to whole units,
   the values the saved font states, so `MeasureWidth` matches what readers draw. `TryGetGlyphId(codePoint, out
   glyphId)` and `GetAdvanceWidth(glyphId)` give the glyph of a character and its width.
-- **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the pairs of the
-  font's `kern` table. Many modern fonts (Open Sans among them) keep their kerning only in the `GPOS` table, which
-  PdfKit does not apply; for them, kerning changes nothing unless the text is shaped and drawn as a glyph run.
+- **Kerning.** `ShowText(text, kerning: true)` and `MeasureWidth(text, size, kerning: true)` apply the font's pair
+  kerning, and the measured width matches the drawn one. Many modern fonts keep their kerning only in the OpenType
+  `GPOS` table, so PdfKit reads the pair adjustments of the `kern` feature there (pair adjustment lookups, formats 1
+  and 2, also through Extension lookups, for the `DFLT` script, else `latn`; only the advance adjustment of the first
+  glyph of a pair). A font with such a `GPOS` feature is kerned by it alone; a font without one falls back to its
+  `kern` table (format 0); the two are never combined, and a damaged `GPOS` table is ignored. Without `kerning: true`
+  nothing is kerned. Kerning is pair kerning only, not shaping: `GSUB`, mark positioning, and contextual lookups are
+  not applied.
 - **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
   first text shown with that glyph in the document. When that map would not give a shown text back (two characters
   that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
@@ -4053,9 +4293,11 @@ only what the font declares: the application remains responsible for licensing e
 
 ### Limitations
 
-- No text shaping: no `GSUB` substitutions (ligatures, contextual and positional forms), no `GPOS` positioning (mark
-  placement, `GPOS` kerning), and no bidirectional reordering; shape with an engine and draw glyph runs.
-- Kerning only from the `kern` table (format 0).
+- No text shaping: no `GSUB` substitutions (ligatures, contextual and positional forms), no `GPOS` positioning other
+  than pair kerning (no mark placement, contextual or cursive lookups), and no bidirectional reordering; shape with an
+  engine and draw glyph runs.
+- Kerning only from the `GPOS` `kern` feature (pair adjustment lookups, advance of the first glyph; lookup flags and
+  device tables are ignored) or, for fonts without one, from the `kern` table (format 0).
 - CFF outlines are embedded whole, never subset; CFF2 and CID-keyed CFF fonts are refused.
 - Variable fonts are embedded at their default instance.
 - Horizontal writing only.
@@ -4453,6 +4695,11 @@ link.AddAnnotation(page, annotation);
 
 `AddAnnotation` gives the element an object reference kid (`/OBJR`) and the annotation a `/StructParent` key that leads
 back to the element through the parent tree; any annotation of a page works, not only links.
+
+`page.AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)` adds a link to a named destination
+(see *Named Destinations and Links to Them*) and is tagged the same way: it returns the annotation reference for
+`link.AddAnnotation(page, annotation)`. It has its own name because `AddLinkAnnotation(rectangle, string, …)` takes the
+URI.
 
 ### What Saving Writes
 
@@ -5407,6 +5654,9 @@ new.
   PdfPage target, double? left = null, double? top = null, string? contents = null,
   IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a link annotation that opens a URI or goes to a page of the
   document, and return its reference (see *Writing Tagged PDF*).
+- `PdfReference AddNamedDestinationLink(PdfRectangle rectangle, string destinationName, string? contents = null,
+  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: adds a link annotation that goes to a named destination, and
+  returns its reference (see *Named Destinations and Links to Them*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -6109,6 +6359,26 @@ structural problems; a checker, not a validator.
 `MissingPdfUaIdentification`, `TableStructure`, `UnreferencedAnnotation`, `TabOrderNotStructure`,
 `UnreliableStructure`, `ListStructure`, `HeadingStructure`, `FontNotEmbedded`, `NotdefGlyph`, or
 `MissingAnnotationDescription`.
+
+### PdfAConformance, PdfDocument.EnablePdfA, PdfIccProfiles, PdfAChecker, and PdfAIssue
+
+`public enum PdfAConformance`: `A3a`, `A3b`, `A3u`.
+
+`PdfDocument.EnablePdfA(PdfAConformance conformance)` writes the PDF/A-3 identification and document-level entries now
+and at every save (throws `ArgumentOutOfRangeException` for an undefined level); `PdfDocument.PdfA` is the chosen level
+or null.
+
+`public static class PdfIccProfiles`: `const string SRgbName` (`sRGB IEC61966-2.1`) and
+`static ReadOnlyMemory<byte> SRgb`, the generated sRGB ICC version 2.1 profile.
+
+`public static class PdfAChecker`: `static IReadOnlyList<PdfAIssue> Check(PdfDocument document)`; a checker, not a
+validator.
+
+`public sealed record PdfAIssue(PdfAIssueKind Kind, string Message)`. `PdfAIssueKind` is `MissingIdentification`,
+`IdentificationMismatch`, `NotTagged`, `MissingLanguage`, `MissingOutputIntent`, `InvalidOutputIntent`,
+`MissingExtensionSchema`, `InformationMismatch`, `MissingFileIdentifier`, `VersionNotSupported`, `Encrypted`,
+`FontNotEmbedded`, `MissingUnicodeMapping`, `ForbiddenFilter`, `ForbiddenAction`, `ExternalContent`, `ForbiddenFeature`,
+or `EmbeddedFileNotAssociated`.
 
 ### PdfLayoutAnalyzer and PdfLayoutOptions
 

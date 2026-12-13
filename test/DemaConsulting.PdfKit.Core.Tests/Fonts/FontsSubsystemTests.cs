@@ -291,6 +291,26 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that an embedded font's GPOS kern feature takes precedence over its kern table, which is used only
+    ///     when there is no GPOS kerning, and that Source Sans 3 is kerned through GPOS alone.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_EmbeddedKerning_GposAndKernTable_GposTakesPrecedence()
+    {
+        // Arrange: the synthetic font with its kern table (A V -80), and with a GPOS kern feature (A V -90) added
+        var gpos = SyntheticFontBuilder.GposKern(
+            SyntheticFontBuilder.PairPosFormat1([(SyntheticFontBuilder.AGlyph, [(SyntheticFontBuilder.VGlyph, -90)])]));
+        var kernOnly = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+        var both = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().AddTable("GPOS", gpos).Build());
+        var sourceSans = PdfEmbeddedFont.Load(FontFixtures.SourceSans3());
+
+        // Act / Assert: the kern table alone, GPOS instead of it, and a GPOS-only font kerned from its kern feature
+        Assert.Equal(SyntheticFontBuilder.KernAV * 10 / 1000.0, kernOnly.MeasureWidth("AV", 10, kerning: true) - kernOnly.MeasureWidth("AV", 10), 10);
+        Assert.Equal(-90 * 10 / 1000.0, both.MeasureWidth("AV", 10, kerning: true) - both.MeasureWidth("AV", 10), 10);
+        Assert.Equal(-66 * 10 / 1000.0, sourceSans.MeasureWidth("To", 10, kerning: true) - sourceSans.MeasureWidth("To", 10), 10);
+    }
+
+    /// <summary>
     ///     Proves that a subset of a real TrueType font is a valid font program that holds only the glyphs shown and
     ///     their components, at their original glyph IDs.
     /// </summary>
