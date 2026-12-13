@@ -70,7 +70,10 @@ internal static class DocumentWriter
         {
             throw new PdfUnsupportedFeatureException(
                 "Saving an encrypted document would remove its encryption; set RemoveEncryption to write a " +
-                "decrypted copy.");
+                "decrypted copy.")
+            {
+                Code = PdfErrorCodes.EncryptionUnsupportedWrite,
+            };
         }
 
         // Decide what is written and under which identities before writing anything; the serializer writes

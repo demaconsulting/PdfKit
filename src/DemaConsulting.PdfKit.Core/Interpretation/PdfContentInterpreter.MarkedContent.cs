@@ -57,7 +57,7 @@ public sealed partial class PdfContentInterpreter
         var resource = LookupResource("Properties", name, out _);
         if (resource is not null and not PdfDictionary)
         {
-            Report(PdfContentIssueKind.MissingResource, $"The property list {name} is not a dictionary; it is ignored.");
+            ReportResource(PdfContentIssueKind.MissingResource, $"The property list {name} is not a dictionary; it is ignored.", PdfErrorCodes.ResourceInvalid, "Properties", name);
         }
 
         return resource as PdfDictionary;

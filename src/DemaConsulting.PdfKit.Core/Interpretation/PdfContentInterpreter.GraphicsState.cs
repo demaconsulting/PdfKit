@@ -625,7 +625,10 @@ public sealed partial class PdfContentInterpreter
             DeliverIssue(
                 CreateIssue(
                     PdfContentIssueKind.OperatorOutOfContext,
-                    $"{@operator} sets a color of a {family} color space, for which ISO 32000-2 defines only scn and SCN; its operands are used as they are."));
+                    $"{@operator} sets a color of a {family} color space, for which ISO 32000-2 defines only scn and SCN; its operands are used as they are.") with
+                {
+                    Code = PdfErrorCodes.ContentColorOperatorSpace,
+                });
         }
     }
 

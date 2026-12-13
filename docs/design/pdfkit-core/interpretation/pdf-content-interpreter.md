@@ -163,7 +163,10 @@ Type 3 font's `/Resources` else the invoking frame's (glyph). `NestedContent` no
 builds the frame from `content.Scope.Resources`, so the scope and the frame always hold the same dictionary.
 `LookupResource` returns the cached `ResourceLookup.Entry` for the frame's resources, the category, and the name, or
 reads it once with `ResourceLookup.Read`; a missing or unreadable resource is reported on each execution with the
-message formatted when it was read. `PdfContentScope.GetResource` uses the same `ResourceLookup.Read` without the cache
+message formatted when it was read, through `ReportResource`, which sets the issue's `ResourceCategory` and
+`ResourceName` and its code (the entry's `Code`: `resource.missing`, or `resource.unreadable` for an object that cannot
+be read; a defined resource of the wrong type is reported with `resource.invalid`). `Report(kind, message, code)` sets a
+code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfContentScope.GetResource` uses the same `ResourceLookup.Read` without the cache
 and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);

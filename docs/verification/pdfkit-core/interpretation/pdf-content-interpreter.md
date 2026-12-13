@@ -73,6 +73,9 @@ N/A - standard test environment; all inputs are created in memory.
 - Color operators after `d1` in a Type 3 glyph procedure, and in the root form run of an uncolored tiling pattern cell,
   are ignored without an issue; `d0` procedures, colored cells, and ordinary forms keep them.
 - Arguments are checked; device exceptions propagate; the interpreter stays usable.
+- Every issue has a stable code (the general code of its kind, or a finer one where the reason is known: missing and
+  invalid resources with their category and name, text before a font, a line without a current point); an extraction
+  issue made from a content issue keeps it.
 - Every limit issue names the option and its configured value, and a font defect issue carries the font and its
   resource name, so that a device can report each warning of the font; issues that are not about a limit or a font
   carry neither.
@@ -484,6 +487,21 @@ itself is not run again; with a depth of 1 a glyph shown by a procedure is not i
 **PdfContentInterpreter_Run_Type3Options_ProceduresSkipped**: procedures do not run with interpretation off or in
 modes 3 and 7; a code without a procedure and `d0` on the page are reported. This scenario is tested by
 `PdfContentInterpreter_Run_Type3Options_ProceduresSkipped`.
+
+**PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails**: content that shows text before a font, selects a
+missing font, draws an undefined XObject and one that is not a stream, selects a font resource that is not a font, draws
+a line without a current point, runs an unknown operator, and uses `sc` in a Separation space gives, in order,
+`text.no-font`, `resource.missing` (category `Font`, name `F9`), `resource.missing` (`XObject`, `Nope`),
+`resource.invalid` (`XObject`, `NoStream`), `resource.invalid` (`Font`, `NotFont`), `content.no-current-point`,
+`content.unknown-operator`, and `content.color-operator-space`; issues that are not about a resource name none; an issue
+without a finer code has the general code of its kind; the extraction issue mapped from the undefined XObject keeps
+`resource.missing` and names `resourceCategory` and `resourceName` in its context. This scenario is tested by
+`PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails`.
+
+**PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode**: the default code of every `PdfContentIssueKind` and every
+`PdfExtractionIssueKind` is a constant of `PdfErrorCodes`; no content kind has `issue.other`, only `Other` among the
+extraction kinds has it, and a kind number this version does not know has it. This scenario is tested by
+`PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode`.
 
 **PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation** (error path): a form with an unknown filter is
 skipped with an `UnreadableContent` issue at the `Do`; a form's syntax error is located in the form. This scenario is

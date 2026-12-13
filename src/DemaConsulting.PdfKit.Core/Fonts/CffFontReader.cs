@@ -284,7 +284,7 @@ internal sealed class CffFontReader
         var strings = ReadIndex(data, ref position);
         if (topDicts.Length == 0)
         {
-            throw new PdfFormatException("The CFF Top DICT INDEX is empty.", position);
+            throw new PdfFormatException("The CFF Top DICT INDEX is empty.", position) { Code = PdfErrorCodes.FontProgramInvalid };
         }
 
         var topDict = ReadDict(data, topDicts[0].Offset, topDicts[0].Length);
@@ -375,19 +375,19 @@ internal sealed class CffFontReader
         ReadIndex(data, ref position);
         if (topDicts.Length == 0)
         {
-            throw new PdfFormatException("The CFF Top DICT INDEX is empty.", position);
+            throw new PdfFormatException("The CFF Top DICT INDEX is empty.", position) { Code = PdfErrorCodes.FontProgramInvalid };
         }
 
         var topDict = ReadDict(data, topDicts[0].Offset, topDicts[0].Length);
         if (!TryGetOffset(topDict, CharStringsOperator, data.Length, out var offset))
         {
-            throw new PdfFormatException("The CFF program has no CharStrings INDEX.", position);
+            throw new PdfFormatException("The CFF program has no CharStrings INDEX.", position) { Code = PdfErrorCodes.FontProgramInvalid };
         }
 
         position = offset;
         if (ReadIndex(data, ref position).Length == 0)
         {
-            throw new PdfFormatException("The CFF CharStrings INDEX is empty.", offset);
+            throw new PdfFormatException("The CFF CharStrings INDEX is empty.", offset) { Code = PdfErrorCodes.FontProgramInvalid };
         }
     }
 
@@ -815,7 +815,7 @@ internal sealed class CffFontReader
         var offsetSize = data[position++];
         if (offsetSize is < 1 or > 4)
         {
-            throw new PdfFormatException("A CFF INDEX has an offset size other than 1 to 4.", position - 1);
+            throw new PdfFormatException("A CFF INDEX has an offset size other than 1 to 4.", position - 1) { Code = PdfErrorCodes.FontProgramInvalid };
         }
 
         // The count + 1 offsets are relative to the byte before the entry data
@@ -828,7 +828,7 @@ internal sealed class CffFontReader
             var next = ReadOffset(data, position + (index + 1) * offsetSize, offsetSize);
             if (previous < 1 || next < previous || dataStart + next > data.Length)
             {
-                throw new PdfFormatException("A CFF INDEX has offsets that decrease or leave the data.", position);
+                throw new PdfFormatException("A CFF INDEX has offsets that decrease or leave the data.", position) { Code = PdfErrorCodes.FontProgramInvalid };
             }
 
             entries[index] = ((int)(dataStart + previous), (int)(next - previous));
@@ -941,7 +941,10 @@ internal sealed class CffFontReader
             default:
                 throw new PdfFormatException(
                     string.Create(CultureInfo.InvariantCulture, $"A CFF DICT holds the reserved byte {first}."),
-                    position);
+                    position)
+                {
+                    Code = PdfErrorCodes.FontProgramInvalid,
+                };
         }
     }
 
@@ -1004,7 +1007,7 @@ internal sealed class CffFontReader
     {
         if (position < 0 || position + count > end)
         {
-            throw new PdfFormatException("The CFF data is truncated.", Math.Max(0, position));
+            throw new PdfFormatException("The CFF data is truncated.", Math.Max(0, position)) { Code = PdfErrorCodes.FontProgramInvalid };
         }
     }
 

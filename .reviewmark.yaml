@@ -135,6 +135,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
 
   # PdfKitCore-Objects Review (one per subsystem)

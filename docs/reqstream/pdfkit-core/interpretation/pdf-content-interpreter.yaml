@@ -496,6 +496,20 @@ sections:
                   - PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation
                   - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
 
+              - id: PdfKitCore-PdfContentInterpreter-IssueCodes
+                title: >-
+                  The PdfContentInterpreter unit shall give every issue a stable machine-readable code, the general code
+                  of its kind unless the interpreter knows a finer reason (a missing or invalid resource, text before a
+                  font, a line without a current point, sc used with a space reserved for scn), name the category and
+                  name of the resource a resource issue is about, and carry the code and the resource into the
+                  extraction issue made from it.
+                justification: |
+                  Consumers that map issues onto their own error contract must not match message text; the finer codes
+                  and the resource category and name are what the message-only cases lacked.
+                tests:
+                  - PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails
+                  - PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode
+
               - id: PdfKitCore-PdfContentInterpreter-UnreadableContents
                 title: >-
                   The PdfContentInterpreter unit shall report each /Contents entry of a page that is a dangling

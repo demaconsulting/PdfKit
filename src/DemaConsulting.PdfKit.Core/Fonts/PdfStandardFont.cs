@@ -432,7 +432,7 @@ public sealed class PdfStandardFont : PdfFont
     internal static short ToFontUnits(double value) =>
         double.IsInteger(value) && value is >= short.MinValue and <= short.MaxValue
             ? (short)value
-            : throw new PdfFormatException($"The font metric value {value} is not a whole number of font units.");
+            : throw new PdfFormatException($"The font metric value {value} is not a whole number of font units.") { Code = PdfErrorCodes.FontProgramInvalid };
 
     /// <summary>
     ///     The data of one standard font, derived from its AFM file and encoding.
@@ -609,7 +609,7 @@ public sealed class PdfStandardFont : PdfFont
                 }
             }
 
-            throw new PdfFormatException("The font metrics have neither a question mark nor a space glyph.");
+            throw new PdfFormatException("The font metrics have neither a question mark nor a space glyph.") { Code = PdfErrorCodes.FontProgramInvalid };
         }
     }
 }

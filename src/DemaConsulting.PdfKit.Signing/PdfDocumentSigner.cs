@@ -353,7 +353,10 @@ public static class PdfDocumentSigner
         if (document.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Adding signature fields to encrypted documents is not supported, because writing encryption is not supported.");
+                "Adding signature fields to encrypted documents is not supported, because writing encryption is not supported.")
+            {
+                Code = PdfErrorCodes.EncryptionUnsupportedWrite,
+            };
         }
 
         fieldLock?.Validate(nameof(fieldLock));
@@ -960,7 +963,10 @@ public static class PdfDocumentSigner
         if (document.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Signing encrypted documents is not supported, because writing encryption is not supported.");
+                "Signing encrypted documents is not supported, because writing encryption is not supported.")
+            {
+                Code = PdfErrorCodes.EncryptionUnsupportedWrite,
+            };
         }
 
         if (document.IsRepaired)

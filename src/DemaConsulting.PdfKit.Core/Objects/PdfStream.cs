@@ -320,14 +320,21 @@ public sealed class PdfStream : PdfObject
         {
             throw new PdfUnsupportedFeatureException(
                 $"The stream uses the image filter /{result.RemainingFilters[0].Value}, which PdfKit does not " +
-                "decode; use Decode to obtain the partially decoded data.");
+                "decode; use Decode to obtain the partially decoded data.")
+            {
+                Code = PdfErrorCodes.FilterUnsupported,
+                Feature = result.RemainingFilters[0].Value,
+            };
         }
 
         // Unfiltered and Crypt-only data is returned as given by the pipeline, so bound it here
         if (result.Data.Length > maxOutputBytes)
         {
             throw new PdfFormatException(
-                $"The stream data of {result.Data.Length} bytes exceeds the decoded-output limit of {maxOutputBytes} bytes.");
+                $"The stream data of {result.Data.Length} bytes exceeds the decoded-output limit of {maxOutputBytes} bytes.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
 
         return result.Data;
@@ -358,7 +365,11 @@ public sealed class PdfStream : PdfObject
         {
             throw new PdfUnsupportedFeatureException(
                 $"The stream uses the image filter /{result.RemainingFilters[0].Value}, which PdfKit does not " +
-                "decode; use Decode to obtain the partially decoded data.");
+                "decode; use Decode to obtain the partially decoded data.")
+            {
+                Code = PdfErrorCodes.FilterUnsupported,
+                Feature = result.RemainingFilters[0].Value,
+            };
         }
 
         return result.Data;

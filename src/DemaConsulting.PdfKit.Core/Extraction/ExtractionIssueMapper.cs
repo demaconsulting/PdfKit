@@ -63,13 +63,16 @@ internal static class ExtractionIssueMapper
 
         return new PdfExtractionIssue(kind, severity, issue.Message)
         {
+            Code = issue.Code,
             PageIndex = pageIndex,
             Location = issue.Location,
             ObjectId = issue.Location?.Scope.ObjectId,
             FontResourceName = issue.FontResourceName,
             LimitName = issue.LimitName,
             LimitValue = issue.LimitValue,
-            Context = CreateContext(SourceKey, issue.Kind.ToString()),
+            Context = issue.ResourceCategory is not null && issue.ResourceName is not null
+                ? CreateContext((SourceKey, issue.Kind.ToString()), ("resourceCategory", issue.ResourceCategory), ("resourceName", issue.ResourceName.Value))
+                : CreateContext(SourceKey, issue.Kind.ToString()),
         };
     }
 

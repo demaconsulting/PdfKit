@@ -5515,6 +5515,110 @@ long chains of objects are cut off at fixed limits, and are also refused when th
 so they never overflow the stack, whatever the thread's stack size. On a thread with a very small stack (128 KB or less
 on 64-bit platforms), even ordinary nesting is refused, so read documents on threads with at least 256 KB of stack.
 
+### Error Codes
+
+Messages are English text for people and change between versions. To act on a failure in a program, use its code: every
+`PdfException` has a `Code`, and every `PdfContentIssue` and `PdfExtractionIssue` has a `Code`, always one of the
+constants of `PdfErrorCodes` (for example `PdfErrorCodes.EncryptionPasswordRequired`, the text
+`"encryption.password-required"`). The kinds of issues stay as they are; the code adds the finer reason.
+
+```csharp
+try
+{
+    using var document = PdfDocument.Open(path, password);
+}
+catch (PdfException ex) when (ex.Code == PdfErrorCodes.EncryptionUnsupportedHandler)
+{
+    var handler = ((PdfUnsupportedFeatureException)ex).Feature;   // for example "Adobe.PubSec"
+}
+catch (PdfPasswordException ex)
+{
+    // ex.Code is encryption.password-required or encryption.password-incorrect;
+    // ex.Filter, ex.SubFilter, ex.Version (/V), and ex.Revision (/R) describe the scheme
+}
+catch (PdfException ex) when (ex.Code.StartsWith("format.", StringComparison.Ordinal))
+{
+    // any damage in the file, whatever its more specific code
+}
+```
+
+A code is a lowercase, dot-separated token: a family and a reason in kebab case. The text of a constant never changes and
+is never reused for another meaning. Later versions add codes, and a place that reports a coarse code today (such as
+`format.malformed`) may report a finer one later, so match the codes you know exactly, and treat the family (the text
+before the first dot) or the exception type or issue kind as the fallback for the rest. `PdfUnsupportedFeatureException.Feature`
+names the unsupported feature where the file names it (a filter, a security handler, a crypt filter method); its text
+comes from the file and is not part of the catalog. `PdfContentIssue.ResourceCategory` and `ResourceName` name the resource
+of a missing-resource issue, and an extraction issue made from one carries them under the context keys `resourceCategory`
+and `resourceName`.
+
+| Code | Reported as | Meaning |
+| --- | --- | --- |
+| `pdf.failure` | `PdfException` | A failure that no more specific code describes. |
+| `format.malformed` | `PdfFormatException` | The default of a format exception: malformed data that no finer code describes. |
+| `format.syntax` | `PdfFormatException` | A token or object cannot be parsed. |
+| `format.xref-invalid` | `PdfFormatException` | The cross-reference data, the trailer, or the file structure is invalid and could not be repaired. |
+| `format.object-stream-invalid` | `PdfFormatException` | An object stream is malformed. |
+| `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
+| `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
+| `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
+| `format.conflicting-trailers` | `PdfExtractionIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
+| `format.replaced-object` | `PdfExtractionIssue` | A repaired file defines an object more than once. |
+| `limit.exceeded` | exception, `PdfContentIssue`, `PdfExtractionIssue` | A limit on size or count was exceeded; `LimitName` and `LimitValue` name it on issues. |
+| `limit.nesting-depth` | exception, `PdfContentIssue` | Nesting deeper than the limit or the stack allows (objects, saved states, marked content, forms, glyphs). |
+| `limit.issues-exceeded` | `PdfContentIssue`, `PdfExtractionIssue` | More issues than the limit allows; later ones are not reported. |
+| `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
+| `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
+| `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
+| `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A security handler other than Standard. |
+| `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A Standard handler `/V` and `/R` PdfKit does not support. |
+| `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method that is unsupported for the version. |
+| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Saving, updating, or signing an encrypted document. |
+| `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
+| `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
+| `image.unsupported` | `PdfUnsupportedFeatureException` | An image variant that cannot be embedded without decoding pixels, or an unsupported JPEG coding process. |
+| `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type PdfKit does not support. |
+| `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit PdfKit cannot make because of how the tree is written. |
+| `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
+| `font.invalid` | `PdfContentIssue` | A font of the content cannot be used or has unusable parts. |
+| `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
+| `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
+| `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
+| `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
+| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined; `ResourceCategory` and `ResourceName` name it. |
+| `resource.invalid` | `PdfContentIssue` | A named resource has the wrong type for its use. |
+| `resource.unreadable` | `PdfContentIssue` | A named resource is defined but cannot be read. |
+| `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
+| `content.unexpected-token` | `PdfContentIssue` | A valid token out of place. |
+| `content.operands-without-operator` | `PdfContentIssue` | Operands that no operator follows. |
+| `content.too-many-operands` | `PdfContentIssue` | More operands than the parser keeps. |
+| `content.operator-too-long` | `PdfContentIssue` | An operator longer than the parser allows. |
+| `content.inline-image-end-not-found` | `PdfContentIssue` | An inline image without a recognizable end. |
+| `content.unknown-operator` | `PdfContentIssue` | An operator ISO 32000-2 does not define. |
+| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature in number, type, or range. |
+| `content.operator-out-of-context` | `PdfContentIssue` | An operator where it is not allowed. |
+| `content.color-operator-space` | `PdfContentIssue` | `sc` or `SC` with a Separation, DeviceN, ICC-based, or Pattern space (informational). |
+| `content.no-current-point` | `PdfContentIssue` | A path segment without a current point. |
+| `content.unbalanced-restore` | `PdfContentIssue` | A `Q` without a `q`. |
+| `content.unbalanced-marked-content` | `PdfContentIssue` | Marked content ended without a beginning, or never ended. |
+| `content.recursive-form` | `PdfContentIssue`, `PdfExtractionIssue` | A form or Type 3 glyph that draws itself. |
+| `content.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A content stream that cannot be loaded or decoded. |
+| `text.no-font` | `PdfContentIssue` | Text shown before a font is selected. |
+| `text.unmapped-glyphs` | `PdfExtractionIssue` | Glyphs without Unicode text. |
+| `text.hidden` | `PdfExtractionIssue` | Hidden text on a page. |
+| `text.private-use` | `PdfExtractionIssue` | Glyphs that map to private use characters. |
+| `issue.other` | `PdfExtractionIssue` | A problem no other code describes, and kinds this version does not know. |
+| `page.invalid-contents` | `PdfExtractionIssue` | A page `/Contents` entry that is not a readable stream. |
+| `page.access-failure` | `PdfExtractionIssue` | The pages cannot be accessed as they should be. |
+| `page-tree.cycle` | `PdfExtractionIssue` | A page tree node reached a second time. |
+| `page-tree.skipped-node` | `PdfExtractionIssue` | Page tree kids that are not readable dictionaries. |
+| `structure.defect` | `PdfExtractionIssue` | A defect of the logical structure tree. |
+| `optional-content.defect` | `PdfExtractionIssue` | A defect of the optional content. |
+| `form.defect` | `PdfExtractionIssue` | A defect of the interactive form. |
+| `annotation.appearance` | `PdfExtractionIssue` | A summary or defect of annotation appearance extraction. |
+| `embedded-file.defect` | `PdfExtractionIssue` | A defect of the embedded files. |
+| `metadata.defect` | `PdfExtractionIssue` | A defect of document-level metadata. |
+| `image.defect` | `PdfExtractionIssue` | A defect of an image's description. |
+
 ## Disposal and Thread Safety
 
 `Dispose` releases the file data and the cached objects. Afterwards every member of the document, the content
@@ -5905,7 +6009,9 @@ immutable.
   `IReadOnlyList<PdfContentIssue> Issues`.
 
 `public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)`: a
-problem found in content, with `PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
+problem found in content, with `string Code` (the stable code of the reason, finer than the kind where it is known; see
+*Error Codes*), `string? ResourceCategory` and `PdfName? ResourceName` on the issues about a named resource,
+`PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
 `PdfName? FontResourceName` on the summary of a font's defects, and `string? LimitName` and `long? LimitValue` on the
 issues that name a limit. `PdfContentIssueKind`:
 `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`,
@@ -6077,7 +6183,8 @@ PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText
 `PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
-Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
+Message)`: a problem found while extracting, with `string Code` (the stable code of the reason; for an issue made from a
+content issue, that issue's code; see *Error Codes*) and optional `int? PageIndex`, `PdfContentLocation? Location`,
 `PdfName? FontResourceName`, `string? FontName`, `PdfObjectId? ObjectId`, `string? LimitName`, `long? LimitValue`,
 `int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum
 PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
@@ -6669,14 +6776,18 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 
 ### Exceptions
 
-- `PdfException`: the base of all PDF errors.
+- `PdfException`: the base of all PDF errors; `string Code` is the stable, machine-readable reason (see *Error Codes*),
+  never null or empty, set by the library where it knows the reason and otherwise the general code of the type.
 - `PdfFormatException`: malformed input; `long? Offset` is the byte position when known.
-- `PdfPasswordException`: a wrong or missing password.
-- `PdfUnsupportedFeatureException`: a feature PdfKit does not support.
+- `PdfPasswordException`: a wrong or missing password; `string? Filter`, `string? SubFilter`, `int? Version` (`/V`), and
+  `int? Revision` (`/R`) describe the document's encryption scheme.
+- `PdfUnsupportedFeatureException`: a feature PdfKit does not support; `string? Feature` names it where the file does.
 - `PdfFontLicenseException`: a font whose embedding permissions forbid embedding; `int EmbeddingPermissions` is the
   font's `fsType` value.
 - `PdfSigningException` (signing package): a signature or document timestamp that cannot be made, such as a signer
   that fails, a reserved space that is too small, or a field that is already signed.
+- `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
+  `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
 
 # Command-Line Tool
 

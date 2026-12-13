@@ -43,4 +43,7 @@ public class PdfSigningException : PdfException
         : base(message, innerException)
     {
     }
+
+    /// <inheritdoc />
+    protected override string DefaultCode => PdfErrorCodes.SigningFailed;
 }

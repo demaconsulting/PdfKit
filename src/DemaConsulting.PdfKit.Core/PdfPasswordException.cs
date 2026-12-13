@@ -41,4 +41,28 @@ public class PdfPasswordException : PdfException
         : base(message, innerException)
     {
     }
+
+    /// <inheritdoc />
+    protected override string DefaultCode => PdfErrorCodes.EncryptionPasswordRequired;
+
+    /// <summary>
+    ///     Gets the name of the security handler of the document (the <c>/Filter</c> of its encryption dictionary, for
+    ///     example <c>Standard</c>), or null when it is not known.
+    /// </summary>
+    public string? Filter { get; init; }
+
+    /// <summary>
+    ///     Gets the <c>/SubFilter</c> of the encryption dictionary, or null when it has none or it is not known.
+    /// </summary>
+    public string? SubFilter { get; init; }
+
+    /// <summary>
+    ///     Gets the algorithm version (<c>/V</c>) of the encryption dictionary, or null when it is not known.
+    /// </summary>
+    public int? Version { get; init; }
+
+    /// <summary>
+    ///     Gets the revision (<c>/R</c>) of the Standard security handler, or null when it is not known.
+    /// </summary>
+    public int? Revision { get; init; }
 }

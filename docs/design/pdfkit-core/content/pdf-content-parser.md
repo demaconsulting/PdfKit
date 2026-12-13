@@ -34,8 +34,13 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentParser.cs`,
 subsystem's PdfContentDevice unit), which the parser leaves null and content interpretation sets when it reports the
 issue. It also has optional init-only context members that only the interpreter sets (parser issues leave them null):
 `Font` (the `PdfDocumentFont` of the interpreter's one-line "font has defects" issue, whose `Warnings` list every
-defect), `FontResourceName` (the font's resource name, a `PdfName`), `LimitName` (the name of the option that
-configures the limit an issue reports), and `LimitValue` (its configured value). `PdfContentIssueKind` is a public
+defect), `FontResourceName` (the font's resource name, a `PdfName`), `ResourceCategory` and `ResourceName` (the key of
+the resource dictionary and the `PdfName` of a missing or invalid named resource), `LimitName` (the name of the option
+that configures the limit an issue reports), and `LimitValue` (its configured value). `Code` is the stable
+machine-readable code (a `PdfErrorCodes` constant): an init property over a private field, whose getter returns the code
+that was set, else the general code of the kind from a private `GetDefaultCode` switch; the parser's issues therefore
+have their kind's code, and the interpreter sets finer ones (`resource.missing`, `resource.invalid`, `text.no-font`,
+`content.no-current-point`, `content.color-operator-space`, `font.defect`, `limit.exceeded` for font limits). `PdfContentIssueKind` is a public
 enumeration of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`,
 `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and `InlineImageEndNotFound`, and the others
 (`UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`, `StateDepthExceeded`,

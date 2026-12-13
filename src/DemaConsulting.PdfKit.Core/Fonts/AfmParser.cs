@@ -126,7 +126,7 @@ internal static class AfmParser
     /// <param name="detail">What is wrong.</param>
     /// <returns>The exception to throw.</returns>
     private static PdfFormatException Malformed(int lineNumber, string detail) =>
-        new(string.Create(CultureInfo.InvariantCulture, $"The font metrics are malformed at line {lineNumber}: {detail}."));
+        new(string.Create(CultureInfo.InvariantCulture, $"The font metrics are malformed at line {lineNumber}: {detail}.")) { Code = PdfErrorCodes.FontProgramInvalid };
 
     /// <summary>
     ///     Collects the values of one file while it is parsed.

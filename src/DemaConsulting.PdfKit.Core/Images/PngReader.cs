@@ -210,7 +210,7 @@ internal static class PngReader
     {
         if (!data.StartsWith(Signature))
         {
-            throw new PdfFormatException("The data does not start with the PNG signature.", 0);
+            throw new PdfFormatException("The data does not start with the PNG signature.", 0) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         // Read and check every chunk, collecting the header, palette, transparency, and image data
@@ -290,19 +290,19 @@ internal static class PngReader
             // The length, type, data, and CRC must all lie within the data
             if (data.Length - offset < ChunkOverhead)
             {
-                throw new PdfFormatException("The PNG data ends before the IEND chunk.", offset);
+                throw new PdfFormatException("The PNG data ends before the IEND chunk.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var length = ReadUInt32(data[offset..]);
             if (length > MaxChunkLength || data.Length - offset - ChunkOverhead < length)
             {
-                throw new PdfFormatException($"The PNG chunk length {length} runs past the end of the data.", offset);
+                throw new PdfFormatException($"The PNG chunk length {length} runs past the end of the data.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var typeAndData = data.Slice(offset + 4, 4 + (int)length);
             if (ComputeCrc(typeAndData) != ReadUInt32(data[(offset + 8 + (int)length)..]))
             {
-                throw new PdfFormatException("A PNG chunk fails its CRC check.", offset);
+                throw new PdfFormatException("A PNG chunk fails its CRC check.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // Dispatch the chunk; IEND completes the file and anything after it is ignored
@@ -344,7 +344,7 @@ internal static class PngReader
             ((imageData[0] << 8) | imageData[1]) % 31 != 0 ||
             (imageData[1] & 0x20) != 0)
         {
-            throw new PdfFormatException("The PNG image data does not start with a valid zlib header.", offset);
+            throw new PdfFormatException("The PNG image data does not start with a valid zlib header.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
     }
 
@@ -444,12 +444,12 @@ internal static class PngReader
             var isHeader = type == HeaderChunk;
             if (Header is null && !isHeader)
             {
-                throw new PdfFormatException("The PNG data does not start with an IHDR chunk.", offset);
+                throw new PdfFormatException("The PNG data does not start with an IHDR chunk.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             if (Header is not null && isHeader)
             {
-                throw new PdfFormatException("The PNG data has a second IHDR chunk.", offset);
+                throw new PdfFormatException("The PNG data has a second IHDR chunk.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // Any chunk other than IDAT after the image data ends it
@@ -476,7 +476,10 @@ internal static class PngReader
                     if ((type & 0x20000000) == 0)
                     {
                         throw new PdfUnsupportedFeatureException(
-                            $"The PNG critical chunk '{FormatType(type)}' is not supported.");
+                            $"The PNG critical chunk '{FormatType(type)}' is not supported.")
+                        {
+                            Code = PdfErrorCodes.ImageUnsupported,
+                        };
                     }
 
                     return false;
@@ -495,7 +498,7 @@ internal static class PngReader
             {
                 if (!char.IsAsciiLetter((char)((type >> shift) & 0xFF)))
                 {
-                    throw new PdfFormatException("A PNG chunk type is not four ASCII letters.", offset);
+                    throw new PdfFormatException("A PNG chunk type is not four ASCII letters.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
                 }
             }
         }
@@ -525,14 +528,14 @@ internal static class PngReader
         {
             if (data.Length != HeaderLength)
             {
-                throw new PdfFormatException($"The PNG IHDR chunk has {data.Length} bytes instead of 13.", offset);
+                throw new PdfFormatException($"The PNG IHDR chunk has {data.Length} bytes instead of 13.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var width = ReadUInt32(data);
             var height = ReadUInt32(data[4..]);
             if (width is 0 or > MaxChunkLength || height is 0 or > MaxChunkLength)
             {
-                throw new PdfFormatException($"The PNG image size {width} × {height} is not valid.", offset);
+                throw new PdfFormatException($"The PNG image size {width} × {height} is not valid.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             int bitDepth = data[8];
@@ -541,13 +544,13 @@ internal static class PngReader
             if (channels == 0)
             {
                 throw new PdfFormatException(
-                    $"The PNG color type {colorType} with bit depth {bitDepth} is not a valid combination.", offset);
+                    $"The PNG color type {colorType} with bit depth {bitDepth} is not a valid combination.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             if (data[10] != 0 || data[11] != 0 || data[12] > 1)
             {
                 throw new PdfFormatException(
-                    "The PNG compression, filter, or interlace method is not defined.", offset);
+                    "The PNG compression, filter, or interlace method is not defined.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // A PDF image has no interleaved alpha and no interlacing, so these need the pixels rearranged
@@ -555,13 +558,21 @@ internal static class PngReader
             {
                 throw new PdfUnsupportedFeatureException(
                     $"The PNG image has an alpha channel (color type {colorType}), which cannot be embedded without " +
-                    $"decoding its pixels. {DecodeAdvice}");
+                    $"decoding its pixels. {DecodeAdvice}")
+                {
+                    Code = PdfErrorCodes.ImageUnsupported,
+                    Feature = "PNG alpha channel",
+                };
             }
 
             if (data[12] == 1)
             {
                 throw new PdfUnsupportedFeatureException(
-                    $"The PNG image is Adam7-interlaced, which cannot be embedded without decoding its pixels. {DecodeAdvice}");
+                    $"The PNG image is Adam7-interlaced, which cannot be embedded without decoding its pixels. {DecodeAdvice}")
+                {
+                    Code = PdfErrorCodes.ImageUnsupported,
+                    Feature = "PNG Adam7 interlacing",
+                };
             }
 
             return new PngHeader((int)width, (int)height, colorType, bitDepth, channels);
@@ -641,7 +652,11 @@ internal static class PngReader
             {
                 throw new PdfUnsupportedFeatureException(
                     "The PNG palette has partially transparent entries, which cannot be embedded without decoding " +
-                    $"the pixels. {DecodeAdvice}");
+                    $"the pixels. {DecodeAdvice}")
+                {
+                    Code = PdfErrorCodes.ImageUnsupported,
+                    Feature = "PNG palette transparency",
+                };
             }
 
             var first = alpha.IndexOf(Transparent);
@@ -655,7 +670,11 @@ internal static class PngReader
             {
                 throw new PdfUnsupportedFeatureException(
                     "The fully transparent PNG palette entries are not one consecutive range of indices, which a " +
-                    $"color key mask cannot express without decoding the pixels. {DecodeAdvice}");
+                    $"color key mask cannot express without decoding the pixels. {DecodeAdvice}")
+                {
+                    Code = PdfErrorCodes.ImageUnsupported,
+                    Feature = "PNG palette transparency",
+                };
             }
 
             return [first, last];
@@ -675,20 +694,20 @@ internal static class PngReader
         {
             if (HasPaletteChunk || HasImageData || HasTransparencyChunk)
             {
-                throw new PdfFormatException("The PNG PLTE chunk is repeated or out of order.", offset);
+                throw new PdfFormatException("The PNG PLTE chunk is repeated or out of order.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var header = Header!;
             if (header.ColorType == Gray)
             {
-                throw new PdfFormatException("A gray PNG image has a PLTE chunk.", offset);
+                throw new PdfFormatException("A gray PNG image has a PLTE chunk.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var entries = data.Length / 3;
             if (data.Length == 0 || data.Length % 3 != 0 || entries > MaxPaletteEntries ||
                 (header.ColorType == Palette && entries > 1 << header.BitDepth))
             {
-                throw new PdfFormatException($"The PNG PLTE chunk length {data.Length} is not valid.", offset);
+                throw new PdfFormatException($"The PNG PLTE chunk length {data.Length} is not valid.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // RGB images may carry a suggested palette, which is not needed for their samples
@@ -715,7 +734,7 @@ internal static class PngReader
         {
             if (HasTransparencyChunk || HasImageData)
             {
-                throw new PdfFormatException("The PNG tRNS chunk is repeated or out of order.", offset);
+                throw new PdfFormatException("The PNG tRNS chunk is repeated or out of order.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             var header = Header!;
@@ -730,7 +749,10 @@ internal static class PngReader
             {
                 throw new PdfFormatException(
                     $"The PNG tRNS chunk of {data.Length} bytes is not valid for color type {header.ColorType}.",
-                    offset);
+                    offset)
+                {
+                    Code = PdfErrorCodes.FormatImageInvalid,
+                };
             }
 
             // The palette is known by now, so palette alpha that needs decoding is reported here
@@ -753,12 +775,12 @@ internal static class PngReader
         {
             if (ImageDataEnded)
             {
-                throw new PdfFormatException("The PNG IDAT chunks are not consecutive.", offset);
+                throw new PdfFormatException("The PNG IDAT chunks are not consecutive.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             if (Header!.ColorType == Palette && PaletteData is null)
             {
-                throw new PdfFormatException("A PNG palette image has no PLTE chunk before its image data.", offset);
+                throw new PdfFormatException("A PNG palette image has no PLTE chunk before its image data.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             // Check the size the header implies once, before collecting any image data
@@ -770,7 +792,10 @@ internal static class PngReader
                     throw new PdfFormatException(
                         $"The PNG image of {Header.Width} × {Header.Height} pixels exceeds the supported size of " +
                         $"{PdfStream.MaxDecodedBytes} bytes of image data.",
-                        offset);
+                        offset)
+                    {
+                        Code = PdfErrorCodes.LimitExceeded,
+                    };
                 }
             }
 
@@ -790,12 +815,12 @@ internal static class PngReader
         {
             if (!HasImageData)
             {
-                throw new PdfFormatException("The PNG data has no IDAT chunk.", offset);
+                throw new PdfFormatException("The PNG data has no IDAT chunk.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
 
             if (!data.IsEmpty)
             {
-                throw new PdfFormatException("The PNG IEND chunk is not empty.", offset);
+                throw new PdfFormatException("The PNG IEND chunk is not empty.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
             }
         }
     }

@@ -1230,7 +1230,7 @@ public sealed partial class PdfPage
     /// <param name="maxBytes">The limit.</param>
     /// <returns>The exception.</returns>
     private static PdfFormatException ContentTooLarge(long maxBytes) =>
-        new($"The page content is larger than the limit of {maxBytes} bytes.");
+        new($"The page content is larger than the limit of {maxBytes} bytes.") { Code = PdfErrorCodes.LimitExceeded };
 
     /// <summary>
     ///     Inserts a content part at the start or the end of a <c>/Contents</c> array.

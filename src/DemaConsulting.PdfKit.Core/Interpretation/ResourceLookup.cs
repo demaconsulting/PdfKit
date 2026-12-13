@@ -33,7 +33,7 @@ internal static class ResourceLookup
         }
         catch (PdfException ex)
         {
-            return new Entry(null, null, $"The {category} resource {name} cannot be read: {ex.Message}");
+            return new Entry(null, null, $"The {category} resource {name} cannot be read: {ex.Message}") { Code = PdfErrorCodes.ResourceUnreadable };
         }
     }
 
@@ -43,5 +43,12 @@ internal static class ResourceLookup
     /// <param name="Value">The resolved resource, or null when it is missing.</param>
     /// <param name="ObjectId">The identifier of the resource object when the entry is a reference; otherwise null.</param>
     /// <param name="Problem">The description of a missing resource, or null.</param>
-    public sealed record Entry(PdfObject? Value, PdfObjectId? ObjectId, string? Problem);
+    public sealed record Entry(PdfObject? Value, PdfObjectId? ObjectId, string? Problem)
+    {
+        /// <summary>
+        ///     Gets the code of the problem: <see cref="PdfErrorCodes.ResourceMissing"/> unless the resource is defined
+        ///     but cannot be read.
+        /// </summary>
+        public string Code { get; init; } = PdfErrorCodes.ResourceMissing;
+    }
 }

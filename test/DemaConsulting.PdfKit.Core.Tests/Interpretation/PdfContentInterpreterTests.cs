@@ -405,6 +405,81 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
+    ///     Proves that content issues carry a stable code: the general code of their kind, a finer code where the
+    ///     interpreter knows the reason (a missing resource with its category and name, text before a font, a line
+    ///     without a current point, <c>sc</c> in a Separation space), and that the extraction issue made from one keeps
+    ///     the code and names the resource.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails()
+    {
+        // Arrange: a Separation space, an XObject that is not a stream, and a font resource that is not a font
+        var world = new ContentTestWorld();
+        world.AddResource("ColorSpace", "Sep", ContentTestWorld.Parse("[/Separation /Spot /DeviceCMYK << >>]"));
+        world.AddResource("XObject", "NoStream", new PdfName("x"));
+        world.AddResource("Font", "NotFont", new PdfName("x"));
+
+        // Act: show text before a font, select a missing font, use an undefined XObject, draw with an invalid one, a
+        // font that is not a font, a line without a current point, an unknown operator, and sc in the Separation space
+        var device = world.Run("BT (a) Tj /F9 10 Tf ET /Nope Do /NoStream Do /NotFont 10 Tf 5 5 l xyz /Sep cs 1 sc");
+
+        // Assert: the codes in order
+        Assert.Equal(
+            [
+                PdfErrorCodes.TextNoFont,
+                PdfErrorCodes.ResourceMissing,
+                PdfErrorCodes.ResourceMissing,
+                PdfErrorCodes.ResourceInvalid,
+                PdfErrorCodes.ResourceInvalid,
+                PdfErrorCodes.ContentNoCurrentPoint,
+                PdfErrorCodes.ContentUnknownOperator,
+                PdfErrorCodes.ContentColorOperatorSpace,
+            ],
+            device.Issues.Select(issue => issue.Code));
+
+        // Assert: the missing resources name their category and name; other issues name none
+        Assert.Equal(("Font", "F9"), (device.Issues[1].ResourceCategory, device.Issues[1].ResourceName!.Value));
+        Assert.Equal(("XObject", "Nope"), (device.Issues[2].ResourceCategory, device.Issues[2].ResourceName!.Value));
+        Assert.Equal(("XObject", "NoStream"), (device.Issues[3].ResourceCategory, device.Issues[3].ResourceName!.Value));
+        Assert.Equal(("Font", "NotFont"), (device.Issues[4].ResourceCategory, device.Issues[4].ResourceName!.Value));
+        Assert.Null(device.Issues[0].ResourceName);
+        Assert.Null(device.Issues[6].ResourceCategory);
+
+        // Assert: an issue without a more specific code has the general code of its kind, and a mapped one keeps the code
+        // and the resource
+        Assert.Equal(PdfErrorCodes.ContentSyntaxError, new PdfContentIssue(PdfContentIssueKind.SyntaxError, "m", 0, 0).Code);
+        Assert.Equal(PdfErrorCodes.LimitNestingDepth, new PdfContentIssue(PdfContentIssueKind.StateDepthExceeded, "m", 0, 0).Code);
+        var mapped = ExtractionIssueMapper.FromContent(device.Issues[2], 3)!;
+        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfErrorCodes.ResourceMissing), (mapped.Kind, mapped.Code));
+        Assert.Equal(("XObject", "Nope"), (mapped.Context["resourceCategory"], mapped.Context["resourceName"]));
+    }
+
+    /// <summary>
+    ///     Proves that every kind of issue of the content parser, the interpreter, and extraction has a code that is one
+    ///     of the catalog, and that a kind this version does not know has the code of other problems.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode()
+    {
+        // Arrange: the catalog and every kind
+        var catalog = typeof(PdfErrorCodes).GetFields().Where(field => field.IsLiteral).Select(field => (string)field.GetRawConstantValue()!).ToHashSet();
+
+        // Act: the code of each content kind and each extraction kind, and of a kind that does not exist
+        var contentCodes = Enum.GetValues<PdfContentIssueKind>().Select(kind => new PdfContentIssue(kind, "m", 0, 0).Code).ToArray();
+        var extractionCodes = Enum.GetValues<PdfExtractionIssueKind>()
+            .Select(kind => new PdfExtractionIssue(kind, PdfExtractionIssueSeverity.Warning, "m").Code).ToArray();
+        var unknown = new PdfExtractionIssue((PdfExtractionIssueKind)9999, PdfExtractionIssueSeverity.Warning, "m").Code;
+
+        // Assert: all codes are catalog codes, the kinds that group several defects keep their codes distinct from other
+        // problems, and the unknown kind is other
+        Assert.All(contentCodes.Concat(extractionCodes), code => Assert.Contains(code, catalog));
+        Assert.DoesNotContain(PdfErrorCodes.IssueOther, contentCodes);
+        Assert.Equal(PdfErrorCodes.IssueOther, extractionCodes[0]);
+        Assert.DoesNotContain(PdfErrorCodes.IssueOther, extractionCodes.Skip(1));
+        Assert.Equal(PdfErrorCodes.IssueOther, unknown);
+    }
+
+    /// <summary>
     ///     Proves that path construction builds page-space segments with the implied control points of <c>v</c> and
     ///     <c>y</c>, and that a line without a current point begins a subpath with an issue.
     /// </summary>

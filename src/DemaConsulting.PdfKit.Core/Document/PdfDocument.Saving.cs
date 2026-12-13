@@ -153,7 +153,10 @@ public sealed partial class PdfDocument
         if (store.IsEncrypted)
         {
             throw new PdfUnsupportedFeatureException(
-                "Incremental updates of encrypted documents are not supported, because writing encryption is not supported.");
+                "Incremental updates of encrypted documents are not supported, because writing encryption is not supported.")
+            {
+                Code = PdfErrorCodes.EncryptionUnsupportedWrite,
+            };
         }
 
         if (store.IsRepaired || store.Sections.Count == 0)

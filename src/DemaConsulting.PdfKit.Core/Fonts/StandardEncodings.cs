@@ -346,7 +346,10 @@ internal static class StandardEncodings
             if (!valid)
             {
                 throw new PdfFormatException(
-                    string.Create(CultureInfo.InvariantCulture, $"The glyph list is malformed at line {index + 1}."));
+                    string.Create(CultureInfo.InvariantCulture, $"The glyph list is malformed at line {index + 1}."))
+                {
+                    Code = PdfErrorCodes.FontProgramInvalid,
+                };
             }
 
             entries.Add((parts[0], parsed));

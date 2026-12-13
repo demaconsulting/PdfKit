@@ -73,4 +73,7 @@ public class PdfFontLicenseException : PdfException
     ///     (0x0008) Editable embedding, bit 8 (0x0100) No subsetting, and bit 9 (0x0200) Bitmap embedding only.
     /// </remarks>
     public int EmbeddingPermissions { get; }
+
+    /// <inheritdoc />
+    protected override string DefaultCode => PdfErrorCodes.FontLicenseRestricted;
 }

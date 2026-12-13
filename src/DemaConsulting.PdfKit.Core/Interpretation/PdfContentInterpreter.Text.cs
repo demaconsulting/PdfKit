@@ -137,7 +137,7 @@ public sealed partial class PdfContentInterpreter
         {
             if (resource is not null)
             {
-                Report(PdfContentIssueKind.FontError, $"The font resource {name} is not a font dictionary; the fallback font is used.");
+                ReportResource(PdfContentIssueKind.FontError, $"The font resource {name} is not a font dictionary; the fallback font is used.", PdfErrorCodes.ResourceInvalid, "Font", name);
             }
 
             font = PdfDocumentFont.Fallback;
@@ -210,6 +210,7 @@ public sealed partial class PdfContentInterpreter
             DeliverIssue(
                 CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}") with
                 {
+                    Code = PdfErrorCodes.FontDefect,
                     Font = font,
                     FontResourceName = name,
                 });
@@ -222,6 +223,7 @@ public sealed partial class PdfContentInterpreter
                     PdfContentIssueKind.FontError,
                     $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).") with
                 {
+                    Code = PdfErrorCodes.LimitExceeded,
                     FontResourceName = name,
                     LimitName = nameof(PdfInterpreterOptions.MaxFontBytes),
                     LimitValue = _options.MaxFontBytes,
@@ -381,7 +383,7 @@ public sealed partial class PdfContentInterpreter
         var font = _state.Font;
         if (font is null)
         {
-            Report(PdfContentIssueKind.FontError, "Text is shown before a font is selected; the fallback font is used.");
+            Report(PdfContentIssueKind.FontError, "Text is shown before a font is selected; the fallback font is used.", PdfErrorCodes.TextNoFont);
             font = PdfDocumentFont.Fallback;
             _state = _state with { Font = font };
         }

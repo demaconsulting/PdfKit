@@ -149,7 +149,7 @@ internal static class PageEditor
         // Only an indirect page can be referred to from its new parent's kids
         var page = pages[fromIndex];
         var pageId = page.ObjectId ?? throw new PdfUnsupportedFeatureException(
-            "A page written directly inside its parent cannot be moved.");
+            "A page written directly inside its parent cannot be moved.") { Code = PdfErrorCodes.PageTreeUnsupported };
         var oldAncestors = RequireAncestors(page);
 
         // Choose the new parent among the remaining pages and check it before anything changes
@@ -334,7 +334,7 @@ internal static class PageEditor
     private static InsertionPoint CreatePoint(IReadOnlyList<PageTreeNode> ancestors, int position)
     {
         var parentId = ancestors[^1].Id ?? throw new PdfUnsupportedFeatureException(
-            "Pages cannot be inserted into a page tree node that is not an indirect object.");
+            "Pages cannot be inserted into a page tree node that is not an indirect object.") { Code = PdfErrorCodes.PageTreeUnsupported };
         return new InsertionPoint(ancestors, parentId, position);
     }
 
@@ -347,7 +347,7 @@ internal static class PageEditor
     private static IReadOnlyList<PageTreeNode> RequireAncestors(PdfPage page) =>
         page.Ancestors.Count > 0
             ? page.Ancestors
-            : throw new PdfUnsupportedFeatureException("The page tree root is a page; it cannot be edited.");
+            : throw new PdfUnsupportedFeatureException("The page tree root is a page; it cannot be edited.") { Code = PdfErrorCodes.PageTreeUnsupported };
 
     /// <summary>
     ///     Returns a node's kids array, creating an empty one when the node has none.

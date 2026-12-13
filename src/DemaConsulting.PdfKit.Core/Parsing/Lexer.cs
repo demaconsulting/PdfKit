@@ -264,10 +264,10 @@ internal sealed class Lexer
                     return Token.Simple(TokenKind.DictionaryEnd, start);
                 }
 
-                throw new PdfFormatException("Unexpected '>' outside a hexadecimal string.", start);
+                throw new PdfFormatException("Unexpected '>' outside a hexadecimal string.", start) { Code = PdfErrorCodes.FormatSyntax };
 
             case (byte)')':
-                throw new PdfFormatException("Unexpected ')' outside a literal string.", start);
+                throw new PdfFormatException("Unexpected ')' outside a literal string.", start) { Code = PdfErrorCodes.FormatSyntax };
 
             default:
                 break;
@@ -468,7 +468,7 @@ internal sealed class Lexer
             }
         }
 
-        throw new PdfFormatException("Unterminated literal string.", start);
+        throw new PdfFormatException("Unterminated literal string.", start) { Code = PdfErrorCodes.FormatSyntax };
     }
 
     /// <summary>
@@ -566,7 +566,7 @@ internal sealed class Lexer
             var digit = HexValue(value);
             if (digit < 0)
             {
-                throw new PdfFormatException("Invalid character in a hexadecimal string.", i);
+                throw new PdfFormatException("Invalid character in a hexadecimal string.", i) { Code = PdfErrorCodes.FormatSyntax };
             }
 
             if (high < 0)
@@ -580,7 +580,7 @@ internal sealed class Lexer
             }
         }
 
-        throw new PdfFormatException("Unterminated hexadecimal string.", start);
+        throw new PdfFormatException("Unterminated hexadecimal string.", start) { Code = PdfErrorCodes.FormatSyntax };
     }
 
     /// <summary>
@@ -696,7 +696,7 @@ internal sealed class Lexer
         var real = double.Parse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
         if (!double.IsFinite(real))
         {
-            throw new PdfFormatException("Number is too large to represent.", start);
+            throw new PdfFormatException("Number is too large to represent.", start) { Code = PdfErrorCodes.FormatSyntax };
         }
 
         return Token.Real(negative ? -real : real, start);

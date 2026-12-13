@@ -216,7 +216,10 @@ internal sealed class DecodeOutput : IDisposable
         if (length > _maxBytes - Count)
         {
             throw new PdfFormatException(
-                $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.");
+                $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
 
         if (_used + length <= _buffer.Length)

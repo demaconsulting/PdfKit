@@ -187,7 +187,7 @@ internal static class Ascii85Filter
 
             if (b is < FirstDigit or > LastDigit)
             {
-                throw new PdfFormatException($"The ASCII85Decode data contains the invalid character 0x{b:X2}.", i);
+                throw new PdfFormatException($"The ASCII85Decode data contains the invalid character 0x{b:X2}.", i) { Code = PdfErrorCodes.FormatStreamInvalid };
             }
 
             // Collect digits; each full group is four bytes
@@ -222,7 +222,7 @@ internal static class Ascii85Filter
         // 'z' abbreviates a whole zero group, so it may only stand between groups
         if (digits != 0)
         {
-            throw new PdfFormatException("The ASCII85Decode data has 'z' inside a group.", offset);
+            throw new PdfFormatException("The ASCII85Decode data has 'z' inside a group.", offset) { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         output.GetSpan(4).Clear();
@@ -249,7 +249,7 @@ internal static class Ascii85Filter
 
         if (value > uint.MaxValue)
         {
-            throw new PdfFormatException("The ASCII85Decode data has a group whose value exceeds 2^32 - 1.", offset);
+            throw new PdfFormatException("The ASCII85Decode data has a group whose value exceeds 2^32 - 1.", offset) { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         // Write the four bytes big-endian, keeping only the leading ones

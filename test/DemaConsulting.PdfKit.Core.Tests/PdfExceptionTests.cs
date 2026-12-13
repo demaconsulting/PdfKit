@@ -1,4 +1,8 @@
 using DemaConsulting.PdfKit.Core.Tests.TestSupport;
+using DemaConsulting.PdfKit.Filters;
+using DemaConsulting.PdfKit.Fonts;
+using DemaConsulting.PdfKit.Images;
+using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit.Core.Tests;
 
@@ -74,6 +78,107 @@ public class PdfExceptionTests
 
         // Assert: every message is meaningful text
         Assert.All(exceptions, exception => Assert.False(string.IsNullOrWhiteSpace(exception.Message)));
+    }
+
+    /// <summary>
+    ///     Proves that every exception type has the general code of its failure until a more specific one is given, that
+    ///     a code can be set when the exception is created, and that an empty code is refused.
+    /// </summary>
+    [Fact]
+    public void PdfException_Code_DefaultPerTypeAndOverridable_ReportsCode()
+    {
+        // Arrange / Act: each type without a code, and with the same code set at creation
+        var defaults = new PdfException[]
+        {
+            new PdfException("base"),
+            new PdfFormatException("format"),
+            new PdfPasswordException("password"),
+            new PdfUnsupportedFeatureException("unsupported"),
+            new PdfFontLicenseException("license"),
+        }.Select(exception => exception.Code).ToArray();
+        var specific = new PdfFormatException("xref") { Code = PdfErrorCodes.FormatXrefInvalid };
+        var repeated = new PdfFormatException("again", specific);
+
+        // Assert: the general codes, the one set, and the default for a wrapper
+        Assert.Equal(
+            [PdfErrorCodes.PdfFailure, PdfErrorCodes.FormatMalformed, PdfErrorCodes.EncryptionPasswordRequired, PdfErrorCodes.FeatureUnsupported, PdfErrorCodes.FontLicenseRestricted],
+            defaults);
+        Assert.Equal(PdfErrorCodes.FormatXrefInvalid, specific.Code);
+        Assert.Equal(PdfErrorCodes.FormatMalformed, repeated.Code);
+        Assert.Throws<ArgumentException>(() => new PdfException("bad") { Code = string.Empty });
+        Assert.Throws<ArgumentNullException>(() => new PdfException("bad") { Code = null! });
+    }
+
+    /// <summary>
+    ///     Proves that the optional members that tell more about a failure are absent unless given: the encryption scheme
+    ///     of a password failure and the feature of an unsupported-feature failure.
+    /// </summary>
+    [Fact]
+    public void PdfException_SchemeAndFeature_Given_Reported()
+    {
+        // Arrange / Act: exceptions without and with the members
+        var bare = new PdfPasswordException("password");
+        var password = new PdfPasswordException("password") { Filter = "Standard", SubFilter = "sub", Version = 4, Revision = 4 };
+        var feature = new PdfUnsupportedFeatureException("unsupported") { Feature = "JBIG2Decode" };
+
+        // Assert: absent by default, as given otherwise
+        Assert.Equal((null, null, null, null), (bare.Filter, bare.SubFilter, bare.Version, bare.Revision));
+        Assert.Equal(("Standard", "sub", 4, 4), (password.Filter, password.SubFilter, password.Version, password.Revision));
+        Assert.Null(new PdfUnsupportedFeatureException("unsupported").Feature);
+        Assert.Equal("JBIG2Decode", feature.Feature);
+    }
+
+    /// <summary>
+    ///     Proves that every code constant is a unique, lowercase, dot-separated token of a family and a reason.
+    /// </summary>
+    [Fact]
+    public void PdfErrorCodes_Constants_UniqueAndWellFormed()
+    {
+        // Arrange: every public constant of the catalog
+        var fields = typeof(PdfErrorCodes).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .ToArray();
+        var values = fields.Select(field => (string)field.GetRawConstantValue()!).ToArray();
+
+        // Assert: the catalog is not empty, every value has the form family.reason, and no value is used twice
+        Assert.True(fields.Length > 50);
+        Assert.All(values, value => Assert.Matches(@"^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)+$", value));
+        Assert.Equal(values.Length, values.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(fields.Length, fields.Select(field => field.Name).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>
+    ///     Proves that representative throw sites of the library report the specific code of their failure and, for an
+    ///     unsupported feature, the feature.
+    /// </summary>
+    [Fact]
+    public void PdfException_Code_RepresentativeThrowSites_ReportSpecificCodes()
+    {
+        // Arrange: a stream with a filter PdfKit does not know and one with bad hexadecimal data
+        var unknownFilter = new PdfDictionary { { "Filter", new PdfName("Bogus") } };
+        var badHex = new PdfDictionary { { "Filter", new PdfName("ASCIIHexDecode") } };
+
+        // Act: reach the throw sites of filters, the object parser, images, fonts, and a document without structure
+        var filter = Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Decode(unknownFilter, new byte[] { 1 }, null));
+        var hex = Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(badHex, "0Z>"u8.ToArray(), null));
+        var syntax = Assert.Throws<PdfFormatException>(() => ContentTestWorld.Parse("[1 2"));
+        var jpeg = Assert.Throws<PdfFormatException>(() => JpegReader.Read(new byte[] { 1, 2, 3 }));
+        var png = Assert.Throws<PdfFormatException>(() => PngReader.Read(new byte[16]));
+        var font = Assert.Throws<PdfFormatException>(() => SfntReader.ReadFace(new byte[64], 0));
+        var license = Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0200).Build()));
+        var restricted = Assert.Throws<PdfFontLicenseException>(() => PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0002).Build()));
+        var structure = Assert.Throws<PdfFormatException>(() => PdfDocument.Open("%PDF-1.4\nnothing to read here\n"u8.ToArray()));
+
+        // Assert: the codes
+        Assert.Equal((PdfErrorCodes.FilterUnsupported, "Bogus"), (filter.Code, filter.Feature));
+        Assert.Equal(PdfErrorCodes.FormatStreamInvalid, hex.Code);
+        Assert.Equal(PdfErrorCodes.FormatSyntax, syntax.Code);
+        Assert.Equal(PdfErrorCodes.FormatImageInvalid, jpeg.Code);
+        Assert.Equal(PdfErrorCodes.FormatImageInvalid, png.Code);
+        Assert.Equal(PdfErrorCodes.FontProgramInvalid, font.Code);
+        Assert.Equal(PdfErrorCodes.FontLicenseBitmapOnly, license.Code);
+        Assert.Equal(PdfErrorCodes.FontLicenseRestricted, restricted.Code);
+        Assert.Equal(PdfErrorCodes.FormatXrefInvalid, structure.Code);
     }
 
     /// <summary>

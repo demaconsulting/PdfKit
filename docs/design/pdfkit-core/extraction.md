@@ -70,7 +70,8 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Type*: Public sealed record with the non-exhaustive enumerations `PdfExtractionIssueKind` and
   `PdfExtractionIssueSeverity` (`Information`, `Warning`, `Error`).
 - *Role*: Provider, consumed by applications and by the Structure subsystem.
-- *Contract*: `Kind`, `Severity`, and `Message`, and the optional `PageIndex`, `Location`, `FontResourceName`,
+- *Contract*: `Kind`, `Severity`, and `Message`, and the optional `Code` (a stable `PdfErrorCodes` constant, derived
+  from the kind unless set), `PageIndex`, `Location`, `FontResourceName`,
   `FontName`, `ObjectId`, `LimitName`, `LimitValue`, `Count`, and the open-ended `Context` dictionary (the key `source`
   names the original content or structure issue kind). The kind values are explicit and never renumbered; consumers
   tolerate kinds they do not know.

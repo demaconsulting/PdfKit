@@ -10,7 +10,8 @@ package PdfKitCore_PdfException {
                 "src/DemaConsulting.PdfKit.Core/PdfFormatException.cs",
                 "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs",
                 "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs",
-                "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"
+                "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs",
+                "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs");
             designFiles = ("docs/design/pdfkit-core/pdf-exception.md");

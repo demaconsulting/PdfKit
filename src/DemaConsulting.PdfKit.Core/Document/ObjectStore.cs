@@ -917,9 +917,9 @@ internal sealed class ObjectStore : IPdfObjectResolver
     ///     <see cref="PdfFormatException"/>.
     /// </returns>
     private static PdfException Repeat(string message, PdfException failure) =>
-        failure is PdfUnsupportedFeatureException
-            ? new PdfUnsupportedFeatureException(message, failure)
-            : new PdfFormatException(message, failure);
+        failure is PdfUnsupportedFeatureException unsupported
+            ? new PdfUnsupportedFeatureException(message, failure) { Code = failure.Code, Feature = unsupported.Feature }
+            : new PdfFormatException(message, failure) { Code = failure.Code };
 
     /// <summary>
     ///     Loads and decrypts an object stored in the file body.
@@ -991,7 +991,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
     {
         if (offset < 0 || offset >= _data.Length)
         {
-            throw new PdfFormatException($"The offset of object {number} is outside the file.", offset);
+            throw new PdfFormatException($"The offset of object {number} is outside the file.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         return new ObjectParser(new Lexer(_data, (int)offset), this, _values).ParseIndirectObject(number);
@@ -1095,7 +1095,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
         if (GetObject(id) is not PdfStream stream)
         {
             // Remember the failure so every later request repeats the first cause
-            var notStream = new PdfFormatException($"Object stream {id} is missing or is not a stream.");
+            var notStream = new PdfFormatException($"Object stream {id} is missing or is not a stream.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
             _failedObjectStreams[number] = notStream;
             throw notStream;
         }
@@ -1322,7 +1322,10 @@ internal sealed class ObjectStore : IPdfObjectResolver
             {
                 throw new PdfFormatException(
                     $"Object stream {id} is not decoded: the document has reached the library's resource limit of " +
-                    $"{Limit} bytes of object stream decoding.");
+                    $"{Limit} bytes of object stream decoding.")
+                {
+                    Code = PdfErrorCodes.LimitExceeded,
+                };
             }
         }
     }

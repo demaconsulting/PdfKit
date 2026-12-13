@@ -64,7 +64,7 @@ public sealed partial class PdfContentInterpreter
         var end = (operands.Number(operands.Count - 2), operands.Number(operands.Count - 1));
         if (!path.HasCurrentPoint)
         {
-            Report(PdfContentIssueKind.OperatorOutOfContext, $"{@operator} has no current point; a subpath begins at its end point.");
+            Report(PdfContentIssueKind.OperatorOutOfContext, $"{@operator} has no current point; a subpath begins at its end point.", PdfErrorCodes.ContentNoCurrentPoint);
             return path.MoveTo(end.Item1, end.Item2, transform);
         }
 

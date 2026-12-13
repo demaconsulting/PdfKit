@@ -1095,6 +1095,26 @@ public sealed partial class PdfContentInterpreter
     private void Report(PdfContentIssueKind kind, string message) => DeliverIssue(CreateIssue(kind, message));
 
     /// <summary>
+    ///     Reports an issue at the operation being executed, with a code finer than its kind.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="code">The code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
+    private void Report(PdfContentIssueKind kind, string message, string code) =>
+        DeliverIssue(CreateIssue(kind, message) with { Code = code });
+
+    /// <summary>
+    ///     Reports an issue about a named resource at the operation being executed.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="code">The code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
+    /// <param name="category">The resource category, such as <c>Font</c> or <c>XObject</c>.</param>
+    /// <param name="name">The resource name.</param>
+    private void ReportResource(PdfContentIssueKind kind, string message, string code, string category, PdfName name) =>
+        DeliverIssue(CreateIssue(kind, message) with { Code = code, ResourceCategory = category, ResourceName = name });
+
+    /// <summary>
     ///     Creates an issue located at the operation being executed.
     /// </summary>
     /// <param name="kind">The kind of defect.</param>
@@ -1129,9 +1149,12 @@ public sealed partial class PdfContentInterpreter
             _device.ReportIssue(issue with
             {
                 Kind = PdfContentIssueKind.IssueLimitReached,
+                Code = PdfErrorCodes.LimitIssues,
                 Message = $"More than {_options.MaxIssues} issues were found; later issues are not reported.",
                 Font = null,
                 FontResourceName = null,
+                ResourceCategory = null,
+                ResourceName = null,
                 LimitName = nameof(PdfInterpreterOptions.MaxIssues),
                 LimitValue = _options.MaxIssues,
             });
@@ -1213,7 +1236,7 @@ public sealed partial class PdfContentInterpreter
             return resource.Value;
         }
 
-        Report(PdfContentIssueKind.MissingResource, resource.Problem!);
+        ReportResource(PdfContentIssueKind.MissingResource, resource.Problem!, resource.Code, category, name);
         return null;
     }
 
@@ -1303,7 +1326,10 @@ public sealed partial class PdfContentInterpreter
             // up to the limit again
             _contentValues = _options.MaxContentValues;
             throw new PdfFormatException(
-                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).");
+                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
     }
 

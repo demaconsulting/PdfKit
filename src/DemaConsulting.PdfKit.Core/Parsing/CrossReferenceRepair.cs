@@ -140,7 +140,7 @@ internal static class CrossReferenceRepair
         failedLookaheadBytes = state.FailedLookaheadBytes;
         if (state.Entries.Count == 0)
         {
-            throw new PdfFormatException("The file contains no objects.");
+            throw new PdfFormatException("The file contains no objects.") { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var trailer = BuildTrailer(state, out var encryptConflict);
