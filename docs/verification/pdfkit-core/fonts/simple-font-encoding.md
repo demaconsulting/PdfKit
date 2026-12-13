@@ -47,9 +47,14 @@ codes 256 and −1, and a real number give three warnings and the default base; 
 warning. This scenario is tested by `SimpleFontEncoding_Create_MalformedEncoding_WarnsAndFallsBack`.
 
 **GlyphNames_ToUnicode_AdobeGlyphListAlgorithm** (boundary): `A`, `Adieresis`, `a.sc`, `f_f_i`, `T_h.liga`,
-`dalethatafpatah`, `uni0041`, `uni00410042`, `uni0066_uni0069`, `u1F600`, and `u0041` map to their texts; `uni004`,
-`uni0061a`, `uni00e9`, `uniD800`, `uD800`, `u110000`, `.notdef`, and `g41` map to nothing. This scenario is tested by
-`GlyphNames_ToUnicode_AdobeGlyphListAlgorithm`.
+`dalethatafpatah`, `uni0041`, `uni00410042`, `uni0066_uni0069`, `u1F600`, `u0041`, and `_f__i_` map to their texts;
+`uni004`, `uni0061a`, `uni00e9`, `uniD800`, `uD800`, `u110000`, `.notdef`, `__`, and `g41` map to nothing. This scenario
+is tested by `GlyphNames_ToUnicode_AdobeGlyphListAlgorithm`.
+
+**GlyphNames_ToUnicode_SingleComponentName_AllocatesOnlyTheResult** (regression, not linked to a requirement): 1,000
+calls for the name `A` allocate less than 64 bytes each on the current thread, so mapping the glyph names of a font
+program does not allocate the delegates and iterators of a LINQ chain. This scenario is tested by
+`GlyphNames_ToUnicode_SingleComponentName_AllocatesOnlyTheResult`.
 
 **GlyphNames_ToUnicode_ProducerConventions** (boundary): g41, G4a, c65, C097, and cid66 give A, J, A, a, and B only when
 the conventions are allowed; g1F, c300, g1234, and c6 give nothing. This scenario is tested by
