@@ -50,7 +50,9 @@ public sealed record PdfInterpreterOptions
 
     /// <summary>
     ///     Gets a value indicating whether every operation is reported to
-    ///     <see cref="PdfContentDevice.Operation"/> before it is executed; true by default.
+    ///     <see cref="PdfContentDevice.Operation"/> before it is executed, and to
+    ///     <see cref="PdfContentDevice.OperationExecuted"/> after it (when the device overrides that method); true by
+    ///     default.
     /// </summary>
     public bool ReportOperations { get; init; } = true;
 

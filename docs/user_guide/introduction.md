@@ -2007,7 +2007,12 @@ with the transformation, colors, line style, text state, font, and transparency 
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
-  (`IsKnown` is `false`), unless `ReportOperations` is turned off.
+  (`IsKnown` is `false`), unless `ReportOperations` is turned off. Its `State` is the state *before* the operation: at
+  `cs` it still shows the previous color. `OperationExecuted` (`PdfOperationEvent`): the same operation after it
+  ran, with the state it produced; `IsExecuted` is `false` for an operation the interpreter skipped (an unknown
+  operator, operands that do not match), whose state is unchanged. A `Do` is reported after the form's whole content
+  run, so its state is again the invoking content's. An operation that ends in an exception is not reported. A device
+  that does not override `OperationExecuted` pays one flag test per operation.
 - `ReportIssue`: a problem in the content.
 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
@@ -2185,7 +2190,7 @@ is done once per run and shared, a dash array of more than 1,024 elements or a n
 makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
 what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
-`ReportOperations` (`true` by default) raises the `Operation` events. `Run` throws only for null arguments, a disposed
+`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null arguments, a disposed
 document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported
 as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and fonts stay within the
 limits above.
@@ -5957,7 +5962,9 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
-- `Operation(in PdfOperationEvent e)`: `Operation` and `IsKnown`.
+- `Operation(in PdfOperationEvent e)`: `Operation`, `IsKnown`, and the state before the operation.
+- `OperationExecuted(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
+  `IsExecuted`.
 - `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `Stored`, `Applied`, and `Cause`
   (`PdfStateEventCause`: `Operator` or `FrameEnd`).
 - `ReportIssue(PdfContentIssue issue)`: a problem in the content.

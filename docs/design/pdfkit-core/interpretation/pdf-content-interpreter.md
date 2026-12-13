@@ -134,7 +134,11 @@ until the end or the stop, ends marked content left open (reporting it unless th
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
 (`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
 operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
-used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation`
+used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds the
+checks and the dispatch and returns whether the operation ran); then, for a device that overrides `OperationExecuted`
+and when `ReportOperations` is set, it reports the operation again with the resulting state and `IsExecuted`, also for
+skipped operations and after the nested content run of `Do`; an operation that throws, or that the operation limit
+refuses, is not reported. `TryCountOperation`
 and `TryCountWork` (the elements of a dash array and the entries of inline image parameters when first read),
 `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit
 through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports

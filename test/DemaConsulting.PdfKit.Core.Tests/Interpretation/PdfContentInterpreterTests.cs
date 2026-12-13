@@ -3236,4 +3236,78 @@ public class PdfContentInterpreterTests
         Assert.Equal([PdfClipKind.Path, PdfClipKind.FormBoundingBox], device.Clips.Select(clip => clip.Kind));
         Assert.All(device.Clips, clip => Assert.Null(clip.Glyphs));
     }
+
+    /// <summary>
+    ///     A device that overrides <see cref="PdfContentDevice.OperationExecuted"/> and records, in order, the
+    ///     operations before and after they run (with the fill color) and the ends of content runs.
+    /// </summary>
+    private sealed class ExecutedOperationDevice : PdfContentDevice
+    {
+        /// <summary>Gets the lines recorded, such as <c>before cs /DeviceGray 0</c> or <c>after cs /CS0 1 True</c>.</summary>
+        public List<string> Lines { get; } = [];
+
+        /// <inheritdoc />
+        public override void Operation(in PdfOperationEvent e) =>
+            Lines.Add($"before {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
+
+        /// <inheritdoc />
+        public override void OperationExecuted(in PdfOperationEvent e) =>
+            Lines.Add($"after {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e) => Lines.Add($"end {e.Scope.Kind}");
+    }
+
+    /// <summary>
+    ///     Proves that <c>OperationExecuted</c> reports every operation after it ran, with the state it produced (where
+    ///     <c>Operation</c> has the state before), that skipped operations are reported as not executed with the state
+    ///     unchanged, that a <c>Do</c> is reported after the form's content run, and that a device that does not
+    ///     override the method is not asked.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation()
+    {
+        // Arrange: a Separation space, a form that sets its own color, and a device that overrides the event
+        var world = new ContentTestWorld();
+        world.AddResource("ColorSpace", "CS0", ContentTestWorld.Parse("[/Separation /Spot /DeviceCMYK << >>]"));
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "1 0 0 rg"));
+        var device = new ExecutedOperationDevice();
+
+        // Act: select the space, set a gray, draw the form, an unknown operator, and a width with a name operand
+        new PdfContentInterpreter(device).Run(
+            PdfContentParser.Parse(Encoding.Latin1.GetBytes("/CS0 cs 0.25 g /Fm1 Do xyz /Bad w")),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the state before and after each operation; the form's own color never shows after its Do
+        Assert.Equal(
+            [
+                "before cs /DeviceGray 0 False",
+                "after cs /CS0 1 True",
+                "before g /CS0 1 False",
+                "after g /DeviceGray 0.25 True",
+                "before Do /DeviceGray 0.25 False",
+                "before rg /DeviceGray 0.25 False",
+                "after rg /DeviceRGB 1 0 0 True",
+                "end Form",
+                "after Do /DeviceGray 0.25 True",
+                "before xyz /DeviceGray 0.25 False",
+                "after xyz /DeviceGray 0.25 False",
+                "before w /DeviceGray 0.25 False",
+                "after w /DeviceGray 0.25 False",
+                "end Operations",
+            ],
+            device.Lines);
+
+        // Assert: only a device that overrides the method observes executed operations, and not when operations are
+        // not reported
+        Assert.True(device.ObservesExecutedOperations);
+        Assert.False(new RecordingContentDevice().ObservesExecutedOperations);
+        var silent = new ExecutedOperationDevice();
+        new PdfContentInterpreter(silent, new PdfInterpreterOptions { ReportOperations = false }).Run(
+            PdfContentParser.Parse("0 g"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(silent.Lines, line => line.StartsWith("after", StringComparison.Ordinal));
+    }
 }

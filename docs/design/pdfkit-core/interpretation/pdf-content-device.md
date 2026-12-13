@@ -22,10 +22,14 @@ missing; shared by `PdfContentScope.GetResource` and the interpreter).
 `PdfContentDevice` (public abstract class) holds only a stop request: the internal `IsStopRequested`, set by the
 protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
 `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
-`MarkPoint`, `Operation`, `SaveState`, and `RestoreState` take their events by `in` reference; `ReportIssue` takes a
-`PdfContentIssue`. The two state methods, like every method, do nothing by default; they were added after 0.1.0-beta.1
+`MarkPoint`, `Operation`, `OperationExecuted`, `SaveState`, and `RestoreState` take their events by `in` reference;
+`ReportIssue` takes a `PdfContentIssue`. The two state methods and `OperationExecuted`, like every method, do nothing
+by default; they were added after 0.1.0-beta.1
 as virtual methods, so existing devices keep compiling and linking (a derived class that already declared members of
-these exact names would hide them, which no device in this repository does).
+these exact names would hide them, which no device in this repository does). The interpreter calls `OperationExecuted`
+only for a device that overrides it: `ObservesExecutedOperations` (internal) looks the override up once per device
+(`GetType().GetMethod`, compared with the declaring type) and caches the answer, so a device without the override costs
+one flag test per operation and no event is built.
 
 The events are `readonly record struct`s with `init` properties (value equality; required reference members marked
 `required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
@@ -47,7 +51,8 @@ The events are `readonly record struct`s with `init` properties (value equality;
   resources), set by the interpreter, which cost nothing per event.
 - `PdfShadingEvent`: `Shading`, `ResourceName`.
 - `PdfMarkedContentEvent`: `Tag`, `Properties`, `PropertiesName`, `Mcid`.
-- `PdfOperationEvent`: `Operation`, `IsKnown`.
+- `PdfOperationEvent`: `Operation`, `IsKnown`, `IsExecuted` (true only in `OperationExecuted`, when the operation ran);
+  `State` and `MarkedContent` are those before the operation in `Operation` and after it in `OperationExecuted`.
 - `PdfStateEvent`: `State` (the state in effect after the event), `Depth` (the number of stored states after the event),
   `Stored` (a save pushed its state), `Applied` (a restore popped a stored state), and `Cause` (`PdfStateEventCause`:
   `Operator` = 0, `FrameEnd` = 1). `Stored` is false for restores and `Applied` is false for saves, so a device mirrors

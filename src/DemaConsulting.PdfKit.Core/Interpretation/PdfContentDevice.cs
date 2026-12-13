@@ -40,7 +40,8 @@ namespace DemaConsulting.PdfKit;
 ///             <description>
 ///                 <c>Operation(PdfOperationEvent)</c>: every operation before it is executed, including operators the
 ///                 interpreter does not know, when <see cref="PdfInterpreterOptions.ReportOperations"/> is set (the
-///                 default).
+///                 default); <c>OperationExecuted(PdfOperationEvent)</c>: the same operation after it, with the state
+///                 it produced, when the device overrides it.
 ///             </description>
 ///         </item>
 ///         <item>
@@ -285,13 +286,51 @@ public abstract class PdfContentDevice
 
     /// <summary>
     ///     Called for every operation before it is executed, including operators the interpreter does not know, when
-    ///     <see cref="PdfInterpreterOptions.ReportOperations"/> is set.
+    ///     <see cref="PdfInterpreterOptions.ReportOperations"/> is set. <see cref="PdfOperationEvent.State"/> is the
+    ///     state <em>before</em> the operation; override <see cref="OperationExecuted"/> to see the state after it.
     /// </summary>
     /// <param name="e">The event.</param>
     public virtual void Operation(in PdfOperationEvent e)
     {
         // Ignored by default
     }
+
+    /// <summary>
+    ///     Called for every operation after it has been executed, when <see cref="PdfInterpreterOptions.ReportOperations"/>
+    ///     is set, with the graphics state and marked content it produced.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Every operation that <see cref="Operation"/> reported is reported here too, in the same order, after
+    ///         the events the operation caused (a glyph of <c>Tj</c>, a path painted, the issues found). An operation the
+    ///         interpreter skipped, because the operator is unknown or its operands do not match, is reported with
+    ///         <see cref="PdfOperationEvent.IsExecuted"/> false and the state unchanged. An operation that draws a form
+    ///         XObject (<c>Do</c>) is reported after the form's whole content run, with its end event, so the state is the
+    ///         invoking content's again, restored. An operation that ends in an exception (thrown by a device method
+    ///         or by cancellation) is not reported; neither is one the operation limit stops before it runs.
+    ///     </para>
+    ///     <para>
+    ///         The interpreter detects once whether a device overrides this method, so a device that does not override
+    ///         it pays only a flag test per operation: no event is built.
+    ///     </para>
+    /// </remarks>
+    /// <param name="e">The event; <see cref="PdfOperationEvent.State"/> is the state after the operation.</param>
+    public virtual void OperationExecuted(in PdfOperationEvent e)
+    {
+        // Ignored by default
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the device overrides <see cref="OperationExecuted"/>, decided once per
+    ///     device.
+    /// </summary>
+    internal bool ObservesExecutedOperations =>
+        _observesExecutedOperations ??= GetType().GetMethod(nameof(OperationExecuted), [typeof(PdfOperationEvent).MakeByRefType()])?.DeclaringType != typeof(PdfContentDevice);
+
+    /// <summary>
+    ///     The cached result of <see cref="ObservesExecutedOperations"/>, or null before it is first needed.
+    /// </summary>
+    private bool? _observesExecutedOperations;
 
     /// <summary>
     ///     Called for every defect found while reading or executing the content: the parser's issues and the

@@ -779,7 +779,8 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Executes one operation: counts it against the limit, reports it, checks its operands, and dispatches it.
+    ///     Executes one operation: counts it against the limit, reports it, checks its operands, dispatches it, and
+    ///     reports the result.
     /// </summary>
     /// <param name="frame">The running content.</param>
     /// <param name="index">The index of the operation.</param>
@@ -794,7 +795,8 @@ public sealed partial class PdfContentInterpreter
         // Pass the raw operation on before anything happens, so a device sees every operation
         var operation = frame.Operations[index];
         var known = OperatorTable.TryGet(operation.Operator, out var info);
-        if (_options.ReportOperations)
+        var reportOperations = _options.ReportOperations;
+        if (reportOperations)
         {
             var operationEvent = new PdfOperationEvent
             {
@@ -807,6 +809,34 @@ public sealed partial class PdfContentInterpreter
             _device.Operation(in operationEvent);
         }
 
+        var executed = TryExecute(frame, operation, info);
+
+        // Tell a device that asked for it what the operation did; a device that did not ask costs one flag test. An
+        // exception of the operation (a device's, or a cancellation) leaves the step without this event
+        if (reportOperations && _device.ObservesExecutedOperations)
+        {
+            var executedEvent = new PdfOperationEvent
+            {
+                Operation = operation,
+                IsKnown = known,
+                IsExecuted = executed,
+                Location = new PdfContentLocation(frame.Scope, index),
+                State = _state,
+                MarkedContent = frame.MarkedContent,
+            };
+            _device.OperationExecuted(in executedEvent);
+        }
+    }
+
+    /// <summary>
+    ///     Checks the operands of an operation and dispatches it.
+    /// </summary>
+    /// <param name="frame">The running content.</param>
+    /// <param name="operation">The operation.</param>
+    /// <param name="info">The operator's signature, or null when ISO 32000-2 does not define the operator.</param>
+    /// <returns><see langword="true"/> when the operation was executed; <see langword="false"/> when it was skipped.</returns>
+    private bool TryExecute(ExecutionFrame frame, PdfContentOperation operation, OperatorInfo? info)
+    {
         if (info is null)
         {
             // Unknown operators are expected inside a compatibility section and reported elsewhere
@@ -815,7 +845,7 @@ public sealed partial class PdfContentInterpreter
                 Report(PdfContentIssueKind.UnknownOperator, $"The operator {operation.Operator} is not defined by ISO 32000-2; it is passed through.");
             }
 
-            return;
+            return false;
         }
 
         // Apply the operand rules: extra leading operands are ignored, missing or mistyped ones skip the operation
@@ -823,7 +853,7 @@ public sealed partial class PdfContentInterpreter
         {
             case OperandCheck.Invalid:
                 Report(PdfContentIssueKind.OperandMismatch, $"The operands of {operation.Operator} do not match its signature; the operation is skipped.");
-                return;
+                return false;
 
             case OperandCheck.TooMany:
                 Report(PdfContentIssueKind.OperandMismatch, $"{operation.Operator} has {start} more operands than it takes; the first ones are ignored.");
@@ -834,10 +864,11 @@ public sealed partial class PdfContentInterpreter
         if (HasLongName(operation.Operands, start))
         {
             Report(PdfContentIssueKind.OperandMismatch, $"{operation.Operator} has a name operand longer than {MaxNameLength} characters; the operation is skipped.");
-            return;
+            return false;
         }
 
         Execute(info.Family, operation, new Operands(operation.Operands, start));
+        return true;
     }
 
     /// <summary>
