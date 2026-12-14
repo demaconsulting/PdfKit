@@ -1,0 +1,431 @@
+#nullable enable
+DemaConsulting.PdfKit.Layout.PdfBaselineShift
+DemaConsulting.PdfKit.Layout.PdfBaselineShift.None = 0 -> DemaConsulting.PdfKit.Layout.PdfBaselineShift
+DemaConsulting.PdfKit.Layout.PdfBaselineShift.Subscript = 2 -> DemaConsulting.PdfKit.Layout.PdfBaselineShift
+DemaConsulting.PdfKit.Layout.PdfBaselineShift.Superscript = 1 -> DemaConsulting.PdfKit.Layout.PdfBaselineShift
+DemaConsulting.PdfKit.Layout.PdfBlockOptions
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.FontSizeTolerance.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.FontSizeTolerance.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.IndentRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.IndentRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MaxColumnBlocks.get -> int
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MaxColumnBlocks.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MaxLineGap.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MaxLineGap.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MinColumnGap.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MinColumnGap.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MinHorizontalOverlap.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.MinHorizontalOverlap.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.ParagraphSpacing.get -> double
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.ParagraphSpacing.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.SplitAtIndent.get -> bool
+DemaConsulting.PdfKit.Layout.PdfBlockOptions.SplitAtIndent.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.Dehyphenate.get -> bool
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.Dehyphenate.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.ExpandLigatures.get -> bool
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.ExpandLigatures.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.LineBreaks.get -> bool
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.LineBreaks.init -> void
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.UnicodeNormalization.get -> DemaConsulting.PdfKit.PdfUnicodeNormalization
+DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.UnicodeNormalization.init -> void
+DemaConsulting.PdfKit.Layout.PdfFigureOptions
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MaxPageAreaRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MaxPageAreaRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MaxTextCoverage.get -> double
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MaxTextCoverage.init -> void
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MinSizeRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfFigureOptions.MinSizeRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.AverageFontSize.get -> double
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.AverageFontSize.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.BoldRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.BoldRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.FontName.get -> string!
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.FontName.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.FontSize.get -> double
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.FontSize.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.IsBold.get -> bool
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.IsItalic.get -> bool
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.IsMonospace.get -> bool
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.ItalicRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.ItalicRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.LetterCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.LetterCount.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.MonospaceRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.MonospaceRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfFontStatistics.PdfFontStatistics(string! FontName, double FontSize, double AverageFontSize, double BoldRatio, double ItalicRatio, int LetterCount) -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.AlignmentToleranceRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.AlignmentToleranceRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectLists.get -> bool
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectLists.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectRuledTables.get -> bool
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectRuledTables.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectWhitespaceTables.get -> bool
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.DetectWhitespaceTables.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.JoinTablesAcrossPages.get -> bool
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.JoinTablesAcrossPages.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxCellWords.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxCellWords.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxGridCells.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxGridCells.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxListItemSpacingRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxListItemSpacingRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxListLineSpacingRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxListLineSpacingRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxMeanCellWords.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxMeanCellWords.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRowSpacingRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRowSpacingRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRowSpacingVariation.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRowSpacingVariation.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRulings.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRulings.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRulingThicknessRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MaxRulingThicknessRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinAlignedFraction.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinAlignedFraction.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinListItems.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinListItems.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledColumns.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledColumns.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledFraction.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledFraction.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledRows.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRuledRows.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRulingLengthRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.MinRulingLengthRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.RulingToleranceRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.RulingToleranceRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.WhitespaceMinColumns.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.WhitespaceMinColumns.init -> void
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.WhitespaceMinRows.get -> int
+DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.WhitespaceMinRows.init -> void
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.CandidatesPerEdge.get -> int
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.CandidatesPerEdge.init -> void
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.MaxCompareLength.get -> int
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.MaxCompareLength.init -> void
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.Threshold.get -> double
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.Threshold.init -> void
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.UseParity.get -> bool
+DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.UseParity.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationExtensions
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.Annotation.get -> DemaConsulting.PdfKit.PdfAnnotation!
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.AnnotationIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.DisplayRectangle.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.FieldName.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.Rectangle.get -> DemaConsulting.PdfKit.PdfRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.Source.get -> DemaConsulting.PdfKit.PdfAnnotationTextSource
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.Words.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Column.get -> int?
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.ContinuesFromPrevious.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.ContinuesOnNext.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Font.get -> DemaConsulting.PdfKit.Layout.PdfFontStatistics!
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.GetText(DemaConsulting.PdfKit.Layout.PdfBlockTextOptions? options) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.HiddenLetterCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReason
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.IsEntirelyHidden.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.IsHidden.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Letters.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Lines.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutLine!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.LineSpacing.get -> double?
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.NextPart.get -> DemaConsulting.PdfKit.Layout.PdfLayoutBlock?
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.PreviousPart.get -> DemaConsulting.PdfKit.Layout.PdfLayoutBlock?
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Rotation.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutBlock.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn.DisplayBounds.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn.Index.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn.Index.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutColumn.PdfLayoutColumn(int Index, DemaConsulting.PdfKit.PdfDisplayRectangle DisplayBounds) -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutContentKind.Empty = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutContentKind.ImageOnly = 2 -> DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutContentKind.OcrLayer = 3 -> DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutContentKind.Text = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.Block.get -> DemaConsulting.PdfKit.Layout.PdfLayoutBlock!
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.IsArtifact.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.Kind.get -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.Score.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind.Artifact = 4 -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind.Footer = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind.Header = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind.Margin = 3 -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind.PageNumber = 2 -> DemaConsulting.PdfKit.Layout.PdfLayoutDecorationKind
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.BodyFontSize.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.GetText(DemaConsulting.PdfKit.Layout.PdfBlockTextOptions? options = null) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.HiddenGlyphCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.IsTagged.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.IsTruncated.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.Pages.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutPage!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.PrivateUseCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.UnmappedGlyphCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutDocument.UsedStructure.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.AlternateDescription.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.CaptionBlocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.CaptionSource.get -> DemaConsulting.PdfKit.Layout.PdfLayoutSource?
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.CaptionText.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.Image.get -> DemaConsulting.PdfKit.PdfPageImage?
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.Letters.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutFigure.Text.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutItem
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.ContentIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.HeadingLevel.get -> int?
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.Kind.get -> DemaConsulting.PdfKit.Layout.PdfLayoutItemKind
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.PageIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.ReadingIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.StructureElement.get -> DemaConsulting.PdfKit.PdfLogicalElement?
+DemaConsulting.PdfKit.Layout.PdfLayoutItem.StructureType.get -> DemaConsulting.PdfKit.Objects.PdfName?
+DemaConsulting.PdfKit.Layout.PdfLayoutItemKind
+DemaConsulting.PdfKit.Layout.PdfLayoutItemKind.Block = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutItemKind
+DemaConsulting.PdfKit.Layout.PdfLayoutItemKind.Figure = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutItemKind
+DemaConsulting.PdfKit.Layout.PdfLayoutLine
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.Font.get -> DemaConsulting.PdfKit.Layout.PdfFontStatistics!
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.Letters.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.Rotation.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutLine.Words.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutList
+DemaConsulting.PdfKit.Layout.PdfLayoutList.ItemCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutList.ListItems.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutListItem!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutList.ListNumbering.get -> DemaConsulting.PdfKit.Objects.PdfName!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.BodyBlocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.BodyItems.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutItem!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.BodyText.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.Index.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.LabelBlocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.LabelText.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.Regions.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutRegion!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutListItem.StructureElement.get -> DemaConsulting.PdfKit.PdfLogicalElement?
+DemaConsulting.PdfKit.Layout.PdfLayoutMode
+DemaConsulting.PdfKit.Layout.PdfLayoutMode.Automatic = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutMode
+DemaConsulting.PdfKit.Layout.PdfLayoutMode.Geometry = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutMode
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.AnnotationAppearances.get -> DemaConsulting.PdfKit.PdfAnnotationAppearanceKinds
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.AnnotationAppearances.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Blocks.get -> DemaConsulting.PdfKit.Layout.PdfBlockOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Blocks.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Figures.get -> DemaConsulting.PdfKit.Layout.PdfFigureOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Figures.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.GeometricRegions.get -> DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.GeometricRegions.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HeadersFooters.get -> DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HeadersFooters.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HiddenText.get -> DemaConsulting.PdfKit.PdfHiddenTextHandling
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HiddenText.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HonorArtifacts.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.HonorArtifacts.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.IncludeImages.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.IncludeImages.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Lines.get -> DemaConsulting.PdfKit.Layout.PdfLineOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Lines.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.MaxLettersPerPage.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.MaxLettersPerPage.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Mode.get -> DemaConsulting.PdfKit.Layout.PdfLayoutMode
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Mode.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.OptionalContent.get -> DemaConsulting.PdfKit.PdfOptionalContentContext?
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.OptionalContent.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.PageIndexes.get -> System.Collections.Generic.IReadOnlyList<int>?
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.PageIndexes.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Reading.get -> DemaConsulting.PdfKit.PdfLogicalReadingOptions?
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Reading.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.ReadingOrder.get -> DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.ReadingOrder.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.RegionDetection.get -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.RegionDetection.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.StructuredRegions.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.StructuredRegions.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Text.get -> DemaConsulting.PdfKit.PdfTextExtractionOptions?
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Text.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Words.get -> DemaConsulting.PdfKit.Layout.PdfWordOptions!
+DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Words.init -> void
+DemaConsulting.PdfKit.Layout.PdfLayoutPage
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.AnnotationTexts.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Blocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.BodyFontSize.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Columns.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutColumn!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.ContentKind.get -> DemaConsulting.PdfKit.Layout.PdfLayoutContentKind
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Coverage.get -> DemaConsulting.PdfKit.PdfStructureCoverage?
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Decorations.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutDecoration!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Figures.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutFigure!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetRegionOf(DemaConsulting.PdfKit.Layout.PdfLayoutItem! item) -> DemaConsulting.PdfKit.Layout.PdfLayoutRegion?
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetText(DemaConsulting.PdfKit.Layout.PdfBlockTextOptions? options = null) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetTextIn(DemaConsulting.PdfKit.PdfDisplayRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetTextIn(DemaConsulting.PdfKit.PdfQuadrilateral region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetTextIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetTextIn(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>! regions, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetWordsIn(DemaConsulting.PdfKit.PdfDisplayRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetWordsIn(DemaConsulting.PdfKit.PdfQuadrilateral region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetWordsIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.GetWordsIn(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>! regions, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Height.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.HiddenGlyphCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReason, int>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.IsLikelyScanned.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.IsReadingOrderApproximate.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.IsTruncated.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Items.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutItem!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.PageIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.PrivateUseCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Regions.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutRegion!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Source.get -> DemaConsulting.PdfKit.Layout.PdfLayoutSource
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.UnmappedGlyphCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutPage.Width.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.Confidence.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.ContentItems.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutItem!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.FirstItemIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.FirstPageIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.Kind.get -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.LastPageIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.Source.get -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.StructureElement.get -> DemaConsulting.PdfKit.PdfLogicalElement?
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.StructureElementId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
+DemaConsulting.PdfKit.Layout.PdfLayoutRegion.StructurePath.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection.Geometric = 2 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection.Tagged = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection.TaggedThenGeometric = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionDetection
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind.List = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind.Table = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionKind
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource.Geometric = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource
+DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource.Tagged = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutRegionSource
+DemaConsulting.PdfKit.Layout.PdfLayoutSource
+DemaConsulting.PdfKit.Layout.PdfLayoutSource.Geometry = 1 -> DemaConsulting.PdfKit.Layout.PdfLayoutSource
+DemaConsulting.PdfKit.Layout.PdfLayoutSource.Structure = 0 -> DemaConsulting.PdfKit.Layout.PdfLayoutSource
+DemaConsulting.PdfKit.Layout.PdfLayoutTable
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.CaptionBlocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.CaptionSource.get -> DemaConsulting.PdfKit.Layout.PdfLayoutSource?
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.CaptionText.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.ColumnCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.FindCellById(string! id) -> DemaConsulting.PdfKit.Layout.PdfLayoutTableCell?
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.RowCount.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.Rows.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutTableRow!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTable.Summary.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Blocks.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutBlock!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.ColSpan.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Column.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.HeaderIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Id.get -> string?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.IsHeader.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.IsHeaderCell.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.IsInHead.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Items.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutItem!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Regions.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutRegion!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.RowSpan.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Scope.get -> DemaConsulting.PdfKit.Objects.PdfName?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.StructureElement.get -> DemaConsulting.PdfKit.PdfLogicalElement?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.Cells.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutTableCell!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.Index.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.IsHeader.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.Section.get -> DemaConsulting.PdfKit.Objects.PdfName?
+DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.StructureElement.get -> DemaConsulting.PdfKit.PdfLogicalElement?
+DemaConsulting.PdfKit.Layout.PdfLayoutWord
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.BaselineShift.get -> DemaConsulting.PdfKit.Layout.PdfBaselineShift
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.ContentIndex.get -> int
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.DisplayBounds.get -> DemaConsulting.PdfKit.PdfDisplayRectangle
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.FontName.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.FontSize.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReason
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.IsBold.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.IsHidden.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.IsItalic.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.IsMonospace.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.Letters.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.Rotation.get -> double
+DemaConsulting.PdfKit.Layout.PdfLayoutWord.Text.get -> string!
+DemaConsulting.PdfKit.Layout.PdfLineOptions
+DemaConsulting.PdfKit.Layout.PdfLineOptions.DetectBaselineShift.get -> bool
+DemaConsulting.PdfKit.Layout.PdfLineOptions.DetectBaselineShift.init -> void
+DemaConsulting.PdfKit.Layout.PdfLineOptions.MaxWordGap.get -> double
+DemaConsulting.PdfKit.Layout.PdfLineOptions.MaxWordGap.init -> void
+DemaConsulting.PdfKit.Layout.PdfLineOptions.ScriptMaxSizeRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfLineOptions.ScriptMaxSizeRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfLineOptions.ScriptMinShiftRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfLineOptions.ScriptMinShiftRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfLineOptions.VerticalOverlap.get -> double
+DemaConsulting.PdfKit.Layout.PdfLineOptions.VerticalOverlap.init -> void
+DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions
+DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions.MaxGraphItems.get -> int
+DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions.MaxGraphItems.init -> void
+DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions.Tolerance.get -> double
+DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions.Tolerance.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions
+DemaConsulting.PdfKit.Layout.PdfWordOptions.AdaptiveMinGaps.get -> int
+DemaConsulting.PdfKit.Layout.PdfWordOptions.AdaptiveMinGaps.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.ApplyActualText.get -> bool
+DemaConsulting.PdfKit.Layout.PdfWordOptions.ApplyActualText.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.BaselineTolerance.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.BaselineTolerance.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.DirectionTolerance.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.DirectionTolerance.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.DuplicateTolerance.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.DuplicateTolerance.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.MaxWordGapRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.MaxWordGapRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.MinWordGapRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.MinWordGapRatio.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.RemoveDuplicates.get -> bool
+DemaConsulting.PdfKit.Layout.PdfWordOptions.RemoveDuplicates.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.UnmappedCharacter.get -> string!
+DemaConsulting.PdfKit.Layout.PdfWordOptions.UnmappedCharacter.init -> void
+DemaConsulting.PdfKit.Layout.PdfWordOptions.WordGapRatio.get -> double
+DemaConsulting.PdfKit.Layout.PdfWordOptions.WordGapRatio.init -> void
+override DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationText.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutBlock.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutDecoration.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutFigure.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutLine.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutList.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutListItem.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutPage.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutTable.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutTableCell.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutTableRow.ToString() -> string!
+override DemaConsulting.PdfKit.Layout.PdfLayoutWord.ToString() -> string!
+static DemaConsulting.PdfKit.Layout.PdfBlockOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfBlockOptions!
+static DemaConsulting.PdfKit.Layout.PdfBlockTextOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfBlockTextOptions!
+static DemaConsulting.PdfKit.Layout.PdfFigureOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfFigureOptions!
+static DemaConsulting.PdfKit.Layout.PdfFontStatistics.Empty.get -> DemaConsulting.PdfKit.Layout.PdfFontStatistics!
+static DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfGeometricRegionOptions!
+static DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfHeaderFooterOptions!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.Analyze(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null) -> DemaConsulting.PdfKit.Layout.PdfLayoutDocument!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.Analyze(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.Layout.PdfLayoutDocument!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzeLetters(DemaConsulting.PdfKit.PdfPage! page, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>! letters, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageImage!>? images = null, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzeLetters(DemaConsulting.PdfKit.PdfPage! page, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>! letters, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageImage!>? images, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options = null) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnalyzer.AnalyzePage(DemaConsulting.PdfKit.PdfDocument! document, int pageIndex, DemaConsulting.PdfKit.Layout.PdfLayoutOptions? options, System.Threading.CancellationToken cancellationToken) -> DemaConsulting.PdfKit.Layout.PdfLayoutPage!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationExtensions.GetLinkText(this DemaConsulting.PdfKit.PdfLinkAnnotation! link, DemaConsulting.PdfKit.Layout.PdfLayoutPage! page, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationExtensions.GetLinkWords(this DemaConsulting.PdfKit.PdfLinkAnnotation! link, DemaConsulting.PdfKit.Layout.PdfLayoutPage! page, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationExtensions.GetMarkedText(this DemaConsulting.PdfKit.PdfTextMarkupAnnotation! annotation, DemaConsulting.PdfKit.Layout.PdfLayoutPage! page, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+static DemaConsulting.PdfKit.Layout.PdfLayoutAnnotationExtensions.GetMarkedWords(this DemaConsulting.PdfKit.PdfTextMarkupAnnotation! annotation, DemaConsulting.PdfKit.Layout.PdfLayoutPage! page, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Layout.PdfLayoutWord!>!
+static DemaConsulting.PdfKit.Layout.PdfLayoutOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfLayoutOptions!
+static DemaConsulting.PdfKit.Layout.PdfLineOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfLineOptions!
+static DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfReadingOrderOptions!
+static DemaConsulting.PdfKit.Layout.PdfWordOptions.Default.get -> DemaConsulting.PdfKit.Layout.PdfWordOptions!

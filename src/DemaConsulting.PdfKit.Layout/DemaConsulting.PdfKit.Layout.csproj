@@ -69,7 +69,30 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <!-- The public API surface is tracked in PublicAPI.Shipped.txt (released surface) and PublicAPI.Unshipped.txt
+         (changes since the last release). One pair covers every target framework because all of them compile the
+         same source. RS0016/RS0017 (undeclared or stale entries) and the nullable-annotation rules RS0036/RS0037
+         are warnings and so, with TreatWarningsAsErrors, build errors: every public API change must be recorded in
+         PublicAPI.Unshipped.txt (see .github/standards/api-design.md). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- RS0026 (do not add multiple public overloads with optional parameters) and RS0027 (public API with optional
+         parameters should have the most parameters amongst its public overloads) flag the CancellationToken overload
+         pairs and similar overload sets. They are suppressed only until the call-shape consolidation (single method
+         with a trailing optional parameter) removes their cause; that change also removes this suppression so that
+         the rules are enforced from then on. -->
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+  </PropertyGroup>
 
   <!-- The layout library is built only on the public API of PdfKitCore; the project reference becomes a NuGet
        dependency on DemaConsulting.PdfKit.Core of the same version when the package is packed. -->
