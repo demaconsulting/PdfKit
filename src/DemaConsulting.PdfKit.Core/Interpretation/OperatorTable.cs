@@ -126,6 +126,12 @@ internal static class OperatorTable
     internal const int MaxColorComponents = 32;
 
     /// <summary>
+    ///     The component limit that stands for a color space whose component count is not known: every number is a
+    ///     component, with no fixed limit.
+    /// </summary>
+    internal const int UnknownComponentCount = int.MaxValue;
+
+    /// <summary>
     ///     Shorthand for a signature of one number.
     /// </summary>
     private static readonly OperandKind[] OneNumber = [OperandKind.Number];
@@ -275,7 +281,7 @@ internal static class OperatorTable
     /// <param name="start">The index of the first operand to use (non-zero when extra leading operands are ignored).</param>
     /// <param name="componentLimit">
     ///     The most numbers <c>sc</c> and <c>SC</c> take: the number of components of the current color space, or
-    ///     <see cref="MaxColorComponents"/> when the space is not known. <c>scn</c> and <c>SCN</c> always take up to
+    ///     <see cref="UnknownComponentCount"/> (no fixed limit) when the space is not known. <c>scn</c> and <c>SCN</c> always take up to
     ///     <see cref="MaxColorComponents"/>, because a pattern color space has the components of its underlying
     ///     space. Ignored for operators without color components.
     /// </param>
@@ -320,7 +326,7 @@ internal static class OperatorTable
         // A pattern name may end scn and SCN; everything before it must be numbers
         var hasName = info.PatternName && operands.Count > 0 && operands[^1] is PdfName;
         var numbers = operands.Count - (hasName ? 1 : 0);
-        var maxNumbers = info.PatternName ? MaxColorComponents : Math.Clamp(componentLimit, 1, MaxColorComponents);
+        var maxNumbers = info.PatternName ? MaxColorComponents : Math.Max(componentLimit, 1);
         var usedNumbers = Math.Min(numbers, maxNumbers);
         start = numbers - usedNumbers;
 

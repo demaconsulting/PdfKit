@@ -163,7 +163,8 @@ skipped. This scenario is tested by
 **PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents**: five `sc` and `SC` operands in a
 five-colorant DeviceN space keep all five components (fill and stroke); three in an ICC-based RGB space keep three; four
 in `DeviceRGB` use the last three with one `OperandMismatch` ("1 more operands"); 33 in a DeviceN space with 40
-colorants keep 32 with one surplus; the use of `sc` in a DeviceN or ICC-based space is reported once as
+colorants keep 32 with one surplus; 33 `sc` operands in a space the resources do not define are all kept, with no
+fixed limit; the use of `sc` in a DeviceN or ICC-based space is reported once as
 `OperatorOutOfContext`, not once per operator. This scenario is tested by
 `PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents`.
 

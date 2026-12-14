@@ -69,9 +69,9 @@ true), and the static `Default`.
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
 signature (`OperandKind`: number, name, string, array, property list), or the color component form (`sc`/`SC`: as many
 numbers as the current color space has components, which `Step` computes with `GetColorOperandLimit` and passes to
-`Check` as `componentLimit` (1 to 32; 32 when the space is a pattern or not known); `scn`/`SCN`: up to 32 numbers and an
-optional pattern name). `Check` returns an `OperandCheck` (valid, too
-many, invalid) with the index of the first operand used.
+`Check` as `componentLimit` (1 or more; unlimited when the space is a pattern or not known, 32 at most when it is a
+DeviceN space); `scn`/`SCN`: up to 32 numbers and an optional pattern name). `Check` returns an `OperandCheck` (valid,
+too many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and

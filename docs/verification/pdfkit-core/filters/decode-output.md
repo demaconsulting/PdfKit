@@ -40,11 +40,13 @@ scenario is tested by `DecodeOutput_Write_AtAndBeyondLimit_AcceptsLimitAndRefuse
 **DecodeOutput_Dispose_CalledTwice_DoesNotThrow** (boundary): an output holding 60,000 bytes is disposed twice. This
 scenario is tested by `DecodeOutput_Dispose_CalledTwice_DoesNotThrow`.
 
-**DecodeOutput_GetSpan_FillToLimit_AllocatesNearLimit** (regression, not linked to a requirement): filling an output
-to an 8 MiB limit and refusing one more byte allocates less than 1.5 times the limit plus 256 KiB on the current
-thread. This scenario is tested by `DecodeOutput_GetSpan_FillToLimit_AllocatesNearLimit`.
+**DecodeOutput_GetSpan_FillToLimit_KeepsAllBytesAndRefusesNext** (regression, not linked to a requirement): an output
+filled to an 8 MiB limit in 4 KiB steps keeps every byte in order across chunks, reports the limit error code on one
+more byte, and returns exactly the limit. This scenario is tested by
+`DecodeOutput_GetSpan_FillToLimit_KeepsAllBytesAndRefusesNext`.
 
-**DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks** (boundary): an output is filled to a 64 MiB limit and
-disposed; a second identical fill then allocates more than 40 MiB on the current thread, because the private pool
-returned at most about 16 MiB of the first one's chunks (an unbounded pool would serve nearly all of it). This scenario
-is tested by `DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks`.
+**DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks** (boundary): an output of marked bytes is filled to a
+64 MiB limit and disposed; renting 1 MiB chunks from the pool afterwards finds at most `MaxPooledPerBucket` chunks that
+still hold the marker, because the private pool returned only its bounded share of the chunks (an unbounded pool would
+serve nearly all of them). The test asserts the observable contents of the pool's arrays, not allocation counts. This
+scenario is tested by `DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks`.

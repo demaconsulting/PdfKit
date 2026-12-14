@@ -602,7 +602,7 @@ public sealed partial class PdfContentInterpreter
 
         // An unknown space (not defined by the resources) or a pattern space gives no count: take what is there
         var count = GetComponentCount((char.IsUpper(@operator[0]) ? _state.StrokeColor : _state.FillColor).ColorSpace);
-        return count > 0 ? count : OperatorTable.MaxColorComponents;
+        return count > 0 ? count : OperatorTable.UnknownComponentCount;
     }
 
     /// <summary>

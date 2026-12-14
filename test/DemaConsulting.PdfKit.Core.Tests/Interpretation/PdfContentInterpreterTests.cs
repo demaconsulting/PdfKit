@@ -386,7 +386,8 @@ public class PdfContentInterpreterTests
         var device = world.Run(
             "/CS0 cs 0.1 0.2 0.3 0.4 0.5 sc 0 0 m f /CS0 CS 0.5 0.4 0.3 0.2 0.1 SC 0 0 m S 0.1 0.2 0.3 0.4 0.5 sc " +
             "/CS1 cs 0.1 0.2 0.3 sc 0 0 m f /DeviceRGB cs 1 0.1 0.2 0.3 sc 0 0 m f " +
-            $"/CS2 cs {string.Join(' ', Enumerable.Repeat("0.5", 33))} sc 0 0 m f");
+            $"/CS2 cs {string.Join(' ', Enumerable.Repeat("0.5", 33))} sc 0 0 m f " +
+            $"/Undefined cs {string.Join(' ', Enumerable.Range(1, 33).Select(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture)))} sc 0 0 m f");
 
         // Assert: all five components are kept, the stroke too
         Assert.Equal([0.1, 0.2, 0.3, 0.4, 0.5], device.Paths[0].State.FillColor.GetValues());
@@ -397,8 +398,17 @@ public class PdfContentInterpreterTests
         // with 40 colorants use the 32 the limit allows, with one surplus
         Assert.Equal([0.1, 0.2, 0.3], device.Paths[3].State.FillColor.GetValues());
         Assert.Equal(32, device.Paths[4].State.FillColor.GetValues().Length);
+
+        // Assert: a space the resources do not define has no component count, so all 33 operands are kept with no
+        // fixed limit, and only the missing space is reported besides
+        Assert.Equal(Enumerable.Range(1, 33).Select(index => (double)index), device.Paths[5].State.FillColor.GetValues());
         Assert.Equal(
-            [PdfContentIssueKind.OperatorOutOfContext, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
+            [
+                PdfContentIssueKind.OperatorOutOfContext,
+                PdfContentIssueKind.OperandMismatch,
+                PdfContentIssueKind.OperandMismatch,
+                PdfContentIssueKind.MissingResource,
+            ],
             device.IssueKinds);
         Assert.Contains("DeviceN", device.Issues[0].Message);
         Assert.Contains("1 more operands", device.Issues[1].Message);

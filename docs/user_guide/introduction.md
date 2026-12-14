@@ -5626,30 +5626,30 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
-| `font.invalid` | `PdfContentIssue` | A font of the content cannot be used or has unusable parts. |
+| `font.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A font of the content cannot be used, or only in part. |
 | `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
 | `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
 | `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
 | `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
 | `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined. |
-| `resource.invalid` | `PdfContentIssue` | A named resource has the wrong type for its use. |
-| `resource.unreadable` | `PdfContentIssue` | A named resource is defined but cannot be read. |
+| `resource.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource has the wrong type for its use. |
+| `resource.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is defined but cannot be read. |
 | `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
-| `content.unexpected-token` | `PdfContentIssue` | A valid token out of place. |
-| `content.operands-without-operator` | `PdfContentIssue` | Operands that no operator follows. |
-| `content.too-many-operands` | `PdfContentIssue` | More operands than the parser keeps. |
-| `content.operator-too-long` | `PdfContentIssue` | An operator longer than the parser allows. |
-| `content.inline-image-end-not-found` | `PdfContentIssue` | An inline image without a recognizable end. |
-| `content.unknown-operator` | `PdfContentIssue` | An operator ISO 32000-2 does not define. |
+| `content.unexpected-token` | `PdfContentIssue`, `PdfExtractionIssue` | A valid token out of place. |
+| `content.operands-without-operator` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that no operator follows. |
+| `content.too-many-operands` | `PdfContentIssue`, `PdfExtractionIssue` | More operands than the parser keeps. |
+| `content.operator-too-long` | `PdfContentIssue`, `PdfExtractionIssue` | An operator longer than the parser allows. |
+| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfExtractionIssue` | An inline image without an end. |
+| `content.unknown-operator` | `PdfContentIssue`, `PdfExtractionIssue` | An operator ISO 32000-2 does not define. |
 | `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature. |
-| `content.operator-out-of-context` | `PdfContentIssue` | An operator where it is not allowed. |
-| `content.color-operator-space` | `PdfContentIssue` | `sc`/`SC` in a Separation, DeviceN, ICC, or Pattern space. |
-| `content.no-current-point` | `PdfContentIssue` | A path segment without a current point. |
-| `content.unbalanced-restore` | `PdfContentIssue` | A `Q` without a `q`. |
-| `content.unbalanced-marked-content` | `PdfContentIssue` | Marked content ended without a beginning, or never ended. |
+| `content.operator-out-of-context` | `PdfContentIssue`, `PdfExtractionIssue` | An operator where it is not allowed. |
+| `content.color-operator-space` | `PdfContentIssue`, `PdfExtractionIssue` | `sc`/`SC` in a space defined for `scn`. |
+| `content.no-current-point` | `PdfContentIssue`, `PdfExtractionIssue` | A path segment without a current point. |
+| `content.unbalanced-restore` | `PdfContentIssue`, `PdfExtractionIssue` | A `Q` without a `q`. |
+| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfExtractionIssue` | Marked content not balanced. |
 | `content.recursive-form` | `PdfContentIssue`, `PdfExtractionIssue` | A form or Type 3 glyph that draws itself. |
 | `content.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A content stream that cannot be loaded or decoded. |
-| `text.no-font` | `PdfContentIssue` | Text shown before a font is selected. |
+| `text.no-font` | `PdfContentIssue`, `PdfExtractionIssue` | Text shown before a font is selected. |
 | `text.unmapped-glyphs` | `PdfExtractionIssue` | Glyphs without Unicode text. |
 | `text.hidden` | `PdfExtractionIssue` | Hidden text on a page. |
 | `text.private-use` | `PdfExtractionIssue` | Glyphs that map to private use characters. |

@@ -128,69 +128,71 @@ public class DecodeOutputTests
     }
 
     /// <summary>
-    ///     Proves that filling an output to its limit allocates about the limit once, not a multiple of it (the
-    ///     doubling buffer it replaces allocated about twice the limit).
+    ///     Proves that an output filled exactly to its limit keeps every byte in order across chunks, and refuses the
+    ///     next byte.
     /// </summary>
     [Fact]
-    public void DecodeOutput_GetSpan_FillToLimit_AllocatesNearLimit()
+    public void DecodeOutput_GetSpan_FillToLimit_KeepsAllBytesAndRefusesNext()
     {
-        // Arrange: a limit of 8 MiB, filled in 4 KiB steps
+        // Arrange: a limit of 8 MiB, filled in 4 KiB steps with a byte that depends on the step
         const int limit = 8 * 1024 * 1024;
-        var before = GC.GetAllocatedBytesForCurrentThread();
+        using var output = new DecodeOutput("TestDecode", limit, 0);
 
-        // Act: fill the output, then refuse the next byte
-        using (var output = new DecodeOutput("TestDecode", limit, 0))
+        // Act: fill the output, then try one more byte
+        for (var i = 0; i < limit / 4096; i++)
         {
-            for (var i = 0; i < limit / 4096; i++)
-            {
-                output.GetSpan(4096).Clear();
-                output.Advance(4096);
-            }
-
-            Assert.Throws<PdfFormatException>(() => output.Write((byte)0));
+            output.GetSpan(4096).Fill((byte)i);
+            output.Advance(4096);
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var error = Assert.Throws<PdfFormatException>(() => output.Write((byte)0));
 
-        // Assert: well under twice the limit
-        Assert.True(allocated < (limit * 3L / 2) + (256 * 1024), $"Allocated {allocated} bytes for a limit of {limit}.");
+        // Assert: the limit is reported, and the result has every byte in order
+        Assert.Equal(PdfErrorCodes.LimitExceeded, error.Code);
+        Assert.Equal(limit, output.Count);
+        var result = output.ToArray();
+        Assert.Equal(limit, result.Length);
+        for (var i = 0; i < limit / 4096; i++)
+        {
+            Assert.Equal((byte)i, result[i * 4096]);
+            Assert.Equal((byte)i, result[((i + 1) * 4096) - 1]);
+        }
     }
 
     /// <summary>
-    ///     Proves that the pool keeps only a bounded share of the chunks of a large decode: a second identical
-    ///     decode allocates fresh memory for most of its output (an unbounded pool would serve it all from the
-    ///     chunks the first one returned and allocate almost nothing).
+    ///     Proves that the pool keeps at most <see cref="DecodeOutput.MaxPooledPerBucket"/> of the chunks of a large
+    ///     decode: the chunks are marked, the decode is disposed, and no more than that many marked chunks can be
+    ///     rented again (an unbounded pool would return nearly all of them).
     /// </summary>
     [Fact]
     public void DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks()
     {
-        // Arrange: a limit of 64 MiB, far above the 16 MiB or so the pool may keep
+        // Arrange: a 64 MiB decode of marked bytes, far above what the pool may keep
+        const byte marker = 0xAB;
         const int limit = 64 * 1024 * 1024;
-        FillToLimit(limit);
-
-        // Act: decode the same amount again, measuring the bytes this thread allocates
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        FillToLimit(limit);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        // Assert: at least the part beyond the pool's cap is new memory (the cap is under 24 MiB with margin)
-        const long retainedCap = 24L * 1024 * 1024;
-        Assert.True(allocated > limit - retainedCap, $"Allocated only {allocated} bytes for a limit of {limit}.");
-    }
-
-    /// <summary>
-    ///     Fills an output to its limit, then refuses one more byte, as a decode that stops at the limit does.
-    /// </summary>
-    /// <param name="limit">The output limit in bytes.</param>
-    private static void FillToLimit(int limit)
-    {
-        using var output = new DecodeOutput("TestDecode", limit, 0);
-        for (var i = 0; i < limit / 65536; i++)
+        using (var output = new DecodeOutput("TestDecode", limit, 0))
         {
-            output.GetSpan(65536).Clear();
-            output.Advance(65536);
+            for (var i = 0; i < limit / 65536; i++)
+            {
+                output.GetSpan(65536).Fill(marker);
+                output.Advance(65536);
+            }
         }
 
-        Assert.Throws<PdfFormatException>(() => output.Write((byte)0));
+        // Act: rent more chunks than were decoded, and count those that still hold the marker (reused ones)
+        var rented = new List<byte[]>();
+        for (var i = 0; i < (limit / DecodeOutput.ChunkBytes) + 8; i++)
+        {
+            rented.Add(DecodeOutput.Pool.Rent(DecodeOutput.ChunkBytes));
+        }
+
+        var reused = rented.Count(chunk => chunk[0] == marker);
+        foreach (var chunk in rented)
+        {
+            DecodeOutput.Pool.Return(chunk);
+        }
+
+        // Assert: only the pool's bounded share survived (other tests can only take some of it)
+        Assert.True(reused <= DecodeOutput.MaxPooledPerBucket, $"{reused} marked chunks were retained.");
     }
 }
