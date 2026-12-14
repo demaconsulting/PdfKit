@@ -315,6 +315,15 @@ Opens each of the seven pypdf fixtures with the owner password and asserts the p
 Opens an AES-128 fixture with a wrong password and without a password, and asserts `PdfPasswordException`, which is a
 `PdfException`.
 
+### Error Codes
+
+**Test**: `PdfKitCore_ErrorCodes_Failures_CarryStableCodes`
+
+Opens an AES-128 fixture with a wrong password and without one, the public-key fixture, and a file with a header and
+nothing to read, and asserts the codes `encryption.password-incorrect`, `encryption.password-required`,
+`encryption.unsupported-handler`, and `format.xref-invalid`, the scheme (`Standard`, `/V 4`, `/R 4`) on the password
+exceptions, and a feature name on the unsupported-feature exception.
+
 ### Unsupported Encryption
 
 **Test**: `PdfKitCore_UnsupportedEncryption_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException`

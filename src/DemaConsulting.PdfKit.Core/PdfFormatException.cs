@@ -97,12 +97,15 @@ public class PdfFormatException : PdfException
     /// </remarks>
     internal bool IsRefusal { get; private init; }
 
+    /// <inheritdoc />
+    protected override string DefaultCode => PdfErrorCodes.FormatMalformed;
+
     /// <summary>
     ///     Creates an exception that reports a refusal (see <see cref="IsRefusal"/>).
     /// </summary>
     /// <param name="message">A description of the refusal.</param>
-    /// <returns>A new exception with <see cref="IsRefusal"/> set and no offset.</returns>
-    internal static PdfFormatException Refusal(string message) => new(message) { IsRefusal = true };
+    /// <returns>A new exception with <see cref="IsRefusal"/> set, the code <see cref="PdfErrorCodes.LimitNestingDepth"/>, and no offset.</returns>
+    internal static PdfFormatException Refusal(string message) => new(message) { IsRefusal = true, Code = PdfErrorCodes.LimitNestingDepth };
 
     /// <summary>
     ///     Refuses to go deeper into nested input when the calling thread is running out of stack space.

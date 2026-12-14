@@ -116,7 +116,8 @@ Every decoding filter (`FlateFilter`, `LzwFilter`, `AsciiHexFilter`, `Ascii85Fil
 limit and checks it before writing beyond it, never allocating more than the limit. `AsciiHexFilter` cannot expand its
 input, but it still honors the limit so that a caller bounding the decoded size never sees a larger buffer allocated
 first. The expanding filters (`FlateFilter`, `LzwFilter`, `Ascii85Filter`, `RunLengthFilter`) collect their output in a
-`DecodeOutput`, which rents pooled arrays instead of doubling a `byte[]`: a decompression bomb refused at the limit
+`DecodeOutput`, which rents arrays from a private bounded pool (about 16 MiB retained between decodes at most) instead
+of doubling a `byte[]`: a decompression bomb refused at the limit
 allocates about the limit once (it allocated two to three times the limit before; a 64 MiB limit cost 163 MiB), and a
 successful decode allocates only its exact-size result. `PdfPage.GetContentData` returns the single array of a
 one-stream page without another copy. `Predictor` runs on the already bounded output of `FlateFilter` or `LzwFilter` and

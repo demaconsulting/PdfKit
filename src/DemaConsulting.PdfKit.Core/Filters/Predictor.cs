@@ -81,23 +81,26 @@ internal static class Predictor
         // Validate every parameter, since each comes straight from the file
         if (predictor is not (None or Tiff) and not (>= FirstPng and <= LastPng))
         {
-            throw new PdfFormatException($"The predictor value {predictor} is not defined.");
+            throw new PdfFormatException($"The predictor value {predictor} is not defined.") { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         if (colors < 1)
         {
-            throw new PdfFormatException($"The predictor /Colors value {colors} is not positive.");
+            throw new PdfFormatException($"The predictor /Colors value {colors} is not positive.") { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         if (bitsPerComponent is not (1 or 2 or 4 or 8 or 16))
         {
             throw new PdfFormatException(
-                $"The predictor /BitsPerComponent value {bitsPerComponent} is not 1, 2, 4, 8, or 16.");
+                $"The predictor /BitsPerComponent value {bitsPerComponent} is not 1, 2, 4, 8, or 16.")
+            {
+                Code = PdfErrorCodes.FormatStreamInvalid,
+            };
         }
 
         if (columns < 1)
         {
-            throw new PdfFormatException($"The predictor /Columns value {columns} is not positive.");
+            throw new PdfFormatException($"The predictor /Columns value {columns} is not positive.") { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         // Compute the row size in 128-bit arithmetic so hostile values cannot overflow it
@@ -105,7 +108,10 @@ internal static class Predictor
         if ((rowBits + 7) / 8 > MaxRowBytes)
         {
             throw new PdfFormatException(
-                $"The predictor row size of {(rowBits + 7) / 8} bytes exceeds the supported maximum of {MaxRowBytes} bytes.");
+                $"The predictor row size of {(rowBits + 7) / 8} bytes exceeds the supported maximum of {MaxRowBytes} bytes.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
 
         var rowBytes = (long)((rowBits + 7) / 8);
@@ -258,7 +264,7 @@ internal static class Predictor
                 2 => up,
                 3 => (left + up) / 2,
                 4 => Paeth(left, up, upperLeft),
-                _ => throw new PdfFormatException($"The PNG predictor row tag {tag} is not 0 to 4.", offset),
+                _ => throw new PdfFormatException($"The PNG predictor row tag {tag} is not 0 to 4.", offset) { Code = PdfErrorCodes.FormatStreamInvalid },
             };
 
             row[i] = (byte)(row[i] + prediction);

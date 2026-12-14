@@ -255,6 +255,12 @@ public sealed partial class PdfContentInterpreter
     private bool _markedContentDepthReported;
 
     /// <summary>
+    ///     Whether the use of <c>sc</c> or <c>SC</c> with a color space ISO 32000-2 reserves for <c>scn</c> and
+    ///     <c>SCN</c> has been reported in the current run.
+    /// </summary>
+    private bool _simpleColorOperatorReported;
+
+    /// <summary>
     ///     Whether a run is in progress.
     /// </summary>
     private bool _running;
@@ -626,6 +632,7 @@ public sealed partial class PdfContentInterpreter
         _stopped = false;
         _stateDepthReported = false;
         _markedContentDepthReported = false;
+        _simpleColorOperatorReported = false;
     }
 
     /// <summary>
@@ -772,7 +779,8 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Executes one operation: counts it against the limit, reports it, checks its operands, and dispatches it.
+    ///     Executes one operation: counts it against the limit, reports it, checks its operands, dispatches it, and
+    ///     reports the result.
     /// </summary>
     /// <param name="frame">The running content.</param>
     /// <param name="index">The index of the operation.</param>
@@ -787,7 +795,8 @@ public sealed partial class PdfContentInterpreter
         // Pass the raw operation on before anything happens, so a device sees every operation
         var operation = frame.Operations[index];
         var known = OperatorTable.TryGet(operation.Operator, out var info);
-        if (_options.ReportOperations)
+        var reportOperations = _options.ReportOperations;
+        if (reportOperations)
         {
             var operationEvent = new PdfOperationEvent
             {
@@ -800,6 +809,34 @@ public sealed partial class PdfContentInterpreter
             _device.Operation(in operationEvent);
         }
 
+        var executed = TryExecute(frame, operation, info);
+
+        // Tell a device that asked for it what the operation did; a device that did not ask costs one flag test. An
+        // exception of the operation (a device's, or a cancellation) leaves the step without this event
+        if (reportOperations && _device.ObservesExecutedOperations)
+        {
+            var executedEvent = new PdfOperationEvent
+            {
+                Operation = operation,
+                IsKnown = known,
+                IsExecuted = executed,
+                Location = new PdfContentLocation(frame.Scope, index),
+                State = _state,
+                MarkedContent = frame.MarkedContent,
+            };
+            _device.OperationExecuted(in executedEvent);
+        }
+    }
+
+    /// <summary>
+    ///     Checks the operands of an operation and dispatches it.
+    /// </summary>
+    /// <param name="frame">The running content.</param>
+    /// <param name="operation">The operation.</param>
+    /// <param name="info">The operator's signature, or null when ISO 32000-2 does not define the operator.</param>
+    /// <returns><see langword="true"/> when the operation was executed; <see langword="false"/> when it was skipped.</returns>
+    private bool TryExecute(ExecutionFrame frame, PdfContentOperation operation, OperatorInfo? info)
+    {
         if (info is null)
         {
             // Unknown operators are expected inside a compatibility section and reported elsewhere
@@ -808,15 +845,15 @@ public sealed partial class PdfContentInterpreter
                 Report(PdfContentIssueKind.UnknownOperator, $"The operator {operation.Operator} is not defined by ISO 32000-2; it is passed through.");
             }
 
-            return;
+            return false;
         }
 
         // Apply the operand rules: extra leading operands are ignored, missing or mistyped ones skip the operation
-        switch (OperatorTable.Check(info, operation.Operands, out var start))
+        switch (OperatorTable.Check(info, operation.Operands, out var start, GetColorOperandLimit(info, operation.Operator)))
         {
             case OperandCheck.Invalid:
                 Report(PdfContentIssueKind.OperandMismatch, $"The operands of {operation.Operator} do not match its signature; the operation is skipped.");
-                return;
+                return false;
 
             case OperandCheck.TooMany:
                 Report(PdfContentIssueKind.OperandMismatch, $"{operation.Operator} has {start} more operands than it takes; the first ones are ignored.");
@@ -827,10 +864,11 @@ public sealed partial class PdfContentInterpreter
         if (HasLongName(operation.Operands, start))
         {
             Report(PdfContentIssueKind.OperandMismatch, $"{operation.Operator} has a name operand longer than {MaxNameLength} characters; the operation is skipped.");
-            return;
+            return false;
         }
 
         Execute(info.Family, operation, new Operands(operation.Operands, start));
+        return true;
     }
 
     /// <summary>
@@ -1057,6 +1095,26 @@ public sealed partial class PdfContentInterpreter
     private void Report(PdfContentIssueKind kind, string message) => DeliverIssue(CreateIssue(kind, message));
 
     /// <summary>
+    ///     Reports an issue at the operation being executed, with a code finer than its kind.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="code">The code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
+    private void Report(PdfContentIssueKind kind, string message, string code) =>
+        DeliverIssue(CreateIssue(kind, message) with { Code = code });
+
+    /// <summary>
+    ///     Reports an issue about a named resource at the operation being executed.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="code">The code, one of the constants of <see cref="PdfErrorCodes"/>.</param>
+    /// <param name="category">The resource category, such as <c>Font</c> or <c>XObject</c>.</param>
+    /// <param name="name">The resource name.</param>
+    private void ReportResource(PdfContentIssueKind kind, string message, string code, string category, PdfName name) =>
+        DeliverIssue(CreateIssue(kind, message) with { Code = code, ResourceCategory = category, ResourceName = name });
+
+    /// <summary>
     ///     Creates an issue located at the operation being executed.
     /// </summary>
     /// <param name="kind">The kind of defect.</param>
@@ -1091,9 +1149,12 @@ public sealed partial class PdfContentInterpreter
             _device.ReportIssue(issue with
             {
                 Kind = PdfContentIssueKind.IssueLimitReached,
+                Code = PdfErrorCodes.LimitIssues,
                 Message = $"More than {_options.MaxIssues} issues were found; later issues are not reported.",
                 Font = null,
                 FontResourceName = null,
+                ResourceCategory = null,
+                ResourceName = null,
                 LimitName = nameof(PdfInterpreterOptions.MaxIssues),
                 LimitValue = _options.MaxIssues,
             });
@@ -1175,7 +1236,7 @@ public sealed partial class PdfContentInterpreter
             return resource.Value;
         }
 
-        Report(PdfContentIssueKind.MissingResource, resource.Problem!);
+        ReportResource(PdfContentIssueKind.MissingResource, resource.Problem!, resource.Code, category, name);
         return null;
     }
 
@@ -1265,7 +1326,10 @@ public sealed partial class PdfContentInterpreter
             // up to the limit again
             _contentValues = _options.MaxContentValues;
             throw new PdfFormatException(
-                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).");
+                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
     }
 

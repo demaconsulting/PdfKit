@@ -96,8 +96,9 @@ internal enum OperandCheck
 /// <param name="Family">The family the operator belongs to.</param>
 /// <param name="Operands">The operand types in order; empty for operators without operands.</param>
 /// <param name="ColorComponents">
-///     Whether the operator takes color components instead of a fixed signature: 1 to 4 numbers (<c>sc</c>,
-///     <c>SC</c>), or up to 32 numbers followed by an optional pattern name (<c>scn</c>, <c>SCN</c>).
+///     Whether the operator takes color components instead of a fixed signature: as many numbers as the current color
+///     space has components, up to 32 (<c>sc</c>, <c>SC</c>), or up to 32 numbers followed by an optional pattern
+///     name (<c>scn</c>, <c>SCN</c>).
 /// </param>
 /// <param name="PatternName">Whether a trailing pattern name is allowed (<c>scn</c>, <c>SCN</c>).</param>
 internal sealed record OperatorInfo(OperatorFamily Family, OperandKind[] Operands, bool ColorComponents = false, bool PatternName = false);
@@ -125,9 +126,10 @@ internal static class OperatorTable
     internal const int MaxColorComponents = 32;
 
     /// <summary>
-    ///     The most components <c>sc</c> and <c>SC</c> take: the device, CIE-based, and indexed spaces have at most 4.
+    ///     The component limit that stands for a color space whose component count is not known: every number is a
+    ///     component, with no fixed limit.
     /// </summary>
-    internal const int MaxSimpleColorComponents = 4;
+    internal const int UnknownComponentCount = int.MaxValue;
 
     /// <summary>
     ///     Shorthand for a signature of one number.
@@ -277,12 +279,18 @@ internal static class OperatorTable
     /// <param name="info">The operator's signature.</param>
     /// <param name="operands">The operation's operands.</param>
     /// <param name="start">The index of the first operand to use (non-zero when extra leading operands are ignored).</param>
+    /// <param name="componentLimit">
+    ///     The most numbers <c>sc</c> and <c>SC</c> take: the number of components of the current color space, or
+    ///     <see cref="UnknownComponentCount"/> (no fixed limit) when the space is not known. <c>scn</c> and <c>SCN</c> always take up to
+    ///     <see cref="MaxColorComponents"/>, because a pattern color space has the components of its underlying
+    ///     space. Ignored for operators without color components.
+    /// </param>
     /// <returns>Whether the operands match, match after ignoring extra ones, or do not match.</returns>
-    public static OperandCheck Check(OperatorInfo info, IReadOnlyList<PdfObject> operands, out int start)
+    public static OperandCheck Check(OperatorInfo info, IReadOnlyList<PdfObject> operands, out int start, int componentLimit = MaxColorComponents)
     {
         if (info.ColorComponents)
         {
-            return CheckColorComponents(info, operands, out start);
+            return CheckColorComponents(info, operands, componentLimit, out start);
         }
 
         // Use the last operands the signature takes; fewer than that cannot be executed
@@ -310,14 +318,15 @@ internal static class OperatorTable
     /// </summary>
     /// <param name="info">The operator's signature.</param>
     /// <param name="operands">The operation's operands.</param>
+    /// <param name="componentLimit">The most numbers <c>sc</c> and <c>SC</c> take.</param>
     /// <param name="start">The index of the first operand to use.</param>
     /// <returns>The outcome.</returns>
-    private static OperandCheck CheckColorComponents(OperatorInfo info, IReadOnlyList<PdfObject> operands, out int start)
+    private static OperandCheck CheckColorComponents(OperatorInfo info, IReadOnlyList<PdfObject> operands, int componentLimit, out int start)
     {
         // A pattern name may end scn and SCN; everything before it must be numbers
         var hasName = info.PatternName && operands.Count > 0 && operands[^1] is PdfName;
         var numbers = operands.Count - (hasName ? 1 : 0);
-        var maxNumbers = info.PatternName ? MaxColorComponents : MaxSimpleColorComponents;
+        var maxNumbers = info.PatternName ? MaxColorComponents : Math.Max(componentLimit, 1);
         var usedNumbers = Math.Min(numbers, maxNumbers);
         start = numbers - usedNumbers;
 

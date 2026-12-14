@@ -537,7 +537,7 @@ internal static class StandardKeyDerivation
             }
         }
 
-        throw new PdfFormatException("The revision 6 password hash did not terminate.");
+        throw new PdfFormatException("The revision 6 password hash did not terminate.") { Code = PdfErrorCodes.EncryptionInvalid };
     }
 
     /// <summary>

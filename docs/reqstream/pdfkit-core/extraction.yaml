@@ -151,13 +151,15 @@ sections:
             title: >-
               The Extraction subsystem shall give each image its color space as a typed model (family, components, and
               the parameters of indexed, ICC based, separation, DeviceN, and CIE based spaces) and its soft mask,
-              stencil mask, matte, and color-key ranges as typed values, without decoding pixels or converting colors.
+              stencil mask, matte, and color-key ranges as typed values, and the inputs of the image decoders (the soft
+              mask in data setting and the JBIG2 globals), without decoding pixels or converting colors.
             justification: |
               An image decoder needs the parameters PDF object semantics define, and every consumer re-reading the raw
               color space arrays and mask streams would duplicate that knowledge and drift apart.
             children:
               - PdfKitCore-PdfImageExtractor-ColorSpaceModel
               - PdfKitCore-PdfImageExtractor-MaskModel
+              - PdfKitCore-PdfImageExtractor-DecoderInputs
             tests:
               - ExtractionSubsystem_ImageModel_ColorSpaceAndMasks_Typed
 

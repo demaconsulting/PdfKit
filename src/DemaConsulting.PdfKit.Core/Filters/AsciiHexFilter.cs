@@ -116,7 +116,7 @@ internal static class AsciiHexFilter
             var value = HexDigitValue(b);
             if (value < 0)
             {
-                throw new PdfFormatException($"The ASCIIHexDecode data contains the invalid character 0x{b:X2}.", i);
+                throw new PdfFormatException($"The ASCIIHexDecode data contains the invalid character 0x{b:X2}.", i) { Code = PdfErrorCodes.FormatStreamInvalid };
             }
 
             // Combine pairs of digits into bytes
@@ -178,7 +178,10 @@ internal static class AsciiHexFilter
         if (count >= output.Length)
         {
             throw new PdfFormatException(
-                $"The ASCIIHexDecode data expands beyond the limit of {maxOutputBytes} bytes.");
+                $"The ASCIIHexDecode data expands beyond the limit of {maxOutputBytes} bytes.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
     }
 

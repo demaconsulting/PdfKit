@@ -768,6 +768,86 @@ public class PdfDocumentFontTests
     }
 
     /// <summary>
+    ///     Proves that the reader of a font program is chosen from its data, not from the descriptor entry or subtype: an
+    ///     OpenType font with CFF outlines declared <c>/Type1C</c> or <c>/CIDFontType0C</c>, a bare CFF program declared
+    ///     <c>/OpenType</c> or in <c>/FontFile2</c>, a TrueType font declared <c>/Type1C</c>, and a program with no known
+    ///     subtype are all read, with a warning that names the disagreement and the format of the data reported.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData()
+    {
+        // Arrange: a bare CFF program with glyphs A and B, the same inside an OpenType wrapper, and a TrueType program
+        var resolver = new TestObjectResolver();
+        var cff = SyntheticFontBuilder.CffProgram(3, charset: SyntheticFontBuilder.CffCharsetFormat0(34, 35));
+        var otto = new SyntheticFontBuilder().WithSfntVersion(0x4F54544F).AddTable("CFF ", cff).Build();
+        var trueType = SyntheticFontBuilder.Font().Build();
+
+        PdfDocumentFont Load(string key, byte[] data, string? subtype)
+        {
+            var dictionary = WithProgram(SimpleFont(key == "FontFile2" ? "TrueType" : "Type1", "Test"), key, data, subtype);
+            dictionary["Encoding"] = new PdfName("WinAnsiEncoding");
+            return PdfDocumentFont.Load(dictionary, resolver);
+        }
+
+        // Act: load each combination
+        var ottoAsType1C = Load("FontFile3", otto, "Type1C");
+        var ottoAsCid = Load("FontFile3", otto, "CIDFontType0C");
+        var cffAsOpenType = Load("FontFile3", cff, "OpenType");
+        var cffAsTrueType = Load("FontFile2", cff, null);
+        var trueTypeAsType1C = Load("FontFile3", trueType, "Type1C");
+        var noSubtype = Load("FontFile3", cff, null);
+        var correct = Load("FontFile3", cff, "Type1C");
+
+        // Assert: the CFF glyphs are found by name whatever the label, and the data's format is reported
+        foreach (var font in new[] { ottoAsType1C, ottoAsCid, cffAsOpenType, cffAsTrueType, noSubtype, correct })
+        {
+            Assert.Equal((1, 2), (font.GetGlyphId(0x41), font.GetGlyphId(0x42)));
+        }
+
+        Assert.Equal(SyntheticFontBuilder.AGlyph, trueTypeAsType1C.GetGlyphId(0x41));
+        Assert.Equal(
+            (PdfFontProgramKind.OpenType, PdfFontProgramKind.OpenType, PdfFontProgramKind.Type1C, PdfFontProgramKind.Type1C, PdfFontProgramKind.TrueType),
+            (ottoAsType1C.DetectedProgramKind!.Value, ottoAsCid.DetectedProgramKind!.Value, cffAsOpenType.DetectedProgramKind!.Value, cffAsTrueType.DetectedProgramKind!.Value, trueTypeAsType1C.DetectedProgramKind!.Value));
+
+        // Assert: a warning for every disagreement, none for the right label, and none that reports the wrong version
+        Assert.Contains("declared as a bare CFF program but its data is an OpenType font", Assert.Single(ottoAsType1C.Warnings), StringComparison.Ordinal);
+        Assert.Contains("declared as an OpenType font but its data is a bare CFF program", Assert.Single(cffAsOpenType.Warnings), StringComparison.Ordinal);
+        Assert.Contains("declared as a TrueType font but its data is a bare CFF program", Assert.Single(cffAsTrueType.Warnings), StringComparison.Ordinal);
+        Assert.Contains("declared as a bare CFF program but its data is a TrueType font", Assert.Single(trueTypeAsType1C.Warnings), StringComparison.Ordinal);
+        Assert.Contains("/Subtype is missing or not recognized, but its data is a bare CFF program", Assert.Single(noSubtype.Warnings), StringComparison.Ordinal);
+        Assert.Empty(correct.Warnings);
+        Assert.Equal(PdfFontProgramKind.Type1C, correct.DetectedProgramKind);
+        Assert.DoesNotContain(ottoAsType1C.Warnings, warning => warning.Contains("major version", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves how a font program is recognized from its first bytes: <c>OTTO</c>, the TrueType versions, Type 1
+    ///     (<c>%!</c> and the PFB marker), and a CFF header; data that starts like none keeps the declared format and is
+    ///     reported as unrecognized.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData()
+    {
+        // Arrange: the signatures, a CFF header with a header size beyond the data, CFF2, and garbage
+        byte[] pfb = [0x80, 0x01, 0x10, 0x00, 0x00, 0x00];
+        byte[][] programs =
+        [
+            "OTTO...."u8.ToArray(), [0, 1, 0, 0, 0, 0], "true...."u8.ToArray(), "%!PS-AdobeFont-1.0"u8.ToArray(), pfb,
+            [1, 0, 4, 1, 0], [1, 0, 9, 1], [2, 0, 5, 1, 0], "garbage )))"u8.ToArray(), [],
+        ];
+
+        // Act: recognize each
+        var kinds = programs.Select(data => PdfFontProgram.Detect(data)).ToArray();
+
+        // Assert: OpenType, TrueType twice, Type 1 twice, CFF, and nothing for the rest
+        Assert.Equal(
+            [PdfFontProgramKind.OpenType, PdfFontProgramKind.TrueType, PdfFontProgramKind.TrueType, PdfFontProgramKind.Type1, PdfFontProgramKind.Type1, PdfFontProgramKind.Type1C, null, null, null, null],
+            kinds);
+        Assert.True(PdfFontProgram.IsSameFormat(PdfFontProgramKind.CidFontType0C, PdfFontProgramKind.Type1C));
+        Assert.False(PdfFontProgram.IsSameFormat(PdfFontProgramKind.TrueType, PdfFontProgramKind.OpenType));
+    }
+
+    /// <summary>
     ///     Proves the simple TrueType glyph selection of ISO 32000-2 §9.6.5.4: nonsymbolic fonts by glyph name
     ///     through the (3, 1) subtable (Differences included) or through Mac OS Roman codes and the (1, 0) subtable;
     ///     symbolic fonts by byte through the (3, 0) subtable under 0xF000 or the (1, 0) subtable; and a symbolic font
@@ -802,6 +882,75 @@ public class PdfDocumentFontTests
         Assert.Equal(SyntheticFontBuilder.ADieresisGlyph, macNonsymbolic.GetGlyphId(0xC4));
         Assert.Equal(SyntheticFontBuilder.ZGlyph, unicodeSymbolic.GetGlyphId(0x5A));
         Assert.Null(PdfDocumentFont.Load(SimpleFont("TrueType", "Test"), resolver).GetGlyphId(0x41));
+    }
+
+    /// <summary>
+    ///     Proves that a nonsymbolic TrueType font whose encoding names a character its character map lacks selects glyph
+    ///     0 instead of the glyph the code's own value would select: code 0xE0 is U+2021 in MacRomanEncoding, and a font
+    ///     whose only subtable is (3, 1) mapping U+00E0 draws nothing for it, while WinAnsiEncoding (and the default)
+    ///     draw the glyph; a (1, 0) subtable maps the code through Mac OS Roman, and a name without a Unicode value still
+    ///     falls back to the code.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero()
+    {
+        // Arrange: a font whose (3, 1) subtable maps only U+00E0 and U+0041, and one that adds a (1, 0) subtable
+        var resolver = new TestObjectResolver();
+        var unicodeOnly = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap((3, 1, SyntheticFontBuilder.Format4Subtable([(0x41, SyntheticFontBuilder.BGlyph), (0xE0, SyntheticFontBuilder.AGlyph)])))).Build();
+        var withMac = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap(
+                (3, 1, SyntheticFontBuilder.Format4Subtable([(0xE0, SyntheticFontBuilder.AGlyph)])),
+                (1, 0, SyntheticFontBuilder.Format0Subtable([(0xE0, SyntheticFontBuilder.VGlyph)])))).Build();
+
+        PdfDocumentFont Load(byte[] program, PdfObject? encoding)
+        {
+            var dictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program);
+            if (encoding is not null)
+            {
+                dictionary["Encoding"] = encoding;
+            }
+
+            return PdfDocumentFont.Load(dictionary, resolver);
+        }
+
+        var differences = new PdfDictionary { ["Differences"] = new PdfArray([new PdfInteger(0xE0), new PdfName("g23")]) };
+
+        // Act: the glyph of code 0xE0 under each encoding and program
+        var macRoman = Load(unicodeOnly, new PdfName("MacRomanEncoding"));
+        var winAnsi = Load(unicodeOnly, new PdfName("WinAnsiEncoding"));
+        var byDefault = Load(unicodeOnly, null);
+        var macRomanWithMac = Load(withMac, new PdfName("MacRomanEncoding"));
+        var unnamed = Load(unicodeOnly, differences);
+
+        // Assert: nothing for the MacRoman dagger the font lacks, though it has U+00E0; the glyph where the encoding says
+        // U+00E0, through the (1, 0) subtable when there is one; and the code itself for a name without a Unicode value
+        Assert.Equal(0, macRoman.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.BGlyph, macRoman.GetGlyphId(0x41));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, winAnsi.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, byDefault.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.VGlyph, macRomanWithMac.GetGlyphId(0xE0));
+        Assert.Equal(SyntheticFontBuilder.AGlyph, unnamed.GetGlyphId(0xE0));
+    }
+
+    /// <summary>
+    ///     Proves that a symbolic TrueType font whose encoding names a character its character map lacks still selects the
+    ///     glyph its code's own value selects, since producers mark Latin fonts symbolic.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode()
+    {
+        // Arrange: a symbolic font with MacRomanEncoding whose (3, 1) subtable maps only U+00E0
+        var program = SyntheticFontBuilder.Font().AddTable(
+            "cmap",
+            SyntheticFontBuilder.Cmap((3, 1, SyntheticFontBuilder.Format4Subtable([(0xE0, SyntheticFontBuilder.AGlyph)])))).Build();
+        var dictionary = WithProgram(SimpleFont("TrueType", "Test"), "FontFile2", program, flags: SymbolicFlags);
+        dictionary["Encoding"] = new PdfName("MacRomanEncoding");
+
+        // Act / Assert: the code's value selects the glyph, as before
+        Assert.Equal(SyntheticFontBuilder.AGlyph, PdfDocumentFont.Load(dictionary, new TestObjectResolver()).GetGlyphId(0xE0));
     }
 
     /// <summary>

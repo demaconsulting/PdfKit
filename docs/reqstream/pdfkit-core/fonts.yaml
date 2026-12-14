@@ -498,6 +498,7 @@ sections:
             children:
               - PdfKitCore-PdfDocumentFont-SimpleGlyphIds
               - PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds
+              - PdfKitCore-PdfDocumentFont-ProgramFormat
               - PdfKitCore-CffFontReader-Charset
               - PdfKitCore-CffFontReader-CidKeyed
               - PdfKitCore-CmapTable-ByteCodes

@@ -135,7 +135,7 @@ internal static class JpegReader
         // Every JPEG file starts with the start-of-image marker
         if (data.Length < 2 || data[0] != MarkerPrefix || data[1] != StartOfImage)
         {
-            throw new PdfFormatException("The data does not start with a JPEG start-of-image marker.", 0);
+            throw new PdfFormatException("The data does not start with a JPEG start-of-image marker.", 0) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         // Walk the marker segments until the first scan, collecting the frame header and the Adobe marker
@@ -158,7 +158,7 @@ internal static class JpegReader
                 case StartOfScan:
                     // The scan ends the walk: everything an image dictionary needs has been read
                     return frame is null
-                        ? throw new PdfFormatException("A JPEG scan starts before the frame header.", segmentStart - 2)
+                        ? throw new PdfFormatException("A JPEG scan starts before the frame header.", segmentStart - 2) { Code = PdfErrorCodes.FormatImageInvalid }
                         : frame with { AdobeTransform = adobeTransform };
                 case AdobeApplicationMarker:
                     adobeTransform ??= ReadAdobeTransform(segment);
@@ -166,7 +166,7 @@ internal static class JpegReader
                 case var _ when IsFrameMarker(marker):
                     frame = frame is null
                         ? ReadFrame(marker, segment, segmentStart - 2)
-                        : throw new PdfFormatException("The JPEG data has a second frame header.", segmentStart - 2);
+                        : throw new PdfFormatException("The JPEG data has a second frame header.", segmentStart - 2) { Code = PdfErrorCodes.FormatImageInvalid };
                     break;
                 default:
                     // Tables, comments, and application data do not affect the image dictionary
@@ -191,12 +191,12 @@ internal static class JpegReader
     {
         if (position >= data.Length)
         {
-            throw new PdfFormatException("The JPEG data ends before the start-of-scan marker.", position);
+            throw new PdfFormatException("The JPEG data ends before the start-of-scan marker.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (data[position] != MarkerPrefix)
         {
-            throw new PdfFormatException("The JPEG data has no marker where one is expected.", position);
+            throw new PdfFormatException("The JPEG data has no marker where one is expected.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         // Any number of 0xFF fill bytes may precede the marker code (T.81 §B.1.1.2)
@@ -208,12 +208,12 @@ internal static class JpegReader
 
         if (index >= data.Length)
         {
-            throw new PdfFormatException("The JPEG data ends inside a marker.", position);
+            throw new PdfFormatException("The JPEG data ends inside a marker.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (data[index] == 0)
         {
-            throw new PdfFormatException("The JPEG data has a stuffed zero byte outside a scan.", position);
+            throw new PdfFormatException("The JPEG data has a stuffed zero byte outside a scan.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         return (data[index], index + 1);
@@ -238,12 +238,12 @@ internal static class JpegReader
     {
         if (marker == StartOfImage)
         {
-            throw new PdfFormatException("The JPEG data has a second start-of-image marker.", next - 2);
+            throw new PdfFormatException("The JPEG data has a second start-of-image marker.", next - 2) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (marker == EndOfImage)
         {
-            throw new PdfFormatException("The JPEG data ends its image before any scan.", next - 2);
+            throw new PdfFormatException("The JPEG data ends its image before any scan.", next - 2) { Code = PdfErrorCodes.FormatImageInvalid };
         }
     }
 
@@ -260,19 +260,20 @@ internal static class JpegReader
     {
         if (position + 2 > data.Length)
         {
-            throw new PdfFormatException("The JPEG data ends inside a segment length.", position);
+            throw new PdfFormatException("The JPEG data ends inside a segment length.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         var length = (data[position] << 8) | data[position + 1];
         if (length < 2)
         {
-            throw new PdfFormatException($"The JPEG segment length {length} is less than 2.", position);
+            throw new PdfFormatException($"The JPEG segment length {length} is less than 2.", position) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (position + length > data.Length)
         {
             throw new PdfFormatException(
-                $"The JPEG segment of {length} bytes runs past the end of the data.", position);
+                $"The JPEG segment of {length} bytes runs past the end of the data.", position)
+            { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         return data.Slice(position + 2, length - 2);
@@ -322,14 +323,17 @@ internal static class JpegReader
         {
             throw new PdfUnsupportedFeatureException(
                 $"The JPEG coding process of marker 0x{marker:X2} ({DescribeProcess(marker)}) is not supported; " +
-                "only baseline, extended sequential, and progressive Huffman coding are.");
+                "only baseline, extended sequential, and progressive Huffman coding are.")
+            {
+                Code = PdfErrorCodes.ImageUnsupported,
+            };
         }
 
         // The header is the precision, height, width, and component count, then three bytes per component
         if (segment.Length < FrameHeaderLength ||
             segment.Length != FrameHeaderLength + (ComponentSpecificationLength * segment[5]))
         {
-            throw new PdfFormatException("The JPEG frame header length does not match its component count.", offset);
+            throw new PdfFormatException("The JPEG frame header length does not match its component count.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         var precision = segment[0];
@@ -340,13 +344,16 @@ internal static class JpegReader
         CheckComponents(components, offset);
         if (width == 0)
         {
-            throw new PdfFormatException("The JPEG frame header has a width of zero.", offset);
+            throw new PdfFormatException("The JPEG frame header has a width of zero.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (height == 0)
         {
             throw new PdfUnsupportedFeatureException(
-                "The JPEG frame defers its height to a DNL marker, which is not supported.");
+                "The JPEG frame defers its height to a DNL marker, which is not supported.")
+            {
+                Code = PdfErrorCodes.ImageUnsupported,
+            };
         }
 
         return new JpegInfo(width, height, components, precision, marker == ProgressiveFrame, null);
@@ -363,12 +370,12 @@ internal static class JpegReader
     {
         if (precision == 12)
         {
-            throw new PdfUnsupportedFeatureException("JPEG data with 12-bit precision is not supported.");
+            throw new PdfUnsupportedFeatureException("JPEG data with 12-bit precision is not supported.") { Code = PdfErrorCodes.ImageUnsupported };
         }
 
         if (precision != SupportedPrecision)
         {
-            throw new PdfFormatException($"The JPEG sample precision {precision} is not defined.", offset);
+            throw new PdfFormatException($"The JPEG sample precision {precision} is not defined.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
     }
 
@@ -383,13 +390,16 @@ internal static class JpegReader
     {
         if (components == 0)
         {
-            throw new PdfFormatException("The JPEG frame header has no components.", offset);
+            throw new PdfFormatException("The JPEG frame header has no components.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
 
         if (components is not (1 or 3 or 4))
         {
             throw new PdfUnsupportedFeatureException(
-                $"JPEG data with {components} components is not supported; only 1, 3, or 4 are.");
+                $"JPEG data with {components} components is not supported; only 1, 3, or 4 are.")
+            {
+                Code = PdfErrorCodes.ImageUnsupported,
+            };
         }
     }
 

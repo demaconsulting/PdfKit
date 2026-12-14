@@ -204,14 +204,31 @@ sections:
                   TrueType fonts by ISO 32000-2 §9.6.5.4 (nonsymbolic fonts by glyph name through the (3,1) subtable or
                   the Mac OS Roman code through the (1,0) subtable; symbolic fonts by byte through the (3,0) subtable
                   under 0xF000, 0xF100, or 0xF200, or the (1,0) subtable; each falling back to the other and finally to
-                  the code as a Unicode value), and for CFF programs by the code's glyph name in the charset (0 when
+                  the code as a Unicode value, except that a nonsymbolic font whose encoding names the code's character
+                  with a Unicode value the font lacks selects glyph 0), and for CFF programs by the code's glyph name in
                   absent, the built-in encoding's glyph when the code has no name).
                 justification: |
                   Renderers draw the glyph a code selects; ISO 32000-2 §9.6.5.4 defines the TrueType selection, and
                   real files mark Latin fonts symbolic, which the fallbacks tolerate as mainstream readers do.
                 tests:
                   - PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules
+                  - PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero
+                  - PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode
                   - PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName
+
+              - id: PdfKitCore-PdfDocumentFont-ProgramFormat
+                title: >-
+                  The PdfDocumentFont unit shall choose the reader of an embedded font program from the program's data
+                  (OTTO, the TrueType versions, Type 1 markers, and the CFF header), using the descriptor entry and
+                  /Subtype only as a hint for data that starts like none of them, report the format the data has, and
+                  warn when the declaration disagrees.
+                justification: |
+                  Producers label font programs wrongly (an OpenType font with CFF outlines declared as a bare CFF
+                  subtype, or the reverse); reading such a program with the reader its label names fails and loses
+                  every glyph ID, while the data itself says which reader applies.
+                tests:
+                  - PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData
+                  - PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData
 
               - id: PdfKitCore-PdfDocumentFont-CidKeyedGlyphIds
                 title: >-

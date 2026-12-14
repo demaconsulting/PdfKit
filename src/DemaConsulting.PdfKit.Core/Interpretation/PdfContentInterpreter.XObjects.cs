@@ -26,7 +26,7 @@ public sealed partial class PdfContentInterpreter
 
         if (resource is not PdfStream stream)
         {
-            Report(PdfContentIssueKind.MissingResource, $"The XObject {name} is not a stream; it is ignored.");
+            ReportResource(PdfContentIssueKind.MissingResource, $"The XObject {name} is not a stream; it is ignored.", PdfErrorCodes.ResourceInvalid, "XObject", name);
             return;
         }
 
@@ -48,7 +48,7 @@ public sealed partial class PdfContentInterpreter
                 break;
 
             default:
-                Report(PdfContentIssueKind.MissingResource, $"The XObject {name} is neither an image nor a form; it is ignored.");
+                ReportResource(PdfContentIssueKind.MissingResource, $"The XObject {name} is neither an image nor a form; it is ignored.", PdfErrorCodes.ResourceInvalid, "XObject", name);
                 break;
         }
     }

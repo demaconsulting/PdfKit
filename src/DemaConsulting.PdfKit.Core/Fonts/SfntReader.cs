@@ -425,7 +425,7 @@ internal static class SfntReader
     /// <param name="offset">The byte offset of the defect in the font data.</param>
     /// <returns>The exception to throw.</returns>
     public static PdfFormatException Malformed(string detail, long offset) =>
-        new($"The font data is malformed: {detail}.", Math.Max(0, offset));
+        new($"The font data is malformed: {detail}.", Math.Max(0, offset)) { Code = PdfErrorCodes.FontProgramInvalid };
 
     /// <summary>
     ///     Reads the first four bytes of the data, which identify the file format.
@@ -460,9 +460,17 @@ internal static class SfntReader
                 return;
             case WoffSignature or Woff2Signature:
                 throw new PdfUnsupportedFeatureException(
-                    "WOFF and WOFF2 web fonts are not supported; decompress the font to TrueType or OpenType first.");
+                    "WOFF and WOFF2 web fonts are not supported; decompress the font to TrueType or OpenType first.")
+                {
+                    Code = PdfErrorCodes.FontUnsupported,
+                    Feature = "WOFF",
+                };
             case Type1Version:
-                throw new PdfUnsupportedFeatureException("Sfnt-wrapped PostScript Type 1 fonts are not supported.");
+                throw new PdfUnsupportedFeatureException("Sfnt-wrapped PostScript Type 1 fonts are not supported.")
+                {
+                    Code = PdfErrorCodes.FontUnsupported,
+                    Feature = "Type1-sfnt",
+                };
             default:
                 throw Malformed("the data is not a TrueType or OpenType font", offset);
         }
@@ -627,11 +635,15 @@ internal static class SfntReader
         // Without glyf or CFF the face has outlines PdfKit cannot embed, or none at all
         if (tables.ContainsKey("CFF2"))
         {
-            throw new PdfUnsupportedFeatureException("Fonts with CFF2 outlines are not supported.");
+            throw new PdfUnsupportedFeatureException("Fonts with CFF2 outlines are not supported.") { Code = PdfErrorCodes.FontUnsupported, Feature = "CFF2" };
         }
 
         throw new PdfUnsupportedFeatureException(
-            "The font has no TrueType or CFF outlines (for example a bitmap-only font) and cannot be embedded.");
+            "The font has no TrueType or CFF outlines (for example a bitmap-only font) and cannot be embedded.")
+        {
+            Code = PdfErrorCodes.FontUnsupported,
+            Feature = "outlines",
+        };
     }
 
     /// <summary>
@@ -926,7 +938,7 @@ internal static class SfntReader
         // Major version 2 is CFF2 data, which a CIDFontType0 font program cannot carry
         if (cff[0] == 2)
         {
-            throw new PdfUnsupportedFeatureException("Fonts with CFF2 outlines are not supported.");
+            throw new PdfUnsupportedFeatureException("Fonts with CFF2 outlines are not supported.") { Code = PdfErrorCodes.FontUnsupported, Feature = "CFF2" };
         }
 
         if (cff[0] != 1 || cff[2] < 4 || cff[2] > cff.Length)
@@ -945,7 +957,11 @@ internal static class SfntReader
         if (HasCffOperator(cff[dictStart..dictEnd], RosOperator, table.Offset + (long)dictStart))
         {
             throw new PdfUnsupportedFeatureException(
-                "CID-keyed CFF fonts are not supported; use a name-keyed CFF font or a font with TrueType outlines.");
+                "CID-keyed CFF fonts are not supported; use a name-keyed CFF font or a font with TrueType outlines.")
+            {
+                Code = PdfErrorCodes.FontUnsupported,
+                Feature = "CID-keyed CFF",
+            };
         }
 
         // The glyph programs are never interpreted, but their INDEX structure must be sound before the face is embedded

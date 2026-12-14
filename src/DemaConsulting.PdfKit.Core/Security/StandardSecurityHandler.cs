@@ -300,7 +300,7 @@ internal sealed class StandardSecurityHandler
         var encryptDictionaryId = (entry as PdfReference)?.Id;
         if (Resolve(entry, resolver) is not PdfDictionary encryptDictionary)
         {
-            throw new PdfFormatException("The trailer /Encrypt entry is not a dictionary.");
+            throw new PdfFormatException("The trailer /Encrypt entry is not a dictionary.") { Code = PdfErrorCodes.EncryptionInvalid };
         }
 
         var documentId = GetDocumentId(trailer, resolver);
@@ -461,7 +461,7 @@ internal sealed class StandardSecurityHandler
         // Bound the walk: parsed objects are never this deep, so deeper structures are cyclic or hostile
         if (depth > MaxNestingDepth)
         {
-            throw new PdfFormatException("The object is nested too deeply to decrypt.");
+            throw new PdfFormatException("The object is nested too deeply to decrypt.") { Code = PdfErrorCodes.LimitNestingDepth };
         }
 
         PdfFormatException.EnsureSufficientStack();
@@ -614,7 +614,7 @@ internal sealed class StandardSecurityHandler
 
         return _cryptFilters.TryGetValue(name, out var method)
             ? method
-            : throw new PdfFormatException($"The stream names the crypt filter {name}, which /CF does not define.");
+            : throw new PdfFormatException($"The stream names the crypt filter {name}, which /CF does not define.") { Code = PdfErrorCodes.EncryptionInvalid };
     }
 
     /// <summary>
@@ -714,7 +714,14 @@ internal sealed class StandardSecurityHandler
         {
             throw new PdfPasswordException(
                 "The password contains characters that PDFDocEncoding cannot represent, so it cannot be the " +
-                "password of this document.");
+                "password of this document.")
+            {
+                Code = PdfErrorCodes.EncryptionPasswordIncorrect,
+                Filter = settings.Filter,
+                SubFilter = settings.SubFilter,
+                Version = settings.Version,
+                Revision = settings.Revision,
+            };
         }
 
         var padded = StandardKeyDerivation.PadPassword(encoded);
@@ -735,7 +742,7 @@ internal sealed class StandardSecurityHandler
             return (userKey, false);
         }
 
-        throw CreatePasswordException(password);
+        throw CreatePasswordException(settings, password);
     }
 
     /// <summary>
@@ -785,18 +792,33 @@ internal sealed class StandardSecurityHandler
         }
         var userKey = StandardKeyDerivation.TryComputeFileKeyFromUserPassword(
             encoded, user, settings.UserEncryptedKey.AsSpan(0, StandardKeyDerivation.Aes256KeyLength), settings.Revision);
-        return userKey is not null ? (userKey, false) : throw CreatePasswordException(password);
+        return userKey is not null ? (userKey, false) : throw CreatePasswordException(settings, password);
     }
 
     /// <summary>
     ///     Creates the exception for a password that does not open the document, without revealing it.
     /// </summary>
+    /// <param name="settings">The parsed encryption dictionary, whose scheme the exception reports.</param>
     /// <param name="password">The password that was tried.</param>
     /// <returns>The exception to throw.</returns>
-    private static PdfPasswordException CreatePasswordException(string? password) =>
-        new(string.IsNullOrEmpty(password)
-            ? "The document is encrypted and requires a password."
-            : "The password is neither the owner password nor the user password of the document.");
+    private static PdfPasswordException CreatePasswordException(EncryptionSettings settings, string? password) =>
+        string.IsNullOrEmpty(password)
+            ? new("The document is encrypted and requires a password.")
+            {
+                Code = PdfErrorCodes.EncryptionPasswordRequired,
+                Filter = settings.Filter,
+                SubFilter = settings.SubFilter,
+                Version = settings.Version,
+                Revision = settings.Revision,
+            }
+            : new("The password is neither the owner password nor the user password of the document.")
+            {
+                Code = PdfErrorCodes.EncryptionPasswordIncorrect,
+                Filter = settings.Filter,
+                SubFilter = settings.SubFilter,
+                Version = settings.Version,
+                Revision = settings.Revision,
+            };
 
     /// <summary>
     ///     Reads the first element of the trailer <c>/ID</c>, tolerating its absence.
@@ -924,11 +946,15 @@ internal sealed class StandardSecurityHandler
         {
             // Only the Standard security handler is supported; public-key handlers need certificates
             var filter = Resolve(dictionary.Get(PdfName.Filter), resolver) as PdfName
-                ?? throw new PdfFormatException("The encryption dictionary has no /Filter name.");
+                ?? throw new PdfFormatException("The encryption dictionary has no /Filter name.") { Code = PdfErrorCodes.EncryptionInvalid };
             if (filter != StandardName)
             {
                 throw new PdfUnsupportedFeatureException(
-                    $"The document uses the security handler {filter}; only /Standard is supported.");
+                    $"The document uses the security handler {filter}; only /Standard is supported.")
+                {
+                    Code = PdfErrorCodes.EncryptionUnsupportedHandler,
+                    Feature = filter.Value,
+                };
             }
 
             var subFilter = (Resolve(dictionary.Get(SubFilterKey), resolver) as PdfName)?.Value;
@@ -936,7 +962,7 @@ internal sealed class StandardSecurityHandler
             // /V selects the algorithm (absent means the undocumented version 0) and /R the revision
             var version = GetInt32(dictionary, VKey, resolver) ?? 0;
             var revision = GetInt32(dictionary, RKey, resolver)
-                ?? throw new PdfFormatException("The encryption dictionary has no /R revision.");
+                ?? throw new PdfFormatException("The encryption dictionary has no /R revision.") { Code = PdfErrorCodes.EncryptionInvalid };
             ValidateVersionAndRevision(version, revision);
 
             // The password values, the permissions, and the metadata flag (meaningful from version 4)
@@ -990,7 +1016,11 @@ internal sealed class StandardSecurityHandler
             if (!supported)
             {
                 throw new PdfUnsupportedFeatureException(
-                    $"The Standard security handler with /V {version} and /R {revision} is not supported.");
+                    $"The Standard security handler with /V {version} and /R {revision} is not supported.")
+                {
+                    Code = PdfErrorCodes.EncryptionUnsupportedVersion,
+                    Feature = $"V{version}R{revision}",
+                };
             }
         }
 
@@ -1076,7 +1106,7 @@ internal sealed class StandardSecurityHandler
         private static int ToKeyBytes(long bits) =>
             bits is >= 40 and <= 128 && bits % 8 == 0
                 ? (int)(bits / 8)
-                : throw new PdfFormatException($"The encryption key length of {bits} bits is not a multiple of 8 from 40 to 128.");
+                : throw new PdfFormatException($"The encryption key length of {bits} bits is not a multiple of 8 from 40 to 128.") { Code = PdfErrorCodes.EncryptionInvalid };
 
         /// <summary>
         ///     Reads the crypt filter definitions of <c>/CF</c>.
@@ -1113,7 +1143,11 @@ internal sealed class StandardSecurityHandler
                     ("AESV2", 4) => CryptFilterMethod.AesV2,
                     ("AESV3", 5) => CryptFilterMethod.AesV3,
                     _ => throw new PdfUnsupportedFeatureException(
-                        $"The crypt filter {name} uses the method /{method}, which is not supported with /V {version}."),
+                        $"The crypt filter {name} uses the method /{method}, which is not supported with /V {version}.")
+                    {
+                        Code = PdfErrorCodes.EncryptionUnsupportedMethod,
+                        Feature = method,
+                    },
                 };
             }
 
@@ -1149,7 +1183,7 @@ internal sealed class StandardSecurityHandler
 
             return filters.TryGetValue(name, out var method)
                 ? method
-                : throw new PdfFormatException($"The encryption dictionary selects the crypt filter {name}, which /CF does not define.");
+                : throw new PdfFormatException($"The encryption dictionary selects the crypt filter {name}, which /CF does not define.") { Code = PdfErrorCodes.EncryptionInvalid };
         }
 
         /// <summary>
@@ -1169,8 +1203,8 @@ internal sealed class StandardSecurityHandler
                 null => null,
                 PdfInteger integer => integer.Value,
                 PdfReal real when Math.Abs(real.Value) < long.MaxValue && double.IsInteger(real.Value) => (long)real.Value,
-                PdfReal => throw new PdfFormatException($"The encryption dictionary entry {key} is not a whole number."),
-                _ => throw new PdfFormatException($"The encryption dictionary entry {key} is not a number."),
+                PdfReal => throw new PdfFormatException($"The encryption dictionary entry {key} is not a whole number.") { Code = PdfErrorCodes.EncryptionInvalid },
+                _ => throw new PdfFormatException($"The encryption dictionary entry {key} is not a number.") { Code = PdfErrorCodes.EncryptionInvalid },
             };
 
         /// <summary>
@@ -1186,7 +1220,7 @@ internal sealed class StandardSecurityHandler
             {
                 null => null,
                 >= int.MinValue and <= int.MaxValue and var value => (int)value,
-                _ => throw new PdfFormatException($"The encryption dictionary entry {key} is out of range."),
+                _ => throw new PdfFormatException($"The encryption dictionary entry {key} is out of range.") { Code = PdfErrorCodes.EncryptionInvalid },
             };
 
         /// <summary>
@@ -1199,9 +1233,9 @@ internal sealed class StandardSecurityHandler
         private static int GetPermissions(PdfDictionary dictionary, IPdfObjectResolver? resolver) =>
             GetInteger(dictionary, PKey, resolver) switch
             {
-                null => throw new PdfFormatException("The encryption dictionary has no /P permissions."),
+                null => throw new PdfFormatException("The encryption dictionary has no /P permissions.") { Code = PdfErrorCodes.EncryptionInvalid },
                 >= int.MinValue and <= uint.MaxValue and var value => unchecked((int)value),
-                _ => throw new PdfFormatException("The encryption dictionary /P permissions are outside the 32-bit range."),
+                _ => throw new PdfFormatException("The encryption dictionary /P permissions are outside the 32-bit range.") { Code = PdfErrorCodes.EncryptionInvalid },
             };
 
         /// <summary>
@@ -1216,11 +1250,14 @@ internal sealed class StandardSecurityHandler
         private static byte[] GetBytes(PdfDictionary dictionary, PdfName key, IPdfObjectResolver? resolver, int minimumLength)
         {
             var value = Resolve(dictionary.Get(key), resolver) as PdfString
-                ?? throw new PdfFormatException($"The encryption dictionary has no {key} string.");
+                ?? throw new PdfFormatException($"The encryption dictionary has no {key} string.") { Code = PdfErrorCodes.EncryptionInvalid };
             return value.Bytes.Length >= minimumLength
                 ? value.Bytes.ToArray()
                 : throw new PdfFormatException(
-                    $"The encryption dictionary entry {key} has {value.Bytes.Length} bytes; at least {minimumLength} are required.");
+                    $"The encryption dictionary entry {key} has {value.Bytes.Length} bytes; at least {minimumLength} are required.")
+                {
+                    Code = PdfErrorCodes.EncryptionInvalid,
+                };
         }
 
         /// <summary>

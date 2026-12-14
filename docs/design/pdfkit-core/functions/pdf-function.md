@@ -10,36 +10,41 @@ same semantics (ISO 32000-2 §7.10) with the same hardening, instead of a privat
 functions that need no program: sampled (type 0), exponential interpolation (type 2), and stitching (type 3). The type 4
 function is the *PostScriptFunction* unit.
 
-Source files: `src/DemaConsulting.PdfKit.Core/Functions/PdfFunction.cs`, `FunctionLoader.cs`, `PdfSampledFunction.cs`,
-`PdfExponentialFunction.cs`, and `PdfStitchingFunction.cs`.
+Source files: `src/DemaConsulting.PdfKit.Core/Functions/PdfFunction.cs`, `PdfFunctionFailure.cs`, `FunctionLoader.cs`,
+`PdfSampledFunction.cs`, `PdfExponentialFunction.cs`, and `PdfStitchingFunction.cs`.
 
 #### Data Model
 
 `PdfFunction` is a public abstract class with a `private protected` constructor (the set of types is closed). It holds
-the domain (`2m` finite numbers), the optional range (`2n`), and `OutputCount`, and exposes them as read-only lists;
-`FunctionType` is 0, 2, 3, or 4. Constants: `MaxInputs` and `MaxOutputs` (32).
+the domain (`2m` finite numbers), the optional range (`2n`), `OutputCount`, and `EstimatedCost`, and exposes them as
+read-only lists; `FunctionType` is 0, 2, 3, or 4. `Breakpoints` is virtual: empty here, overridden by the stitching
+function. Constants: `MaxInputs` and `MaxOutputs` (32). `PdfFunctionFailure` is a public enum: `None`, `Unsupported`,
+`Malformed`, `LimitExceeded`.
 
-- `PdfExponentialFunction` holds `C0`, `C1`, and `N`.
-- `PdfStitchingFunction` holds its pieces (`PdfFunction[]`, one input each, equal output counts), the bounds, and the
-  encoding pairs.
+- `PdfExponentialFunction` holds `C0`, `C1`, and `N`; cost `1 + n`.
+- `PdfStitchingFunction` holds its pieces (`PdfFunction[]`, one input each, equal output counts), the bounds, the
+  encoding pairs, and the breakpoints computed when it is made; cost `1 + max(piece costs)`.
 - `PdfSampledFunction` holds the sizes, the strides (`1`, `Size0`, `Size0 × Size1`, …), the encode and decode pairs, the
-  bits per sample, the largest raw value, and the decoded sample bytes (at least the table's size). Constants:
-  `MaxSampledInputs` (8), `MaxSamples` (4,194,304 = `product(Size) × outputs`), and `MaxSampleBytes` (16 MiB, the
-  decoding limit).
+  bits per sample, the largest raw value, and the decoded sample bytes (at least the table's size). Cost `2^m × n`.
+  Constants: `MaxSampledInputs` (8), `MaxSamples` (4,194,304 = `product(Size) × outputs`), and `MaxSampleBytes` (16 MiB,
+  the decoding limit).
 - `FunctionLoader` (internal) holds the resolver, a cache of functions loaded through references (by object identity, a
-  failure cached too), the set of references being loaded, and the count of functions read. Constants: `MaxDepth` (16),
-  `MaxFunctions` (1,024), and `MaxArrayFunctions` (32).
+  failure cached too), the set of references being loaded, the count of functions read, and `Failure`, the first
+  failure reason recorded. Constants: `MaxDepth` (16), `MaxFunctions` (1,024), and `MaxArrayFunctions` (32).
 
 #### Key Methods
 
-**PdfFunction.Evaluate(input, output)**: the public evaluator.
+**PdfFunction.Evaluate(input, output)** and **TryEvaluate(input, output, out failure)**: the public evaluators, both
+through the internal `EvaluateChecked`, which returns a `PdfFunctionFailure`.
 
 - *Algorithm*: (1) check the spans (`ArgumentException`); (2) clip each input to its domain pair, in either order, a NaN
-  to the lower bound; (3) call `EvaluateCore` on exactly `m` clipped inputs and `n` outputs; (4) when the core fails or
-  any output is NaN or infinite, clear the outputs and return false; (5) clip each output to its range pair when there
-  is a range.
-- *Postconditions*: The first `n` outputs are always written; returns true only for a valid result. No allocation (the
-  clipped inputs are on the stack).
+  to the lower bound; (3) call `EvaluateCore` on exactly `m` clipped inputs and `n` outputs, which returns `None` or the
+  kind of failure; (4) when the core fails or any output is NaN or infinite (`Malformed`), clear the outputs; (5) clip
+  each output to its range pair when there is a range. `Evaluate` is true exactly when the failure is `None`.
+- *Postconditions*: The first `n` outputs are always written; the failure is returned, never stored, so the function
+  stays immutable. No allocation (the clipped inputs are on the stack). A PostScript program that exhausts its
+  instruction budget or its operand stack is `LimitExceeded`; every other run-time defect is `Malformed`; a stitching
+  function returns the failure of the piece that failed.
 
 **FunctionLoader.Load / LoadAll**: reads function objects.
 
@@ -63,6 +68,25 @@ the domain (`2m` finite numbers), the optional range (`2n`), and `OutputCount`, 
 - *Postconditions*: A function or null; the functions are immutable and independent of the document except for their
   decoded data being copied.
 
+**PdfFunction.TryLoad / TryLoadAll** (new names, so no overload is ambiguous with `Load`/`LoadAll`): the same loading,
+with the reason for a null result. `FunctionLoader.Fail` records the first reason and returns null, so the reason of a
+nested defect is the reason of the whole function, and a cached failure keeps its first reason. Classification:
+`Unsupported` for a `/FunctionType` other than 0, 2, 3, 4, a `/BitsPerSample` that is not an allowed width, a program
+word that is not an operator, and function data in a filter PdfKit does not know (the decode exception's code is
+`filter.unsupported` or `feature.unsupported`); `LimitExceeded` for more than 32 inputs, 8 sampled inputs, more than
+`MaxSamples` samples, sample data or a program beyond its decoding limit (code `limit.exceeded`), a program nested
+beyond 16 blocks or longer than 8,192 instructions, nesting beyond 16, more than 1,024 functions, and an array of more
+than 32; everything else (a missing or non-function object, a missing or wrong entry, a table that is too short, a
+program that does not parse, a cycle, an empty array) is `Malformed`. `PostScriptCompiler.Compile(source, out failure)`
+carries the program-level kind through a private `FormatException` subclass.
+
+**PdfStitchingFunction.FindBreakpoints**: computed once in the constructor. For each piece, the bound after it is added
+when it lies strictly inside the domain; the piece's own `Breakpoints` are mapped back with
+`low + (b − encode0) × (high − low) / (encode1 − encode0)` (the inverse of the piece's linear map, valid for reversed
+encode pairs) and kept when strictly inside `(low, high)`; a piece with an empty subdomain or equal encode numbers
+contributes none. The points are sorted and points closer than a relative `1e-12` are merged. The total number of points
+is bounded by the number of functions (1,024) times the depth (16).
+
 **PdfSampledFunction.EvaluateCore**: multilinear interpolation.
 
 - *Algorithm*: For each input, map the clipped value to the grid with `Encode`, clip it to `[0, Size − 1]`, and take the
@@ -81,8 +105,9 @@ encode value when the subdomain is empty), and the piece's own `Evaluate`; a pie
 
 #### Error Handling
 
-Damage gives null from `Load`/`LoadAll` (a stream that cannot be decoded, a table that is too short or too large, an
-unsupported type, a cycle, a depth beyond 16, or more than 1,024 functions) and false from `Evaluate`. Only caller
+Damage gives null from `Load`/`LoadAll` and false from `TryLoad`/`TryLoadAll` with a reason (a stream that cannot be
+decoded, a table that is too short or too large, an unsupported type, a cycle, a depth beyond 16, or more than 1,024
+functions), and false from `Evaluate` and `TryEvaluate` (the latter with a reason). Only caller
 defects throw: `ArgumentNullException` for a null resolver, `ArgumentException` for short buffers; an
 `ObjectDisposedException` from the resolver passes through. A reference chain that cycles (`PdfFormatException` from the
 resolver) is treated as absent.
@@ -90,6 +115,8 @@ resolver) is treated as absent.
 #### Dependencies
 
 - **PostScriptFunction** — compiles and runs type 4 programs (`PostScriptCompiler.Compile`, `PostScriptFunction`).
+- **PdfErrorCodes** — the codes of decode exceptions (`limit.exceeded`, `filter.unsupported`, `feature.unsupported`)
+  that classify a stream that cannot be read.
 - **Objects** (`PdfObject`, `PdfDictionary`, `PdfArray`, `PdfStream`, numbers, `PdfReference`, `IPdfObjectResolver`) and
   the `Filters` subsystem through `PdfStream.GetDecodedData`.
 

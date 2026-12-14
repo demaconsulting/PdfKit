@@ -23,6 +23,47 @@ namespace DemaConsulting.PdfKit;
 public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)
 {
     /// <summary>
+    ///     The code set when the issue was created, or null for the default of its kind.
+    /// </summary>
+    private readonly string? _code;
+
+    /// <summary>
+    ///     Gets the stable, machine-readable code that says why the issue was recorded, one of the constants of
+    ///     <see cref="PdfErrorCodes"/>.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Each <see cref="Kind"/> has a general code (for example <see cref="PdfErrorCodes.ContentOperandMismatch"/>
+    ///         for <see cref="PdfContentIssueKind.OperandMismatch"/>); where the interpreter knows a finer reason the
+    ///         code is more specific than the kind: <see cref="PdfErrorCodes.ResourceMissing"/> (with
+    ///         <see cref="ResourceCategory"/> and <see cref="ResourceName"/>), <see cref="PdfErrorCodes.TextNoFont"/>,
+    ///         <see cref="PdfErrorCodes.ContentNoCurrentPoint"/>, and <see cref="PdfErrorCodes.ContentColorOperatorSpace"/>.
+    ///         It is never null or empty and, unlike <see cref="Message"/>, does not change between versions.
+    ///     </para>
+    /// </remarks>
+    public string Code
+    {
+        get => _code ?? GetDefaultCode(Kind);
+        init
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            _code = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the category of the resource a missing-resource issue is about (<c>Font</c>, <c>XObject</c>,
+    ///     <c>ExtGState</c>, <c>ColorSpace</c>, <c>Pattern</c>, <c>Shading</c>, or <c>Properties</c>: the key of the
+    ///     resource dictionary), or null when the issue is not about a named resource.
+    /// </summary>
+    public string? ResourceCategory { get; init; }
+
+    /// <summary>
+    ///     Gets the name of the resource a missing-resource issue is about (for example <c>/F2</c>), or null when the
+    ///     issue is not about a named resource.
+    /// </summary>
+    public PdfName? ResourceName { get; init; }
+    /// <summary>
     ///     Gets the content and operation the issue belongs to, set when content interpretation reports the issue;
     ///     null for issues of the parser alone.
     /// </summary>
@@ -60,4 +101,32 @@ public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, i
     ///     a limit.
     /// </summary>
     public long? LimitValue { get; init; }
+
+    /// <summary>
+    ///     Gets the general code of a kind of issue.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The code, one of the constants of <see cref="PdfErrorCodes"/>.</returns>
+    private static string GetDefaultCode(PdfContentIssueKind kind) => kind switch
+    {
+        PdfContentIssueKind.SyntaxError => PdfErrorCodes.ContentSyntaxError,
+        PdfContentIssueKind.UnexpectedToken => PdfErrorCodes.ContentUnexpectedToken,
+        PdfContentIssueKind.OperandsWithoutOperator => PdfErrorCodes.ContentOperandsWithoutOperator,
+        PdfContentIssueKind.TooManyOperands => PdfErrorCodes.ContentTooManyOperands,
+        PdfContentIssueKind.OperatorTooLong => PdfErrorCodes.ContentOperatorTooLong,
+        PdfContentIssueKind.InlineImageEndNotFound => PdfErrorCodes.ContentInlineImageEndNotFound,
+        PdfContentIssueKind.UnknownOperator => PdfErrorCodes.ContentUnknownOperator,
+        PdfContentIssueKind.OperandMismatch => PdfErrorCodes.ContentOperandMismatch,
+        PdfContentIssueKind.OperatorOutOfContext => PdfErrorCodes.ContentOperatorOutOfContext,
+        PdfContentIssueKind.UnbalancedRestore => PdfErrorCodes.ContentUnbalancedRestore,
+        PdfContentIssueKind.StateDepthExceeded or PdfContentIssueKind.RecursionDepthExceeded => PdfErrorCodes.LimitNestingDepth,
+        PdfContentIssueKind.UnbalancedMarkedContent => PdfErrorCodes.ContentUnbalancedMarkedContent,
+        PdfContentIssueKind.MissingResource => PdfErrorCodes.ResourceMissing,
+        PdfContentIssueKind.FontError => PdfErrorCodes.FontInvalid,
+        PdfContentIssueKind.RecursiveForm => PdfErrorCodes.ContentRecursiveForm,
+        PdfContentIssueKind.OperationLimitReached => PdfErrorCodes.LimitExceeded,
+        PdfContentIssueKind.UnreadableContent => PdfErrorCodes.ContentUnreadable,
+        PdfContentIssueKind.IssueLimitReached => PdfErrorCodes.LimitIssues,
+        _ => PdfErrorCodes.IssueOther,
+    };
 }

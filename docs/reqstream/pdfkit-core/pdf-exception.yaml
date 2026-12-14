@@ -93,3 +93,24 @@ sections:
             tests:
               - PdfException_FontLicenseException_Constructors_PreserveMessageAndPermissions
               - PdfException_DerivedTypes_CaughtAsBase_AllAreCaught
+
+          - id: PdfKitCore-PdfException-Codes
+            title: >-
+              The PdfException unit shall give every exception a stable, machine-readable code from a public catalog of
+              dotted lowercase string constants, the general code of its type unless the throw site gives a more
+              specific one, keep the existing constructors, and report the encryption scheme of a password failure and
+              the feature of an unsupported-feature failure.
+            justification: |
+              Consumers that map PdfKit failures onto their own error contract need codes that do not change with the
+              wording of messages: the reason a document could not be opened (an unsupported security handler, a
+              missing password, a damaged cross-reference table) must be distinguishable without parsing text, and the
+              catalog must be well formed and free of duplicates so that matching on a code is unambiguous.
+            tests:
+              - PdfException_Code_DefaultPerTypeAndOverridable_ReportsCode
+              - PdfException_SchemeAndFeature_Given_Reported
+              - PdfErrorCodes_Constants_UniqueAndWellFormed
+              - PdfException_Code_RepresentativeThrowSites_ReportSpecificCodes
+              - StandardSecurityHandler_Create_WrongOrMissingPassword_ThrowsPdfPasswordException
+              - StandardSecurityHandler_Create_PublicKeyHandler_ThrowsPdfUnsupportedFeatureException
+              - StandardSecurityHandler_Create_UnsupportedVersionOrRevision_ThrowsPdfUnsupportedFeatureException
+              - StandardSecurityHandler_Create_UnsupportedCryptFilterMethod_ThrowsPdfUnsupportedFeatureException

@@ -91,11 +91,18 @@ internal static class PostScriptCompiler
     ///     Compiles a program.
     /// </summary>
     /// <param name="source">The decoded stream data: a program in braces.</param>
+    /// <param name="failure">
+    ///     Receives <see cref="PdfFunctionFailure.None"/> on success; otherwise <see cref="PdfFunctionFailure.LimitExceeded"/> for a
+    ///     source, nesting, or instruction count beyond a limit, <see cref="PdfFunctionFailure.Unsupported"/> for a token that is not
+    ///     part of the language, and <see cref="PdfFunctionFailure.Malformed"/> for any other defect.
+    /// </param>
     /// <returns>The instructions; null when the program is malformed or exceeds a limit.</returns>
-    public static PostScriptInstruction[]? Compile(byte[] source)
+    public static PostScriptInstruction[]? Compile(byte[] source, out PdfFunctionFailure failure)
     {
+        failure = PdfFunctionFailure.None;
         if (source.Length > MaxSourceBytes)
         {
+            failure = PdfFunctionFailure.LimitExceeded;
             return null;
         }
 
@@ -103,11 +110,25 @@ internal static class PostScriptCompiler
         {
             return new Parser(source).ParseProgram();
         }
-        catch (FormatException)
+        catch (FormatException exception)
         {
-            // Every defect of a program is reported as a FormatException by the parser
+            // Every defect of a program is reported as a FormatException by the parser; some say what kind
+            failure = exception is ProgramException program ? program.Failure : PdfFunctionFailure.Malformed;
             return null;
         }
+    }
+
+    /// <summary>
+    ///     A defect of a program that is not plain damage: a limit, or a token the language does not have.
+    /// </summary>
+    /// <param name="message">The description.</param>
+    /// <param name="failure">The kind of failure.</param>
+    private sealed class ProgramException(string message, PdfFunctionFailure failure) : FormatException(message)
+    {
+        /// <summary>
+        ///     Gets the kind of failure.
+        /// </summary>
+        public PdfFunctionFailure Failure { get; } = failure;
     }
 
     /// <summary>
@@ -155,7 +176,7 @@ internal static class PostScriptCompiler
         {
             if (depth > MaxNesting)
             {
-                throw new FormatException("A PostScript calculator program nests blocks too deeply.");
+                throw new ProgramException("A PostScript calculator program nests blocks too deeply.", PdfFunctionFailure.LimitExceeded);
             }
 
             // The instructions so far, and the blocks waiting for their if or ifelse
@@ -188,7 +209,7 @@ internal static class PostScriptCompiler
 
                 if (code.Count > MaxInstructions)
                 {
-                    throw new FormatException("A PostScript calculator program has too many instructions.");
+                    throw new ProgramException("A PostScript calculator program has too many instructions.", PdfFunctionFailure.LimitExceeded);
                 }
             }
         }
@@ -266,7 +287,9 @@ internal static class PostScriptCompiler
                 return new PostScriptInstruction(isInteger ? PostScriptOp.PushInt : PostScriptOp.PushReal, number);
             }
 
-            throw new FormatException($"'{token}' is not part of the PostScript calculator language.");
+            // A word that is not an operator is a feature the language has not (a viewer might); anything else is damage
+            var kind = token.Length > 0 && char.IsAsciiLetter(token[0]) ? PdfFunctionFailure.Unsupported : PdfFunctionFailure.Malformed;
+            throw new ProgramException($"'{token}' is not part of the PostScript calculator language.", kind);
         }
 
         /// <summary>

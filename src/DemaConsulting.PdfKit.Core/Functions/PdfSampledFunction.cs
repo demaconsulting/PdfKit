@@ -94,7 +94,7 @@ internal sealed class PdfSampledFunction : PdfFunction
         double[] encode,
         double[] decode,
         byte[] samples)
-        : base(0, domain, range, range.Length / 2)
+        : base(0, domain, range, range.Length / 2, (1 << size.Length) * (range.Length / 2))
     {
         _size = size;
         _encode = encode;
@@ -114,7 +114,7 @@ internal sealed class PdfSampledFunction : PdfFunction
     }
 
     /// <inheritdoc/>
-    internal override bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
+    internal override PdfFunctionFailure EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
     {
         // Place each input in the grid: the lower neighbor, the upper neighbor, and how far between them
         var inputCount = _size.Length;
@@ -153,7 +153,7 @@ internal sealed class PdfSampledFunction : PdfFunction
             output[index] = Interpolate(output[index], 0, _maxRaw, _decode[2 * index], _decode[(2 * index) + 1]);
         }
 
-        return true;
+        return PdfFunctionFailure.None;
     }
 
     /// <summary>

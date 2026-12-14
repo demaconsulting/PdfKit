@@ -101,7 +101,7 @@ internal sealed class ObjectStreamReader
         var dictionary = stream.Dictionary;
         if (dictionary.Get(PdfName.Type) is PdfName type && type != PdfName.ObjStm)
         {
-            throw new PdfFormatException($"Object {id} is a {type} stream, not an object stream.");
+            throw new PdfFormatException($"Object {id} is a {type} stream, not an object stream.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
         }
 
         var count = ReadInteger(dictionary, PdfName.N, resolver, id);
@@ -114,7 +114,10 @@ internal sealed class ObjectStreamReader
         {
             throw new PdfFormatException(
                 $"Object stream {id} declares {count} objects, more than the library's parsed-value resource " +
-                "limit has room for.");
+                "limit has room for.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
 
         // Decode the data; image filters cannot apply to an object stream
@@ -124,12 +127,12 @@ internal sealed class ObjectStreamReader
         // the data for its whole life, so it must never hold more than the caller allowed
         if (decoded.Data.Length > maxDecodedBytes)
         {
-            throw new PdfFormatException($"Object stream {id} decodes to more than {maxDecodedBytes} bytes.");
+            throw new PdfFormatException($"Object stream {id} decodes to more than {maxDecodedBytes} bytes.") { Code = PdfErrorCodes.LimitExceeded };
         }
 
         if (!decoded.IsComplete || _first > decoded.Data.Length)
         {
-            throw new PdfFormatException($"Object stream {id} cannot be decoded or is shorter than its /First offset.");
+            throw new PdfFormatException($"Object stream {id} cannot be decoded or is shorter than its /First offset.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
         }
 
         _data = decoded.Data;
@@ -187,7 +190,7 @@ internal sealed class ObjectStreamReader
         {
             if (!visited.Add(reader.Id))
             {
-                throw new PdfFormatException($"The /Extends chain of object stream {start.Id} is cyclic.");
+                throw new PdfFormatException($"The /Extends chain of object stream {start.Id} is cyclic.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
             }
 
             if (reader.TryFindIndex(objectNumber, out var index))
@@ -198,7 +201,7 @@ internal sealed class ObjectStreamReader
             reader = reader.Extends is { } next ? openStream(next.Id) : null;
         }
 
-        throw new PdfFormatException($"Object {objectNumber} is not in object stream {start.Id} or the streams it extends.");
+        throw new PdfFormatException($"Object {objectNumber} is not in object stream {start.Id} or the streams it extends.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
     }
 
     /// <summary>
@@ -244,13 +247,13 @@ internal sealed class ObjectStreamReader
     {
         if (index < 0 || index >= Count)
         {
-            throw new PdfFormatException($"Index {index} is out of range for object stream {Id}.");
+            throw new PdfFormatException($"Index {index} is out of range for object stream {Id}.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
         }
 
         var relative = _entries[index].Offset;
         if (relative > _data.Length - _first)
         {
-            throw new PdfFormatException($"Entry {index} of object stream {Id} is outside the stream data.");
+            throw new PdfFormatException($"Entry {index} of object stream {Id} is outside the stream data.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
         }
 
         return new ObjectParser(new Lexer(_data, _first + (int)relative), budget: _budget).ParseObject();
@@ -278,7 +281,7 @@ internal sealed class ObjectStreamReader
 
         return TryFindIndex(expectedNumber, out var found)
             ? ReadObject(found)
-            : throw new PdfFormatException($"Object {expectedNumber} is not in object stream {Id}.");
+            : throw new PdfFormatException($"Object {expectedNumber} is not in object stream {Id}.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
     }
 
     /// <summary>
@@ -300,7 +303,7 @@ internal sealed class ObjectStreamReader
 
         return value is PdfInteger { Value: >= 0 and <= int.MaxValue } integer
             ? (int)integer.Value
-            : throw new PdfFormatException($"Object stream {id} has a missing or invalid {key} entry.");
+            : throw new PdfFormatException($"Object stream {id} has a missing or invalid {key} entry.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
     }
 
     /// <summary>
@@ -321,7 +324,7 @@ internal sealed class ObjectStreamReader
             if (number.Kind != TokenKind.Integer || number.IntegerValue is < 0 or > int.MaxValue ||
                 offset.Kind != TokenKind.Integer || offset.IntegerValue < 0)
             {
-                throw new PdfFormatException($"The header of object stream {Id} has fewer than {count} valid entries.");
+                throw new PdfFormatException($"The header of object stream {Id} has fewer than {count} valid entries.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
             }
 
             entries.Add(((int)number.IntegerValue, offset.IntegerValue));

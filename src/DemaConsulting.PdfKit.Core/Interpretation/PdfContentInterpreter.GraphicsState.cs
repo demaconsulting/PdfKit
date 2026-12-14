@@ -476,6 +476,11 @@ public sealed partial class PdfContentInterpreter
                 // A trailing name selects a pattern from the resources; any other color drops the previous pattern
                 var components = operands.ToArray();
                 var pattern = components.Length > 0 && components[^1] is PdfName patternName ? LookupResource("Pattern", patternName, out _) : null;
+                if (@operator.Length == 2)
+                {
+                    NoteSimpleColorOperator(@operator, stroke ? _state.StrokeColor : _state.FillColor);
+                }
+
                 color = (stroke ? _state.StrokeColor : _state.FillColor) with { Components = Array.AsReadOnly(components), Pattern = pattern };
                 break;
 
@@ -528,8 +533,7 @@ public sealed partial class PdfContentInterpreter
     /// <returns>The initial components.</returns>
     private PdfObject[] GetInitialColor(PdfObject? space)
     {
-        var array = space as PdfArray;
-        var family = (space as PdfName ?? (array is { Count: > 0 } ? TryResolve(array[0]) as PdfName : null))?.Value;
+        var family = GetColorSpaceFamily(space, out var array);
         return family switch
         {
             "DeviceGray" or "CalGray" or "Indexed" or "I" => Repeat(0, 1),
@@ -537,9 +541,95 @@ public sealed partial class PdfContentInterpreter
             "DeviceCMYK" => [new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(1)],
             "ICCBased" => Repeat(0, GetIccComponents(array!)),
             "Separation" => Repeat(1, 1),
-            "DeviceN" => Repeat(1, array!.Count > 1 && TryResolve(array[1]) is PdfArray names ? names.Count : 0),
+            "DeviceN" => Repeat(1, GetDeviceNComponents(array!)),
             _ => [],
         };
+    }
+
+    /// <summary>
+    ///     Gets the family name of a color space: the name itself, or the first element of an array space.
+    /// </summary>
+    /// <param name="space">The resolved color space, or null.</param>
+    /// <param name="array">The array of an array space, or null for a name or an unknown space.</param>
+    /// <returns>The family name, or null when the space is not known.</returns>
+    private string? GetColorSpaceFamily(PdfObject? space, out PdfArray? array)
+    {
+        array = space as PdfArray;
+        return (space as PdfName ?? (array is { Count: > 0 } ? TryResolve(array[0]) as PdfName : null))?.Value;
+    }
+
+    /// <summary>
+    ///     Gets the number of colorants of a DeviceN color space.
+    /// </summary>
+    /// <param name="space">The <c>[/DeviceN names alternate tint]</c> array.</param>
+    /// <returns>The number of colorants, or 0 when the names are missing.</returns>
+    private int GetDeviceNComponents(PdfArray space) =>
+        space.Count > 1 && TryResolve(space[1]) is PdfArray names ? names.Count : 0;
+
+    /// <summary>
+    ///     Gets the number of components a color space takes, without allocating.
+    /// </summary>
+    /// <param name="space">The resolved color space, or null.</param>
+    /// <returns>The number of components, or 0 for patterns and unknown spaces.</returns>
+    private int GetComponentCount(PdfObject? space)
+    {
+        var family = GetColorSpaceFamily(space, out var array);
+        return family switch
+        {
+            "DeviceGray" or "CalGray" or "Indexed" or "I" or "Separation" => 1,
+            "DeviceRGB" or "CalRGB" or "Lab" => 3,
+            "DeviceCMYK" => 4,
+            "ICCBased" => GetIccComponents(array!),
+            "DeviceN" => Math.Min(GetDeviceNComponents(array!), OperatorTable.MaxColorComponents),
+            _ => 0,
+        };
+    }
+
+    /// <summary>
+    ///     Gets the most numbers an operation may take as color components: for <c>sc</c> and <c>SC</c> the number of
+    ///     components of the current color space (more operands than that are surplus), and for every other operator
+    ///     the general maximum.
+    /// </summary>
+    /// <param name="info">The operator's signature.</param>
+    /// <param name="operator">The operator.</param>
+    /// <returns>The limit.</returns>
+    private int GetColorOperandLimit(OperatorInfo info, string @operator)
+    {
+        if (!info.ColorComponents || info.PatternName)
+        {
+            return OperatorTable.MaxColorComponents;
+        }
+
+        // An unknown space (not defined by the resources) or a pattern space gives no count: take what is there
+        var count = GetComponentCount((char.IsUpper(@operator[0]) ? _state.StrokeColor : _state.FillColor).ColorSpace);
+        return count > 0 ? count : OperatorTable.UnknownComponentCount;
+    }
+
+    /// <summary>
+    ///     Reports, once per run, that <c>sc</c> or <c>SC</c> sets a color of a space ISO 32000-2 reserves for
+    ///     <c>scn</c> and <c>SCN</c> (Separation, DeviceN, ICC-based, and Pattern spaces). The operands are used anyway.
+    /// </summary>
+    /// <param name="operator">The operator (<c>sc</c> or <c>SC</c>).</param>
+    /// <param name="current">The current color, whose space the operator sets a color of.</param>
+    private void NoteSimpleColorOperator(string @operator, PdfColorState current)
+    {
+        if (_simpleColorOperatorReported)
+        {
+            return;
+        }
+
+        var family = GetColorSpaceFamily(current.ColorSpace, out _);
+        if (family is "Separation" or "DeviceN" or "ICCBased" or "Pattern")
+        {
+            _simpleColorOperatorReported = true;
+            DeliverIssue(
+                CreateIssue(
+                    PdfContentIssueKind.OperatorOutOfContext,
+                    $"{@operator} sets a color of a {family} color space, for which ISO 32000-2 defines only scn and SCN; its operands are used as they are.") with
+                {
+                    Code = PdfErrorCodes.ContentColorOperatorSpace,
+                });
+        }
     }
 
     /// <summary>

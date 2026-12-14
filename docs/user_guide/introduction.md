@@ -830,6 +830,11 @@ foreach (var (name, value) in images ?? new PdfDictionary())
 Damaged compressed data is decoded as far as it goes, and the output of each filter is limited in size, so a
 decompression bomb is reported as a `PdfFormatException` instead of exhausting memory. Every call decodes afresh.
 
+The buffers the decoders use are pooled in a private pool that keeps at most about 16 MiB between decodes (8 arrays of
+each power-of-two size up to 1 MiB); the chunks of a larger decode are released to the garbage collector when the decode
+ends, successfully or not, so a 256 MiB decode does not keep hundreds of megabytes resident (in 0.1.0-beta.4 the
+shared array pool did until it trimmed). While a decode runs it holds what it has produced, up to the output limit.
+
 ## Encrypted Documents
 
 A document encrypted with the Standard security handler opens with its user password or its owner password. Without
@@ -1762,6 +1767,16 @@ image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the in
 a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
 mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
 
+The inputs of the image decoders are typed too. `SMaskInData` is the `/SMaskInData` of a JPEG 2000 image as an `int`: 0
+(the default, also for a missing or unusable entry) ignores the alpha channel of the data, 1 uses it as the soft mask,
+and 2 uses it as a soft mask with the color premultiplied by it. `JBIG2Globals` is the stream of shared segments that
+the parameters of the image's `JBIG2Decode` filter name (`null` when the image has no such filter or no globals), found
+whether `/Filter` and `/DecodeParms` are single entries or arrays of equal length (a `null` entry for a filter without
+parameters), and `GetJbig2GlobalsBytes()` returns its bytes decoded through the stream's own filters, with a default
+limit of 64 MiB (`GetJbig2GlobalsBytes(maxBytes)` chooses another; a stream that exceeds it throws
+`PdfFormatException`). Both are read on first use and kept, are safe to read from several threads, and are also on the
+image `e.GetImage()` returns. The bytes are decoded afresh on each call.
+
 A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
 from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
 `e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
@@ -1858,6 +1873,33 @@ IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Ge
   leaves a boolean, a sample table shorter than it declares, or a result that is NaN or infinite. Check the result
   before using a color.
 - A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
+- **Why a function failed.** `Load` and `Evaluate` keep their `null` and `false`. To learn the reason, call
+  **`PdfFunction.TryLoad(resolver, object, out function, out failure)`** (and **`TryLoadAll`** for an array) or
+  **`function.TryEvaluate(input, output, out failure)`**, which does what `Evaluate` does and also reports a
+  `PdfFunctionFailure`: `Unsupported` (a function type, a sample width, a program operator, or a stream filter PdfKit
+  does not have), `Malformed` (a missing or wrong entry, a program that does not parse, a cycle, or at run time a
+  division by zero, a stack underflow, a boolean result, or a result that is NaN or infinite), or `LimitExceeded` (one
+  of the limits below, or at run time a program that overflows its operand stack or runs out of instructions). The
+  reason is the first defect found, so for a stitching function it is the defect of the piece that failed. Nothing is
+  stored on the function: `TryEvaluate` returns the reason, so concurrent calls do not interfere. The catalog codes that
+  fit are `PdfErrorCodes.FeatureUnsupported`, `PdfErrorCodes.FormatMalformed`, and `PdfErrorCodes.LimitExceeded`.
+
+  ```csharp
+  if (!PdfFunction.TryLoad(document, shading.Get("Function"), out var function, out var failure))
+  {
+      Console.WriteLine($"No function: {failure}");   // for example Unsupported for /FunctionType 5
+  }
+  ```
+
+- **`Breakpoints`** lists where a stitching function changes piece, for hard stops in a gradient: the `/Bounds` strictly
+  inside `Domain`, ascending and without duplicates, together with the breakpoints of nested stitching pieces, which
+  are mapped back into the outer domain through the inverse of the piece's `/Encode` map (so a nested bound at 0.25 in
+  a piece that covers 0.4 to 0.8 and is encoded backwards (`1 0`) is listed at 0.7); points that fall outside their
+  piece's subdomain are dropped. Types 0, 2, and 4 have none.
+- **`EstimatedCost`** is a hint of what one evaluation costs, in relative units, not time: `2^m × n` for a sampled
+  function (the samples blended), `1 + n` for an exponential one, `1 +` the largest piece for a stitching one, and the
+  number of instructions for a PostScript calculator. Use it to compare functions or to budget evaluations, for example
+  per pixel; multiply by the number of evaluations, never by a duration.
 - **Limits** (not options): a function has at most 32 inputs and 32 outputs; a sampled function at most 8 inputs and
   4,194,304 samples (`product(Size) × outputs`; at most 16 MiB of decoded data); a stitching function nests at most 16
   deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256
@@ -2007,7 +2049,12 @@ with the transformation, colors, line style, text state, font, and transparency 
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint` (`PdfMarkedContentEvent`): marked content, with the tag,
   the properties (named properties resolved), and the MCID.
 - `Operation` (`PdfOperationEvent`): every operation before it is executed, including operators PdfKit does not know
-  (`IsKnown` is `false`), unless `ReportOperations` is turned off.
+  (`IsKnown` is `false`), unless `ReportOperations` is turned off. Its `State` is the state *before* the operation: at
+  `cs` it still shows the previous color. `OperationExecuted` (`PdfOperationEvent`): the same operation after it
+  ran, with the state it produced; `IsExecuted` is `false` for an operation the interpreter skipped (an unknown
+  operator, operands that do not match), whose state is unchanged. A `Do` is reported after the form's whole content
+  run, so its state is again the invoking content's. An operation that ends in an exception is not reported. A device
+  that does not override `OperationExecuted` pays one flag test per operation.
 - `ReportIssue`: a problem in the content.
 
 `Run(page)` reports positions in page space. `Run(page, transform)` starts from another transformation: passing
@@ -2026,6 +2073,12 @@ A pattern color is resolved for you: after `scn` or `SCN` with a pattern name, `
 `StrokeColor`) is the pattern object, a stream for a tiling pattern and a dictionary for a shading pattern, looked up in
 the `/Pattern` resources active at that operator; `PatternName` is still the name. `Pattern` is `null` when the color
 has no pattern or the pattern is not defined, which the interpreter reports as a `MissingResource` issue.
+
+`sc` and `SC` take as many numbers as the current color space has components, up to the 32 colorants of a DeviceN
+space, so a five-colorant DeviceN color keeps all five components; operands beyond that are reported as an
+`OperandMismatch` and the first ones are ignored. ISO 32000-2 defines `sc` and `SC` only for device, CIE-based, and
+indexed spaces; used with a Separation, DeviceN, ICC-based, or Pattern space their operands are used all the same, and
+one `OperatorOutOfContext` issue per run tells you so.
 
 A soft mask is evaluated in the coordinate system that was current when `gs` set it, which later `cm` operators change.
 `State.SoftMaskInfo` (a `PdfSoftMask`) keeps that matrix: `Transform` is the CTM at the `gs` operator, next to the mask
@@ -2179,10 +2232,10 @@ is done once per run and shared, a dash array of more than 1,024 elements or a n
 makes the operation be skipped with an issue, and a stream's filter chain may name at most 16 filters. A device that has
 what it needs can end a run early by calling the protected `RequestStop` method. `SkipInvisibleText` leaves out glyphs
 in rendering mode 3, `InterpretType3Glyphs` (`true` by default) runs the procedures of Type 3 glyphs, and
-`ReportOperations` (`true` by default) raises the `Operation` events. `Run` throws only for null arguments, a disposed
-document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded is skipped and reported
-as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and fonts stay within the
-limits above.
+`ReportOperations` (`true` by default) raises the `Operation` and `OperationExecuted` events. `Run` throws only for null
+arguments, a disposed document, and exceptions thrown by the device; a content stream that cannot be loaded or decoded
+is skipped and reported as `UnreadableContent`, a font that cannot be read as a `FontError`, and hostile content and
+fonts stay within the limits above.
 
 The interpreter decodes each font once and keeps it, so use one interpreter for the pages of one document. An
 interpreter is not thread-safe, and a device must not start another run on the interpreter that is calling it (see
@@ -2233,17 +2286,22 @@ horizontal advance (in text space units at a font size of 1), and `GetVerticalMe
 vertical writing. The font also reports its `Kind` (`Type1`, `MMType1`, `TrueType`, `Type3`, `Type0CidFontType0`,
 `Type0CidFontType2`, or `Unknown`), `IsComposite`, `BaseFontName`, `StandardFont` (when it is one of the 14 standard
 fonts or a common alias such as `Arial,Bold`), its `Descriptor` (a `PdfFontDescriptor` with the flags and metrics),
-`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), and for Type 3 fonts its glyph
-procedures.
+`FontMatrix`, `IsVertical`, `IsSymbolic`, the embedded `Program` (a `PdfFontProgram`), `DetectedProgramKind` (the format
+the program's data actually has), and for Type 3 fonts its glyph procedures.
 
 Text is found in this order: the font's ToUnicode map; for simple fonts, the encoding and its differences (over the
 embedded program's built-in encoding when the font names no base encoding), through the glyph names of the Adobe Glyph
 List (plus Unicode space names the list lacks, such as `thinspace` for U+2009) and common producer conventions; then the
 character map of an embedded TrueType or OpenType program. A composite font without a ToUnicode map gives no text,
 unless its CFF program names its glyphs. Embedded Type 1, CFF, TrueType, and OpenType programs are read for their
-encodings, glyph names, glyph IDs, and font matrix. A TrueType font without `/Widths` takes its widths from the advances
-of its embedded program's glyphs; other fonts take their widths only from the font dictionary (or the standard font
-metrics).
+encodings, glyph names, glyph IDs, and font matrix. The reader of a program is chosen from the program's data, not from
+its `/FontFile` entry or `/Subtype`, which producers often get wrong (an OpenType font with CFF outlines declared
+`/Type1C`, or a bare CFF program declared `/OpenType`): the font reads the program as what it is and adds a warning when
+the declaration disagrees, and `DetectedProgramKind` tells the real format (`PdfFontProgram.Kind` stays the declared
+one). For a TrueType font, a code that its encoding gives a named character the font's character map lacks selects no
+glyph (glyph 0), where the code's own Unicode value is no substitute: code `0xE0` is U+2021 in `/MacRomanEncoding`, not
+U+00E0. A TrueType font without `/Widths` takes its widths from the advances of its embedded program's glyphs; other
+fonts take their widths only from the font dictionary (or the standard font metrics).
 
 Loading never throws for a damaged font: what cannot be read is skipped and described in `Warnings`. An embedded
 program that decodes to more than 64 MiB, a character map to more than 16 MiB, or a CIDToGIDMap to more than 1 MiB is
@@ -5504,6 +5562,110 @@ long chains of objects are cut off at fixed limits, and are also refused when th
 so they never overflow the stack, whatever the thread's stack size. On a thread with a very small stack (128 KB or less
 on 64-bit platforms), even ordinary nesting is refused, so read documents on threads with at least 256 KB of stack.
 
+### Error Codes
+
+Messages are English text for people and change between versions. To act on a failure in a program, use its code: every
+`PdfException` has a `Code`, and every `PdfContentIssue` and `PdfExtractionIssue` has a `Code`, always one of the
+constants of `PdfErrorCodes` (for example `PdfErrorCodes.EncryptionPasswordRequired`, the text
+`"encryption.password-required"`). The kinds of issues stay as they are; the code adds the finer reason.
+
+```csharp
+try
+{
+    using var document = PdfDocument.Open(path, password);
+}
+catch (PdfException ex) when (ex.Code == PdfErrorCodes.EncryptionUnsupportedHandler)
+{
+    var handler = ((PdfUnsupportedFeatureException)ex).Feature;   // for example "Adobe.PubSec"
+}
+catch (PdfPasswordException ex)
+{
+    // ex.Code is encryption.password-required or encryption.password-incorrect;
+    // ex.Filter, ex.SubFilter, ex.Version (/V), and ex.Revision (/R) describe the scheme
+}
+catch (PdfException ex) when (ex.Code.StartsWith("format.", StringComparison.Ordinal))
+{
+    // any damage in the file, whatever its more specific code
+}
+```
+
+A code is a lowercase, dot-separated token: a family and a reason in kebab case. The text of a constant never changes
+and is never reused for another meaning. Later versions add codes, and a place that reports a coarse code today (such as
+`format.malformed`) may report a finer one later, so match the codes you know exactly, and treat the family (the text
+before the first dot) or the exception type or issue kind as the fallback for the rest.
+`PdfUnsupportedFeatureException.Feature` names the unsupported feature where the file names it (a filter, a security
+handler, a crypt filter method); its text comes from the file and is not part of the catalog.
+`PdfContentIssue.ResourceCategory` and `ResourceName` name the resource of a missing-resource issue, and an extraction
+issue made from one carries them under the context keys `resourceCategory` and `resourceName`.
+
+| Code | Reported as | Meaning |
+| --- | --- | --- |
+| `pdf.failure` | `PdfException` | A failure that no more specific code describes. |
+| `format.malformed` | `PdfFormatException` | The default of a format exception: malformed data, no finer code. |
+| `format.syntax` | `PdfFormatException` | A token or object cannot be parsed. |
+| `format.xref-invalid` | `PdfFormatException` | The cross-reference data or file structure is invalid. |
+| `format.object-stream-invalid` | `PdfFormatException` | An object stream is malformed. |
+| `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
+| `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
+| `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
+| `format.conflicting-trailers` | `PdfExtractionIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
+| `format.replaced-object` | `PdfExtractionIssue` | A repaired file defines an object more than once. |
+| `limit.exceeded` | exceptions and issues | A limit on size or count was exceeded; issues name it in `LimitName`. |
+| `limit.nesting-depth` | exceptions and issues | Nesting deeper than the limit or the stack allows. |
+| `limit.issues-exceeded` | issues | More issues than the limit allows; later ones are not reported. |
+| `encryption.password-required` | `PdfPasswordException` | The document is encrypted and no password was given. |
+| `encryption.password-incorrect` | `PdfPasswordException` | The password is neither the owner nor the user password. |
+| `encryption.invalid` | `PdfFormatException` | The encryption dictionary or the encrypted data is malformed. |
+| `encryption.unsupported-handler` | `PdfUnsupportedFeatureException` | A handler other than Standard. |
+| `encryption.unsupported-version` | `PdfUnsupportedFeatureException` | A `/V` and `/R` that are not supported. |
+| `encryption.unsupported-method` | `PdfUnsupportedFeatureException` | A crypt filter method not supported. |
+| `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
+| `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
+| `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
+| `image.unsupported` | `PdfUnsupportedFeatureException` | An image needing pixel decoding, or JPEG coding. |
+| `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
+| `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
+| `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
+| `font.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A font of the content cannot be used, or only in part. |
+| `font.defect` | `PdfContentIssue`, `PdfExtractionIssue` | One of the `Warnings` of a decoded font. |
+| `font.license-restricted` | `PdfFontLicenseException` | The font's license does not permit embedding it. |
+| `font.license-bitmap-only` | `PdfFontLicenseException` | The font's license permits only bitmap embedding. |
+| `signing.failed` | `PdfSigningException` | A signature or document timestamp could not be created. |
+| `resource.missing` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is not defined. |
+| `resource.invalid` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource has the wrong type for its use. |
+| `resource.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A named resource is defined but cannot be read. |
+| `content.syntax-error` | `PdfContentIssue`, `PdfExtractionIssue` | Bytes that do not form a token or operand. |
+| `content.unexpected-token` | `PdfContentIssue`, `PdfExtractionIssue` | A valid token out of place. |
+| `content.operands-without-operator` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that no operator follows. |
+| `content.too-many-operands` | `PdfContentIssue`, `PdfExtractionIssue` | More operands than the parser keeps. |
+| `content.operator-too-long` | `PdfContentIssue`, `PdfExtractionIssue` | An operator longer than the parser allows. |
+| `content.inline-image-end-not-found` | `PdfContentIssue`, `PdfExtractionIssue` | An inline image without an end. |
+| `content.unknown-operator` | `PdfContentIssue`, `PdfExtractionIssue` | An operator ISO 32000-2 does not define. |
+| `content.operand-mismatch` | `PdfContentIssue`, `PdfExtractionIssue` | Operands that do not match the signature. |
+| `content.operator-out-of-context` | `PdfContentIssue`, `PdfExtractionIssue` | An operator where it is not allowed. |
+| `content.color-operator-space` | `PdfContentIssue`, `PdfExtractionIssue` | `sc`/`SC` in a space defined for `scn`. |
+| `content.no-current-point` | `PdfContentIssue`, `PdfExtractionIssue` | A path segment without a current point. |
+| `content.unbalanced-restore` | `PdfContentIssue`, `PdfExtractionIssue` | A `Q` without a `q`. |
+| `content.unbalanced-marked-content` | `PdfContentIssue`, `PdfExtractionIssue` | Marked content not balanced. |
+| `content.recursive-form` | `PdfContentIssue`, `PdfExtractionIssue` | A form or Type 3 glyph that draws itself. |
+| `content.unreadable` | `PdfContentIssue`, `PdfExtractionIssue` | A content stream that cannot be loaded or decoded. |
+| `text.no-font` | `PdfContentIssue`, `PdfExtractionIssue` | Text shown before a font is selected. |
+| `text.unmapped-glyphs` | `PdfExtractionIssue` | Glyphs without Unicode text. |
+| `text.hidden` | `PdfExtractionIssue` | Hidden text on a page. |
+| `text.private-use` | `PdfExtractionIssue` | Glyphs that map to private use characters. |
+| `issue.other` | `PdfExtractionIssue` | A problem no other code describes, and kinds this version does not know. |
+| `page.invalid-contents` | `PdfExtractionIssue` | A page `/Contents` entry that is not a readable stream. |
+| `page.access-failure` | `PdfExtractionIssue` | The pages cannot be accessed as they should be. |
+| `page-tree.cycle` | `PdfExtractionIssue` | A page tree node reached a second time. |
+| `page-tree.skipped-node` | `PdfExtractionIssue` | Page tree kids that are not readable dictionaries. |
+| `structure.defect` | `PdfExtractionIssue` | A defect of the logical structure tree. |
+| `optional-content.defect` | `PdfExtractionIssue` | A defect of the optional content. |
+| `form.defect` | `PdfExtractionIssue` | A defect of the interactive form. |
+| `annotation.appearance` | `PdfExtractionIssue` | A summary or defect of annotation appearance extraction. |
+| `embedded-file.defect` | `PdfExtractionIssue` | A defect of the embedded files. |
+| `metadata.defect` | `PdfExtractionIssue` | A defect of document-level metadata. |
+| `image.defect` | `PdfExtractionIssue` | A defect of an image's description. |
+
 ## Disposal and Thread Safety
 
 `Dispose` releases the file data and the cached objects. Afterwards every member of the document, the content
@@ -5894,7 +6056,9 @@ immutable.
   `IReadOnlyList<PdfContentIssue> Issues`.
 
 `public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)`: a
-problem found in content, with `PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
+problem found in content, with `string Code` (the stable code of the reason, finer than the kind where it is known; see
+*Error Codes*), `string? ResourceCategory` and `PdfName? ResourceName` on the issues about a named resource,
+`PdfContentLocation? Location` when the interpreter found it, `PdfDocumentFont? Font` and
 `PdfName? FontResourceName` on the summary of a font's defects, and `string? LimitName` and `long? LimitValue` on the
 issues that name a limit. `PdfContentIssueKind`:
 `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`,
@@ -5951,7 +6115,9 @@ glyph; every open content run still ends, no issue is reported, and the next run
 - `PaintShading(in PdfShadingEvent e)`: `Shading` and `ResourceName`.
 - `BeginMarkedContent`, `EndMarkedContent`, and `MarkPoint(in PdfMarkedContentEvent e)`: `Tag`, `Properties`,
   `PropertiesName`, and `Mcid`.
-- `Operation(in PdfOperationEvent e)`: `Operation` and `IsKnown`.
+- `Operation(in PdfOperationEvent e)`: `Operation`, `IsKnown`, and the state before the operation.
+- `OperationExecuted(in PdfOperationEvent e)`: the same event after the operation ran, with the state after it and
+  `IsExecuted`.
 - `SaveState` and `RestoreState(in PdfStateEvent e)`: `State`, `Depth`, `Stored`, `Applied`, and `Cause`
   (`PdfStateEventCause`: `Operator` or `FrameEnd`).
 - `ReportIssue(PdfContentIssue issue)`: a problem in the content.
@@ -5997,7 +6163,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
   `static PdfDocumentFont Fallback`.
 - `PdfDocumentFontKind Kind`, `bool IsComposite`, `string BaseFontName`, `PdfStandardFontName? StandardFont`,
   `PdfDictionary Dictionary`, `PdfFontDescriptor? Descriptor`, `PdfMatrix FontMatrix`, `PdfMatrix? ProgramFontMatrix`,
-  `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, and `IReadOnlyList<string> Warnings`.
+  `bool IsVertical`, `bool IsSymbolic`, `PdfFontProgram? Program`, `PdfFontProgramKind? DetectedProgramKind` (the format
+  the program's data has, which can differ from `Program.Kind`, the declared one), and `IReadOnlyList<string> Warnings`.
 - `int ReadCode(ReadOnlySpan<byte> bytes, out int length)` and
   `IReadOnlyList<PdfCharacterCode> ReadCodes(ReadOnlySpan<byte> bytes)`: split string bytes into codes
   (`PdfCharacterCode(int Code, int Length)`).
@@ -6064,7 +6231,8 @@ PdfMatrix inverse)`. `PdfTextMarkupAnnotation` has `GetMarkedLetters(PdfPageText
 `PdfLinkAnnotation` has `GetLinkLetters(PdfPageText, rule)` and `GetLinkText`.
 
 `public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtractionIssueSeverity Severity, string
-Message)`: a problem found while extracting, with optional `int? PageIndex`, `PdfContentLocation? Location`,
+Message)`: a problem found while extracting, with `string Code` (the stable code of the reason; for an issue made from a
+content issue, that issue's code; see *Error Codes*) and optional `int? PageIndex`, `PdfContentLocation? Location`,
 `PdfName? FontResourceName`, `string? FontName`, `PdfObjectId? ObjectId`, `string? LimitName`, `long? LimitValue`,
 `int? Count`, and `IReadOnlyDictionary<string, string> Context` (empty by default). `public enum
 PdfExtractionIssueKind` (not exhaustive): `Other`, `ContentSyntax`, `ContentOperation`, `MissingResource`, `FontDefect`,
@@ -6111,14 +6279,22 @@ stored, and `PdfFunction? TintTransformFunction`, the same function as a typed m
 `PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
 `PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
-`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
+`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`, and the
+decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, `byte[]? GetJbig2GlobalsBytes()`, and
+`byte[]? GetJbig2GlobalsBytes(long maxBytes)`.
 
 `public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
 calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
-`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`,
+`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`, `int EstimatedCost`,
+`IReadOnlyList<double> Breakpoints`,
 `bool Evaluate(ReadOnlySpan<double> input, Span<double> output)`,
-`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`, and
-`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` (see *PDF Functions*).
+`bool TryEvaluate(ReadOnlySpan<double> input, Span<double> output, out PdfFunctionFailure failure)`,
+`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`,
+`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)`,
+`static bool TryLoad(IPdfObjectResolver resolver, PdfObject? source, out PdfFunction? function, out PdfFunctionFailure
+failure)`, and `static bool TryLoadAll(IPdfObjectResolver resolver, PdfObject? source, out IReadOnlyList<PdfFunction>?
+functions, out PdfFunctionFailure failure)` (see *PDF Functions*). `public enum PdfFunctionFailure`: `None`,
+`Unsupported`, `Malformed`, and `LimitExceeded`.
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 
@@ -6656,14 +6832,18 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 
 ### Exceptions
 
-- `PdfException`: the base of all PDF errors.
+- `PdfException`: the base of all PDF errors; `string Code` is the stable, machine-readable reason (see *Error Codes*),
+  never null or empty, set by the library where it knows the reason and otherwise the general code of the type.
 - `PdfFormatException`: malformed input; `long? Offset` is the byte position when known.
-- `PdfPasswordException`: a wrong or missing password.
-- `PdfUnsupportedFeatureException`: a feature PdfKit does not support.
+- `PdfPasswordException`: a wrong or missing password; `string? Filter`, `string? SubFilter`, `int? Version` (`/V`), and
+  `int? Revision` (`/R`) describe the document's encryption scheme.
+- `PdfUnsupportedFeatureException`: a feature PdfKit does not support; `string? Feature` names it where the file does.
 - `PdfFontLicenseException`: a font whose embedding permissions forbid embedding; `int EmbeddingPermissions` is the
   font's `fsType` value.
 - `PdfSigningException` (signing package): a signature or document timestamp that cannot be made, such as a signer
   that fails, a reserved space that is too small, or a field that is already signed.
+- `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
+  `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
 
 # Command-Line Tool
 

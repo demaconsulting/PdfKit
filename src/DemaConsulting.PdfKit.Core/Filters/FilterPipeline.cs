@@ -247,7 +247,11 @@ internal static class FilterPipeline
             var name = filters[i];
             if (!KnownFilters.TryGetValue(name, out var filter))
             {
-                throw new PdfUnsupportedFeatureException($"The stream filter /{name.Value} is not supported.");
+                throw new PdfUnsupportedFeatureException($"The stream filter /{name.Value} is not supported.")
+                {
+                    Code = PdfErrorCodes.FilterUnsupported,
+                    Feature = name.Value,
+                };
             }
 
             if (filter.Kind == FilterKind.Image)
@@ -273,7 +277,7 @@ internal static class FilterPipeline
             {
                 var message = $"The stream data of {current.Length} bytes exceeds the {budget.Remaining} bytes the decoding budget has left.";
                 budget.Exhaust();
-                throw new PdfFormatException(message);
+                throw new PdfFormatException(message) { Code = PdfErrorCodes.LimitExceeded };
             }
 
             budget.Charge(current.Length);
@@ -358,7 +362,11 @@ internal static class FilterPipeline
             if (!KnownFilters.TryGetValue(name, out var filter) ||
                 filter.Kind is not (FilterKind.Flate or FilterKind.AsciiHex or FilterKind.Ascii85))
             {
-                throw new PdfUnsupportedFeatureException($"Encoding with the stream filter /{name.Value} is not supported.");
+                throw new PdfUnsupportedFeatureException($"Encoding with the stream filter /{name.Value} is not supported.")
+                {
+                    Code = PdfErrorCodes.FilterUnsupported,
+                    Feature = name.Value,
+                };
             }
 
             kinds[i] = filter.Kind;
@@ -610,20 +618,23 @@ internal static class FilterPipeline
                 if (array.Count > MaxFilters)
                 {
                     throw new PdfFormatException(
-                        $"The stream /Filter array names {array.Count} filters, more than the limit of {MaxFilters}.");
+                        $"The stream /Filter array names {array.Count} filters, more than the limit of {MaxFilters}.")
+                    {
+                        Code = PdfErrorCodes.LimitExceeded,
+                    };
                 }
 
                 var names = new List<PdfName>(array.Count);
                 foreach (var item in array)
                 {
                     names.Add(Resolve(item, resolver, "/Filter") as PdfName ??
-                              throw new PdfFormatException("The stream /Filter array contains an entry that is not a name."));
+                              throw new PdfFormatException("The stream /Filter array contains an entry that is not a name.") { Code = PdfErrorCodes.FormatStreamInvalid });
                 }
 
                 return names;
 
             default:
-                throw new PdfFormatException("The stream /Filter entry is neither a name nor an array of names.");
+                throw new PdfFormatException("The stream /Filter entry is neither a name nor an array of names.") { Code = PdfErrorCodes.FormatStreamInvalid };
         }
     }
 
@@ -692,7 +703,7 @@ internal static class FilterPipeline
             PdfNull => defaultValue,
             PdfNumber number when number.ToDouble() is >= int.MinValue and <= int.MaxValue =>
                 (int)number.ToDouble(),
-            _ => throw new PdfFormatException($"The decode parameter /{key.Value} is not an integer."),
+            _ => throw new PdfFormatException($"The decode parameter /{key.Value} is not an integer.") { Code = PdfErrorCodes.FormatStreamInvalid },
         };
     }
 

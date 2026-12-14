@@ -244,7 +244,7 @@ internal sealed class ObjectParser
             generation.Kind != TokenKind.Integer || generation.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
             !keyword.IsKeyword("obj"))
         {
-            throw new PdfFormatException("Expected an indirect object header 'n g obj'.", offset);
+            throw new PdfFormatException("Expected an indirect object header 'n g obj'.", offset) { Code = PdfErrorCodes.FormatSyntax };
         }
 
         // Reject a header for a different object before spending time on its body
@@ -252,7 +252,10 @@ internal sealed class ObjectParser
         {
             throw new PdfFormatException(
                 $"The object header declares object {number.IntegerValue}, but object {expected} was expected.",
-                offset);
+                offset)
+            {
+                Code = PdfErrorCodes.FormatSyntax,
+            };
         }
 
         return new PdfObjectId((int)number.IntegerValue, (int)generation.IntegerValue);
@@ -280,8 +283,8 @@ internal sealed class ObjectParser
             TokenKind.ArrayStart => ParseArray(token.Offset, depth + 1),
             TokenKind.DictionaryStart => ParseDictionary(token.Offset, depth + 1),
             TokenKind.Keyword => ParseKeyword(token),
-            TokenKind.EndOfInput => throw new PdfFormatException("The data ended where an object was expected.", token.Offset),
-            _ => throw new PdfFormatException($"Unexpected {token} where an object was expected.", token.Offset),
+            TokenKind.EndOfInput => throw new PdfFormatException("The data ended where an object was expected.", token.Offset) { Code = PdfErrorCodes.FormatSyntax },
+            _ => throw new PdfFormatException($"Unexpected {token} where an object was expected.", token.Offset) { Code = PdfErrorCodes.FormatSyntax },
         };
     }
 
@@ -296,7 +299,7 @@ internal sealed class ObjectParser
         "true" => PdfBoolean.True,
         "false" => PdfBoolean.False,
         "null" => PdfNull.Instance,
-        _ => throw new PdfFormatException($"Unexpected keyword '{token.Text}' where an object was expected.", token.Offset),
+        _ => throw new PdfFormatException($"Unexpected keyword '{token.Text}' where an object was expected.", token.Offset) { Code = PdfErrorCodes.FormatSyntax },
     };
 
     /// <summary>
@@ -353,7 +356,7 @@ internal sealed class ObjectParser
                     return array;
 
                 case TokenKind.EndOfInput:
-                    throw new PdfFormatException("Unterminated array.", offset);
+                    throw new PdfFormatException("Unterminated array.", offset) { Code = PdfErrorCodes.FormatSyntax };
 
                 default:
                     array.Add(ParseValue(token, depth));
@@ -387,12 +390,12 @@ internal sealed class ObjectParser
 
             if (key.Kind == TokenKind.EndOfInput)
             {
-                throw new PdfFormatException("Unterminated dictionary.", offset);
+                throw new PdfFormatException("Unterminated dictionary.", offset) { Code = PdfErrorCodes.FormatSyntax };
             }
 
             if (key.Kind != TokenKind.Name)
             {
-                throw new PdfFormatException($"Dictionary key must be a name, not {key}.", key.Offset);
+                throw new PdfFormatException($"Dictionary key must be a name, not {key}.", key.Offset) { Code = PdfErrorCodes.FormatSyntax };
             }
 
             // Read the value; a key directly followed by the end of the dictionary has the null value. The key
@@ -445,7 +448,10 @@ internal sealed class ObjectParser
         {
             throw new PdfFormatException(
                 $"Arrays and dictionaries are nested more than {MaxNestingDepth} levels deep.",
-                offset);
+                offset)
+            {
+                Code = PdfErrorCodes.LimitNestingDepth,
+            };
         }
 
         PdfFormatException.EnsureSufficientStack();
@@ -480,7 +486,7 @@ internal sealed class ObjectParser
         var found = FindEndStream(Lexer.Data, dataStart);
         if (found < 0)
         {
-            throw new PdfFormatException("The stream has no 'endstream' keyword.", dataStart);
+            throw new PdfFormatException("The stream has no 'endstream' keyword.", dataStart) { Code = PdfErrorCodes.FormatStreamInvalid };
         }
 
         Lexer.Position = found + EndStreamKeyword.Length;
@@ -1041,8 +1047,8 @@ internal sealed class ObjectParser
                 $"Reading the document needs more parsed objects than the library's resource limit of {Limit} " +
                 "units for one document allows; the document is too large for this release, or hostile.";
             throw offset is { } position && position >= 0
-                ? new PdfFormatException(message, position)
-                : new PdfFormatException(message);
+                ? new PdfFormatException(message, position) { Code = PdfErrorCodes.LimitExceeded }
+                : new PdfFormatException(message) { Code = PdfErrorCodes.LimitExceeded };
         }
 
         /// <summary>

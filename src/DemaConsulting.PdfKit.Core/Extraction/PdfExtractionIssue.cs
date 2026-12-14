@@ -41,6 +41,33 @@ public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtracti
     private static readonly ReadOnlyDictionary<string, string> EmptyContext = new(new Dictionary<string, string>());
 
     /// <summary>
+    ///     The code set when the issue was created, or null for the default of its kind.
+    /// </summary>
+    private readonly string? _code;
+
+    /// <summary>
+    ///     Gets the stable, machine-readable code that says why the issue was recorded, one of the constants of
+    ///     <see cref="PdfErrorCodes"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Each <see cref="Kind"/> has a general code (for example <see cref="PdfErrorCodes.TextHidden"/> for
+    ///     <see cref="PdfExtractionIssueKind.HiddenText"/>). An issue derived from a <see cref="PdfContentIssue"/>
+    ///     carries that issue's <see cref="PdfContentIssue.Code"/>, which can be finer than the kind (a missing resource,
+    ///     text shown before a font is selected). A kind that a later version adds and this version does not know has the
+    ///     code <see cref="PdfErrorCodes.IssueOther"/>. The code is never null or empty and, unlike
+    ///     <see cref="Message"/>, does not change between versions.
+    /// </remarks>
+    public string Code
+    {
+        get => _code ?? GetDefaultCode(Kind);
+        init
+        {
+            ArgumentException.ThrowIfNullOrEmpty(value);
+            _code = value;
+        }
+    }
+
+    /// <summary>
     ///     Gets the zero-based index of the page the issue was found on, or null for an issue that belongs to the
     ///     document (or to no particular page).
     /// </summary>
@@ -88,9 +115,45 @@ public sealed record PdfExtractionIssue(PdfExtractionIssueKind Kind, PdfExtracti
     ///     Gets open-ended context as name and value pairs; empty when there is none, never null.
     /// </summary>
     /// <remarks>
-    ///     Issues derived from a content or structure issue carry the name of the original kind under <c>source</c>.
+    ///     Issues derived from a content or structure issue carry the name of the original kind under <c>source</c>;
+    ///     those derived from a missing-resource content issue also carry <c>resourceCategory</c> and
+    ///     <c>resourceName</c>.
     ///     Later versions add keys for new kinds of issue (for example an optional content group or an annotation)
     ///     without changing the type, so consumers must ignore keys they do not know.
     /// </remarks>
     public IReadOnlyDictionary<string, string> Context { get; init; } = EmptyContext;
+
+    /// <summary>
+    ///     Gets the general code of a kind of issue.
+    /// </summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The code, one of the constants of <see cref="PdfErrorCodes"/>.</returns>
+    private static string GetDefaultCode(PdfExtractionIssueKind kind) => kind switch
+    {
+        PdfExtractionIssueKind.ContentSyntax => PdfErrorCodes.ContentSyntaxError,
+        PdfExtractionIssueKind.ContentOperation => PdfErrorCodes.ContentOperandMismatch,
+        PdfExtractionIssueKind.MissingResource => PdfErrorCodes.ResourceMissing,
+        PdfExtractionIssueKind.FontDefect => PdfErrorCodes.FontDefect,
+        PdfExtractionIssueKind.UnreadableStream => PdfErrorCodes.ContentUnreadable,
+        PdfExtractionIssueKind.RecursiveContent => PdfErrorCodes.ContentRecursiveForm,
+        PdfExtractionIssueKind.LimitReached => PdfErrorCodes.LimitExceeded,
+        PdfExtractionIssueKind.IssueLimitReached => PdfErrorCodes.LimitIssues,
+        PdfExtractionIssueKind.UnmappedGlyphs => PdfErrorCodes.TextUnmappedGlyphs,
+        PdfExtractionIssueKind.StructureDefect => PdfErrorCodes.StructureDefect,
+        PdfExtractionIssueKind.PageTreeCycle => PdfErrorCodes.PageTreeCycle,
+        PdfExtractionIssueKind.SkippedPageTreeNode => PdfErrorCodes.PageTreeSkippedNode,
+        PdfExtractionIssueKind.InvalidPageContents => PdfErrorCodes.PageInvalidContents,
+        PdfExtractionIssueKind.ReplacedObject => PdfErrorCodes.FormatReplacedObject,
+        PdfExtractionIssueKind.PageAccessFailure => PdfErrorCodes.PageAccessFailure,
+        PdfExtractionIssueKind.HiddenText => PdfErrorCodes.TextHidden,
+        PdfExtractionIssueKind.OptionalContent => PdfErrorCodes.OptionalContentDefect,
+        PdfExtractionIssueKind.FormDefect => PdfErrorCodes.FormDefect,
+        PdfExtractionIssueKind.AnnotationAppearance => PdfErrorCodes.AnnotationAppearance,
+        PdfExtractionIssueKind.EmbeddedFileDefect => PdfErrorCodes.EmbeddedFileDefect,
+        PdfExtractionIssueKind.MetadataDefect => PdfErrorCodes.MetadataDefect,
+        PdfExtractionIssueKind.ImageDefect => PdfErrorCodes.ImageDefect,
+        PdfExtractionIssueKind.ConflictingTrailers => PdfErrorCodes.FormatConflictingTrailers,
+        PdfExtractionIssueKind.PrivateUseCharacters => PdfErrorCodes.TextPrivateUse,
+        _ => PdfErrorCodes.IssueOther,
+    };
 }

@@ -20,6 +20,11 @@ namespace DemaConsulting.PdfKit;
 public sealed class PdfFontProgram
 {
     /// <summary>
+    ///     The version bytes that start a TrueType font: 1.0.
+    /// </summary>
+    private static readonly byte[] TrueTypeVersion = [0x00, 0x01, 0x00, 0x00];
+
+    /// <summary>
     ///     The resolver of the document the program belongs to.
     /// </summary>
     private readonly IPdfObjectResolver _resolver;
@@ -42,8 +47,13 @@ public sealed class PdfFontProgram
     }
 
     /// <summary>
-    ///     Gets the program's format.
+    ///     Gets the program's format as the descriptor declares it: the entry that holds it and, for
+    ///     <c>/FontFile3</c>, its <c>/Subtype</c>.
     /// </summary>
+    /// <remarks>
+    ///     The declaration is a hint: producers mislabel programs, so the font reads the program as what its data is
+    ///     (see <see cref="PdfDocumentFont.DetectedProgramKind"/>), and reports a font warning when the two disagree.
+    /// </remarks>
     public PdfFontProgramKind Kind { get; }
 
     /// <summary>
@@ -112,4 +122,87 @@ public sealed class PdfFontProgram
         };
         return new PdfFontProgram(kind, fontFile3, resolver);
     }
+
+    /// <summary>
+    ///     Recognizes the format of a font program from its first bytes, whatever the descriptor entry or
+    ///     <c>/Subtype</c> says.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Producers mislabel programs: an OpenType font with CFF outlines under <c>/Type1C</c> or
+    ///         <c>/CIDFontType0C</c>, a TrueType or a bare CFF program under <c>/OpenType</c>, or either under the wrong
+    ///         <c>/FontFile</c> key. The data says what it is: an OpenType font starts with <c>OTTO</c>, a TrueType font
+    ///         with <c>00 01 00 00</c>, <c>true</c>, or <c>ttcf</c>, a Type 1 program with <c>%!</c> (or the PFB segment
+    ///         marker <c>80 01</c>), and a bare CFF program with a header whose major version is 1, whose header size is
+    ///         at least 4 and within the data, and whose offset size is 1 to 4 (ISO 32000-2 §9.9; Adobe Technical Note
+    ///         5176 §6). A bare CFF program is reported as <see cref="PdfFontProgramKind.Type1C"/>; the header does not
+    ///         tell whether it is CID-keyed.
+    ///     </para>
+    /// </remarks>
+    /// <param name="data">The decoded program.</param>
+    /// <returns>The format, or null when the data starts like none of them.</returns>
+    internal static PdfFontProgramKind? Detect(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 4)
+        {
+            return null;
+        }
+
+        if (data.StartsWith("OTTO"u8))
+        {
+            return PdfFontProgramKind.OpenType;
+        }
+
+        if (data.StartsWith(TrueTypeVersion) || data.StartsWith("true"u8) || data.StartsWith("ttcf"u8))
+        {
+            return PdfFontProgramKind.TrueType;
+        }
+
+        if (data.StartsWith("%!"u8) || (data[0] == 0x80 && data[1] == 0x01))
+        {
+            return PdfFontProgramKind.Type1;
+        }
+
+        // A CFF header: major version 1, then the minor version, the header size, and the offset size
+        return data[0] == 1 && data[2] >= 4 && data[2] <= data.Length && data[3] is >= 1 and <= 4
+            ? PdfFontProgramKind.Type1C
+            : null;
+    }
+
+    /// <summary>
+    ///     Tells whether a declared format and the format of the data are the same reading: the two CFF kinds are one
+    ///     format, which the header cannot tell apart.
+    /// </summary>
+    /// <param name="declared">The format the descriptor entry and <c>/Subtype</c> declare.</param>
+    /// <param name="detected">The format <see cref="Detect"/> found.</param>
+    /// <returns><see langword="true"/> when the declaration agrees with the data.</returns>
+    internal static bool IsSameFormat(PdfFontProgramKind declared, PdfFontProgramKind detected) =>
+        declared == detected ||
+        (declared is PdfFontProgramKind.Type1C or PdfFontProgramKind.CidFontType0C &&
+         detected is PdfFontProgramKind.Type1C or PdfFontProgramKind.CidFontType0C);
+
+    /// <summary>
+    ///     Describes the disagreement between a declared format and the format of the data, for a font warning.
+    /// </summary>
+    /// <param name="declared">The declared format.</param>
+    /// <param name="detected">The format of the data.</param>
+    /// <returns>The sentence.</returns>
+    internal static string DescribeMislabel(PdfFontProgramKind declared, PdfFontProgramKind detected) =>
+        declared == PdfFontProgramKind.Unknown
+            ? $"The font program's /Subtype is missing or not recognized, but its data is {Describe(detected)}; it is read as such."
+            : $"The font program is declared as {Describe(declared)} but its data is {Describe(detected)}; it is read as such.";
+
+    /// <summary>
+    ///     Names a format for a message.
+    /// </summary>
+    /// <param name="kind">The format.</param>
+    /// <returns>The name with its article.</returns>
+    private static string Describe(PdfFontProgramKind kind) => kind switch
+    {
+        PdfFontProgramKind.Type1 => "a Type 1 program",
+        PdfFontProgramKind.TrueType => "a TrueType font",
+        PdfFontProgramKind.Type1C or PdfFontProgramKind.CidFontType0C => "a bare CFF program",
+        PdfFontProgramKind.OpenType => "an OpenType font",
+        _ => "of an unknown format",
+    };
 }

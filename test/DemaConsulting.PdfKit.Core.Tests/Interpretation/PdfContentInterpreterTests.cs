@@ -298,7 +298,7 @@ public class PdfContentInterpreterTests
 
         // Assert: the initial colors of each space, the components set, and the device colors
         Assert.Equal(
-            ["/CS0 0 0 0", "/CS0 0 0 0", "/CS2 1 1", "/DeviceCMYK 0 0 0 1", "/CS4 0", "/Pattern /P1", "/CS3 0.1 0.2 0.3 /P2", "/DeviceRGB 0.1 0.2 0.3", "/DeviceCMYK 1 0 0 1", "/Missing", "/Missing 2 3 4 5"],
+            ["/CS0 0 0 0", "/CS0 0 0 0", "/CS2 1 1", "/DeviceCMYK 0 0 0 1", "/CS4 0", "/Pattern /P1", "/CS3 0.1 0.2 0.3 /P2", "/DeviceRGB 0.1 0.2 0.3", "/DeviceCMYK 1 0 0 1", "/Missing", "/Missing 1 2 3 4 5"],
             device.Paths.Select(path => path.State.FillColor.ToString()));
         Assert.Equal("/CS1 1", device.Paths[1].State.StrokeColor.ToString());
         Assert.Equal(["/DeviceGray 0.5", "/DeviceGray 0.2"], device.Paths.Skip(7).Take(2).Select(path => path.State.StrokeColor.ToString()));
@@ -307,9 +307,10 @@ public class PdfContentInterpreterTests
         Assert.Equal(new PdfName("Pattern"), device.Paths[5].State.FillColor.ColorSpace);
         Assert.Null(device.Paths[9].State.FillColor.ColorSpace);
 
-        // Assert: the missing space, five sc operands (the last four used), and sc without operands
+        // Assert: the missing space, then five sc operands in a space the resources do not define (all used, since the
+        // component count is not known), and sc without operands
         Assert.Equal(
-            [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch, PdfContentIssueKind.OperandMismatch],
+            [PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperandMismatch],
             device.IssueKinds);
         Assert.IsType<PdfDictionary>(device.Paths[5].State.FillColor.Pattern);
     }
@@ -348,10 +349,11 @@ public class PdfContentInterpreterTests
         Assert.Same(shading, device.Paths[2].State.StrokeColor.Pattern);
         Assert.Equal("Shade", device.Paths[2].State.StrokeColor.PatternName?.Value);
 
-        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers
+        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers;
+        // sc in a pattern color space is reported once as outside what ISO 32000-2 defines for it
         Assert.Equal("Undefined", device.Paths[3].State.FillColor.PatternName?.Value);
         Assert.Null(device.Paths[3].State.FillColor.Pattern);
-        Assert.Equal([PdfContentIssueKind.MissingResource], device.IssueKinds);
+        Assert.Equal([PdfContentIssueKind.MissingResource, PdfContentIssueKind.OperatorOutOfContext], device.IssueKinds);
 
         // Assert: a device color drops the pattern; a pattern color space with components resolves it; sc drops it again
         Assert.Null(device.Paths[4].State.FillColor.Pattern);
@@ -361,6 +363,130 @@ public class PdfContentInterpreterTests
 
         // Assert: a form's own resources decide which pattern a name selects inside it
         Assert.Same(formPattern, device.Paths[7].State.FillColor.Pattern);
+    }
+
+    /// <summary>
+    ///     Proves that <c>sc</c> and <c>SC</c> take as many operands as the current color space has components: a five
+    ///     colorant DeviceN space keeps all five, a surplus operand of a device space is reported and the last ones are
+    ///     used, and the use of <c>sc</c> with a space ISO 32000-2 reserves for <c>scn</c> is reported once.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents()
+    {
+        // Arrange: a five colorant DeviceN space and an ICC-based RGB space
+        var world = new ContentTestWorld();
+        var profile = world.Add(ContentTestWorld.Stream("<< /N 3 >>", string.Empty));
+        world.AddResource("ColorSpace", "CS0", ContentTestWorld.Parse("[/DeviceN [/A /B /C /D /E] /DeviceRGB << >>]"));
+        world.AddResource("ColorSpace", "CS1", ContentTestWorld.Parse($"[/ICCBased {profile.Id.Number} 0 R]"));
+
+        // Act: five operands in the DeviceN space (fill and stroke, twice), three in the ICC space, four in DeviceRGB,
+        // and 33 in a DeviceN space with 40 colorants
+        var names = string.Join(' ', Enumerable.Range(0, 40).Select(index => $"/N{index}"));
+        world.AddResource("ColorSpace", "CS2", ContentTestWorld.Parse($"[/DeviceN [{names}] /DeviceRGB << >>]"));
+        var device = world.Run(
+            "/CS0 cs 0.1 0.2 0.3 0.4 0.5 sc 0 0 m f /CS0 CS 0.5 0.4 0.3 0.2 0.1 SC 0 0 m S 0.1 0.2 0.3 0.4 0.5 sc " +
+            "/CS1 cs 0.1 0.2 0.3 sc 0 0 m f /DeviceRGB cs 1 0.1 0.2 0.3 sc 0 0 m f " +
+            $"/CS2 cs {string.Join(' ', Enumerable.Repeat("0.5", 33))} sc 0 0 m f " +
+            $"/Undefined cs {string.Join(' ', Enumerable.Range(1, 33).Select(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture)))} sc 0 0 m f");
+
+        // Assert: all five components are kept, the stroke too
+        Assert.Equal([0.1, 0.2, 0.3, 0.4, 0.5], device.Paths[0].State.FillColor.GetValues());
+        Assert.Equal([0.5, 0.4, 0.3, 0.2, 0.1], device.Paths[1].State.StrokeColor.GetValues());
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[2].State.FillColor.GetValues());
+
+        // Assert: the surplus operand of DeviceRGB is reported, the last three are used; 33 operands of a DeviceN space
+        // with 40 colorants use the 32 the limit allows, with one surplus
+        Assert.Equal([0.1, 0.2, 0.3], device.Paths[3].State.FillColor.GetValues());
+        Assert.Equal(32, device.Paths[4].State.FillColor.GetValues().Length);
+
+        // Assert: a space the resources do not define has no component count, so all 33 operands are kept with no
+        // fixed limit, and only the missing space is reported besides
+        Assert.Equal(Enumerable.Range(1, 33).Select(index => (double)index), device.Paths[5].State.FillColor.GetValues());
+        Assert.Equal(
+            [
+                PdfContentIssueKind.OperatorOutOfContext,
+                PdfContentIssueKind.OperandMismatch,
+                PdfContentIssueKind.OperandMismatch,
+                PdfContentIssueKind.MissingResource,
+            ],
+            device.IssueKinds);
+        Assert.Contains("DeviceN", device.Issues[0].Message);
+        Assert.Contains("1 more operands", device.Issues[1].Message);
+    }
+
+    /// <summary>
+    ///     Proves that content issues carry a stable code: the general code of their kind, a finer code where the
+    ///     interpreter knows the reason (a missing resource with its category and name, text before a font, a line
+    ///     without a current point, <c>sc</c> in a Separation space), and that the extraction issue made from one keeps
+    ///     the code and names the resource.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails()
+    {
+        // Arrange: a Separation space, an XObject that is not a stream, and a font resource that is not a font
+        var world = new ContentTestWorld();
+        world.AddResource("ColorSpace", "Sep", ContentTestWorld.Parse("[/Separation /Spot /DeviceCMYK << >>]"));
+        world.AddResource("XObject", "NoStream", new PdfName("x"));
+        world.AddResource("Font", "NotFont", new PdfName("x"));
+
+        // Act: show text before a font, select a missing font, use an undefined XObject, draw with an invalid one, a
+        // font that is not a font, a line without a current point, an unknown operator, and sc in the Separation space
+        var device = world.Run("BT (a) Tj /F9 10 Tf ET /Nope Do /NoStream Do /NotFont 10 Tf 5 5 l xyz /Sep cs 1 sc");
+
+        // Assert: the codes in order
+        Assert.Equal(
+            [
+                PdfErrorCodes.TextNoFont,
+                PdfErrorCodes.ResourceMissing,
+                PdfErrorCodes.ResourceMissing,
+                PdfErrorCodes.ResourceInvalid,
+                PdfErrorCodes.ResourceInvalid,
+                PdfErrorCodes.ContentNoCurrentPoint,
+                PdfErrorCodes.ContentUnknownOperator,
+                PdfErrorCodes.ContentColorOperatorSpace,
+            ],
+            device.Issues.Select(issue => issue.Code));
+
+        // Assert: the missing resources name their category and name; other issues name none
+        Assert.Equal(("Font", "F9"), (device.Issues[1].ResourceCategory, device.Issues[1].ResourceName!.Value));
+        Assert.Equal(("XObject", "Nope"), (device.Issues[2].ResourceCategory, device.Issues[2].ResourceName!.Value));
+        Assert.Equal(("XObject", "NoStream"), (device.Issues[3].ResourceCategory, device.Issues[3].ResourceName!.Value));
+        Assert.Equal(("Font", "NotFont"), (device.Issues[4].ResourceCategory, device.Issues[4].ResourceName!.Value));
+        Assert.Null(device.Issues[0].ResourceName);
+        Assert.Null(device.Issues[6].ResourceCategory);
+
+        // Assert: an issue without a more specific code has the general code of its kind, and a mapped one keeps the code
+        // and the resource
+        Assert.Equal(PdfErrorCodes.ContentSyntaxError, new PdfContentIssue(PdfContentIssueKind.SyntaxError, "m", 0, 0).Code);
+        Assert.Equal(PdfErrorCodes.LimitNestingDepth, new PdfContentIssue(PdfContentIssueKind.StateDepthExceeded, "m", 0, 0).Code);
+        var mapped = ExtractionIssueMapper.FromContent(device.Issues[2], 3)!;
+        Assert.Equal((PdfExtractionIssueKind.MissingResource, PdfErrorCodes.ResourceMissing), (mapped.Kind, mapped.Code));
+        Assert.Equal(("XObject", "Nope"), (mapped.Context["resourceCategory"], mapped.Context["resourceName"]));
+    }
+
+    /// <summary>
+    ///     Proves that every kind of issue of the content parser, the interpreter, and extraction has a code that is one
+    ///     of the catalog, and that a kind this version does not know has the code of other problems.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode()
+    {
+        // Arrange: the catalog and every kind
+        var catalog = typeof(PdfErrorCodes).GetFields().Where(field => field.IsLiteral).Select(field => (string)field.GetRawConstantValue()!).ToHashSet();
+
+        // Act: the code of each content kind and each extraction kind, and of a kind that does not exist
+        var contentCodes = Enum.GetValues<PdfContentIssueKind>().Select(kind => new PdfContentIssue(kind, "m", 0, 0).Code).ToArray();
+        var extractionCodes = Enum.GetValues<PdfExtractionIssueKind>()
+            .Select(kind => new PdfExtractionIssue(kind, PdfExtractionIssueSeverity.Warning, "m").Code).ToArray();
+        var unknown = new PdfExtractionIssue((PdfExtractionIssueKind)9999, PdfExtractionIssueSeverity.Warning, "m").Code;
+
+        // Assert: all codes are catalog codes, the kinds that group several defects keep their codes distinct from other
+        // problems, and the unknown kind is other
+        Assert.All(contentCodes.Concat(extractionCodes), code => Assert.Contains(code, catalog));
+        Assert.DoesNotContain(PdfErrorCodes.IssueOther, contentCodes);
+        Assert.Equal(PdfErrorCodes.IssueOther, extractionCodes[0]);
+        Assert.DoesNotContain(PdfErrorCodes.IssueOther, extractionCodes.Skip(1));
+        Assert.Equal(PdfErrorCodes.IssueOther, unknown);
     }
 
     /// <summary>
@@ -3194,5 +3320,79 @@ public class PdfContentInterpreterTests
         // Assert: both clips have no glyphs
         Assert.Equal([PdfClipKind.Path, PdfClipKind.FormBoundingBox], device.Clips.Select(clip => clip.Kind));
         Assert.All(device.Clips, clip => Assert.Null(clip.Glyphs));
+    }
+
+    /// <summary>
+    ///     A device that overrides <see cref="PdfContentDevice.OperationExecuted"/> and records, in order, the
+    ///     operations before and after they run (with the fill color) and the ends of content runs.
+    /// </summary>
+    private sealed class ExecutedOperationDevice : PdfContentDevice
+    {
+        /// <summary>Gets the lines recorded, such as <c>before cs /DeviceGray 0</c> or <c>after cs /CS0 1 True</c>.</summary>
+        public List<string> Lines { get; } = [];
+
+        /// <inheritdoc />
+        public override void Operation(in PdfOperationEvent e) =>
+            Lines.Add($"before {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
+
+        /// <inheritdoc />
+        public override void OperationExecuted(in PdfOperationEvent e) =>
+            Lines.Add($"after {e.Operation.Operator} {e.State.FillColor} {e.IsExecuted}");
+
+        /// <inheritdoc />
+        public override void EndContent(in PdfContentScopeEvent e) => Lines.Add($"end {e.Scope.Kind}");
+    }
+
+    /// <summary>
+    ///     Proves that <c>OperationExecuted</c> reports every operation after it ran, with the state it produced (where
+    ///     <c>Operation</c> has the state before), that skipped operations are reported as not executed with the state
+    ///     unchanged, that a <c>Do</c> is reported after the form's content run, and that a device that does not
+    ///     override the method is not asked.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation()
+    {
+        // Arrange: a Separation space, a form that sets its own color, and a device that overrides the event
+        var world = new ContentTestWorld();
+        world.AddResource("ColorSpace", "CS0", ContentTestWorld.Parse("[/Separation /Spot /DeviceCMYK << >>]"));
+        world.AddResource("XObject", "Fm1", ContentTestWorld.Stream("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] >>", "1 0 0 rg"));
+        var device = new ExecutedOperationDevice();
+
+        // Act: select the space, set a gray, draw the form, an unknown operator, and a width with a name operand
+        new PdfContentInterpreter(device).Run(
+            PdfContentParser.Parse(Encoding.Latin1.GetBytes("/CS0 cs 0.25 g /Fm1 Do xyz /Bad w")),
+            world.Resources,
+            world.Resolver,
+            PdfMatrix.Identity,
+            TestContext.Current.CancellationToken);
+
+        // Assert: the state before and after each operation; the form's own color never shows after its Do
+        Assert.Equal(
+            [
+                "before cs /DeviceGray 0 False",
+                "after cs /CS0 1 True",
+                "before g /CS0 1 False",
+                "after g /DeviceGray 0.25 True",
+                "before Do /DeviceGray 0.25 False",
+                "before rg /DeviceGray 0.25 False",
+                "after rg /DeviceRGB 1 0 0 True",
+                "end Form",
+                "after Do /DeviceGray 0.25 True",
+                "before xyz /DeviceGray 0.25 False",
+                "after xyz /DeviceGray 0.25 False",
+                "before w /DeviceGray 0.25 False",
+                "after w /DeviceGray 0.25 False",
+                "end Operations",
+            ],
+            device.Lines);
+
+        // Assert: only a device that overrides the method observes executed operations, and not when operations are
+        // not reported
+        Assert.True(device.ObservesExecutedOperations);
+        Assert.False(new RecordingContentDevice().ObservesExecutedOperations);
+        var silent = new ExecutedOperationDevice();
+        new PdfContentInterpreter(silent, new PdfInterpreterOptions { ReportOperations = false }).Run(
+            PdfContentParser.Parse("0 g"u8.ToArray()), world.Resources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(silent.Lines, line => line.StartsWith("after", StringComparison.Ordinal));
     }
 }

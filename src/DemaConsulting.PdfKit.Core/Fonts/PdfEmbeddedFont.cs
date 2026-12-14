@@ -456,7 +456,10 @@ public sealed class PdfEmbeddedFont : PdfFont
                 string.Create(
                     CultureInfo.InvariantCulture,
                     $"The font {name} permits only bitmap embedding (fsType 0x{permissions:X4}); PdfKit embeds outlines."),
-                permissions);
+                permissions)
+            {
+                Code = PdfErrorCodes.FontLicenseBitmapOnly,
+            };
         }
 
         if ((permissions & RestrictedLicenseFlag) != 0 && (permissions & (PreviewAndPrintFlag | EditableFlag)) == 0)

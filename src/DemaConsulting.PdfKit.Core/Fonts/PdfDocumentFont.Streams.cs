@@ -115,7 +115,7 @@ public sealed partial class PdfDocumentFont
             var key = (stream, use);
             if (_entries.TryGetValue(key, out var entry))
             {
-                return entry as T ?? throw new PdfFormatException(((Failure)entry).Message);
+                return entry as T ?? throw new PdfFormatException(((Failure)entry).Message) { Code = ((Failure)entry).Code };
             }
 
             // A result, or a failure, is kept unless the budget refused a decode: a later budget may still read it
@@ -134,7 +134,7 @@ public sealed partial class PdfDocumentFont
             {
                 if (BudgetRefusals == refusals)
                 {
-                    _entries[key] = new Failure(exception.Message);
+                    _entries[key] = new Failure(exception.Message, exception.Code);
                 }
 
                 throw;
@@ -170,7 +170,10 @@ public sealed partial class PdfDocumentFont
                 BudgetRefusals++;
                 throw new PdfFormatException(
                     $"The stream cannot be decoded within the {limit} bytes left of the font data limit: {exception.Message}",
-                    exception);
+                    exception)
+                {
+                    Code = PdfErrorCodes.LimitExceeded,
+                };
             }
             finally
             {
@@ -196,7 +199,8 @@ public sealed partial class PdfDocumentFont
         ///     The reason a stream could not be read.
         /// </summary>
         /// <param name="Message">The message of the failure.</param>
-        private sealed record Failure(string Message);
+        /// <param name="Code">The code of the failure.</param>
+        private sealed record Failure(string Message, string Code);
 
         /// <summary>
         ///     Compares cache keys by stream instance and use.

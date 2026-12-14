@@ -90,13 +90,13 @@ internal static class CrossReferenceReader
         var index = Lexer.LastIndexOfKeyword(data.Span, StartXrefKeyword);
         if (index < 0)
         {
-            throw new PdfFormatException("The file has no 'startxref' keyword.");
+            throw new PdfFormatException("The file has no 'startxref' keyword.") { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var token = new Lexer(data, index + StartXrefKeyword.Length).NextToken();
         if (token.Kind != TokenKind.Integer || token.IntegerValue < 0)
         {
-            throw new PdfFormatException("The 'startxref' keyword is not followed by a byte offset.", index);
+            throw new PdfFormatException("The 'startxref' keyword is not followed by a byte offset.", index) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         return token.IntegerValue;
@@ -190,7 +190,7 @@ internal static class CrossReferenceReader
     {
         if (offset < 0 || offset >= data.Length)
         {
-            throw new PdfFormatException($"The cross-reference offset {offset} is outside the file.");
+            throw new PdfFormatException($"The cross-reference offset {offset} is outside the file.") { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var lexer = new Lexer(data, (int)offset);
@@ -222,7 +222,7 @@ internal static class CrossReferenceReader
         ReadClassicSubsections(lexer, offsetBase, entries, maxEntries);
         if (new ObjectParser(lexer).ParseObject() is not PdfDictionary trailer)
         {
-            throw new PdfFormatException("The trailer is not a dictionary.", offset);
+            throw new PdfFormatException("The trailer is not a dictionary.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var end = lexer.Position;
@@ -233,7 +233,7 @@ internal static class CrossReferenceReader
         {
             if (hybrid < 0 || hybrid >= data.Length)
             {
-                throw new PdfFormatException($"The /XRefStm offset {hybrid} is outside the file.");
+                throw new PdfFormatException($"The /XRefStm offset {hybrid} is outside the file.") { Code = PdfErrorCodes.FormatXrefInvalid };
             }
 
             var hybridSection = ReadStreamSection(data, hybrid, offsetBase, maxEntries);
@@ -285,7 +285,7 @@ internal static class CrossReferenceReader
             if (start.Kind != TokenKind.Integer || start.IntegerValue is < 0 or > int.MaxValue ||
                 count.Kind != TokenKind.Integer || count.IntegerValue < 0)
             {
-                throw new PdfFormatException("Malformed cross-reference subsection header.", start.Offset);
+                throw new PdfFormatException("Malformed cross-reference subsection header.", start.Offset) { Code = PdfErrorCodes.FormatXrefInvalid };
             }
 
             // Count the rows read, not the unique object numbers, so duplicate rows cannot evade the limit
@@ -341,7 +341,7 @@ internal static class CrossReferenceReader
             var number = start + i;
             if (number > int.MaxValue || i >= remainingRows)
             {
-                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset);
+                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset) { Code = PdfErrorCodes.LimitExceeded };
             }
 
             // An in-use entry at offset 0 cannot hold an object, so it is read as free
@@ -370,7 +370,7 @@ internal static class CrossReferenceReader
             generationToken.IntegerValue is < 0 or > PdfObjectId.MaxGeneration ||
             !(inUse || typeToken.IsKeyword("f")))
         {
-            throw new PdfFormatException("Malformed cross-reference entry.", offsetToken.Offset);
+            throw new PdfFormatException("Malformed cross-reference entry.", offsetToken.Offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
     }
 
@@ -401,13 +401,13 @@ internal static class CrossReferenceReader
         var parsed = new ObjectParser(new Lexer(data, (int)offset)).ParseIndirectObject();
         if (parsed.Value is not PdfStream stream)
         {
-            throw new PdfFormatException("Expected a cross-reference table or stream.", offset);
+            throw new PdfFormatException("Expected a cross-reference table or stream.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var dictionary = stream.Dictionary;
         if (dictionary.Get(PdfName.Type) is PdfName type && type != PdfName.XRef)
         {
-            throw new PdfFormatException($"Expected a cross-reference stream, found {type}.", offset);
+            throw new PdfFormatException($"Expected a cross-reference stream, found {type}.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         return new CrossReferenceSection(
@@ -445,7 +445,7 @@ internal static class CrossReferenceReader
         var decoded = DecodeStreamData(stream, offset);
         if (!decoded.IsComplete)
         {
-            throw new PdfFormatException("The cross-reference stream uses an image filter.", offset);
+            throw new PdfFormatException("The cross-reference stream uses an image filter.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var data = decoded.Data.Span;
@@ -453,12 +453,12 @@ internal static class CrossReferenceReader
         var total = ranges.Sum(range => range.Count);
         if (total > maxEntries)
         {
-            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset);
+            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset) { Code = PdfErrorCodes.LimitExceeded };
         }
 
         if (total * entryWidth > data.Length)
         {
-            throw new PdfFormatException("The cross-reference stream data is shorter than its entries.", offset);
+            throw new PdfFormatException("The cross-reference stream data is shorter than its entries.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         // Decode each entry: a type field (1 when absent) and two type-specific fields
@@ -497,7 +497,7 @@ internal static class CrossReferenceReader
         }
         catch (PdfUnsupportedFeatureException ex)
         {
-            throw new PdfFormatException("The cross-reference stream uses an unknown filter.", offset, ex);
+            throw new PdfFormatException("The cross-reference stream uses an unknown filter.", offset, ex) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
     }
 
@@ -526,7 +526,7 @@ internal static class CrossReferenceReader
             case 1:
                 if (field2 > (ulong)(long.MaxValue - offsetBase) || field3 > PdfObjectId.MaxGeneration)
                 {
-                    throw new PdfFormatException("A cross-reference stream entry is out of range.", offset);
+                    throw new PdfFormatException("A cross-reference stream entry is out of range.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
                 }
 
                 return field2 == 0
@@ -536,7 +536,7 @@ internal static class CrossReferenceReader
             case 2:
                 if (field2 > int.MaxValue || field3 > int.MaxValue)
                 {
-                    throw new PdfFormatException("A cross-reference stream entry is out of range.", offset);
+                    throw new PdfFormatException("A cross-reference stream entry is out of range.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
                 }
 
                 return CrossReferenceEntry.Compressed((int)field2, (int)field3);
@@ -560,13 +560,13 @@ internal static class CrossReferenceReader
         if (dictionary.Get(PdfName.W) is not PdfArray { Count: 3 } array ||
             !array.All(item => item is PdfInteger { Value: >= 0 and <= 8 }))
         {
-            throw new PdfFormatException("The cross-reference stream /W entry is invalid.", offset);
+            throw new PdfFormatException("The cross-reference stream /W entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var widths = array.Select(item => (int)((PdfInteger)item).Value).ToArray();
         if (widths.Sum() == 0)
         {
-            throw new PdfFormatException("The cross-reference stream /W entry is invalid.", offset);
+            throw new PdfFormatException("The cross-reference stream /W entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         return widths;
@@ -590,13 +590,13 @@ internal static class CrossReferenceReader
         {
             return dictionary.Get(PdfName.Size) is PdfInteger { Value: >= 0 and <= int.MaxValue } size
                 ? [(0, size.Value)]
-                : throw new PdfFormatException("The cross-reference stream /Size entry is invalid.", offset);
+                : throw new PdfFormatException("The cross-reference stream /Size entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         // /Index holds pairs of first object number and count, each range within the object number limits
         if (index is not PdfArray array || array.Count % 2 != 0 || !array.All(item => item is PdfInteger { Value: >= 0 }))
         {
-            throw new PdfFormatException("The cross-reference stream /Index entry is invalid.", offset);
+            throw new PdfFormatException("The cross-reference stream /Index entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         var ranges = new List<(long Start, long Count)>();
@@ -609,7 +609,7 @@ internal static class CrossReferenceReader
             // int.MaxValue - start + 1 cannot overflow once start is within range)
             if (start > int.MaxValue || count > int.MaxValue - start + 1)
             {
-                throw new PdfFormatException("The cross-reference stream /Index entry is invalid.", offset);
+                throw new PdfFormatException("The cross-reference stream /Index entry is invalid.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
             }
 
             ranges.Add((start, count));
@@ -648,7 +648,7 @@ internal static class CrossReferenceReader
     {
         null => null,
         PdfInteger { Value: >= 0 } integer => integer.Value + offsetBase,
-        _ => throw new PdfFormatException($"The trailer {key} entry is not a byte offset."),
+        _ => throw new PdfFormatException($"The trailer {key} entry is not a byte offset.") { Code = PdfErrorCodes.FormatXrefInvalid },
     };
 
     /// <summary>
@@ -731,7 +731,7 @@ internal static class CrossReferenceReader
         /// <returns>Never returns.</returns>
         /// <exception cref="PdfFormatException">Always thrown.</exception>
         public PdfObject GetObject(PdfObjectId id) =>
-            throw new PdfFormatException($"The cross-reference stream refers to object {id}, which cannot be read yet.");
+            throw new PdfFormatException($"The cross-reference stream refers to object {id}, which cannot be read yet.") { Code = PdfErrorCodes.FormatXrefInvalid };
 
         /// <summary>
         ///     Returns a direct value unchanged and refuses a reference.

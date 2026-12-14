@@ -135,6 +135,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfPasswordException.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
 
   # PdfKitCore-Objects Review (one per subsystem)
@@ -572,6 +573,7 @@ reviews:
       - "docs/design/pdfkit-core/functions/pdf-function.md"                  # unit design
       - "docs/verification/pdfkit-core/functions/pdf-function.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Functions/PdfFunction.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Functions/PdfFunctionFailure.cs"     # unit source (failure reasons)
       - "src/DemaConsulting.PdfKit.Core/Functions/FunctionLoader.cs"         # unit source (loader)
       - "src/DemaConsulting.PdfKit.Core/Functions/PdfSampledFunction.cs"     # unit source (type 0)
       - "src/DemaConsulting.PdfKit.Core/Functions/PdfExponentialFunction.cs"  # unit source (type 2)

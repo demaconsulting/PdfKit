@@ -706,6 +706,31 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that failures reached through the public API carry stable machine-readable codes: a wrong and a missing
+    ///     password (with the encryption scheme), a public-key handler (with its name), and a file without structure.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ErrorCodes_Failures_CarryStableCodes()
+    {
+        // Arrange: a fixture that needs a password, one for the public-key handler, and a file with nothing to read
+        var encrypted = FixtureLoader.Load("encrypted-aes128-r4-user-password.pdf");
+        var publicKey = FixtureLoader.Load("encrypted-trailer.pdf");
+
+        // Act: open each
+        var wrong = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(encrypted, "wrong"));
+        var missing = Assert.Throws<PdfPasswordException>(() => PdfDocument.Open(encrypted, null));
+        var unsupported = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfDocument.Open(publicKey));
+        var empty = Assert.Throws<PdfFormatException>(() => PdfDocument.Open("%PDF-1.4\nnothing here\n"u8.ToArray()));
+
+        // Assert: the codes, the scheme of the encrypted document, and the handler
+        Assert.Equal((PdfErrorCodes.EncryptionPasswordIncorrect, PdfErrorCodes.EncryptionPasswordRequired), (wrong.Code, missing.Code));
+        Assert.Equal(("Standard", 4, 4), (wrong.Filter, wrong.Version, wrong.Revision));
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedHandler, unsupported.Code);
+        Assert.False(string.IsNullOrEmpty(unsupported.Feature));
+        Assert.Equal(PdfErrorCodes.FormatXrefInvalid, empty.Code);
+    }
+
+    /// <summary>
     ///     Proves that the encryption details of every pypdf-encrypted fixture are public, with the credential
     ///     that opened the document.
     /// </summary>

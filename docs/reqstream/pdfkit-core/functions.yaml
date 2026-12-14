@@ -27,6 +27,8 @@ sections:
               - PdfKitCore-PdfFunction-Sampled
               - PdfKitCore-PdfFunction-Stitching
               - PdfKitCore-PdfFunction-Clipping
+              - PdfKitCore-PdfFunction-Breakpoints
+              - PdfKitCore-PdfFunction-EstimatedCost
               - PdfKitCore-PostScriptFunction-Operators
             tests:
               - FunctionsSubsystem_AllFunctionTypes_LoadedFromDocumentAndEvaluated
@@ -42,6 +44,7 @@ sections:
               consumer, and a shading holds its functions either as one function or as an array.
             children:
               - PdfKitCore-PdfFunction-Load
+              - PdfKitCore-PdfFunction-FailureReason
               - PdfKitCore-PostScriptFunction-Language
             tests:
               - FunctionsSubsystem_ArraysAndHostileFunctions_NullOrFailedWithoutThrowing

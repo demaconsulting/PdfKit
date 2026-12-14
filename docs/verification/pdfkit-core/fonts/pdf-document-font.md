@@ -34,7 +34,10 @@ N/A - standard test environment; all inputs are created in memory.
 - The descriptor, the program (each `/FontFile` entry), the Type 3 entries, and the fallback font are reported.
 - Malformed entries are warnings, never exceptions; null arguments are refused.
 - Embedded Type 1 and CFF programs give the default base encoding and the program font matrix; simple TrueType fonts
-  select glyphs by the rules of ISO 32000-2 §9.6.5.4; CFF programs select glyphs by name and CID-keyed CFF charsets
+  select glyphs by the rules of ISO 32000-2 §9.6.5.4, with glyph 0 for a nonsymbolic code whose encoded character the
+  character map lacks; the reader of a program follows its data (OTTO, TrueType, Type 1, and CFF signatures) and not
+  its label, with a warning and `DetectedProgramKind` when they disagree; CFF programs select glyphs by name and
+  CID-keyed CFF charsets
   map CIDs to glyphs; symbolic TrueType codes take their text from the program's Unicode subtable; malformed programs
   are warnings, never exceptions.
 - The reason a code has no Unicode text is a stable sentence fragment for every font variant, naming the predefined CMap
@@ -134,6 +137,20 @@ glyph IDs. This scenario is tested by `PdfDocumentFont_GetUnicode_Type1ProgramBu
 glyphs 1 and 2 by name and 0x43 .notdef; the CFF default matrix is reported. This scenario is tested by
 `PdfDocumentFont_GetGlyphId_Type1CProgram_SelectsGlyphsByName`.
 
+**PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData**: a bare CFF program with glyphs A and B is loaded as an
+OpenType font declared `/Type1C` and `/CIDFontType0C`, as a bare CFF program declared `/OpenType`, in `/FontFile2`, and
+with no `/Subtype`, and under its right label: every font selects glyphs 1 and 2 for A and B through WinAnsiEncoding; a
+TrueType program declared `/Type1C` selects its A glyph; `DetectedProgramKind` is OpenType, OpenType, CFF, CFF, and
+TrueType; each disagreement gives exactly one warning naming the declared and the detected format, the right label
+gives none, and no warning mentions the CFF "major version". This scenario is tested by
+`PdfDocumentFont_Load_WronglyLabeledPrograms_ReadByTheirData`.
+
+**PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData** (boundary): `OTTO`, `00 01 00 00`, `true`, `%!`, the PFB
+marker `80 01`, and a CFF header are recognized as OpenType, TrueType (twice), Type 1 (twice), and CFF; a CFF header
+whose header size lies beyond the data, a CFF2 header, garbage, and empty data are not recognized; the two CFF kinds are
+one format and TrueType and OpenType are not. This scenario is tested by
+`PdfDocumentFont_Load_ProgramSignatures_RecognizedFromData`.
+
 **PdfDocumentFont_GetGlyphId_SimpleTrueType_Iso32000Rules**: a nonsymbolic font selects A and Ä (0xC4) through (3, 1)
 and .notdef for C; `/Differences` renaming 0x41 `B` selects B; a symbolic font with a (3, 0) subtable selects V for
 0x41 through 0xF041; (1, 0) subtables select by byte for a symbolic font and by Mac OS Roman code (Ä at 0x80) for a
@@ -143,6 +160,17 @@ glyph IDs. This scenario is tested by `PdfDocumentFont_GetGlyphId_SimpleTrueType
 **PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap**: a symbolic code whose glyph only the (3, 0)
 subtable maps has no text; with a (3, 1) mapping of U+0056 to the same glyph its text is V. This scenario is tested by
 `PdfDocumentFont_GetUnicode_SymbolicTrueType_ReverseUnicodeMap`.
+
+**PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero**: a nonsymbolic font whose only subtable is (3, 1)
+mapping U+00E0 (glyph A) and U+0041 (glyph B) gives glyph 0 for code 0xE0 under MacRomanEncoding (the encoding says
+U+2021, the font lacks it, and the code's own value must not select U+00E0) and B for 0x41; under WinAnsiEncoding and
+with no `/Encoding` code 0xE0 selects A; with an added (1, 0) subtable mapping 0xE0 to V, MacRomanEncoding selects V;
+a `/Differences` name `g23` without a Unicode value still falls back to the code and selects A. This scenario is
+tested by `PdfDocumentFont_GetGlyphId_MacRomanCodeTheCmapLacks_GlyphZero`.
+
+**PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode**: the same (3, 1)-only font marked symbolic
+with MacRomanEncoding still selects A for code 0xE0 by the code's own value. This scenario is tested by
+`PdfDocumentFont_GetGlyphId_SymbolicMacRomanCodeTheCmapLacks_CodeAsUnicode`.
 
 **PdfDocumentFont_GetGlyphId_CidKeyedCff_CharsetMapsCids**: a CIDFontType0 font with a CID-keyed CFF program (bare, and
 as the `CFF ` table of an OpenType program) maps CIDs 101 and 102 to glyphs 2 and 3 and CID 5 to glyph 0, with no

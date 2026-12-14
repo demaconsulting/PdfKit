@@ -77,7 +77,7 @@ internal static class PageTree
         var rootEntry = catalog.Get(PdfName.Pages);
         if (resolver.Resolve(rootEntry) is not PdfDictionary root)
         {
-            throw new PdfFormatException("The document catalog has no /Pages dictionary.");
+            throw new PdfFormatException("The document catalog has no /Pages dictionary.") { Code = PdfErrorCodes.FormatPageTreeInvalid };
         }
 
         var walk = new Walk(resolver, null);
@@ -162,7 +162,7 @@ internal static class PageTree
         var rootEntry = catalog.Get(PdfName.Pages);
         return resolver.Resolve(rootEntry) is PdfDictionary root
             ? new PageTreeNode(root, (rootEntry as PdfReference)?.Id)
-            : throw new PdfFormatException("The document catalog has no /Pages dictionary.");
+            : throw new PdfFormatException("The document catalog has no /Pages dictionary.") { Code = PdfErrorCodes.FormatPageTreeInvalid };
     }
 
     /// <summary>
@@ -284,7 +284,7 @@ internal static class PageTree
             {
                 if (issues is null)
                 {
-                    throw new PdfFormatException($"The page tree is nested deeper than {MaxDepth} levels.");
+                    throw new PdfFormatException($"The page tree is nested deeper than {MaxDepth} levels.") { Code = PdfErrorCodes.LimitNestingDepth };
                 }
 
                 ReportDepth(id, $"The page tree is nested deeper than {MaxDepth} levels; the branch below {Describe(id)} is skipped.");

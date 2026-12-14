@@ -130,6 +130,19 @@ sections:
                 tests:
                   - PdfContentInterpreter_Run_Colors_PassedThroughWithInitialValues
 
+              - id: PdfKitCore-PdfContentInterpreter-ColorOperands
+                title: >-
+                  The PdfContentInterpreter unit shall take as many numbers for SC and sc as the current color space
+                  has components (up to the 32 colorants a DeviceN space may have, and without limit short of that for
+                  a space whose component count is not known), report operands beyond that as surplus, and report once
+                  per run the use of SC or sc with a Separation, DeviceN, ICC-based, or Pattern space while still
+                  using its operands.
+                justification: |
+                  ISO 32000-2 §8.6.8 defines SC and sc only for device, CIE-based, and indexed spaces, but real files
+                  use them for DeviceN and other spaces, and a fixed operand limit loses the color of such content.
+                tests:
+                  - PdfContentInterpreter_Run_SimpleColorOperands_AsManyAsTheSpaceHasComponents
+
               - id: PdfKitCore-PdfContentInterpreter-PatternColors
                 title: >-
                   The PdfContentInterpreter unit shall resolve the pattern a trailing name of scn and SCN selects in
@@ -357,6 +370,19 @@ sections:
                   - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
                   - PdfContentInterpreter_Run_CompatibilitySection_UnknownOperatorsSilent
 
+              - id: PdfKitCore-PdfContentInterpreter-OperationExecuted
+                title: >-
+                  The PdfContentInterpreter unit shall, for a device that overrides OperationExecuted, report every
+                  operation again after it ran, with the resulting graphics state and whether it was executed or
+                  skipped, after the nested content run of Do, and not for an operation that ends in an exception.
+                justification: |
+                  The state of the Operation event is the state before the operation; a device that validates or mirrors
+                  what an operator produced (a color space set by cs) needs the state after it without re-deriving it
+                  from the operands, and a device that does not need it must not pay for it.
+                tests:
+                  - PdfContentInterpreter_Run_OperationExecuted_ReportsResultingStateAfterTheOperation
+                  - PdfContentDevice_DefaultMethods_DoNothing
+
               - id: PdfKitCore-PdfContentInterpreter-OperandRules
                 title: >-
                   The PdfContentInterpreter unit shall execute an operation with more operands than its operator takes
@@ -469,6 +495,20 @@ sections:
                 tests:
                   - PdfContentInterpreter_Run_ContentDefects_ReportedWithLocation
                   - PdfContentInterpreter_Run_Operations_EventsInOrderWithLocations
+
+              - id: PdfKitCore-PdfContentInterpreter-IssueCodes
+                title: >-
+                  The PdfContentInterpreter unit shall give every issue a stable machine-readable code, the general code
+                  of its kind unless the interpreter knows a finer reason (a missing or invalid resource, text before a
+                  font, a line without a current point, sc used with a space reserved for scn), name the category and
+                  name of the resource a resource issue is about, and carry the code and the resource into the
+                  extraction issue made from it.
+                justification: |
+                  Consumers that map issues onto their own error contract must not match message text; the finer codes
+                  and the resource category and name are what the message-only cases lacked.
+                tests:
+                  - PdfContentInterpreter_Run_IssueCodes_StableCodesWithResourceDetails
+                  - PdfContentInterpreter_IssueKinds_EveryKindHasCatalogCode
 
               - id: PdfKitCore-PdfContentInterpreter-UnreadableContents
                 title: >-

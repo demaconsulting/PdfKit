@@ -175,6 +175,16 @@ public class StandardSecurityHandlerTests
         // Assert: distinct messages, neither containing the password tried
         Assert.DoesNotContain("guess", wrong.Message, StringComparison.Ordinal);
         Assert.Contains("requires a password", missing.Message, StringComparison.Ordinal);
+
+        // Assert: distinct stable codes, and the scheme of the document on both
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordIncorrect, wrong.Code);
+        Assert.Equal(PdfErrorCodes.EncryptionPasswordRequired, missing.Code);
+        Assert.All(new[] { wrong, missing }, exception =>
+        {
+            Assert.Equal("Standard", exception.Filter);
+            Assert.Equal(revision, exception.Revision);
+            Assert.Equal(revision switch { 2 => 1, 4 => 4, _ => 5 }, exception.Version);
+        });
     }
 
     /// <summary>
@@ -640,6 +650,8 @@ public class StandardSecurityHandlerTests
         var exception = Assert.Throws<PdfUnsupportedFeatureException>(
             () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, null));
         Assert.Contains("Adobe.PubSec", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedHandler, exception.Code);
+        Assert.Equal("Adobe.PubSec", exception.Feature);
     }
 
     /// <summary>
@@ -662,8 +674,10 @@ public class StandardSecurityHandlerTests
         dictionary["R"] = new PdfInteger(revision);
 
         // Act / Assert: the combination is not supported
-        Assert.Throws<PdfUnsupportedFeatureException>(
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(
             () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "user"));
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedVersion, exception.Code);
+        Assert.Equal($"V{version}R{revision}", exception.Feature);
     }
 
     /// <summary>
@@ -681,8 +695,10 @@ public class StandardSecurityHandlerTests
         ((PdfDictionary)((PdfDictionary)dictionary["CF"])["StdCF"])["CFM"] = new PdfName(method);
 
         // Act / Assert: the method is not supported
-        Assert.Throws<PdfUnsupportedFeatureException>(
+        var exception = Assert.Throws<PdfUnsupportedFeatureException>(
             () => StandardSecurityHandler.Create(dictionary, PdfTestEncryptor.DocumentId, "user"));
+        Assert.Equal(PdfErrorCodes.EncryptionUnsupportedMethod, exception.Code);
+        Assert.Equal(method, exception.Feature);
     }
 
     /// <summary>

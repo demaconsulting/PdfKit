@@ -67,9 +67,11 @@ true), and the static `Default`.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand
-signature (`OperandKind`: number, name, string, array, property list), or the color component form (`sc`/`SC`: 1 to 4
-numbers; `scn`/`SCN`: up to 32 numbers and an optional pattern name). `Check` returns an `OperandCheck` (valid, too
-many, invalid) with the index of the first operand used.
+signature (`OperandKind`: number, name, string, array, property list), or the color component form (`sc`/`SC`: as many
+numbers as the current color space has components, which `Step` computes with `GetColorOperandLimit` and passes to
+`Check` as `componentLimit` (1 or more; unlimited when the space is a pattern or not known, 32 at most when it is a
+DeviceN space); `scn`/`SCN`: up to 32 numbers and an optional pattern name). `Check` returns an `OperandCheck` (valid,
+too many, invalid) with the index of the first operand used.
 
 Invariants: the frame's operation index is -1 outside an operation; `_savedStates.Count` never drops below the running
 frame's base depth; the marked-content stack never ends a node below the frame's base; every `BeginContent` and
@@ -132,16 +134,20 @@ until the end or the stop, ends marked content left open (reporting it unless th
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
 (`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `Operation`, reports unknown
 operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
-used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family. `TryCountOperation`
-and `TryCountWork` (the elements of a dash array and the entries of inline image parameters when first read),
-`TryCountGlyph`, `TryCountImage`, `TryCountShading`, and `TryCountPathSegments` charge the run's counter of their limit
-through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports
-`OperationLimitReached` (naming the limit, and carrying it as `LimitName` with the configured `LimitValue`), sets the
-stopped flag that ends every loop of the run, and returns false; once stopped, or when the device has asked to stop
-(`PdfContentDevice.IsStopRequested`, which sets the stopped flag without an issue), it returns false without reporting.
-Every issue goes through `DeliverIssue`, which counts it against `MaxIssues`; beyond the limit it reports one
-`IssueLimitReached` (with the location of the first issue dropped, and `LimitName` `MaxIssues` with the limit as
-`LimitValue`) and drops the rest, except the stop of the run, which is always reported.
+used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds
+the checks and the dispatch and returns whether the operation ran); then, for a device that overrides
+`OperationExecuted` and when `ReportOperations` is set, it reports the operation again with the resulting state and
+`IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or that
+the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array and
+the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
+`TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`,
+`MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached` (naming the limit, and carrying it
+as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends every loop of the run, and returns
+false; once stopped, or when the device has asked to stop (`PdfContentDevice.IsStopRequested`, which sets the stopped
+flag without an issue), it returns false without reporting. Every issue goes through `DeliverIssue`, which counts it
+against `MaxIssues`; beyond the limit it reports one `IssueLimitReached` (with the location of the first issue dropped,
+and `LimitName` `MaxIssues` with the limit as `LimitValue`) and drops the rest, except the stop of the run, which is
+always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
 could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with
@@ -157,8 +163,11 @@ Type 3 font's `/Resources` else the invoking frame's (glyph). `NestedContent` no
 builds the frame from `content.Scope.Resources`, so the scope and the frame always hold the same dictionary.
 `LookupResource` returns the cached `ResourceLookup.Entry` for the frame's resources, the category, and the name, or
 reads it once with `ResourceLookup.Read`; a missing or unreadable resource is reported on each execution with the
-message formatted when it was read. `PdfContentScope.GetResource` uses the same `ResourceLookup.Read` without the cache
-and without reporting.
+message formatted when it was read, through `ReportResource`, which sets the issue's `ResourceCategory` and
+`ResourceName` and its code (the entry's `Code`: `resource.missing`, or `resource.unreadable` for an object that cannot
+be read; a defined resource of the wrong type is reported with `resource.invalid`). `Report(kind, message, code)` sets a
+code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfContentScope.GetResource` uses the same
+`ResourceLookup.Read` without the cache and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
 `Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls
@@ -186,7 +195,9 @@ together by `/SMask /None`; both are saved and restored with the state. The matr
 **Colors**: `CS`/`cs` resolve the space (device spaces and `Pattern` by name, others through `/ColorSpace`) and set
 its initial color (0 per component of gray, RGB, Lab, indexed, and ICC-based spaces with `/N` from the profile;
 0 0 0 1 for CMYK; 1 per colorant of Separation and DeviceN; none for patterns and unknown spaces); `SC`/`sc`/`SCN`/`scn`
-replace the components of the current space and, when the last operand is a name, look it up in the `/Pattern`
+replace the components of the current space (`sc` and `SC` with a Separation, DeviceN, ICC-based, or Pattern space, for
+which ISO 32000-2 defines only `scn` and `SCN`, are used anyway and reported once per run as `OperatorOutOfContext`:
+`NoteSimpleColorOperator`) and, when the last operand is a name, look it up in the `/Pattern`
 resources with `LookupResource` and set `PdfColorState.Pattern` to the resolved object (a missing pattern is reported
 as `MissingResource` and leaves `Pattern` null, `PatternName` still naming it); the other color operators build a new
 color state, so they drop the pattern; `G`/`g`/`RG`/`rg`/`K`/`k` set a device space and its components. When the

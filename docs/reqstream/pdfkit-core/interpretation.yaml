@@ -42,6 +42,7 @@ sections:
               resolves it with the resources that were active when the color was set.
             children:
               - PdfKitCore-PdfContentInterpreter-Colors
+              - PdfKitCore-PdfContentInterpreter-ColorOperands
               - PdfKitCore-PdfContentInterpreter-PatternColors
               - PdfKitCore-PdfContentInterpreter-UncoloredContent
               - PdfKitCore-PdfGraphicsState-Colors
@@ -253,6 +254,7 @@ sections:
               - PdfKitCore-PdfContentDevice-ImageInfo
               - PdfKitCore-PdfContentInterpreter-Run
               - PdfKitCore-PdfContentInterpreter-Passthrough
+              - PdfKitCore-PdfContentInterpreter-OperationExecuted
               - PdfKitCore-PdfContentInterpreter-Arguments
             tests:
               - InterpretationSubsystem_CustomDevice_OnlyOverriddenEventsReceived
@@ -268,6 +270,7 @@ sections:
             children:
               - PdfKitCore-PdfContentDevice-Locations
               - PdfKitCore-PdfContentInterpreter-Issues
+              - PdfKitCore-PdfContentInterpreter-IssueCodes
             tests:
               - InterpretationSubsystem_Location_AddressesEditableOperation
               - InterpretationSubsystem_StandardFontPage_GlyphsDecodedAndPositioned

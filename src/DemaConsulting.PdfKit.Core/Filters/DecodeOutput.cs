@@ -11,10 +11,19 @@ namespace DemaConsulting.PdfKit.Filters;
 ///         A doubling <c>byte[]</c> allocates about twice its final size in total (every earlier, smaller array
 ///         is garbage) and a final trimmed copy adds the output size once more, so a decompression bomb that is
 ///         stopped by the limit cost two to three times the limit before it was refused. This buffer writes into
-///         arrays rented from <see cref="ArrayPool{T}.Shared"/>: a single array that grows by renting a larger
-///         one up to <see cref="ChunkBytes"/>, then a list of <see cref="ChunkBytes"/> chunks. Pooled arrays are
-///         reused, so refusing a bomb allocates at most about the limit once (and nothing once the pool is warm),
-///         and a successful decode allocates only the exact-size result.
+///         arrays rented from a private, bounded pool: a single array that grows by renting a larger
+///         one up to <see cref="ChunkBytes"/>, then a list of <see cref="ChunkBytes"/> chunks. Refusing a bomb
+///         allocates at most about the limit once, and a successful decode allocates only the exact-size result
+///         (plus the chunks it rents, which the pool may reuse).
+///     </para>
+///     <para>
+///         <b>Retention.</b> The pool (<see cref="Pool"/>) keeps at most <see cref="MaxPooledPerBucket"/> arrays of
+///         each power-of-two size up to <see cref="ChunkBytes"/>, which is at most about 16 MiB in all for the whole
+///         process (8 × the sum of 16 B … 1 MiB). A decode that rents more chunks than that (a large or hostile
+///         output) returns the surplus to the pool, which drops it, and the garbage collector reclaims it, so a
+///         256 MiB decode does not leave 256 MiB resident, as the unbounded shared pool did (which kept the chunks
+///         until its own trimming). The memory a decode holds <em>while</em> it runs is not bounded by the pool, only
+///         by the output limit.
 ///     </para>
 ///     <para>
 ///         Every chunk after the first starts with a copy of the last <see cref="WindowBytes"/> bytes of output
@@ -27,9 +36,21 @@ namespace DemaConsulting.PdfKit.Filters;
 internal sealed class DecodeOutput : IDisposable
 {
     /// <summary>
-    ///     The size of a chunk: 1 MiB, the largest array <see cref="ArrayPool{T}.Shared"/> keeps.
+    ///     The size of a chunk: 1 MiB, the largest array <see cref="Pool"/> keeps.
     /// </summary>
     internal const int ChunkBytes = 1 << 20;
+
+    /// <summary>
+    ///     The most arrays of one size <see cref="Pool"/> keeps; with the sizes it serves (16 B to
+    ///     <see cref="ChunkBytes"/>) that bounds what the process retains between decodes to about 16 MiB.
+    /// </summary>
+    internal const int MaxPooledPerBucket = 8;
+
+    /// <summary>
+    ///     The private pool of the buffers of every decode: bounded, so that the chunks of a large decode are
+    ///     released to the garbage collector instead of staying resident.
+    /// </summary>
+    internal static readonly ArrayPool<byte> Pool = ArrayPool<byte>.Create(ChunkBytes, MaxPooledPerBucket);
 
     /// <summary>
     ///     The distance of the farthest LZ77 back-reference (a 32 KiB window), copied to the start of each chunk.
@@ -81,7 +102,7 @@ internal sealed class DecodeOutput : IDisposable
     {
         _filterName = filterName;
         _maxBytes = maxBytes;
-        _buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(expectedBytes, MinimumCapacity, ChunkBytes));
+        _buffer = Pool.Rent((int)Math.Clamp(expectedBytes, MinimumCapacity, ChunkBytes));
     }
 
     /// <summary>
@@ -188,19 +209,20 @@ internal sealed class DecodeOutput : IDisposable
     }
 
     /// <summary>
-    ///     Returns every rented array to the pool.
+    ///     Returns every rented array to the pool, which keeps only its bounded share (see the remarks of the
+    ///     class) and lets the rest be collected.
     /// </summary>
     public void Dispose()
     {
         foreach (var (array, _, _) in _full)
         {
-            ArrayPool<byte>.Shared.Return(array);
+            Pool.Return(array);
         }
 
         _full.Clear();
         if (_buffer.Length > 0)
         {
-            ArrayPool<byte>.Shared.Return(_buffer);
+            Pool.Return(_buffer);
             _buffer = [];
         }
     }
@@ -216,7 +238,10 @@ internal sealed class DecodeOutput : IDisposable
         if (length > _maxBytes - Count)
         {
             throw new PdfFormatException(
-                $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.");
+                $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.")
+            {
+                Code = PdfErrorCodes.LimitExceeded,
+            };
         }
 
         if (_used + length <= _buffer.Length)
@@ -227,9 +252,9 @@ internal sealed class DecodeOutput : IDisposable
         // Grow the single array up to one chunk; after that start a new chunk that begins with the window
         if (_used + length <= ChunkBytes)
         {
-            var larger = ArrayPool<byte>.Shared.Rent(Math.Max(_used + length, Math.Min(_buffer.Length * 2, ChunkBytes)));
+            var larger = Pool.Rent(Math.Max(_used + length, Math.Min(_buffer.Length * 2, ChunkBytes)));
             _buffer.AsSpan(0, _used).CopyTo(larger);
-            ArrayPool<byte>.Shared.Return(_buffer);
+            Pool.Return(_buffer);
             _buffer = larger;
             return;
         }
@@ -244,7 +269,7 @@ internal sealed class DecodeOutput : IDisposable
     private void StartChunk()
     {
         var window = Math.Min(Count, WindowBytes);
-        var next = ArrayPool<byte>.Shared.Rent(ChunkBytes);
+        var next = Pool.Rent(ChunkBytes);
         _buffer.AsSpan(_used - window, window).CopyTo(next);
         _full.Add((_buffer, _start, _used));
         _buffer = next;

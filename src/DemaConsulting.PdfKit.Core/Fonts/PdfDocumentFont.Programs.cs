@@ -81,6 +81,20 @@ public sealed partial class PdfDocumentFont
     public PdfMatrix? ProgramFontMatrix { get; private set; }
 
     /// <summary>
+    ///     Gets the format the embedded font program's data actually has, recognized from its first bytes, or null when
+    ///     the font embeds no program or the data starts like none of the formats.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfFontProgram.Kind"/> is what the font descriptor declares; producers mislabel programs (an
+    ///     OpenType font with CFF outlines declared <c>/Type1C</c> or <c>/CIDFontType0C</c>, or a TrueType or bare CFF
+    ///     program declared <c>/OpenType</c>). The font reads the program as what the data is and, when it differs from
+    ///     the declaration, adds a warning that says so. A bare CFF program is reported as
+    ///     <see cref="PdfFontProgramKind.Type1C"/>, or <see cref="PdfFontProgramKind.CidFontType0C"/> when it is
+    ///     CID-keyed. Available after the font is loaded; the property does not decode the program again.
+    /// </remarks>
+    public PdfFontProgramKind? DetectedProgramKind { get; private set; }
+
+    /// <summary>
     ///     Gets a value indicating whether an embedded TrueType or OpenType program's <c>cmap</c> table was read.
     /// </summary>
     private bool HasProgramCmap => _unicodeCmap is not null;
@@ -113,6 +127,7 @@ public sealed partial class PdfDocumentFont
         }
 
         _cffProgram = info.Cff;
+        DetectedProgramKind = info.DetectedKind;
         if (info.Cff is { FontMatrix: null })
         {
             ProgramFontMatrix = DefaultProgramFontMatrix;
@@ -140,7 +155,9 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     /// <remarks>
     ///     Reads only the program and its stream dictionary, never the font's other state, so the result can be shared
-    ///     by every font that embeds the same stream as the same format.
+    ///     by every font that embeds the same stream as the same format. The reader is chosen from the data
+    ///     (<see cref="PdfFontProgram.Detect"/>), the declared format being only the hint for data that starts like no
+    ///     known format; a program whose declared format differs from its data gets a warning.
     /// </remarks>
     /// <param name="program">The program.</param>
     /// <returns>What the program gives, with the defects found.</returns>
@@ -149,7 +166,14 @@ public sealed partial class PdfDocumentFont
     {
         var info = new ProgramInfo();
         var data = StreamCache.AsArray(_streams.Decode(program.Stream, _resolver, MaxProgramBytes));
-        switch (program.Kind)
+        var detected = PdfFontProgram.Detect(data);
+        var kind = detected ?? program.Kind;
+        if (detected is { } found && !PdfFontProgram.IsSameFormat(program.Kind, found))
+        {
+            info.Warnings.Add(PdfFontProgram.DescribeMislabel(program.Kind, found));
+        }
+
+        switch (kind)
         {
             case PdfFontProgramKind.Type1:
                 var length1 = (program.Stream.Dictionary.Get("Length1") is { } entry ? _resolver.Resolve(entry) : null) as PdfInteger;
@@ -169,6 +193,7 @@ public sealed partial class PdfDocumentFont
                 break;
         }
 
+        info.DetectedKind = detected is PdfFontProgramKind.Type1C && info.Cff is { IsCidKeyed: true } ? PdfFontProgramKind.CidFontType0C : detected;
         return info;
     }
 
@@ -349,7 +374,12 @@ public sealed partial class PdfDocumentFont
     ///     subtable, or the name to its Mac OS Roman code and then through the (1, 0) subtable. A symbolic font uses
     ///     the single byte: in the (3, 0) subtable under the high byte 0xF0, 0xF1, or 0xF2 (or alone), else in the
     ///     (1, 0) subtable. As mainstream readers do, each kind falls back to the other's rules, and finally the code
-    ///     itself is looked up as a Unicode value, because producers often mark Latin fonts symbolic.
+    ///     itself is looked up as a Unicode value, because producers often mark Latin fonts symbolic. That last
+    ///     fallback is not made for a nonsymbolic font whose encoding names the character of the code (a name with a
+    ///     Unicode value) that the font does not map: the encoding says which character the code is, so a glyph the
+    ///     code's own value happens to select (code 0xE0 is U+2021 in MacRomanEncoding, not U+00E0) would be the wrong
+    ///     one, and the code selects glyph 0. The code-based (1, 0) lookup is made only when the program has a (1, 0)
+    ///     subtable.
     /// </remarks>
     /// <param name="code">The single-byte code.</param>
     /// <returns>The glyph ID; 0 for <c>.notdef</c>.</returns>
@@ -372,9 +402,23 @@ public sealed partial class PdfDocumentFont
             return glyphId;
         }
 
-        // Last, the code as a Unicode value
-        return _unicodeCmap?.GetGlyphId(code) ?? 0;
+        // Last, the code as a Unicode value, unless the encoding says the code is another character the font lacks
+        return EncodingNamesCharacter(code) ? 0 : _unicodeCmap?.GetGlyphId(code) ?? 0;
     }
+
+    /// <summary>
+    ///     Tells whether the encoding of a nonsymbolic font names the character of a code: a glyph name that has a
+    ///     Unicode value through the Adobe Glyph List.
+    /// </summary>
+    /// <param name="code">The single-byte code.</param>
+    /// <returns>
+    ///     <see langword="true"/> when the encoding gives the code a name with a Unicode value; <see langword="false"/>
+    ///     for symbolic fonts, codes the encoding leaves undefined, and names without a known Unicode value (such as
+    ///     <c>g23</c> of a subset font), whose glyph the code may still select by its own value.
+    /// </returns>
+    private bool EncodingNamesCharacter(int code) =>
+        !IsSymbolic && _simpleEncoding?.GetGlyphName(code) is { } name &&
+        GlyphNames.ToUnicode(name, IsZapfDingbats, producerConventions: false) is not null;
 
     /// <summary>
     ///     Selects a TrueType glyph by the code's glyph name, through the (3, 1) or the (1, 0) subtable.
@@ -531,6 +575,11 @@ public sealed partial class PdfDocumentFont
         ///     Gets or sets the cleartext values of a Type 1 program, or null.
         /// </summary>
         public Type1FontInfo? Type1 { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the format the data was recognized as, or null when it starts like no known format.
+        /// </summary>
+        public PdfFontProgramKind? DetectedKind { get; set; }
 
         /// <summary>
         ///     Gets or sets the CFF program (bare, or the <c>CFF </c> table of an OpenType program), or null.

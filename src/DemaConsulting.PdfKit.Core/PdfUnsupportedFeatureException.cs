@@ -42,4 +42,18 @@ public class PdfUnsupportedFeatureException : PdfException
         : base(message, innerException)
     {
     }
+
+    /// <inheritdoc />
+    protected override string DefaultCode => PdfErrorCodes.FeatureUnsupported;
+
+    /// <summary>
+    ///     Gets the name of the unsupported feature as the file states it where it has a name (a stream filter such as
+    ///     <c>JBIG2Decode</c>, a security handler such as <c>Adobe.PubSec</c>, a crypt filter method), or a short
+    ///     description otherwise; null when it is not known.
+    /// </summary>
+    /// <remarks>
+    ///     The <see cref="PdfException.Code"/> names the kind of feature; this property says which one. Its text comes
+    ///     from the file and is not one of a fixed set.
+    /// </remarks>
+    public string? Feature { get; init; }
 }

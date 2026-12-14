@@ -85,7 +85,9 @@ constructor): `Annotation`, `AnnotationIndex`, `FieldName`, `Field` (`PdfFormFie
 `PdfExtractionIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
 (`PdfExtractionIssueKind`), `Severity` (`PdfExtractionIssueSeverity`), and `Message`, and the optional `init` members
 `PageIndex`, `Location` (`PdfContentLocation`), `FontResourceName`, `FontName` (`/BaseFont`, subset tag kept),
-`ObjectId`, `LimitName`, `LimitValue`, `Count`, and `Context` (an open-ended read-only string dictionary, empty by
+`ObjectId`, `LimitName`, `LimitValue`, `Count`, `Code` (the stable machine-readable code, a `PdfErrorCodes` constant:
+the one set, else the general code of the kind from a private `GetDefaultCode` switch, `issue.other` for a kind this
+version does not know), and `Context` (an open-ended read-only string dictionary, empty by
 default; the key `source` carries the name of the original `PdfContentIssueKind` or `PdfStructureIssueKind`).
 `PdfExtractionIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
 `ContentSyntax` (1), `ContentOperation` (2), `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5),
@@ -126,11 +128,12 @@ table.
 | `IssueLimitReached` | `IssueLimitReached` | Warning |
 | any other kind | `Other` | Warning |
 
-A mapped issue copies the message, `Location`, `FontResourceName`, `LimitName`, and `LimitValue` of the content issue,
-sets `PageIndex` to the page's index and `ObjectId` to the object identifier of the location's scope, and puts the
-original kind name in `Context["source"]`. The mapper returns null for the interpreter's one-line "font has defects"
-summary (the content issue that carries `Font`), which is replaced by one issue per font warning. It also builds the
-issues the extractors create themselves: font defects, unmapped glyphs, limits reached, and the issue limit.
+A mapped issue copies the message, `Code`, `Location`, `FontResourceName`, `LimitName`, and `LimitValue` of the content
+issue, sets `PageIndex` to the page's index and `ObjectId` to the object identifier of the location's scope, and puts
+the original kind name in `Context["source"]` (with `resourceCategory` and `resourceName` for an issue about a named
+resource). The mapper returns null for the interpreter's one-line "font has defects" summary (the content issue that
+carries `Font`), which is replaced by one issue per font warning. It also builds the issues the extractors create
+themselves: font defects, unmapped glyphs, limits reached, and the issue limit.
 
 Invariants: letters are in content order; the plain text holds each span's replacement at most once; the text kept
 (the letters' text and the replacement texts read, which include everything in the plain text) never exceeds

@@ -71,7 +71,7 @@ internal static class IncrementalWriter
         // An update of an encrypted file would have to encrypt the new objects, which PdfKit cannot do
         if (input.Trailer.ContainsKey(PdfName.Encrypt))
         {
-            throw new PdfUnsupportedFeatureException("Incremental updates of encrypted documents are not supported.");
+            throw new PdfUnsupportedFeatureException("Incremental updates of encrypted documents are not supported.") { Code = PdfErrorCodes.EncryptionUnsupportedWrite };
         }
 
         // The new section's numbers, checked before anything is written: a cross-reference stream takes the

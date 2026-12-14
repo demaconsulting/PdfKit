@@ -189,6 +189,7 @@ public class PdfContentDeviceTests
             device.MarkPoint(in markedEvent);
             device.EndMarkedContent(in markedEvent);
             device.Operation(in operationEvent);
+            device.OperationExecuted(in operationEvent);
             device.ReportIssue(new PdfContentIssue(PdfContentIssueKind.UnknownOperator, "test", -1, 0));
             device.EndContent(in scopeEvent);
         });
