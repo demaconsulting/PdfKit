@@ -71,8 +71,8 @@ Compilation reports a malformed or oversized program by returning null (so the f
 throws: the `Machine` sets `Failed` for a stack underflow or overflow, an operand of the wrong type, a division by zero,
 the square root of a negative number or the logarithm of a non-positive one, `atan` of (0, 0), a result that is not
 finite, a `cvi` beyond 32 bits, a count or index out of range, and an exhausted budget, and `EvaluateCore` returns
-`Malformed` (`LimitExceeded` for an exhausted budget or a full operand stack). The budget cannot be reached by a program that compiles (at most 8,192 forward-only instructions); it guards the
-interpreter against a corrupt instruction array.
+`Malformed` (`LimitExceeded` for an exhausted budget or a full operand stack). The budget cannot be reached by a program
+that compiles (at most 8,192 forward-only instructions); it guards the interpreter against a corrupt instruction array.
 
 #### Dependencies
 

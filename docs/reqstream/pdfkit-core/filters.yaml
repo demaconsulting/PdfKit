@@ -103,6 +103,7 @@ sections:
               - PdfKitCore-DecodeOutput-Collect
               - PdfKitCore-DecodeOutput-OutputLimit
               - PdfKitCore-DecodeOutput-Release
+              - PdfKitCore-DecodeOutput-BoundedRetention
             tests:
               - FiltersSubsystem_OutputLimit_DecompressionBomb_ThrowsPdfFormatException
               - FiltersSubsystem_ChainAndBudgetLimits_ManyDecodesBounded

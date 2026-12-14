@@ -623,7 +623,7 @@ public class PdfFunctionTests
                 .Stream(13, "/FunctionType 0 /Domain [0 1] /Size [2 2] /BitsPerSample 8 /Range [0 1]", [0, 255, 0, 0])
                 .Stream(14, "/FunctionType 0 /Domain [0 1 0 1] /Size [3000 3000] /BitsPerSample 8 /Range [0 1]", [0])
                 .Stream(15, "/FunctionType 0 /Domain [0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1] /Size [2 2 2 2 2 2 2 2 2] /BitsPerSample 8 /Range [0 1]", new byte[512])
-                .Stream(16, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ frobnicate }"))
+                .Stream(16, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ undefined }"))
                 .Stream(17, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 2 mul"))
                 .Stream(18, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ " + string.Concat(Enumerable.Repeat("{ ", 20)) + "1 " + string.Concat(Enumerable.Repeat("} if ", 20)) + "}"))
                 .Stream(19, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Filter /DCTDecode", [0, 255])

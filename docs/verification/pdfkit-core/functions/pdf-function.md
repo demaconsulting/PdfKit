@@ -106,9 +106,9 @@ domain are not listed, repeated bounds are listed once, a constant encoding cont
 exponential, and calculator functions have none. This scenario is tested by
 `PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct`.
 
-**PdfFunction_EstimatedCost_EachType_RelativeUnits**: a two-input three-output sampled function costs 12, a
-three-output exponential function 4, a stitching function of an exponential and a sampled piece 3 (4 when nested once
-more), and a two-instruction calculator 2. This scenario is tested by `PdfFunction_EstimatedCost_EachType_RelativeUnits`.
+**PdfFunction_EstimatedCost_EachType_RelativeUnits**: a two-input three-output sampled function costs 12, a three-output
+exponential function 4, a stitching function of an exponential and a sampled piece 3 (4 when nested once more), and a
+two-instruction calculator 2. This scenario is tested by `PdfFunction_EstimatedCost_EachType_RelativeUnits`.
 
 **PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified** (error path): an unknown type, an unsupported width, a
 program word that is not an operator, and a sampled stream in an image filter are unsupported; a missing type, a size
