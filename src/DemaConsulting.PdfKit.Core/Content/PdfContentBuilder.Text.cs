@@ -244,7 +244,11 @@ public sealed partial class PdfContentBuilder
     ///         <see cref="UnmappableCharacters"/> selects. With <paramref name="kerning"/>, the font's kerning pairs
     ///         are applied as <c>TJ</c> position adjustments between the glyphs (for example <c>[(A) 70 (V)] TJ</c>),
     ///         so the drawn width matches <see cref="PdfFont.MeasureWidth"/> with kerning; a text without kerned pairs
-    ///         is written with <c>Tj</c>.
+    ///         is written with <c>Tj</c>. Each adjustment is the negated pair adjustment of
+    ///         <see cref="PdfFont.GetKerning(int, int, double)"/> in thousandths of the font size (a positive <c>TJ</c>
+    ///         number moves the next glyph left, tightening the pair), so the glyph positions equal the cumulative
+    ///         sums of <see cref="PdfFont.GetAdvances"/>. Kerning does not change the text a reader extracts: the
+    ///         adjustments are small, and no space is added.
     ///     </para>
     ///     <para>
     ///         <strong>Text.</strong> With an embedded font (<see cref="PdfEmbeddedFont"/>), each glyph's character

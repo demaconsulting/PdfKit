@@ -146,6 +146,8 @@ here.
     - **CmapTable (Unit)** — character map of a font face: Unicode lookup, exact subtables, and reverse lookup
     - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
       writer
+    - **CffSubsetter (Unit)** — CID-keyed CFF subsets with stable glyph IDs, the subroutine reachability walk, and the
+      CFF structure writer
     - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
     - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
       codes, and the composite font completed with a subset when a document is saved
@@ -403,7 +405,8 @@ src/
 │   │   │                           AfmParser.cs, AfmFontMetrics.cs, StandardEncodings.cs, FontDataResources.cs,
 │   │   │                           SfntReader.cs, SfntFace.cs, SfntKernTable.cs, SfntGposKerning.cs, CmapTable.cs,
 │   │   │                           GlyfTable.cs,
-│   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, ToUnicodeCMapWriter.cs,
+│   │   │                           TrueTypeSubsetter.cs, SfntWriter.cs, CffSubsetter.cs, CffCharStringScanner.cs,
+│   │   │                           CffWriter.cs, ToUnicodeCMapWriter.cs,
 │   │   │                           PdfEmbeddedFont.cs, PdfFontOutlineFormat.cs, EmbeddedFontResource.cs,
 │   │   │                           BaseEncodingTables.cs, PdfDocumentFont.cs and its .Simple, .Composite, .Type3,
 │   │   │                           .Widths, and .Programs parts, PdfDocumentFontKind.cs, PdfFontDescriptor.cs,

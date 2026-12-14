@@ -9,7 +9,7 @@ the writer's own chunk walk (or directly from the .NET compressor), so it is com
 and files with an alpha channel are real fixtures for the rejected cases, and malformed files are built chunk by
 chunk. The reader decodes nothing and has no dependencies to mock.
 
-PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
 pixels. The tests verify this boundary for the reader in two ways:
 
 - The image data the reader returns is compared byte for byte with the PNG's concatenated `IDAT` data, so inflating,
@@ -17,8 +17,9 @@ pixels. The tests verify this boundary for the reader in two ways:
   `PngReader_Read_EmbeddableColorTypeAndDepth_ReturnsHeaderAndImageData` and
   `PngReader_Read_SeveralImageDataChunks_JoinsThemUnchanged`.
 - PNGs that need pixel access (an alpha channel, Adam7 interlacing, or palette alpha that is partial or in several
-  ranges) are rejected with `PdfUnsupportedFeatureException` whose message names CanvasNet and `FromPixels`. This is
-  tested by `PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
+  ranges) are rejected with `PdfUnsupportedFeatureException` with the code of the variant and a message that names the
+  variant and `FromPixels`, but no imaging library. This is tested by
+  `PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
 
 #### Test Environment
 
@@ -34,8 +35,10 @@ N/A - standard test environment.
 - Key colors and consecutive transparent palette entries become sample ranges; keys beyond the bit depth and opaque
   palette transparency give none; short palettes are extended with black.
 - Alpha channels, interlacing, partial palette alpha, and transparent palette entries in several ranges throw
-  `PdfUnsupportedFeatureException` naming CanvasNet and `FromPixels`.
-- Ancillary chunks, suggested palettes, and data after `IEND` are ignored; an unknown critical chunk is unsupported.
+  `PdfUnsupportedFeatureException` with the code of the variant (`image.png-alpha`, `image.png-interlaced`, or
+  `image.png-palette-transparency`) and a message that names the variant and `FromPixels` but not CanvasNet.
+- Ancillary chunks, suggested palettes, and data after `IEND` are ignored; an unknown critical chunk is unsupported
+  with the code `image.unsupported`.
 - Every malformed variant, a CRC mismatch, an invalid zlib header, and an oversized image throw `PdfFormatException`.
 
 #### Test Scenarios
@@ -50,8 +53,9 @@ the zlib stream that was split. This scenario is tested by `PngReader_Read_Sever
 
 **PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException** (error path): gray-and-alpha and RGBA
 images at 8 and 16 bits, interlaced gray, RGB, and palette images, a palette with a half-transparent entry, and a
-palette with transparent entries 0 and 2 around an opaque entry 1 each throw `PdfUnsupportedFeatureException` whose
-message names CanvasNet and `FromPixels`. This scenario is tested by
+palette with transparent entries 0 and 2 around an opaque entry 1 each throw `PdfUnsupportedFeatureException` with the
+code `image.png-alpha`, `image.png-interlaced`, or `image.png-palette-transparency` according to the variant, and a
+message that contains the variant's name and `FromPixels` and does not contain CanvasNet. This scenario is tested by
 `PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
 
 **PngReader_Read_KeyColor_ReturnsKeyRanges**: a 1-bit and a 16-bit gray key and an 8-bit and a 16-bit RGB key become

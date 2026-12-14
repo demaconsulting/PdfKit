@@ -461,7 +461,7 @@ public class ExtractionSubsystemTests
     [Fact]
     public void ExtractionSubsystem_HostileRepeatedText_DefaultLimitsBound()
     {
-        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times (1,000 leaf runs);
+        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times, which is 1,000 leaf runs, and
         // the leaf shows 100 glyphs whose code maps to 1,000 Bs, an empty span with 2,000 Xs, and paints an image 101
         // times (101,000 images)
         var drawTen = (string name) => PdfTestFileBuilder.Latin1(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));
@@ -507,7 +507,7 @@ public class ExtractionSubsystemTests
     [Fact]
     public void ExtractionSubsystem_HostileImageFanOut_ParametersShared()
     {
-        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times (1,000 leaf runs);
+        // Arrange: the page draws F1 ten times, F1 draws F2 ten times, F2 draws the leaf ten times, which is 1,000 leaf runs, and
         // the leaf paints image 9, whose /Filter names 1,000 filters, and an inline image of 1,003 parameters, 50
         // times each (100,000 images, the default limit)
         var drawTen = (string name) => PdfTestFileBuilder.Latin1(string.Concat(Enumerable.Repeat($"/{name} Do ", 10)));

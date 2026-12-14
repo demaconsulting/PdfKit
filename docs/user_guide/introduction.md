@@ -4118,6 +4118,31 @@ page.BeginContent()
 The second `ShowText` takes `PdfTextItem` values, which strings and numbers convert to: a number is an adjustment in
 thousandths of the font size, and a positive one moves the next glyph to the left.
 
+#### Kerning Pairs and Per-Character Advances
+
+A layout engine that places text itself does not need to duplicate the pair lookup. `GetKerning(left, right, size)`
+returns the adjustment of two characters (Unicode scalar values; a `char` converts) in points at a font size, exactly
+the value `MeasureWidth` adds for the pair: negative tightens the pair, zero means the pair is not kerned. For an
+embedded font, `GetGlyphKerning(leftGlyphId, rightGlyphId, size)` looks the pair up by glyph ID. `GetAdvances(text,
+size, kerning)` returns the advance of each character, one element per Unicode scalar value (a surrogate pair is one
+element, as `Encode` and `ShowText` treat it), with the adjustment of the pair a character forms with the next one
+added to its advance:
+
+```csharp
+var font = PdfStandardFont.TimesRoman;
+Console.WriteLine(font.GetKerning('A', 'V', 20));                  // -2.7
+double[] advances = font.GetAdvances("AVATAR", 20, kerning: true);
+// 11.74, 11.74, 12.22, 10.36, 14.44, 13.34; their sum is MeasureWidth("AVATAR", 20, kerning: true)
+```
+
+The sum of the advances equals the measured width up to floating-point rounding, and `ShowText(text, kerning: true)`
+draws each character exactly one such advance after the previous one: its `TJ` adjustment for a pair is
+`-GetKerning(left, right, size) * 1000 / size` (a positive `TJ` number tightens). Kerning adds no space to the text a
+reader extracts. The pairs come from the AFM `KPX` data of the standard fonts (the Courier fonts, Symbol, and
+ZapfDingbats have none, so they return 0), and from the `GPOS` `kern` feature or the `kern` table of an embedded font.
+A character the font cannot encode is looked up as the substitute glyph, as it is measured and drawn. PdfKit applies
+pair kerning only; it does not shape text.
+
 ### Characters a Font Cannot Encode
 
 A font encodes only the characters its encoding covers; text beyond the WinAnsi character set, such as Greek in
@@ -4172,7 +4197,8 @@ outlines such as bitmap-only or color-bitmap fonts, and WOFF or WOFF2 files, whi
 `Metrics` reports the font-wide values in 1/1000 of the font size, as for the standard fonts: the ascent and descent
 come from the `OS/2` typographic values when the font asks for them (`USE_TYPO_METRICS`), and from the `hhea` table
 otherwise. `BaseFontName` is the PostScript name, `OutlineFormat` is `TrueType` or `Cff`, `Weight` is the
-`usWeightClass` (400 when absent), and `IsSubsettable` tells whether documents embed a subset.
+`usWeightClass` (400 when absent), and `IsSubsettable` tells whether documents embed a subset (TrueType or CFF outlines,
+unless the license forbids subsetting).
 
 ### Drawing and Measuring Text
 
@@ -4206,7 +4232,7 @@ page.BeginContent()
   glyph of a pair). A font with such a `GPOS` feature is kerned by it alone; a font without one falls back to its
   `kern` table (format 0); the two are never combined, and a damaged `GPOS` table is ignored. Without `kerning: true`
   nothing is kerned. Kerning is pair kerning only, not shaping: `GSUB`, mark positioning, and contextual lookups are
-  not applied.
+  not applied. `GetKerning`, `GetGlyphKerning`, and `GetAdvances` expose the same pair values (see *Kerning*).
 - **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
   first text shown with that glyph in the document. When that map would not give a shown text back (two characters
   that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
@@ -4234,8 +4260,13 @@ alike:
 - Fonts with TrueType outlines are embedded as a subset holding the glyphs the document shows, the glyphs they are
   built from, and `.notdef`, under a tagged name such as `ABCDEF+OpenSans-Regular`. Glyph IDs are kept, so content
   written before saving stays valid.
-- Fonts with CFF outlines (`.otf` files with `OutlineFormat` `Cff`), and fonts whose license forbids subsetting, are
-  embedded whole. PdfKit does not subset CFF outlines, so such fonts can add hundreds of kilobytes to a document.
+- Fonts with CFF outlines (`.otf` files with `OutlineFormat` `Cff`) are embedded the same way, as a subset of the CFF
+  program with the same tagged name: a bare CID-keyed CFF (`/FontFile3` of subtype `CIDFontType0C`) holding the
+  charstrings of the glyphs the document shows (and of the base and accent glyphs of accented glyphs) and the
+  subroutines they use, with glyph IDs kept. A one-line document with Source Sans 3 is about 6 KB instead of about
+  200 KB. If a font's charstrings cannot be followed safely (a damaged font), the font is embedded whole instead, and
+  saving does not fail. CFF2 fonts are not supported.
+- Fonts whose license forbids subsetting (`fsType` bit 8) are embedded whole.
 - A face of a collection is embedded as a standalone font.
 - Saving again after more text was drawn writes a new, larger subset with a new tag in the same objects.
 - `ImportPages` and `AppendDocument` complete the source document's fonts before copying them; text drawn in the
@@ -4339,7 +4370,7 @@ A font states in its `OS/2` table (`fsType`) whether it may be embedded. PdfKit 
 
 | `fsType` | Meaning | PdfKit |
 | --- | --- | --- |
-| 0 | Installable embedding | Loads and subsets |
+| 0 | Installable embedding | Loads and subsets (TrueType and CFF outlines) |
 | Bit 1 (0x0002) without bit 2 or 3 | Restricted License embedding | Throws `PdfFontLicenseException` |
 | Bit 2 (0x0004) or bit 3 (0x0008) | Preview and Print, or Editable embedding | Loads and subsets |
 | Bit 8 (0x0100) | No subsetting | Loads and embeds the whole font |
@@ -4356,7 +4387,8 @@ only what the font declares: the application remains responsible for licensing e
   engine and draw glyph runs.
 - Kerning only from the `GPOS` `kern` feature (pair adjustment lookups, advance of the first glyph; lookup flags and
   device tables are ignored) or, for fonts without one, from the `kern` table (format 0).
-- CFF outlines are embedded whole, never subset; CFF2 and CID-keyed CFF fonts are refused.
+- CFF2 and CID-keyed CFF fonts are refused; CFF outlines are subset (see *Subsetting and Saving*), or embedded whole
+  when the font forbids subsetting or its charstrings cannot be subset.
 - Variable fonts are embedded at their default instance.
 - Horizontal writing only.
 - Fonts embedded in opened documents cannot be reused for new text, and text drawn in a document after its pages were
@@ -4364,7 +4396,7 @@ only what the font declares: the application remains responsible for licensing e
 
 ## Images
 
-PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
 pixels. JPEG data and most PNG data are embedded in a form PDF readers decode themselves; any other picture, and every
 PNG that would need its pixels decoded, is decoded by your imaging library and passed to PdfKit as a raw pixel buffer.
 
@@ -4376,14 +4408,11 @@ stores it once.
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
   Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
 - `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
-  readers decode it: gray PNGs at 1, 2, 4, 8, or 16 bits, RGB PNGs at 8 or 16 bits, and palette PNGs at 1, 2, 4, or
-  8 bits, when they are not interlaced. Palette images keep their palette. The transparent key color of a gray or RGB
-  PNG, and fully transparent palette entries that form one range of indices, become a color key mask. Gamma and color
-  profiles are not applied.
+  readers decode it. See *Accepted PNG Subset* below for exactly which PNGs are accepted.
 - `PdfImage.FromPng` throws `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded: one with an
   alpha channel (gray or RGB with alpha), an interlaced one, or a palette PNG with partially transparent entries (or
-  transparent entries that are not one range). The message says so; decode such a PNG with an imaging library and use
-  `FromPixels` instead.
+  transparent entries that are not one range). Each variant has its own error code, and the message names the variant
+  and points to `PdfImage.FromPixels`, which supports alpha.
 - `PdfImage.FromPixels` takes a raw buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`: 8 bits per component,
   rows top to bottom without padding, and straight (not premultiplied) alpha, which becomes a soft mask. The buffer
   length must be the width times the height times the bytes per pixel. A second overload takes a `Gray8` or `Rgb24`
@@ -4430,7 +4459,8 @@ page.BeginContent()
 document.Save("images.pdf");
 ```
 
-A PNG logo with an alpha channel is decoded first, for example with CanvasNet, and its pixels passed with the alpha.
+A PNG logo with an alpha channel is decoded first, for example with an imaging library such as CanvasNet, and its
+pixels passed with the alpha.
 `DecodeWithYourImagingLibrary` stands for that library's call, returning the width, the height, the RGB bytes, and one
 alpha byte per pixel:
 
@@ -4441,13 +4471,52 @@ try
 {
     logo = PdfImage.FromPng(png);
 }
-catch (PdfUnsupportedFeatureException)
+catch (PdfUnsupportedFeatureException error) when (error.Code is PdfErrorCodes.ImagePngAlpha
+    or PdfErrorCodes.ImagePngInterlaced or PdfErrorCodes.ImagePngPaletteTransparency)
 {
     // An alpha channel, interlacing, or palette alpha: decode the pixels and pass them with their alpha
     var (width, height, rgb, alpha) = DecodeWithYourImagingLibrary(png);
     logo = PdfImage.FromPixels(rgb, width, height, PdfPixelFormat.Rgb24, alpha);
 }
 ```
+
+### Accepted PNG Subset
+
+`PdfImage.FromPng` accepts exactly the PNGs whose compressed image data a PDF reader can decode itself (`FlateDecode`
+with the PNG predictors). Everything else is rejected when the image is created.
+
+| PNG | Accepted | Becomes |
+| --- | --- | --- |
+| Color type 0 (gray) | Bit depth 1, 2, 4, 8, or 16 | `DeviceGray` |
+| Color type 2 (RGB) | Bit depth 8 or 16 | `DeviceRGB` |
+| Color type 3 (palette) | Bit depth 1, 2, 4, or 8 | Indexed `DeviceRGB` |
+| Color type 4 or 6 (alpha) | Rejected | `image.png-alpha` |
+| Interlace method 1 (Adam7) | Rejected | `image.png-interlaced` |
+
+Only interlace method 0 is accepted. A gray or RGB image keeps its PNG bit depth; a palette is extended with black
+entries to 2^depth entries so that every index a pixel can hold has a color.
+
+Transparency (`tRNS`):
+
+- A gray or RGB PNG's single transparent key color becomes a color key mask (`/Mask`), unless it lies beyond the bit
+  depth and so matches no pixel.
+- A palette PNG's `tRNS` is accepted only when every entry it lists is fully transparent (alpha 0) or fully opaque
+  (alpha 255), entries beyond the chunk being opaque, and the fully transparent entries are consecutive. They become an
+  index color key mask (`/Mask [first last]`); a chunk of only opaque entries adds no mask. A palette entry with partial
+  alpha (1 to 254), or fully transparent entries that are not one consecutive range, is rejected with
+  `image.png-palette-transparency`.
+
+Other chunks: the signature, every chunk's length and CRC-32, and the order and content of `IHDR`, `PLTE`, `tRNS`,
+`IDAT`, and `IEND` are checked; malformed data throws `PdfFormatException` (`format.image-invalid`). The ancillary
+chunks are ignored and have no effect: gamma (`gAMA`), chromaticities (`cHRM`), the color profile (`iCCP`), the sRGB
+rendering intent (`sRGB`), the suggested palette (`sPLT`), and the background, physical size, text, and time chunks. The
+image is always `DeviceGray`, `DeviceRGB`, or an indexed `DeviceRGB`; no color management is applied. An unknown
+critical chunk is rejected with `image.unsupported`.
+
+The rejected variants throw `PdfUnsupportedFeatureException` with the code in the table above (see the error-code
+catalog) and a message that names the variant and says to create the image with `PdfImage.FromPixels`, which supports
+alpha (an `Rgba32` buffer, or a `Gray8` or `Rgb24` buffer with a separate alpha buffer). PdfKit does not decode pixels:
+decode such a PNG with an imaging library, for example CanvasNet.
 
 `DrawImage(image, x, y, width, height)` stretches the image to the rectangle; a negative width or height mirrors it.
 `DrawImage(image)` draws it into the unit square of the current coordinate system, so `Translate`, `Scale`, and
@@ -5622,7 +5691,10 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
 | `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
 | `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
-| `image.unsupported` | `PdfUnsupportedFeatureException` | An image needing pixel decoding, or JPEG coding. |
+| `image.unsupported` | `PdfUnsupportedFeatureException` | Unsupported image coding, such as an unknown PNG chunk. |
+| `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
+| `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
+| `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
@@ -5961,6 +6033,10 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 - `bool CanEncode(string text)`: whether every character can be encoded.
 - `byte[] Encode(string text, PdfUnmappableCharacterHandling handling = Substitute)`: the character codes.
 - `double MeasureWidth(string text, double fontSize, bool kerning = false)`: the width in points.
+- `double GetKerning(int leftCodePoint, int rightCodePoint, double fontSize)`: the kerning adjustment of a pair of
+  characters in points (negative tightens), the value `MeasureWidth` adds for the pair.
+- `double[] GetAdvances(string text, double fontSize, bool kerning = false)`: the advance of each Unicode scalar value,
+  including the kerning adjustment that follows it; the sum equals `MeasureWidth` up to rounding.
 - `double GetLineHeight(double fontSize)`: the ascent-to-descent height in points.
 
 `public sealed class PdfStandardFont : PdfFont`: one of the 14 standard fonts.
@@ -5985,6 +6061,8 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
   `int Weight`, and `bool IsSubsettable`.
 - `bool TryGetGlyphId(int codePoint, out int glyphId)`: the glyph of a character, `false` for `.notdef`.
 - `double GetAdvanceWidth(int glyphId)`: the rounded width in 1/1000 of the font size.
+- `double GetGlyphKerning(int leftGlyphId, int rightGlyphId, double fontSize)`: the kerning adjustment of a pair of
+  glyphs in points (negative tightens), the value `GetKerning` gives for the characters that map to them.
 
 ### PdfGlyphRun and PdfGlyphOffset
 
@@ -6007,9 +6085,10 @@ immutable.
 
 - `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
   embedded unchanged.
-- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray,
-  RGB, or palette PNG that is not interlaced, its image data embedded without decoding; a PNG that would need its pixels
-  decoded throws `PdfUnsupportedFeatureException`.
+- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray, RGB,
+  or palette PNG that is not interlaced, its image data embedded without decoding (see *Accepted PNG Subset*); a PNG
+  that would need its pixels decoded throws `PdfUnsupportedFeatureException` with the code `image.png-alpha`,
+  `image.png-interlaced`, or `image.png-palette-transparency`.
 - `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`: a raw
   buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`.
 - `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format,

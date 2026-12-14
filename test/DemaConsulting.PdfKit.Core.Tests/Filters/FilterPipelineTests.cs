@@ -419,7 +419,7 @@ public class FilterPipelineTests
     [Fact]
     public void FilterPipeline_TryRemoveCryptFilters_NoCryptFilter_ReturnsFalseWithInputs()
     {
-        // Arrange: no filter, a Flate filter with parameters, a filter array without crypt, and indirect entries;
+        // Arrange: no filter, a Flate filter with parameters, a filter array without crypt, and indirect entries
         // the resolver holds indirect entries that name no crypt filter
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) } };
         var filterArray = new PdfArray { PdfName.ASCIIHexDecode, PdfName.FlateDecode };

@@ -644,7 +644,7 @@ public partial class PdfKitCoreTests
         var fontText = PdfTextExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
         var fontImages = PdfImageExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit;
+        // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit
         // G's copy does not fit, is reported once naming the limit, and shows its codes through its encoding; with
         // the defaults every font maps; the image list completes, empty
         Assert.Equal(string.Concat(Enumerable.Repeat("XY", 50)) + "AB", byFonts.Text);
@@ -690,7 +690,7 @@ public partial class PdfKitCoreTests
         // Assert: each letter has its font, size, and a box on its baseline; display space has y downward
         Assert.Equal(("Times-Roman", 14.0), (text.Letters[0].FontName, text.Letters[0].FontSize));
         Assert.Contains("+OpenSans", text.Letters[6].FontName, StringComparison.Ordinal);
-        Assert.StartsWith("SourceSans3", text.Letters[^1].FontName, StringComparison.Ordinal);
+        Assert.Contains("+SourceSans3", text.Letters[^1].FontName, StringComparison.Ordinal);
         Assert.All(text.Letters, letter => Assert.InRange(letter.Origin.Y, letter.Bounds.Bottom, letter.Bounds.Top));
         Assert.Equal(792 - text.Letters[0].Bounds.Top, text.Letters[0].DisplayBounds.Y, 9);
         Assert.True(text.Letters[1].Origin.X > text.Letters[0].Origin.X);

@@ -1451,6 +1451,23 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Fonts/CffStandardStrings.cs"        # unit data
       - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffFontReaderTests.cs"  # unit tests
 
+  # PdfKitCore-Fonts-CffSubsetter Review (one per unit)
+  - id: PdfKitCore-Fonts-CffSubsetter
+    title: Review that PdfKitCore Fonts CffSubsetter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/fonts.md"
+      - "docs/reqstream/pdfkit-core/fonts.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/fonts/cff-subsetter.yaml"               # unit requirements
+      - "docs/design/pdfkit-core/fonts/cff-subsetter.md"                    # unit design
+      - "docs/verification/pdfkit-core/fonts/cff-subsetter.md"              # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffSubsetter.cs"              # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffCharStringScanner.cs"      # unit source
+      - "src/DemaConsulting.PdfKit.Core/Fonts/CffWriter.cs"                 # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Fonts/CffSubsetterTests.cs"  # unit tests
+
   # PdfKitCore-Fonts-Type1FontReader Review (one per unit)
   - id: PdfKitCore-Fonts-Type1FontReader
     title: Review that PdfKitCore Fonts Type1FontReader Implementation is Correct

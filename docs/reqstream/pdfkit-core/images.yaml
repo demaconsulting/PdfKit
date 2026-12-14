@@ -5,7 +5,7 @@
 # - Define requirements for the PdfKitCore Images subsystem: images from JPEG data, PNG data, and raw pixel buffers,
 #   their transparency, the image XObjects that documents refer to, and the rejection of invalid image data
 # - PdfKit embeds images; it does not decode pixels: pictures that need decoding are decoded by an imaging library
-#   such as CanvasNet and passed as raw pixels
+#   (for example CanvasNet) and passed as raw pixels
 # - Subsystem requirements describe the image behavior as a whole and list the unit requirements that decompose them
 
 sections:
@@ -57,10 +57,13 @@ sections:
             title: >-
               The Images subsystem shall reject PNG data with an alpha channel, with Adam7 interlacing, with partially
               transparent palette entries, or with fully transparent palette entries that are not one range of indices
-              with PdfUnsupportedFeatureException whose message names the raw pixel factory as the remedy.
+              with PdfUnsupportedFeatureException with a code specific to the variant (image.png-alpha,
+              image.png-interlaced, or image.png-palette-transparency) and a message that names the variant and the raw
+              pixel factory as the remedy.
             justification: |
               These PNGs can only be embedded by decoding their pixels, which the library does not do: pixel decoding
-              belongs to imaging libraries such as CanvasNet. The message tells the caller how to proceed.
+              belongs to imaging libraries. The code lets callers fall back programmatically, and the message tells
+              the caller how to proceed.
             children:
               - PdfKitCore-PngReader-PixelDecodingRequired
               - PdfKitCore-PdfImage-CreationErrors

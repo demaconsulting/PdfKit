@@ -42,7 +42,7 @@ sections:
                 title: >-
                   The PdfEmbeddedFont unit shall report the font's PostScript name, outline format, glyph count,
                   units per em, weight class (400 when the font states none), and whether documents embed a subset of
-                  it.
+                  it (true for fonts with TrueType or CFF outlines whose license permits subsetting).
                 justification: |
                   Callers select and describe fonts by these values, shapers need the glyph count and units per em
                   to convert their output, and callers need to know whether a document will hold the whole font.
@@ -100,6 +100,17 @@ sections:
                   - PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments
                   - PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable
 
+              - id: PdfKitCore-PdfEmbeddedFont-GlyphKerning
+                title: >-
+                  The PdfEmbeddedFont unit shall report the kerning adjustment of a pair of glyph IDs at a font size
+                  as the adjustment of the same pair of characters, and reject a glyph ID outside the font or a
+                  non-finite font size with ArgumentOutOfRangeException.
+                justification: |
+                  Callers that map characters to glyph IDs themselves, for example to build glyph runs, need the pair
+                  value the font measures with, by glyph.
+                tests:
+                  - PdfEmbeddedFont_GetGlyphKerning_GlyphPair_MatchesCharacterPair
+
               - id: PdfKitCore-PdfEmbeddedFont-EmbeddingPermissions
                 title: >-
                   The PdfEmbeddedFont unit shall refuse, with PdfFontLicenseException reporting the permissions, a
@@ -125,31 +136,36 @@ sections:
                   font when they cannot use the program.
                 tests:
                   - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
-                  - PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram
+                  - PdfEmbeddedFont_Complete_Cff_EmbedsCidKeyedSubset
                   - PdfEmbeddedFont_CreateResource_StyleValues_SetDescriptorFlags
 
               - id: PdfKitCore-PdfEmbeddedFont-Subset
                 title: >-
-                  The PdfEmbeddedFont unit shall embed a subsettable font as a TrueType program holding the glyphs the
-                  document shows, named with a six-letter tag that equal glyph sets share and different glyph sets do
-                  not.
+                  The PdfEmbeddedFont unit shall embed a subsettable font as a TrueType program, or for CFF outlines
+                  as a bare CID-keyed CFF program of subtype CIDFontType0C, holding the glyphs the document shows,
+                  named with a six-letter tag that equal glyph sets share and different glyph sets do not.
                 justification: |
                   ISO 32000-2 §9.9.2 names subsets with a tag so that readers do not confuse them with the whole font
                   or other subsets; deriving the tag from the glyph set makes the output reproducible.
                 tests:
                   - PdfEmbeddedFont_Complete_TrueType_WritesCompositeFontAndSubset
+                  - PdfEmbeddedFont_Complete_Cff_EmbedsCidKeyedSubset
                   - PdfEmbeddedFont_Complete_GlyphSets_DeterministicTags
 
               - id: PdfKitCore-PdfEmbeddedFont-WholeFont
                 title: >-
-                  The PdfEmbeddedFont unit shall embed a font with CFF outlines whole as an OpenType font program, and
-                  a TrueType font that forbids subsetting whole as a TrueType program, both named without a subset
-                  tag.
+                  The PdfEmbeddedFont unit shall embed a font with CFF outlines that forbids subsetting, or whose
+                  charstrings cannot be subset safely, whole as an OpenType font program, and a TrueType font that
+                  forbids subsetting whole as a TrueType program, all named without a subset tag, and shall not fail
+                  when saving a font whose subset cannot be built.
                 justification: |
-                  PdfKit does not subset CFF outlines, and a license that forbids subsetting must be honored; an
-                  untagged name tells readers that the whole font is present.
+                  A license that forbids subsetting must be honored; charstrings are only checked when a subset is
+                  built, so a damaged font must still be saved, whole, instead of failing the save; an untagged name
+                  tells readers that the whole font is present.
                 tests:
-                  - PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram
+                  - PdfEmbeddedFont_Complete_CffNoSubsettingFlag_EmbedsWholeOpenTypeProgram
+                  - PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace
+                  - PdfEmbeddedFont_Complete_CffWithTruncatedCharString_FallsBackToWholeFace
                   - PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace
 
               - id: PdfKitCore-PdfEmbeddedFont-WidthArray

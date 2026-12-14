@@ -13,7 +13,8 @@ documents in full or as incremental updates, and writes tagged PDF (the structur
 page and form content, artifacts, links, and the bookkeeping of a valid Tagged PDF); layout analysis (words, lines,
 blocks, columns, and reading order) is provided by the PdfKitLayout system, and digital signatures (signing, timestamps,
 and verification) by the PdfKitSigning system, both on top of this library's public API. It also provides the 14
-standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown) for encoding
+standard fonts with their Adobe metrics and embeds TrueType and OpenType fonts (subset to the glyphs shown, with
+TrueType or CFF outlines) for encoding
 and measuring text, creates images from JPEG, PNG, and pixel data, builds the content of pages and form XObjects with a
 checked content builder, parses existing content into editable content operations that it writes back in the builder's
 syntax, interprets content, reporting what it draws to application-provided devices, extracts the text and images of
@@ -261,10 +262,12 @@ The system exposes the following public API to external consumers:
   display-space rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
-- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
+- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetKerning`, `GetAdvances`,
+  `GetLineHeight`),
   `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfEmbeddedFont` (`Load` from
   bytes, a span, a stream, or a path with a face index, `GetFaceCount`, `OutlineFormat`, `GlyphCount`, `UnitsPerEm`,
-  `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`), `PdfFontOutlineFormat`, `PdfFontMetrics`, and
+  `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`, `GetGlyphKerning`), `PdfFontOutlineFormat`,
+  `PdfFontMetrics`, and
   `PdfUnmappableCharacterHandling`; `PdfStandardFont.TryGetByName`; `PdfDocumentFont` (`Load`, `Fallback`, `Kind`,
   `IsComposite`, `BaseFontName`, `StandardFont`, `Dictionary`, `Descriptor`, `FontMatrix`, `IsVertical`,
   `IsSymbolic`, `Program`, `Type3CharProcs`, `Type3Resources`, `Type3BoundingBox`, `Warnings`, `ReadCode`,

@@ -54,6 +54,18 @@ cannot map; the empty text returns `true`.
 **MeasureGlyphs(ReadOnlySpan<PdfGlyph> glyphs, bool kerning)** (internal): sums the widths and, when kerning, adds
 `GetKerning(previous, current)` for each neighbor pair.
 
+**GetKerning(int leftCodePoint, int rightCodePoint, double fontSize)**: validates the size is finite, maps each
+character with `TryMapCodePoint` (the substitute glyph when it fails, as `MapText` does for `Substitute`), and returns
+the internal `GetKerning(PdfGlyph, PdfGlyph) × fontSize / 1000`, the value `MeasureGlyphs` adds for the pair. Negative
+tightens the pair. A standard font reads its AFM `KPX` pairs (the Courier fonts, Symbol, and ZapfDingbats have none),
+an embedded font its `GPOS` kern feature or else its `kern` table. No shaping is done.
+
+**GetAdvances(string text, double fontSize, bool kerning = false)**: validates the arguments, maps the text with
+`MapText` (one glyph per Unicode scalar value, substituting unmappable characters), and returns for each glyph
+`(Width + (kerning and not last ? GetKerning(this, next) : 0)) × fontSize / 1000`. The elements sum to `MeasureWidth` of
+the same arguments up to floating-point rounding, and the content builder's kerned `TJ` places each glyph one such
+advance after the previous one.
+
 **GetLineHeight(double fontSize)**: validates the size and returns `(Ascent − Descent) × fontSize / 1000`.
 
 **CreateResource(Func<PdfObject, PdfReference> addObject)** (internal abstract): implemented per font kind; called once

@@ -216,6 +216,31 @@ public class PdfContentBuilderTests
     }
 
     /// <summary>
+    ///     Proves that the adjustments of a kerned <c>TJ</c> are the negated pair adjustments the font reports by
+    ///     character, in thousandths of the font size, whatever the font size.
+    /// </summary>
+    [Fact]
+    public void PdfContentBuilder_ShowText_Kerning_AdjustmentsEqualNegatedGetKerning()
+    {
+        // Arrange: a builder with Times Roman at 8 points
+        const double size = 8;
+        var font = PdfStandardFont.TimesRoman;
+        var target = new RecordingContentTarget();
+        var builder = new PdfContentBuilder(target).BeginText().SetFont(font, size);
+
+        // Act: show a kerned text and compute the pair adjustments from the public lookup
+        builder.ShowText("AVA", kerning: true).EndText().Finish();
+        var first = -font.GetKerning('A', 'V', size) * 1000.0 / size;
+        var second = -font.GetKerning('V', 'A', size) * 1000.0 / size;
+
+        // Assert: the adjustments are the AFM pair values (A V and V A are both kerned by -135 in Times Roman) and
+        // the TJ array holds exactly those adjustments
+        Assert.Equal(135.0, first, 9);
+        Assert.Equal(135.0, second, 9);
+        Assert.Equal("BT\n/F1 8 Tf\n[(A) 135 (V) 135 (A)] TJ\nET\n", target.Text);
+    }
+
+    /// <summary>
     ///     Proves that text kerned by a GPOS table is written as a TJ array with the negated GPOS adjustments, so the
     ///     drawn width matches the measured width, and that the font's kern table is not applied on top.
     /// </summary>

@@ -800,7 +800,7 @@ internal sealed class CffFontReader
     /// <exception cref="PdfFormatException">
     ///     Thrown when the INDEX is truncated, its offset size is not 1 to 4, or its offsets decrease or leave the data.
     /// </exception>
-    private static (int Offset, int Length)[] ReadIndex(ReadOnlySpan<byte> data, ref int position)
+    internal static (int Offset, int Length)[] ReadIndex(ReadOnlySpan<byte> data, ref int position)
     {
         // An empty INDEX is only its two-byte count
         Require(data, position, 2);
@@ -865,7 +865,7 @@ internal sealed class CffFontReader
     /// <param name="length">The DICT length, inside the data.</param>
     /// <returns>The operands of each operator (escaped operators keyed 1200 plus their second byte); the last wins.</returns>
     /// <exception cref="PdfFormatException">Thrown for a truncated operand or operator or a reserved byte.</exception>
-    private static Dictionary<int, double[]> ReadDict(ReadOnlySpan<byte> data, int offset, int length)
+    internal static Dictionary<int, double[]> ReadDict(ReadOnlySpan<byte> data, int offset, int length)
     {
         var dict = new Dictionary<int, double[]>();
         var operands = new List<double>();

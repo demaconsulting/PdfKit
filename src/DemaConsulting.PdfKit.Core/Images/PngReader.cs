@@ -70,9 +70,12 @@ internal sealed record PngInfo
 ///         in its <c>IDAT</c> chunks, and PDF's <c>FlateDecode</c> filter with the PNG predictors
 ///         (<c>/Predictor 15</c>) decodes exactly that data, so the joined <c>IDAT</c> data of a gray, RGB, or palette
 ///         image that is not interlaced becomes the image stream unchanged. Images that would need their pixels
-///         decoded (an alpha channel, Adam7 interlacing, or partially transparent palette entries) are rejected with
-///         <see cref="PdfUnsupportedFeatureException"/>, whose message tells the caller to decode the image with an
-///         imaging library such as CanvasNet and pass the raw pixels to <see cref="PdfImage"/>.
+///         decoded are rejected with <see cref="PdfUnsupportedFeatureException"/>: an alpha channel
+///         (<see cref="PdfErrorCodes.ImagePngAlpha"/>), Adam7 interlacing
+///         (<see cref="PdfErrorCodes.ImagePngInterlaced"/>), and palette transparency that is not one range of fully
+///         transparent entries (<see cref="PdfErrorCodes.ImagePngPaletteTransparency"/>). The message names the variant
+///         and tells the caller to decode the image with an imaging library and pass the raw pixels to
+///         <c>PdfImage.FromPixels</c>, which supports alpha.
 ///     </para>
 ///     <para>
 ///         The reader checks the container (ISO/IEC 15948): the signature; every chunk's length, type, and CRC-32; the
@@ -175,8 +178,8 @@ internal static class PngReader
     ///     The advice every rejection of a PNG that needs its pixels decoded ends with.
     /// </summary>
     private const string DecodeAdvice =
-        "PdfKit embeds images but does not decode pixels: decode the image with an imaging library such as " +
-        "CanvasNet and create it with PdfImage.FromPixels.";
+        "PdfKit embeds PNG data but does not decode pixels: decode the image with an imaging library and create it " +
+        "with PdfImage.FromPixels, which supports alpha.";
 
     /// <summary>
     ///     The CRC-32 lookup table of the PNG polynomial (reversed 0xEDB88320), one entry per byte value.
@@ -558,11 +561,12 @@ internal static class PngReader
             // A PDF image has no interleaved alpha and no interlacing, so these need the pixels rearranged
             if (colorType is GrayAlpha or RgbAlpha)
             {
+                var kind = colorType == GrayAlpha ? "gray with alpha" : "RGB with alpha";
                 throw new PdfUnsupportedFeatureException(
-                    $"The PNG image has an alpha channel (color type {colorType}), which cannot be embedded without " +
-                    $"decoding its pixels. {DecodeAdvice}")
+                    $"The PNG image has an alpha channel (color type {colorType}, {kind}), which PdfImage.FromPng " +
+                    $"does not support. {DecodeAdvice}")
                 {
-                    Code = PdfErrorCodes.ImageUnsupported,
+                    Code = PdfErrorCodes.ImagePngAlpha,
                     Feature = "PNG alpha channel",
                 };
             }
@@ -570,9 +574,9 @@ internal static class PngReader
             if (data[12] == 1)
             {
                 throw new PdfUnsupportedFeatureException(
-                    $"The PNG image is Adam7-interlaced, which cannot be embedded without decoding its pixels. {DecodeAdvice}")
+                    $"The PNG image is Adam7-interlaced, which PdfImage.FromPng does not support. {DecodeAdvice}")
                 {
-                    Code = PdfErrorCodes.ImageUnsupported,
+                    Code = PdfErrorCodes.ImagePngInterlaced,
                     Feature = "PNG Adam7 interlacing",
                 };
             }
@@ -653,10 +657,10 @@ internal static class PngReader
             if (alpha.IndexOfAnyExcept(Transparent, Opaque) >= 0)
             {
                 throw new PdfUnsupportedFeatureException(
-                    "The PNG palette has partially transparent entries, which cannot be embedded without decoding " +
-                    $"the pixels. {DecodeAdvice}")
+                    "The PNG palette has partially transparent entries (alpha 1 to 254), which PdfImage.FromPng " +
+                    $"does not support: only fully transparent (0) and fully opaque (255) entries are supported. {DecodeAdvice}")
                 {
-                    Code = PdfErrorCodes.ImageUnsupported,
+                    Code = PdfErrorCodes.ImagePngPaletteTransparency,
                     Feature = "PNG palette transparency",
                 };
             }
@@ -671,10 +675,10 @@ internal static class PngReader
             if (alpha[first..last].Contains(Opaque))
             {
                 throw new PdfUnsupportedFeatureException(
-                    "The fully transparent PNG palette entries are not one consecutive range of indices, which a " +
-                    $"color key mask cannot express without decoding the pixels. {DecodeAdvice}")
+                    "The fully transparent PNG palette entries are not one consecutive range of indices, which " +
+                    $"PdfImage.FromPng cannot express as a color key mask. {DecodeAdvice}")
                 {
-                    Code = PdfErrorCodes.ImageUnsupported,
+                    Code = PdfErrorCodes.ImagePngPaletteTransparency,
                     Feature = "PNG palette transparency",
                 };
             }

@@ -88,6 +88,30 @@ public partial class PdfKitLayoutTests
     }
 
     /// <summary>
+    ///     Proves that text drawn with kerning keeps its words: kerning adds no gap that splits a word and no space.
+    /// </summary>
+    [Fact]
+    public void PdfKitLayout_Analyze_KerningShowText_WordsStayIntact()
+    {
+        // Arrange: a line drawn with Helvetica and Times kerning, whose pairs (AV, To, Wa, Ty) are tightened
+        using var document = LayoutTestDocuments.Build(content => content
+            .BeginText().SetFont(PdfStandardFont.Helvetica, Size).MoveText(72, 700)
+            .ShowText("AVATAR To Wave Typography", kerning: true)
+            .EndText()
+            .BeginText().SetFont(PdfStandardFont.TimesRoman, Size).MoveText(72, 680)
+            .ShowText("AVATAR To Wave Typography", kerning: true)
+            .EndText());
+
+        // Act: analyze the document
+        var page = PdfLayoutAnalyzer.Analyze(document, null, cancellationToken: TestContext.Current.CancellationToken).Pages[0];
+
+        // Assert: each line holds the four words, intact
+        var words = page.Blocks.SelectMany(block => block.Lines).Select(line => line.Words.Select(word => word.Text).ToArray()).ToList();
+        Assert.Equal(2, words.Count);
+        Assert.All(words, line => Assert.Equal(["AVATAR", "To", "Wave", "Typography"], line));
+    }
+
+    /// <summary>
     ///     Proves that rotated text is grouped by its own direction and never mixed with upright text.
     /// </summary>
     [Fact]

@@ -124,6 +124,8 @@ not software items, and have no verification design here.
     - **CmapTable (Unit)** — character map of a font face: Unicode lookup, exact subtables, and reverse lookup
     - **TrueTypeSubsetter (Unit)** — glyph data validation, TrueType subsets, whole-face font programs, and the sfnt
       writer
+    - **CffSubsetter (Unit)** — CID-keyed CFF subsets with stable glyph IDs, the subroutine reachability walk, and the
+      CFF structure writer
     - **ToUnicodeCMapWriter (Unit)** — ToUnicode CMaps that map glyph codes back to text
     - **PdfEmbeddedFont (Unit)** — public embedded TrueType or OpenType font: loading, embedding permissions, glyph ID
       codes, and the composite font completed with a subset when a document is saved

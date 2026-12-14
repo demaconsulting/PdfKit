@@ -4,14 +4,13 @@
 
 ### Overview
 
-The `Images` subsystem turns pictures into image XObjects (ISO 32000-2 §8.9.5) that page content can draw. PdfKit
-embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw pixels. The
+The `Images` subsystem turns pictures into image XObjects (ISO 32000-2 §8.9.5) that page content can draw. PdfKit embeds
+images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw pixels. The
 subsystem accepts JPEG data, which it embeds unchanged; gray, RGB, and palette PNG data that is not interlaced, whose
-compressed image data it embeds unchanged with the PNG predictor parameters; and raw gray, RGB, and RGBA pixel
-buffers, or gray and RGB buffers with a separate alpha buffer. It maps a PNG key color or a range of transparent
-palette entries to a color key mask and pixel alpha to a soft mask, checks all input when the image is created,
-rejects PNGs that would need their pixels decoded, and adds the image XObject (and its soft mask) to a document on
-request.
+compressed image data it embeds unchanged with the PNG predictor parameters; and raw gray, RGB, and RGBA pixel buffers,
+or gray and RGB buffers with a separate alpha buffer. It maps a PNG key color or a range of transparent palette entries
+to a color key mask and pixel alpha to a soft mask, checks all input when the image is created, rejects PNGs that would
+need their pixels decoded, and adds the image XObject (and its soft mask) to a document on request.
 
 The subsystem lives in the `Images/` source folder. Its consumer-facing types (`PdfImage`, `PdfPixelFormat`, and
 `PdfImageColorSpace`) are in the root namespace `DemaConsulting.PdfKit`; its internals are in
@@ -46,7 +45,8 @@ documents.
   `HasAlpha` (soft mask, pixel images only), and `HasColorKeyMask` (PNG images only) describe them.
 - *Constraints*: Immutable and thread-safe. Malformed data throws `PdfFormatException` with the position in the image
   data as `Offset`; unsupported variants, including PNGs that would need their pixels decoded, throw
-  `PdfUnsupportedFeatureException` whose message names the remedy; null inputs throw `ArgumentNullException`, an
+  `PdfUnsupportedFeatureException` with a code specific to the variant (`image.png-alpha`, `image.png-interlaced`, or
+  `image.png-palette-transparency`) and a message that names the remedy; null inputs throw `ArgumentNullException`, an
   unreadable stream, a pixel or alpha buffer of the wrong length, or a separate alpha buffer with `Rgba32`
   `ArgumentException`, and a non-positive size or undefined format `ArgumentOutOfRangeException`.
 

@@ -349,7 +349,7 @@ public class PdfContentInterpreterTests
         Assert.Same(shading, device.Paths[2].State.StrokeColor.Pattern);
         Assert.Equal("Shade", device.Paths[2].State.StrokeColor.PatternName?.Value);
 
-        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers;
+        // Assert: the undefined pattern keeps its name without an object and is reported once; the next scn recovers
         // sc in a pattern color space is reported once as outside what ISO 32000-2 defines for it
         Assert.Equal("Undefined", device.Paths[3].State.FillColor.PatternName?.Value);
         Assert.Null(device.Paths[3].State.FillColor.Pattern);

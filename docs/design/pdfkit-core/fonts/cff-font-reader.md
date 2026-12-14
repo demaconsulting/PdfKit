@@ -77,3 +77,5 @@ missing or empty.
 
 - **PdfDocumentFont** — reads `Type1C`, `CIDFontType0C`, and OpenType `CFF ` programs for glyph selection, built-in
   encodings, glyph names, and the font matrix.
+- **CffSubsetter** — reuses the INDEX and DICT readers (`ReadIndex`, `ReadDict`, internal) and reads the glyph names of
+  a program's charset to find the components of accented glyphs.

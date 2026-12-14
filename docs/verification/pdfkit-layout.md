@@ -81,6 +81,11 @@ and the document text joins them with a blank line. This scenario is tested by
 Words positioned by TJ gaps (with kerning inside words) are split at the gaps, and loosely tracked letters stay in
 their words. This scenario is tested by `PdfKitLayout_Analyze_KernedAndTrackedText_WordsSplitAtGaps`.
 
+### Words: Kerned Text Keeps Its Words
+
+A line drawn with `ShowText(text, kerning: true)` in Helvetica and in Times-Roman keeps its four words intact: kerning
+splits no word and adds no space. This scenario is tested by `PdfKitLayout_Analyze_KerningShowText_WordsStayIntact`.
+
 ### Rotated Text: Grouped per Direction
 
 A label rotated a quarter turn crossing an upright paragraph is its own block with rotation 270, and the upright text

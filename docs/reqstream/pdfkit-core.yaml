@@ -758,6 +758,21 @@ sections:
         tests:
           - PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics
 
+      - id: PdfKitCore-KerningApi
+        title: >-
+          The library shall report the kerning adjustment of a pair of characters or glyph IDs and the advance of each
+          character of a text, including kerning, with the same values that measure text and that kerned text is drawn
+          with, without changing the text a reader extracts.
+        tags: [system]
+        justification: |
+          Layout engines that position text themselves must use the same kerning pairs as the library's measurement and
+          kerned drawing, or the measured and drawn widths drift apart; kerning must not alter the extracted text.
+        children:
+          - PdfKitCore-Fonts-KerningLookup
+          - PdfKitCore-PdfContentBuilder-Kerning
+        tests:
+          - PdfKitCore_KerningApi_AllFontKinds_AdvancesMeasuredAndDrawnAgree
+
       - id: PdfKitCore-ThirdPartyNotices
         title: The library shall carry the license notices of the third-party data it embeds.
         tags: [system]
@@ -821,8 +836,8 @@ sections:
       - id: PdfKitCore-FontSubsetting
         title: >-
           The library shall embed the fonts used in a document as composite fonts shared by every page, holding only
-          the glyphs the document shows for fonts with TrueType outlines and the whole font when its license forbids
-          subsetting or its outlines are CFF, in both full and incremental saves.
+          the glyphs the document shows for fonts with TrueType or CFF outlines (a CFF font as a CID-keyed subset) and
+          the whole font when its license forbids subsetting, in both full and incremental saves.
         tags: [system]
         justification: |
           A document must carry the fonts it shows so that it looks the same everywhere (ISO 32000-2 §9.9), but whole
@@ -838,7 +853,9 @@ sections:
         tests:
           - PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened
           - PdfKitCore_FontSubsetting_IncrementalUpdate_FontAddedAsSubset
-          - PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole
+          - PdfKitCore_FontSubsetting_NoSubsetFlag_EmbeddedWhole
+          - PdfKitCore_FontSubsetting_CffFont_EmbedsSmallCidKeyedSubset
+          - PdfKitCore_FontSubsetting_CffFont_PdfAndPdfUaCheckersPass
 
       - id: PdfKitCore-ExtractableText
         title: >-
@@ -939,14 +956,15 @@ sections:
         title: >-
           The library shall reject PNG data that cannot be embedded without decoding its pixels (an alpha channel,
           Adam7 interlacing, partially transparent palette entries, or fully transparent palette entries that are not
-          one range of indices) with PdfUnsupportedFeatureException whose message tells the caller to decode the image
-          with an imaging library and create it from the raw pixels.
+          one range of indices) with PdfUnsupportedFeatureException with a code specific to the variant and a message
+          that names the variant and tells the caller to decode the image with an imaging library and create it from
+          the raw pixels.
         tags: [system]
         justification: |
-          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries such as CanvasNet, which
-          depends on PdfKit, and duplicating a codec here is not allowed. A PNG that needs its pixels decoded must
-          therefore fail clearly, with the remedy in the message, rather than be shown wrongly; the caller decodes it
-          and passes the pixels and alpha to the raw pixel image factory.
+          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries, which depend on PdfKit, and
+          duplicating a codec here is not allowed. A PNG that needs its pixels decoded must therefore fail clearly,
+          with a specific code and the remedy in the message, rather than be shown wrongly; the caller decodes it and
+          passes the pixels and alpha to the raw pixel image factory.
         children:
           - PdfKitCore-Images-PixelDecodingRequired
           - PdfKitCore-Images-Pixels

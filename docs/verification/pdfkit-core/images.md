@@ -13,7 +13,7 @@ files from `TestSupport/TestPngWriter.cs` (its own bitwise CRC-32, Adam7 pass ex
 .NET zlib compressor), and hand-made pixel and alpha buffers. The PNG image data expected to be embedded comes from
 the writer's own chunk walk, and pixel samples are inflated with the .NET zlib decompressor.
 
-PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
 pixels. The tests verify this boundary in two ways:
 
 - The image data embedded for a PNG is compared byte for byte with the PNG's concatenated `IDAT` data, read by the
@@ -21,7 +21,8 @@ pixels. The tests verify this boundary in two ways:
   in the subsystem would make it differ. This is tested by
   `ImagesSubsystem_Png_ColorTypesAndDepths_EmbedImageDataWithPredictorParameters`.
 - PNGs that need pixel access (an alpha channel, Adam7 interlacing, or partially transparent palette entries) are
-  rejected with `PdfUnsupportedFeatureException` whose message names CanvasNet and `FromPixels`. This is tested by
+  rejected with `PdfUnsupportedFeatureException` with the code of the variant and a message that names the variant and
+  `FromPixels` but not CanvasNet. This is tested by
   `ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance`.
 
 Only the tests inflate image data, to check samples; no Images unit does.
@@ -58,8 +59,9 @@ the joined image data with `/FlateDecode` and
 `ImagesSubsystem_Png_ColorTypesAndDepths_EmbedImageDataWithPredictorParameters`.
 
 **ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance** (error path): a gray-and-alpha PNG, an
-interlaced RGB PNG, and a palette PNG with a half-transparent entry each throw `PdfUnsupportedFeatureException` whose
-message names CanvasNet and `FromPixels`. This scenario is tested by
+interlaced RGB PNG, and a palette PNG with a half-transparent entry each throw `PdfUnsupportedFeatureException` with
+the code `image.png-alpha`, `image.png-interlaced`, or `image.png-palette-transparency` respectively, whose message
+names `FromPixels` and not CanvasNet. This scenario is tested by
 `ImagesSubsystem_Png_PixelDecodingRequired_ThrowsUnsupportedWithGuidance`.
 
 **ImagesSubsystem_Transparency_KeyPaletteAndAlpha_BecomeMasks**: an RGB PNG with a key color gets `/Mask [1 1 2 2 3

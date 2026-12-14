@@ -89,6 +89,10 @@ This scenario is tested by `PdfContentBuilder_RoundedRectangle_RadiusCases_Write
 TJ`; "Hi" with kerning and "AV" without are `Tj`. This scenario is tested by
 `PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont`.
 
+**PdfContentBuilder_ShowText_Kerning_AdjustmentsEqualNegatedGetKerning**: Times-Roman "AVA" at 8 points with kerning is
+`[(A) 135 (V) 135 (A)] TJ`, and the 135 is the negated `PdfFont.GetKerning` value for each pair in thousandths of the
+font size. This scenario is tested by `PdfContentBuilder_ShowText_Kerning_AdjustmentsEqualNegatedGetKerning`.
+
 **PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos**: with an embedded font whose GPOS kerns A V and
 V B, "AVB" with kerning is a `TJ` with 90 and 40 between the glyph codes, "VA" (kerned only by the font's `kern` table)
 with kerning and "AVB" without are `Tj`. This scenario is tested by

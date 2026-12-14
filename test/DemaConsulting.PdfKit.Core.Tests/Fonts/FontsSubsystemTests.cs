@@ -118,6 +118,32 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the pair adjustments and per-character advances of a standard font and an embedded font are the
+    ///     adjustments the measured width includes.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_KerningLookup_PairsAndAdvances_MatchMeasuredWidth()
+    {
+        // Arrange: Helvetica, whose AFM kerns A V by -70 and V A by -80, and the synthetic font whose kern table kerns A V
+        PdfFont helvetica = PdfStandardFont.Helvetica;
+        var synthetic = PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build());
+
+        // Act: look up the pairs and measure the advances of "AVA" at 12 points
+        var pair = helvetica.GetKerning('A', 'V', 12);
+        var advances = helvetica.GetAdvances("AVA", 12, kerning: true);
+        var embeddedAdvances = synthetic.GetAdvances("AV", 10, kerning: true);
+
+        // Assert: -70 × 12 / 1000, the glyph widths with each pair adjustment added to the first glyph's advance, and
+        // sums equal to the measured widths
+        Assert.Equal(-0.84, pair, 10);
+        Assert.Equal([(667 - 70) * 12 / 1000.0, (667 - 80) * 12 / 1000.0, 667 * 12 / 1000.0], advances);
+        Assert.Equal(helvetica.MeasureWidth("AVA", 12, kerning: true), advances.Sum(), 10);
+        Assert.Equal((600 + SyntheticFontBuilder.KernAV) * 10 / 1000.0, embeddedAdvances[0], 10);
+        Assert.Equal(synthetic.MeasureWidth("AV", 10, kerning: true), embeddedAdvances.Sum(), 10);
+        Assert.Equal(SyntheticFontBuilder.KernAV * 10 / 1000.0, synthetic.GetGlyphKerning(SyntheticFontBuilder.AGlyph, SyntheticFontBuilder.VGlyph, 10), 10);
+    }
+
+    /// <summary>
     ///     Proves that each standard font adds a Type1 font dictionary naming it, with WinAnsiEncoding for the text
     ///     fonts only, and returns the reference the document assigned.
     /// </summary>
@@ -338,6 +364,37 @@ public class FontsSubsystemTests
         Assert.Equal(original.GetGlyph(134), reader.GetGlyph(134)[..original.GetGlyph(134).Length]);
         Assert.True(subset.Length * 10 < data.Length, $"The subset has {subset.Length} of {data.Length} bytes.");
         Assert.False(reader.Tables.ContainsKey("cmap"));
+    }
+
+    /// <summary>
+    ///     Proves that a subset of a real CFF font is a CID-keyed program, read back by the library as one, that holds
+    ///     the charstrings of the glyphs shown (and the components of the accented one) at their original glyph IDs.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Subsetting_SourceSans3_KeepsUsedCharStringsAtStableIds()
+    {
+        // Arrange: Source Sans 3 and the glyphs of "A\u00C4"
+        var data = FontFixtures.SourceSans3();
+        var face = SfntReader.ReadFace(data, 0);
+        var cmap = CmapTable.Read(face);
+        var used = "A\u00C4".Select(character => cmap.GetGlyphId(character)).ToList();
+        var whole = SfntTestReader.Parse(data).GetTable("CFF ");
+
+        // Act: subset the CFF table and read it back with the library's reader
+        var program = CffSubsetter.Subset(whole, used, "ABCDEF+" + FontFixtures.SourceSans3Name);
+        var reader = CffFontReader.Read(program, new List<string>());
+
+        // Assert: a CID-keyed program of the highest used glyph plus one, with CIDs equal to glyph IDs
+        Assert.NotNull(reader);
+        Assert.True(reader.IsCidKeyed);
+        Assert.Equal(used.Max() + 1, reader.GlyphCount);
+        Assert.All(used, glyph => Assert.Equal(glyph, reader.GetGlyphIdForCid(glyph)));
+
+        // Assert: the used glyphs have the original charstrings, and the program is a fraction of the table
+        var original = CffTestReader.Parse(whole);
+        var subset = CffTestReader.Parse(program);
+        Assert.All(used, glyph => Assert.Equal(original.CharStrings[glyph], subset.CharStrings[glyph]));
+        Assert.True(program.Length * 10 < whole.Length, $"The subset has {program.Length} of {whole.Length} bytes.");
     }
 
     /// <summary>

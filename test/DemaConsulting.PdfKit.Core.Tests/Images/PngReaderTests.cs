@@ -72,21 +72,23 @@ public class PngReaderTests
     }
 
     /// <summary>
-    ///     Proves that PNGs whose pixels would have to be decoded are rejected as unsupported, with advice to decode
-    ///     them and pass the pixels.
+    ///     Proves that PNGs whose pixels would have to be decoded are rejected as unsupported with the code of their
+    ///     variant, a message that names the variant and points to <c>PdfImage.FromPixels</c>, and no consumer's name.
     /// </summary>
     /// <param name="name">The name of the case.</param>
+    /// <param name="code">The expected error code.</param>
+    /// <param name="variant">The text naming the variant that the message must contain.</param>
     [Theory]
-    [InlineData("gray with alpha, 8 bits")]
-    [InlineData("gray with alpha, 16 bits")]
-    [InlineData("RGB with alpha, 8 bits")]
-    [InlineData("RGB with alpha, 16 bits")]
-    [InlineData("interlaced gray")]
-    [InlineData("interlaced RGB")]
-    [InlineData("interlaced palette")]
-    [InlineData("partially transparent palette entry")]
-    [InlineData("transparent palette entries in two ranges")]
-    public void PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException(string name)
+    [InlineData("gray with alpha, 8 bits", "image.png-alpha", "color type 4")]
+    [InlineData("gray with alpha, 16 bits", "image.png-alpha", "gray with alpha")]
+    [InlineData("RGB with alpha, 8 bits", "image.png-alpha", "color type 6")]
+    [InlineData("RGB with alpha, 16 bits", "image.png-alpha", "RGB with alpha")]
+    [InlineData("interlaced gray", "image.png-interlaced", "Adam7-interlaced")]
+    [InlineData("interlaced RGB", "image.png-interlaced", "Adam7-interlaced")]
+    [InlineData("interlaced palette", "image.png-interlaced", "Adam7-interlaced")]
+    [InlineData("partially transparent palette entry", "image.png-palette-transparency", "partially transparent")]
+    [InlineData("transparent palette entries in two ranges", "image.png-palette-transparency", "consecutive range")]
+    public void PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException(string name, string code, string variant)
     {
         // Arrange: the PNG of the case
         var data = name switch
@@ -104,10 +106,12 @@ public class PngReaderTests
             _ => TestPngWriter.Write(3, 2, 3, 8, new byte[6], palette: CreatePalette(4), transparency: [0, 255, 0]),
         };
 
-        // Act / Assert: unsupported, naming the remedy
+        // Act / Assert: unsupported with the variant's code, naming the variant and the remedy
         var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => PngReader.Read(data));
+        Assert.Equal(code, exception.Code);
+        Assert.Contains(variant, exception.Message, StringComparison.Ordinal);
         Assert.Contains("FromPixels", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("CanvasNet", exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("CanvasNet", exception.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -246,9 +250,10 @@ public class PngReaderTests
             TestPngWriter.ImageData(TestPngWriter.Filter(2, 2, 0, 8, TestPngWriter.CreatePattern(2, 2, 1, 8), false)),
             TestPngWriter.Chunk("IEND", []));
 
-        // Act / Assert: the chunk is named as unsupported
+        // Act / Assert: the chunk is named as unsupported, with the general unsupported-image code
         var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => PngReader.Read(data));
         Assert.Contains("ZZZZ", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(PdfErrorCodes.ImageUnsupported, exception.Code);
     }
 
     /// <summary>

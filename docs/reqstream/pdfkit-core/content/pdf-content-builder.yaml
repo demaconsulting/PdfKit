@@ -91,6 +91,7 @@ sections:
                 tests:
                   - PdfContentBuilder_ShowText_Kerning_WritesAdjustmentsFromFont
                   - PdfContentBuilder_ShowText_GposKerning_WritesAdjustmentsFromGpos
+                  - PdfContentBuilder_ShowText_Kerning_AdjustmentsEqualNegatedGetKerning
 
               - id: PdfKitCore-PdfContentBuilder-ShowTextActualText
                 title: >-

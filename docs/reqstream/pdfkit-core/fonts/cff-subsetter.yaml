@@ -1,0 +1,93 @@
+---
+# CffSubsetter Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the CffSubsetter unit of the Fonts subsystem: building CID-keyed CFF subsets of name-keyed
+#   CFF font programs with stable glyph IDs, finding the subroutines and accent components the kept glyphs reach by
+#   a structural walk of their Type 2 charstrings, and writing the CFF structures (INDEX and DICT data)
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Fonts Subsystem Requirements
+        sections:
+          - title: CffSubsetter Unit Requirements
+            requirements:
+              - id: PdfKitCore-CffSubsetter-UsedGlyphs
+                title: >-
+                  The CffSubsetter unit shall build a CFF subset that holds the unchanged charstrings of the given
+                  glyphs and of glyph 0 at their original glyph IDs, replaces every other charstring with a lone
+                  endchar, and has the highest kept glyph ID plus one as its glyph count, producing the same bytes for
+                  the same font program, glyph set, and font name.
+                justification: |
+                  Content streams address embedded fonts by glyph ID and are written before the subset is known, so
+                  the glyph IDs must not change; one-byte charstrings keep the subset small, and reproducible output
+                  makes documents comparable.
+                tests:
+                  - CffSubsetter_Subset_UsedGlyphs_KeepsOnlyThoseCharStrings
+                  - CffSubsetter_Subset_EmptyGlyphSet_KeepsNotdefOnly
+                  - CffSubsetter_Subset_SameGlyphs_IdenticalOutput
+                  - CffSubsetter_Subset_InvalidArguments_Throw
+
+              - id: PdfKitCore-CffSubsetter-CidKeyedOutput
+                title: >-
+                  The CffSubsetter unit shall write a subset as a CID-keyed CFF program with the Adobe-Identity-0 ROS,
+                  an identity charset (CID i for glyph i), one Font DICT holding the Private DICT of the font, an
+                  FDSelect that selects it for every glyph, the given font name, the font box, matrix, and
+                  identification strings of the font, and offsets that locate every structure, and shall write INDEXes
+                  with the smallest offset size that fits.
+                justification: |
+                  A CIDFontType0 font has no CID-to-GID map, so CIDs equal glyph IDs only through the charset; the
+                  CID-keyed form is the one CIDFontType0C programs use, and valid offsets and INDEXes are what readers
+                  need to find the glyphs.
+                tests:
+                  - CffSubsetter_Subset_Output_CidKeyedStructure
+                  - CffSubsetter_Subset_NoPrivateDict_WritesEmptyPrivateDict
+                  - CffSubsetter_Subset_SourceSans3_KeepsUsedGlyphsAndShrinks
+                  - CffWriter_WriteIndex_Sizes_UseSmallestOffsetSize
+                  - CffWriter_SplitDict_OperandForms_SplitsEntriesAndRejectsMalformed
+
+              - id: PdfKitCore-CffSubsetter-Subroutines
+                title: >-
+                  The CffSubsetter unit shall keep, of the global and local subroutines, those the kept charstrings
+                  reach directly or through other subroutines, following hint masks, number encodings, and computed
+                  subroutine numbers, replace the others with a lone return, and remove trailing unreached ones while
+                  the subroutine count stays in its bias class.
+                justification: |
+                  Subroutines make up much of a CFF font; keeping their numbers stable avoids rewriting charstrings,
+                  and keeping the bias class keeps every kept call valid.
+                tests:
+                  - CffSubsetter_Subset_Subroutines_KeepsReachableOnly
+                  - CffSubsetter_Subset_HintMaskAndComputedNumbers_FollowsSubroutines
+                  - CffSubsetter_Subset_StackOperators_FollowsSubroutines
+                  - CffSubsetter_Subset_LargeSubroutineCount_KeepsBiasClass
+                  - CffSubsetter_Subset_SourceSans3AllGlyphs_ScansEveryCharString
+
+              - id: PdfKitCore-CffSubsetter-AccentedGlyphs
+                title: >-
+                  The CffSubsetter unit shall keep, with the subroutines they reach, the base and accent glyphs that a
+                  kept glyph names with the four-argument endchar.
+                justification: |
+                  A glyph composed with the deprecated endchar form draws nothing without its components.
+                tests:
+                  - CffSubsetter_Subset_AccentedGlyph_KeepsComponents
+
+              - id: PdfKitCore-CffSubsetter-Malformed
+                title: >-
+                  The CffSubsetter unit shall reject, with a PdfFormatException, a program that is truncated, CFF2, or
+                  CID-keyed, whose subroutines, Private DICT, or CharStrings lie outside the data, whose Private or
+                  Subrs operator has the wrong operands or locates the local subroutines inside the Private DICT, or
+                  whose kept charstrings hold a reserved or unsupported operator, a missing, computed, or recursive
+                  subroutine call, a truncated operand or hint mask, a charstring that returns or ends without an
+                  endchar, a stack that is too deep, an unknown accent
+                  component, or more steps than the walk budget allows.
+                justification: |
+                  Charstrings are not validated when the font is read, and subsets are built when a document is saved;
+                  rejecting what cannot be followed safely lets the caller embed the whole font, and bounding the work
+                  keeps hostile fonts from stalling the save.
+                tests:
+                  - CffSubsetter_Subset_MalformedInput_ThrowsPdfFormatException
+                  - CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException
+                  - CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException
+                  - CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected
+                  - CffSubsetter_Subset_ExponentialCalls_ThrowsPdfFormatException

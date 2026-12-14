@@ -307,7 +307,7 @@ public class PdfStructureContentTests
     public void PdfStructureContent_Artifacts_SharedHugeAttached_Bounded()
     {
         // Arrange: 2,000 artifacts, each with its own inline property list naming one indirect /Attached array of
-        // 100,000 entries that starts with a duplicate, a non-edge, and a number, and ends with an edge never read;
+        // 100,000 entries that starts with a duplicate, a non-edge, and a number, and ends with an edge never read
         // and one artifact whose array lists all four edges before more entries
         const int Artifacts = 2_000;
         const int Entries = 100_000;

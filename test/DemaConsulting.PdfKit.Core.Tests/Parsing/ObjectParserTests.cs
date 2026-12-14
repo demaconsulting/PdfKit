@@ -461,7 +461,7 @@ public class ObjectParserTests
     [Fact]
     public void ObjectParser_ParseIndirectObject_WordEndingInEndstream_NotTakenAsKeyword()
     {
-        // Arrange: a payload whose longer word ending in "endstream" is followed by "endobj", with a wrong length;
+        // Arrange: a payload whose longer word ending in "endstream" is followed by "endobj", with a wrong length
         // and a malformed stream whose only endstream is glued to its data
         const string data = "abc not" + "endstream\nendobj\ndef";
         var parser = CreateParser($"4 0 obj\n<< /Length 1 >>\nstream\n{data}\nendstream\nendobj\n5 0 obj");

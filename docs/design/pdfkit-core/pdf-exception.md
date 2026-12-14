@@ -79,7 +79,8 @@ they come from (the user guide lists every code with its meaning):
   `encryption.unsupported-version`, `encryption.unsupported-method`, and `encryption.unsupported-write`; set by the
   standard security handler, the key derivation, the writers, and the signer.
 - **feature**: `feature.unsupported` (the default of `PdfUnsupportedFeatureException`), `filter.unsupported`,
-  `image.unsupported`, `font.unsupported`, and `page-tree.unsupported`; set by the filter pipeline and `PdfStream`, the
+  `image.unsupported`, `image.png-alpha`, `image.png-interlaced`, `image.png-palette-transparency`,
+  `font.unsupported`, and `page-tree.unsupported`; set by the filter pipeline and `PdfStream`, the
   JPEG and PNG readers, the sfnt reader, and the page editor.
 - **font**: `font.program-invalid`, `font.invalid`, `font.defect`, `font.license-restricted` (the default of
   `PdfFontLicenseException`), and `font.license-bitmap-only`; set by the CFF, sfnt, and AFM readers, the standard font

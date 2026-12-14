@@ -74,14 +74,18 @@ Source file: `src/DemaConsulting.PdfKit.Core/Images/PngReader.cs`.
 | No `PLTE` in a palette image, `IDAT` missing or apart, `IEND` missing or not empty | `PdfFormatException` |
 | Image data without a valid zlib header | `PdfFormatException` |
 | Header implies more than 512 MiB of filtered image data | `PdfFormatException` |
-| Color type 4 or 6, or Adam7 interlacing | `PdfUnsupportedFeatureException` |
-| Partial palette alpha, or transparent entries in several ranges | `PdfUnsupportedFeatureException` |
-| Unknown critical chunk | `PdfUnsupportedFeatureException` |
+| Color type 4 or 6 | `PdfUnsupportedFeatureException` (`image.png-alpha`) |
+| Adam7 interlacing | `PdfUnsupportedFeatureException` (`image.png-interlaced`) |
+| Partial palette alpha, or transparent entries in several ranges | `PdfUnsupportedFeatureException` (palette code) |
+| Unknown critical chunk | `PdfUnsupportedFeatureException` (`image.unsupported`) |
+
+The palette code is `image.png-palette-transparency`.
 
 `PdfFormatException.Offset` is the position of the offending chunk, or of the first `IDAT` for errors in the image
-data. Every `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded names the cause and the
-remedy: decode the image with an imaging library such as CanvasNet and create it with `PdfImage.FromPixels`. Nothing
-is tolerated: a damaged file is never embedded in part.
+data. Every `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded has the code of its variant,
+names the variant, and gives the remedy: decode the image with an imaging library and create it with
+`PdfImage.FromPixels`, which supports alpha. The message names no imaging library, because a consumer of PdfKit is not
+part of its runtime text. Nothing is tolerated: a damaged file is never embedded in part.
 
 #### Dependencies
 

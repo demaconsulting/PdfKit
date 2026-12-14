@@ -595,6 +595,18 @@ rejected with `ArgumentException` when rejection is selected.
 Measures "AVATAR" in Helvetica at 10 points as 40.01 points, and 36.11 points with kerning (the A-V, V-A, A-T, and T-A
 pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 points.
 
+### Kerning API: All Font Kinds Agree
+
+**Test**: `PdfKitCore_KerningApi_AllFontKinds_AdvancesMeasuredAndDrawnAgree`
+
+Draws "AVATAR To Wave Typography" with kerning in Helvetica, Times-Roman, Courier, Open Sans (no kerning data), and
+Source Sans 3 (CFF with `GPOS` kerning), saves and reopens the document, and asserts for these fonts, Symbol, and a
+synthetic `kern`-table font that the advances sum to the measured width with and without kerning and that the pair
+values sum to their difference; that the pair values of Helvetica (A V −70) and Source Sans 3 (T o −66, by character
+and by glyph ID) are as expected and that Courier and Symbol are never kerned; that Courier and Open Sans are written
+with `Tj` and the others with `TJ`; that the extracted letters lie one advance apart; and that the extracted text is
+the original text for every font, without added spaces.
+
 ### Third-Party Notices: Font Data
 
 **Test**: `PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary`
@@ -633,7 +645,9 @@ library's own Flate and PNG predictor reading path gives the samples written.
 **Test**: `PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported`
 
 Asserts that an RGBA PNG, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG with a half-transparent
-entry each throw `PdfUnsupportedFeatureException` whose message names `FromPixels`, and that the documented fallback,
+entry each throw `PdfUnsupportedFeatureException` with the code of its variant (`image.png-alpha`,
+`image.png-interlaced`, or `image.png-palette-transparency`) and a message that names `FromPixels`, and that the
+documented fallback,
 the RGBA PNG's known samples passed as an RGB buffer with a separate alpha buffer, gives an 8-bit RGB image with
 alpha.
 
@@ -769,14 +783,31 @@ Appends Open Sans text to the page of an existing file and saves incrementally. 
 one more revision, a tagged subset name, a valid font program of 540 glyphs holding the euro sign, `/W` entries for the
 glyphs shown, and that the result opens without repair.
 
-### Font Subsetting: CFF and No-Subsetting Fonts Embedded Whole
+### Font Subsetting: No-Subsetting Fonts Embedded Whole
 
-**Test**: `PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole`
+**Test**: `PdfKitCore_FontSubsetting_NoSubsetFlag_EmbeddedWhole`
 
-Shows text with Source Sans 3, with its face of the collection, and with a synthetic font whose embedding permissions
-forbid subsetting. Asserts CIDFontType0 descendants whose `/FontFile3` of subtype OpenType holds the original `CFF `
-table and reads back as the 2478-glyph font, Type0 names ending in `-Identity-H` without a tag, and a whole untagged
-CIDFontType2 program of 9 glyphs that reads back and encodes as the original.
+Shows text with a synthetic CFF font and a synthetic TrueType font whose embedding permissions forbid subsetting.
+Asserts a CIDFontType0 descendant whose `/FontFile3` of subtype OpenType holds the original `CFF ` table and reads back
+as the 3-glyph font under a Type0 name ending in `-Identity-H` without a tag, and a whole untagged CIDFontType2 program
+of 9 glyphs that reads back and encodes as the original.
+
+### Font Subsetting: CFF Font Embedded as a Small CID-Keyed Subset
+
+**Test**: `PdfKitCore_FontSubsetting_CffFont_EmbedsSmallCidKeyedSubset`
+
+Shows one line of text with Source Sans 3, saves, and reopens. Asserts that the whole document is under 30 percent of
+the size of the font file (about 3 percent), a `TAG+SourceSans3-Regular` CIDFontType0 with a `/FontFile3` of subtype
+CIDFontType0C and no CID-to-GID map, a bare CID-keyed CFF program (read with an independent test reader) with the name
+of the CIDFont, an identity charset, the original charstrings of the glyphs shown, `/W` entries equal to the font's
+widths, and the text read back through ToUnicode.
+
+### Font Subsetting: CFF Subset in a PDF/A and PDF/UA Document
+
+**Test**: `PdfKitCore_FontSubsetting_CffFont_PdfAndPdfUaCheckersPass`
+
+Builds a tagged one-page document with Source Sans 3 text, a title, and a language, enables PDF/UA and PDF/A-3a, saves,
+and reopens. Asserts the CIDFontType0C subset program and that `PdfAChecker` and `PdfUaChecker` report no issues.
 
 ### Extractable Text: ToUnicode Maps Back to the Text
 

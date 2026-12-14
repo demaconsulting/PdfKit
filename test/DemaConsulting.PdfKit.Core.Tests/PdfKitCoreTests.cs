@@ -1875,8 +1875,12 @@ public partial class PdfKitCoreTests
         var alpha = Enumerable.Range(0, 8).Select(p => rgbaSamples[(p * 4) + 3]).ToArray();
         var fallback = PdfImage.FromPixels(rgb, 4, 2, PdfPixelFormat.Rgb24, alpha);
 
-        // Assert: every rejection names the remedy, and the fallback image keeps the alpha as a soft mask
+        // Assert: every rejection names the remedy and has the code of its variant, and the fallback image keeps the
+        // alpha as a soft mask
         Assert.All(errors, error => Assert.Contains("FromPixels", error.Message, StringComparison.Ordinal));
+        Assert.Equal(
+            [PdfErrorCodes.ImagePngAlpha, PdfErrorCodes.ImagePngAlpha, PdfErrorCodes.ImagePngInterlaced, PdfErrorCodes.ImagePngPaletteTransparency],
+            errors.Select(error => error.Code));
         Assert.Equal((4, 2, 8, PdfImageColorSpace.DeviceRgb), Describe(fallback));
         Assert.True(fallback.HasAlpha);
     }

@@ -20,7 +20,8 @@ N/A - standard test environment.
   inverting decode array for Adobe CMYK only.
 - PNG image data is embedded unchanged at its bit depth with the PNG predictor decode parameters; palette images
   become indexed images with a hexadecimal palette extended to every index.
-- PNGs that would need their pixels decoded are rejected as unsupported, naming `FromPixels`.
+- PNGs that would need their pixels decoded are rejected as unsupported with the code of the variant, naming the
+  variant and `FromPixels`.
 - RGBA alpha and separate alpha become 8-bit soft masks; fully opaque alpha adds none.
 - Key colors and transparent palette entries become color key masks; a key beyond the bit depth and opaque palette
   transparency add none.
@@ -76,9 +77,15 @@ scenario is tested by `PdfImage_FromPng_KeyBeyondBitDepth_AddsNoMask`.
 **PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask** (boundary): palette transparency whose entries are all
 opaque adds no mask. This scenario is tested by `PdfImage_FromPng_OpaquePaletteTransparency_AddsNoMask`.
 
-**PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException** (error path): an RGBA PNG and an
-interlaced gray PNG throw `PdfUnsupportedFeatureException` whose message names `FromPixels`. This scenario is tested
+**PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException** (error path): an RGBA PNG, an
+interlaced gray PNG, and a palette PNG with a half-transparent entry throw `PdfUnsupportedFeatureException` with the
+codes `image.png-alpha`, `image.png-interlaced`, and `image.png-palette-transparency`, each message naming its variant
+and `PdfImage.FromPixels` and not CanvasNet. This scenario is tested
 by `PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException`.
+
+**PdfImage_FromPng_AcceptedColorTypesAndDepths_Embedded**: PNGs of gray at 1, 2, 4, 8, and 16 bits, RGB at 8 and 16
+bits, and palette at 1, 2, 4, and 8 bits are embedded with their size and bit depth. This scenario is tested by
+`PdfImage_FromPng_AcceptedColorTypesAndDepths_Embedded`.
 
 **PdfImage_FromPixels_Formats_MapToColorSpacesAndSoftMask**: Gray8, Rgb24, and Rgba32 buffers map to DeviceGray,
 DeviceRGB, and DeviceRGB with an 8-bit soft mask of the alphas. This scenario is tested by

@@ -32,8 +32,11 @@ namespace DemaConsulting.PdfKit;
 ///         (<c>/DecodeParms</c>), so readers decode it themselves. Palette images stay indexed; a transparent key color
 ///         and a consecutive range of fully transparent palette entries become a color key mask (<c>/Mask</c>). PNGs
 ///         that would need their pixels decoded (an alpha channel, Adam7 interlacing, or partially transparent palette
-///         entries) are rejected with <see cref="PdfUnsupportedFeatureException"/>. Gamma, color profiles, and other
-///         ancillary chunks are not applied.
+///         entries) are rejected with <see cref="PdfUnsupportedFeatureException"/> and a specific
+///         <see cref="PdfException.Code"/> (<see cref="PdfErrorCodes.ImagePngAlpha"/>,
+///         <see cref="PdfErrorCodes.ImagePngInterlaced"/>, or <see cref="PdfErrorCodes.ImagePngPaletteTransparency"/>);
+///         the exact accepted subset is described at <see cref="FromPng(ReadOnlySpan{byte})"/>. Gamma, color profiles,
+///         and other ancillary chunks are not applied.
 ///     </para>
 ///     <para>
 ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/> compresses a raw gray, RGB, or RGBA
@@ -345,30 +348,84 @@ public sealed class PdfImage
     ///         PdfKit embeds images; it does not decode pixels. The image data of the PNG (its <c>IDAT</c> chunks
     ///         joined) is embedded unchanged with the <c>FlateDecode</c> filter and the decode parameters
     ///         <c>&lt;&lt;/Predictor 15 /Colors c /BitsPerComponent d /Columns w&gt;&gt;</c>, with which PDF readers
-    ///         reverse the PNG row filters themselves. This works for gray PNGs at 1, 2, 4, 8, or 16 bits, RGB PNGs at
-    ///         8 or 16 bits, and palette PNGs at 1, 2, 4, or 8 bits, when they are not interlaced. Gray and RGB images
-    ///         use DeviceGray or DeviceRGB at the PNG bit depth; palette images become
-    ///         <c>[/Indexed /DeviceRGB n &lt;palette&gt;]</c> with the palette extended with black entries to
-    ///         2^depth entries (n = 2^depth − 1), so that any index a pixel can hold has a defined color.
+    ///         reverse the PNG row filters themselves.
     ///     </para>
     ///     <para>
-    ///         The transparent key color (<c>tRNS</c>) of a gray or RGB PNG becomes a color key mask
-    ///         <c>/Mask [v v]</c> or <c>[r r g g b b]</c>, unless it lies beyond the bit depth and so matches no
-    ///         pixel. Fully transparent palette entries that form one range of indices become <c>/Mask [a b]</c>;
-    ///         palette transparency in which every entry is fully opaque adds no mask.
+    ///         <strong>Accepted subset.</strong> Exactly these PNGs are embedded, and only when they are not
+    ///         interlaced (interlace method 0):
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <description>
+    ///                 color type 0 (gray) at bit depth 1, 2, 4, 8, or 16, as DeviceGray at that bit depth;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 color type 2 (RGB) at bit depth 8 or 16, as DeviceRGB at that bit depth;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 color type 3 (palette) at bit depth 1, 2, 4, or 8, as
+    ///                 <c>[/Indexed /DeviceRGB n &lt;palette&gt;]</c> with the palette extended with black entries to
+    ///                 2^depth entries (n = 2^depth − 1), so that any index a pixel can hold has a defined color.
+    ///             </description>
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         <strong>Transparency (<c>tRNS</c>).</strong> The transparent key color of a gray or RGB PNG becomes a
+    ///         color key mask <c>/Mask [v v]</c> or <c>[r r g g b b]</c>, unless it lies beyond the bit depth and so
+    ///         matches no pixel. In a palette PNG, <c>tRNS</c> is accepted only when every entry it lists is fully
+    ///         transparent (alpha 0) or fully opaque (alpha 255; entries beyond the chunk are opaque) and the fully
+    ///         transparent entries are consecutive: they become the index color key mask <c>/Mask [first last]</c>, and
+    ///         a chunk of only opaque entries adds no mask. A palette PNG with a partially transparent entry (alpha 1
+    ///         to 254), or with transparent entries that are not one range of indices, is rejected.
     ///     </para>
     ///     <para>
-    ///         PNGs that would need their pixels decoded are rejected with
-    ///         <see cref="PdfUnsupportedFeatureException"/>: an alpha channel (color types 4 and 6), Adam7 interlacing,
-    ///         partially transparent palette entries, and fully transparent palette entries that are not one range of
-    ///         indices. Decode such a PNG with an imaging library such as CanvasNet and create the image with
+    ///         <strong>Chunks.</strong> The signature, every chunk's length and CRC-32, the order and content of
+    ///         <c>IHDR</c>, <c>PLTE</c>, <c>tRNS</c>, <c>IDAT</c>, and <c>IEND</c>, and the two-byte zlib header of the
+    ///         image data are checked; the compressed data is not inflated, so damage inside it is not detected here,
+    ///         and readers show such an image damaged. Ancillary chunks are skipped and have no effect: gamma
+    ///         (<c>gAMA</c>), chromaticities (<c>cHRM</c>), the color profile (<c>iCCP</c>), the sRGB rendering intent
+    ///         (<c>sRGB</c>), the suggested palette (<c>sPLT</c>), the background, physical size, text, and time
+    ///         chunks are not applied or written; the image is always DeviceGray, DeviceRGB, or an indexed DeviceRGB.
+    ///         An unknown critical chunk is rejected.
+    ///     </para>
+    ///     <para>
+    ///         <strong>Rejected variants.</strong> A PNG that would need its pixels decoded is rejected with
+    ///         <see cref="PdfUnsupportedFeatureException"/>, whose message names the variant and points to
+    ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/> (which supports alpha), and whose
+    ///         <see cref="PdfException.Code"/> is specific:
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item>
+    ///             <description>
+    ///                 an alpha channel, color type 4 (gray with alpha) or 6 (RGB with alpha):
+    ///                 <see cref="PdfErrorCodes.ImagePngAlpha"/>;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 Adam7 interlacing: <see cref="PdfErrorCodes.ImagePngInterlaced"/>;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 palette transparency that is partial or not one range of fully transparent entries:
+    ///                 <see cref="PdfErrorCodes.ImagePngPaletteTransparency"/>;
+    ///             </description>
+    ///         </item>
+    ///         <item>
+    ///             <description>
+    ///                 an unknown critical chunk: <see cref="PdfErrorCodes.ImageUnsupported"/>.
+    ///             </description>
+    ///         </item>
+    ///     </list>
+    ///     <para>
+    ///         Decode such a PNG with an imaging library (for example CanvasNet) and create the image with
     ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/> or
     ///         <see cref="FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat, ReadOnlySpan{byte})"/>.
-    ///     </para>
-    ///     <para>
-    ///         Only the chunk structure and the two-byte zlib header of the image data are checked; the compressed
-    ///         data is not inflated, so damage inside it is not detected here, and readers show such an image damaged.
-    ///         Gamma, color profiles, and other ancillary chunks are not applied.
     ///     </para>
     /// </remarks>
     /// <param name="data">The complete PNG data; only read.</param>
@@ -381,8 +438,9 @@ public sealed class PdfImage
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the PNG has an alpha channel, is interlaced, has partially transparent palette entries or fully
-    ///     transparent palette entries that are not one range of indices, or has an unknown critical chunk. The
-    ///     message tells the caller to decode the image and pass its pixels instead.
+    ///     transparent palette entries that are not one range of indices, or has an unknown critical chunk; see the
+    ///     remarks for the code of each. The message tells the caller to decode the image and pass its pixels
+    ///     to <c>FromPixels</c> instead.
     /// </exception>
     public static PdfImage FromPng(ReadOnlySpan<byte> data)
     {

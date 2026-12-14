@@ -61,6 +61,22 @@ This scenario is tested by `PdfFont_MeasureWidth_UnmappableCharacter_MeasuresSub
 **PdfFont_MeasureWidth_InvalidArguments_Throw** (error path): a null text, NaN, and infinity are rejected. This
 scenario is tested by `PdfFont_MeasureWidth_InvalidArguments_Throw`.
 
+**PdfFont_GetKerning_CharacterPair_ScalesAdjustmentBySize**: the pair "AB" kerned by −50 gives −0.5 at 10 points and −1
+at 20; "BA", an unmapped second character, and an unpaired surrogate give 0. This scenario is tested by
+`PdfFont_GetKerning_CharacterPair_ScalesAdjustmentBySize`.
+
+**PdfFont_GetKerning_Pair_MatchesMeasureWidth**: the pair value equals the difference between the kerned and plain
+widths of the pair, and a NaN or infinite size is rejected. This scenario is tested by
+`PdfFont_GetKerning_Pair_MatchesMeasureWidth`.
+
+**PdfFont_GetAdvances_Text_OnePerCharacterWithKerningAfterFirst**: "ABA" gives 4.5, 6, and 5 with kerning and 5, 6, and
+5 without, a surrogate pair is one element, unmappable characters are the substitute, the sums equal the measured
+widths, and the empty text gives an empty array. This scenario is tested by
+`PdfFont_GetAdvances_Text_OnePerCharacterWithKerningAfterFirst`.
+
+**PdfFont_GetAdvances_InvalidArguments_Throw** (error path): a null text, NaN, and infinity are rejected. This scenario
+is tested by `PdfFont_GetAdvances_InvalidArguments_Throw`.
+
 **PdfFont_GetLineHeight_FontSize_ScalesAscentMinusDescent**: the line height at 12 points is 12 points; NaN is
 rejected. This scenario is tested by `PdfFont_GetLineHeight_FontSize_ScalesAscentMinusDescent`.
 

@@ -211,6 +211,21 @@ words:
   - multilinear
   - multilinearly
   - unloadable
+  # Type 2 charstring operators and CFF structure names of the CFF subsetter (Adobe Technical Notes #5176 and #5177)
+  - achar
+  - bchar
+  - callgsubr
+  - callsubr
+  - cntrmask
+  - endchar
+  - hintmask
+  - hstem
+  - hstemhm
+  - rmoveto
+  - subr
+  - subrs
+  - vstem
+  - vstemhm
   # Caption keywords of other languages that the layout analysis recognizes (data, not English)
   - Tabel
   - Tabela

@@ -42,6 +42,7 @@ sections:
         tests:
           - PdfKitLayout_Analyze_SingleColumnPage_WordsLinesAndBlocks
           - PdfKitLayout_Analyze_KernedAndTrackedText_WordsSplitAtGaps
+          - PdfKitLayout_Analyze_KerningShowText_WordsStayIntact
 
       - id: PdfKitLayout-Lines
         title: >-

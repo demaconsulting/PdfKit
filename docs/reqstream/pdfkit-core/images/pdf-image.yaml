@@ -108,13 +108,16 @@ sections:
                 title: >-
                   The PdfImage unit shall report malformed and unsupported JPEG and PNG data, including PNG data that
                   would need its pixels decoded, when the image is created, with PdfFormatException and
-                  PdfUnsupportedFeatureException respectively.
+                  PdfUnsupportedFeatureException respectively; the exception for PNG data that would need its pixels
+                  decoded has the code of its variant (image.png-alpha, image.png-interlaced, or
+                  image.png-palette-transparency) and a message that names the variant and PdfImage.FromPixels.
                 justification: |
                   Errors found while creating the image can be handled at once; errors found later, while saving a
                   document, could not be tied to the image that caused them.
                 tests:
                   - PdfImage_Factories_CorruptOrUnsupportedData_ThrowPdfExceptions
                   - PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException
+                  - PdfImage_FromPng_AcceptedColorTypesAndDepths_Embedded
 
               - id: PdfKitCore-PdfImage-ImageXObject
                 title: >-

@@ -8,7 +8,7 @@ The `PdfImage` unit is the public image of the library. Its single responsibilit
 document-independent image from JPEG data, PNG data, or a pixel buffer with optional separate alpha, mapping the
 source to a PDF color space and masks, and to add that image as an image XObject to any document on request. PdfKit
 embeds images; it does not decode pixels: JPEG and PNG data are embedded in a form readers decode themselves, and
-pictures that need decoding are decoded by the caller with an imaging library such as CanvasNet and passed as raw
+pictures that need decoding are decoded by the caller with an imaging library (for example CanvasNet) and passed as raw
 pixels.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Images/PdfImage.cs`, `PdfPixelFormat.cs`, and `PdfImageColorSpace.cs`.
@@ -71,7 +71,8 @@ data.
 #### Error Handling
 
 All checks run in the factories. Malformed image data propagates `PdfFormatException` and unsupported variants
-`PdfUnsupportedFeatureException` from the readers, including PNGs that would need their pixels decoded, whose message
+`PdfUnsupportedFeatureException` from the readers, including PNGs that would need their pixels decoded, whose code is
+`image.png-alpha`, `image.png-interlaced`, or `image.png-palette-transparency` and whose message names the variant and
 tells the caller to decode them and use `FromPixels`. `ArgumentNullException` is thrown for a null array, stream, or
 callback, `ArgumentException` for an unreadable stream (and from `RawImageEncoder` for a wrong pixel or alpha buffer
 length or a separate alpha buffer with `Rgba32`), and `ArgumentOutOfRangeException` from `RawImageEncoder` for a

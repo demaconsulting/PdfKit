@@ -11,6 +11,7 @@ package PdfKitCore_PdfEmbeddedFont {
     private import PdfKitCore_SfntReader::*;
     private import PdfKitCore_CmapTable::*;
     private import PdfKitCore_TrueTypeSubsetter::*;
+    private import PdfKitCore_CffSubsetter::*;
     private import PdfKitCore_ToUnicodeCMapWriter::*;
 
     part def PdfEmbeddedFont {
@@ -36,6 +37,7 @@ package PdfKitCore_PdfEmbeddedFont {
     dependency PdfEmbeddedFont to SfntReader;
     dependency PdfEmbeddedFont to CmapTable;
     dependency PdfEmbeddedFont to TrueTypeSubsetter;
+    dependency PdfEmbeddedFont to CffSubsetter;
     dependency PdfEmbeddedFont to ToUnicodeCMapWriter;
 
     // Builds the composite font's dictionaries and streams added to a document
