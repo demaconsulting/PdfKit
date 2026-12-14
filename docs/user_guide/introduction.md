@@ -4118,6 +4118,31 @@ page.BeginContent()
 The second `ShowText` takes `PdfTextItem` values, which strings and numbers convert to: a number is an adjustment in
 thousandths of the font size, and a positive one moves the next glyph to the left.
 
+#### Kerning Pairs and Per-Character Advances
+
+A layout engine that places text itself does not need to duplicate the pair lookup. `GetKerning(left, right, size)`
+returns the adjustment of two characters (Unicode scalar values; a `char` converts) in points at a font size, exactly
+the value `MeasureWidth` adds for the pair: negative tightens the pair, zero means the pair is not kerned. For an
+embedded font, `GetGlyphKerning(leftGlyphId, rightGlyphId, size)` looks the pair up by glyph ID. `GetAdvances(text,
+size, kerning)` returns the advance of each character, one element per Unicode scalar value (a surrogate pair is one
+element, as `Encode` and `ShowText` treat it), with the adjustment of the pair a character forms with the next one
+added to its advance:
+
+```csharp
+var font = PdfStandardFont.TimesRoman;
+Console.WriteLine(font.GetKerning('A', 'V', 20));                  // -2.7
+double[] advances = font.GetAdvances("AVATAR", 20, kerning: true);
+// 11.74, 11.74, 12.22, 10.36, 14.44, 13.34; their sum is MeasureWidth("AVATAR", 20, kerning: true)
+```
+
+The sum of the advances equals the measured width up to floating-point rounding, and `ShowText(text, kerning: true)`
+draws each character exactly one such advance after the previous one: its `TJ` adjustment for a pair is
+`-GetKerning(left, right, size) * 1000 / size` (a positive `TJ` number tightens). Kerning adds no space to the text a
+reader extracts. The pairs come from the AFM `KPX` data of the standard fonts (the Courier fonts, Symbol, and
+ZapfDingbats have none, so they return 0), and from the `GPOS` `kern` feature or the `kern` table of an embedded font.
+A character the font cannot encode is looked up as the substitute glyph, as it is measured and drawn. PdfKit applies
+pair kerning only; it does not shape text.
+
 ### Characters a Font Cannot Encode
 
 A font encodes only the characters its encoding covers; text beyond the WinAnsi character set, such as Greek in
@@ -4207,7 +4232,7 @@ page.BeginContent()
   glyph of a pair). A font with such a `GPOS` feature is kerned by it alone; a font without one falls back to its
   `kern` table (format 0); the two are never combined, and a damaged `GPOS` table is ignored. Without `kerning: true`
   nothing is kerned. Kerning is pair kerning only, not shaping: `GSUB`, mark positioning, and contextual lookups are
-  not applied.
+  not applied. `GetKerning`, `GetGlyphKerning`, and `GetAdvances` expose the same pair values (see *Kerning*).
 - **Extraction.** Readers extract shown text through the font's ToUnicode map, which holds one text per glyph: the
   first text shown with that glyph in the document. When that map would not give a shown text back (two characters
   that share a glyph, such as the space and the no-break space in many fonts; a glyph an earlier glyph run mapped to
@@ -5968,6 +5993,10 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 - `bool CanEncode(string text)`: whether every character can be encoded.
 - `byte[] Encode(string text, PdfUnmappableCharacterHandling handling = Substitute)`: the character codes.
 - `double MeasureWidth(string text, double fontSize, bool kerning = false)`: the width in points.
+- `double GetKerning(int leftCodePoint, int rightCodePoint, double fontSize)`: the kerning adjustment of a pair of
+  characters in points (negative tightens), the value `MeasureWidth` adds for the pair.
+- `double[] GetAdvances(string text, double fontSize, bool kerning = false)`: the advance of each Unicode scalar value,
+  including the kerning adjustment that follows it; the sum equals `MeasureWidth` up to rounding.
 - `double GetLineHeight(double fontSize)`: the ascent-to-descent height in points.
 
 `public sealed class PdfStandardFont : PdfFont`: one of the 14 standard fonts.
@@ -5992,6 +6021,8 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
   `int Weight`, and `bool IsSubsettable`.
 - `bool TryGetGlyphId(int codePoint, out int glyphId)`: the glyph of a character, `false` for `.notdef`.
 - `double GetAdvanceWidth(int glyphId)`: the rounded width in 1/1000 of the font size.
+- `double GetGlyphKerning(int leftGlyphId, int rightGlyphId, double fontSize)`: the kerning adjustment of a pair of
+  glyphs in points (negative tightens), the value `GetKerning` gives for the characters that map to them.
 
 ### PdfGlyphRun and PdfGlyphOffset
 

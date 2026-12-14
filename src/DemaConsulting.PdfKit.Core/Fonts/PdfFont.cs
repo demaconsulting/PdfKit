@@ -135,6 +135,85 @@ public abstract class PdfFont
     }
 
     /// <summary>
+    ///     Gets the kerning adjustment between two neighboring characters drawn with this font at a font size.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The value is the exact adjustment <see cref="MeasureWidth"/> adds between the two characters when its
+    ///         <c>kerning</c> argument is set, scaled by the font size: negative to move the characters closer (the
+    ///         usual case), positive to move them apart, and 0 when the pair is not kerned. A character the font
+    ///         cannot encode is looked up as the substitute glyph, matching what is measured and drawn by default.
+    ///     </para>
+    ///     <para>
+    ///         The pairs come from the font: for an embedded font those of the <c>GPOS</c> <c>kern</c> feature when it
+    ///         has a usable one, otherwise those of its <c>kern</c> table (never both); for a standard 14 font the
+    ///         <c>KPX</c> pairs of its Adobe AFM file, so the Courier fonts, Symbol, and ZapfDingbats, whose AFM files
+    ///         hold none, are never kerned. Only the pair is looked up; text is not shaped. To place the characters with
+    ///         the same adjustment in a content stream, use <see cref="PdfContentBuilder.ShowText(string, bool)"/> with
+    ///         kerning. For an embedded font, <see cref="PdfEmbeddedFont.GetGlyphKerning"/> looks a pair up by glyph
+    ///         ID. Pure and thread-safe.
+    ///     </para>
+    /// </remarks>
+    /// <param name="leftCodePoint">The Unicode scalar value of the first character.</param>
+    /// <param name="rightCodePoint">The Unicode scalar value of the character that follows it.</param>
+    /// <param name="fontSize">The font size in points; must be finite. The result scales linearly with it.</param>
+    /// <returns>The adjustment in points (text space units at the given size) to add to the advance of the first character.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="fontSize"/> is NaN or infinite.</exception>
+    public double GetKerning(int leftCodePoint, int rightCodePoint, double fontSize)
+    {
+        ThrowIfNotFinite(fontSize);
+        return GetKerning(MapOrSubstitute(leftCodePoint), MapOrSubstitute(rightCodePoint)) * fontSize / 1000.0;
+    }
+
+    /// <summary>
+    ///     Gets the advance of each character of a text drawn with this font at a font size, optionally including the
+    ///     kerning adjustment that follows it.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The text is split into characters exactly as <see cref="Encode"/> and
+    ///         <see cref="PdfContentBuilder.ShowText(string, bool)"/> split it, by Unicode scalar value: a surrogate pair
+    ///         is one character (one element), and an unpaired surrogate is one character that is substituted. A
+    ///         character the font cannot encode is measured as the substitute glyph. Each element is the character's
+    ///         glyph advance plus, when <paramref name="kerning"/> is set, the kerning adjustment between it and the
+    ///         next character (see <see cref="GetKerning(int, int, double)"/>); the last character has no adjustment.
+    ///     </para>
+    ///     <para>
+    ///         The sum of the elements equals <see cref="MeasureWidth"/> of the same arguments up to floating-point
+    ///         rounding (the values are scaled per character here, and once for the whole text there). Character
+    ///         spacing, word spacing, and horizontal scaling set in a content stream are not included. Pure and
+    ///         thread-safe.
+    ///     </para>
+    /// </remarks>
+    /// <param name="text">The text to measure; must not be null.</param>
+    /// <param name="fontSize">The font size in points; must be finite. The results scale linearly with it.</param>
+    /// <param name="kerning">Whether to include the font's kerning pairs; see <see cref="MeasureWidth"/>.</param>
+    /// <returns>A new array of advances in points, one per character; empty for the empty text.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="fontSize"/> is NaN or infinite.</exception>
+    public double[] GetAdvances(string text, double fontSize, bool kerning = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfNotFinite(fontSize);
+
+        // Each advance is the glyph width plus the adjustment of the pair it forms with the next glyph
+        var glyphs = MapText(text, PdfUnmappableCharacterHandling.Substitute);
+        var advances = new double[glyphs.Length];
+        for (var index = 0; index < glyphs.Length; index++)
+        {
+            var units = glyphs[index].Width;
+            if (kerning && index + 1 < glyphs.Length)
+            {
+                units += GetKerning(glyphs[index], glyphs[index + 1]);
+            }
+
+            advances[index] = units * fontSize / 1000.0;
+        }
+
+        return advances;
+    }
+
+    /// <summary>
     ///     Computes the height of a line of text drawn with this font at a font size.
     /// </summary>
     /// <remarks>
@@ -297,6 +376,14 @@ public abstract class PdfFont
 
         return bytes;
     }
+
+    /// <summary>
+    ///     Maps one Unicode scalar value to its glyph, or to the substitute glyph when the font cannot encode it.
+    /// </summary>
+    /// <param name="codePoint">The Unicode scalar value.</param>
+    /// <returns>The glyph of the character, or <see cref="SubstituteGlyph"/>.</returns>
+    private PdfGlyph MapOrSubstitute(int codePoint) =>
+        TryMapCodePoint(codePoint, out var glyph) ? glyph : SubstituteGlyph;
 
     /// <summary>
     ///     Reads the Unicode scalar value that starts at a position of a text.

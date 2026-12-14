@@ -212,6 +212,22 @@ sections:
               - FontsSubsystem_EmbeddedKerning_KernTable_ReportsPairAdjustments
               - FontsSubsystem_EmbeddedKerning_GposAndKernTable_GposTakesPrecedence
 
+          - id: PdfKitCore-Fonts-KerningLookup
+            title: >-
+              The Fonts subsystem shall report the kerning adjustment of a pair of characters, and, for an embedded
+              font, of a pair of glyph IDs, at a font size, and the advance of each character of a text including the
+              kerning adjustment that follows it, with the same values the measured width includes, from the AFM
+              kerning pairs of a standard font or the GPOS kern feature or kern table of an embedded font.
+            justification: |
+              Layout engines place text themselves; looking pairs up through the font that measures keeps measured and
+              drawn widths from drifting apart without duplicating the pair lookup.
+            children:
+              - PdfKitCore-PdfFont-Kerning
+              - PdfKitCore-PdfFont-Advances
+              - PdfKitCore-PdfEmbeddedFont-GlyphKerning
+            tests:
+              - FontsSubsystem_KerningLookup_PairsAndAdvances_MatchMeasuredWidth
+
           - id: PdfKitCore-Fonts-Subsetting
             title: >-
               The Fonts subsystem shall produce, for a font with TrueType outlines, a valid font program that holds

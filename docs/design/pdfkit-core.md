@@ -262,10 +262,12 @@ The system exposes the following public API to external consumers:
   display-space rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
-- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetLineHeight`),
+- **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetKerning`, `GetAdvances`,
+  `GetLineHeight`),
   `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfEmbeddedFont` (`Load` from
   bytes, a span, a stream, or a path with a face index, `GetFaceCount`, `OutlineFormat`, `GlyphCount`, `UnitsPerEm`,
-  `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`), `PdfFontOutlineFormat`, `PdfFontMetrics`, and
+  `Weight`, `IsSubsettable`, `TryGetGlyphId`, `GetAdvanceWidth`, `GetGlyphKerning`), `PdfFontOutlineFormat`,
+  `PdfFontMetrics`, and
   `PdfUnmappableCharacterHandling`; `PdfStandardFont.TryGetByName`; `PdfDocumentFont` (`Load`, `Fallback`, `Kind`,
   `IsComposite`, `BaseFontName`, `StandardFont`, `Dictionary`, `Descriptor`, `FontMatrix`, `IsVertical`,
   `IsSymbolic`, `Program`, `Type3CharProcs`, `Type3Resources`, `Type3BoundingBox`, `Warnings`, `ReadCode`,

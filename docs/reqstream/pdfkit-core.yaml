@@ -758,6 +758,21 @@ sections:
         tests:
           - PdfKitCore_TextMeasurement_HelveticaAndTimes_MatchAdobeMetrics
 
+      - id: PdfKitCore-KerningApi
+        title: >-
+          The library shall report the kerning adjustment of a pair of characters or glyph IDs and the advance of each
+          character of a text, including kerning, with the same values that measure text and that kerned text is drawn
+          with, without changing the text a reader extracts.
+        tags: [system]
+        justification: |
+          Layout engines that position text themselves must use the same kerning pairs as the library's measurement and
+          kerned drawing, or the measured and drawn widths drift apart; kerning must not alter the extracted text.
+        children:
+          - PdfKitCore-Fonts-KerningLookup
+          - PdfKitCore-PdfContentBuilder-Kerning
+        tests:
+          - PdfKitCore_KerningApi_AllFontKinds_AdvancesMeasuredAndDrawnAgree
+
       - id: PdfKitCore-ThirdPartyNotices
         title: The library shall carry the license notices of the third-party data it embeds.
         tags: [system]

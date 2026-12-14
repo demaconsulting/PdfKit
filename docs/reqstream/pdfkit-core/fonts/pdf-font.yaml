@@ -58,6 +58,29 @@ sections:
                   - PdfFont_MeasureWidth_WithKerning_AddsPairAdjustments
                   - PdfFont_MeasureWidth_UnmappableCharacter_MeasuresSubstitute
 
+              - id: PdfKitCore-PdfFont-Kerning
+                title: >-
+                  The PdfFont unit shall report the kerning adjustment of a pair of characters at a font size as the
+                  adjustment that measuring with kerning adds for the pair, scaled by the font size, looking up the
+                  substitute glyph for a character the font cannot encode.
+                justification: |
+                  Layout engines that place glyphs themselves need the pair values the font measures with; looking the
+                  pairs up elsewhere would let measured and drawn widths drift apart.
+                tests:
+                  - PdfFont_GetKerning_CharacterPair_ScalesAdjustmentBySize
+                  - PdfFont_GetKerning_Pair_MatchesMeasureWidth
+
+              - id: PdfKitCore-PdfFont-Advances
+                title: >-
+                  The PdfFont unit shall report the advance of each character of a text at a font size, one per Unicode
+                  scalar value, including the kerning adjustment that follows the character when kerning is requested,
+                  such that the advances sum to the measured width.
+                justification: |
+                  Callers that position characters one by one, for example to emit kerned text operators of their own,
+                  need per-character advances that agree with the width the font measures.
+                tests:
+                  - PdfFont_GetAdvances_Text_OnePerCharacterWithKerningAfterFirst
+
               - id: PdfKitCore-PdfFont-LineHeight
                 title: >-
                   The PdfFont unit shall compute the line height at a font size as the font's ascent minus its descent,
@@ -77,6 +100,7 @@ sections:
                 tests:
                   - PdfFont_Encode_InvalidArguments_Throw
                   - PdfFont_MeasureWidth_InvalidArguments_Throw
+                  - PdfFont_GetAdvances_InvalidArguments_Throw
 
               - id: PdfKitCore-PdfFont-FontResource
                 title: >-

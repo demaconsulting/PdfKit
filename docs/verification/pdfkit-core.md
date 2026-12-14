@@ -595,6 +595,18 @@ rejected with `ArgumentException` when rejection is selected.
 Measures "AVATAR" in Helvetica at 10 points as 40.01 points, and 36.11 points with kerning (the A-V, V-A, A-T, and T-A
 pairs of the AFM file), and asserts a Times-Roman line height of 9 points at 10 points.
 
+### Kerning API: All Font Kinds Agree
+
+**Test**: `PdfKitCore_KerningApi_AllFontKinds_AdvancesMeasuredAndDrawnAgree`
+
+Draws "AVATAR To Wave Typography" with kerning in Helvetica, Times-Roman, Courier, Open Sans (no kerning data), and
+Source Sans 3 (CFF with `GPOS` kerning), saves and reopens the document, and asserts for these fonts, Symbol, and a
+synthetic `kern`-table font that the advances sum to the measured width with and without kerning and that the pair
+values sum to their difference; that the pair values of Helvetica (A V −70) and Source Sans 3 (T o −66, by character
+and by glyph ID) are as expected and that Courier and Symbol are never kerned; that Courier and Open Sans are written
+with `Tj` and the others with `TJ`; that the extracted letters lie one advance apart; and that the extracted text is
+the original text for every font, without added spaces.
+
 ### Third-Party Notices: Font Data
 
 **Test**: `PdfKitCore_ThirdPartyNotices_FontData_NoticesEmbeddedInLibrary`

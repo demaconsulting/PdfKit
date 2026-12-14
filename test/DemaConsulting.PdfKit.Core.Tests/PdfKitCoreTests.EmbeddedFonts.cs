@@ -91,6 +91,77 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the public kerning lookups, the per-character advances, the measured width, and the drawn
+    ///     positions of kerned text agree for the standard fonts, an embedded TrueType font, a CFF OpenType font kerned
+    ///     through GPOS, and a font with a kern table, and that the extracted text is the original text.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_KerningApi_AllFontKinds_AdvancesMeasuredAndDrawnAgree()
+    {
+        // Arrange: the fonts, a text whose pairs are kerned by several of them, and a page drawing it with each of
+        // the fonts that cover Latin text (the synthetic font maps few characters, and Symbol is not Latin)
+        const string text = "AVATAR To Wave Typography";
+        const double size = 12;
+        var helvetica = PdfStandardFont.Helvetica;
+        var openSans = PdfEmbeddedFont.Load(FontFixtures.OpenSans());
+        var sourceSans = PdfEmbeddedFont.Load(FontFixtures.SourceSans3());
+        PdfFont[] drawn = [helvetica, PdfStandardFont.TimesRoman, PdfStandardFont.Courier, openSans, sourceSans];
+        PdfFont[] measured = [.. drawn, PdfStandardFont.Symbol, PdfEmbeddedFont.Load(SyntheticFontBuilder.Font().Build())];
+        using var built = PdfDocument.Create();
+        var content = built.AddPage(PdfPageSize.Letter).BeginContent();
+        foreach (var font in drawn)
+        {
+            content.BeginText().SetFont(font, size).MoveText(72, 700).ShowText(text, kerning: true).EndText();
+        }
+
+        content.Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var operations = document.Pages[0].GetContentOperations(out _).Where(operation => operation.Operator is "Tj" or "TJ").ToList();
+        var extracted = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the advances sum to the measured width, with and without kerning, and the pair values sum to the
+        // difference, for every font
+        var codePoints = text.Select(character => (int)character).ToArray();
+        foreach (var font in measured)
+        {
+            Assert.Equal(font.MeasureWidth(text, size, kerning: true), font.GetAdvances(text, size, kerning: true).Sum(), 9);
+            Assert.Equal(font.MeasureWidth(text, size), font.GetAdvances(text, size).Sum(), 9);
+            var pairTotal = Enumerable.Range(1, codePoints.Length - 1).Sum(index => font.GetKerning(codePoints[index - 1], codePoints[index], size));
+            Assert.Equal(font.MeasureWidth(text, size, kerning: true) - font.MeasureWidth(text, size), pairTotal, 9);
+        }
+
+        // Assert: known pair values from the AFM and GPOS data, by character and by glyph ID, and no kerning for the
+        // fonts whose AFM files state no pairs
+        Assert.Equal(-70 * size / 1000.0, helvetica.GetKerning('A', 'V', size), 9);
+        Assert.Equal(-66 * size / 1000.0, sourceSans.GetKerning('T', 'o', size), 9);
+        Assert.True(sourceSans.TryGetGlyphId('T', out var glyphT));
+        Assert.True(sourceSans.TryGetGlyphId('o', out var glyphO));
+        Assert.Equal(sourceSans.GetKerning('T', 'o', size), sourceSans.GetGlyphKerning(glyphT, glyphO, size));
+        Assert.Equal(0.0, openSans.GetKerning('A', 'V', size));
+        Assert.Equal(0.0, PdfStandardFont.Courier.GetKerning('A', 'V', size));
+        Assert.Equal(0.0, PdfStandardFont.Symbol.GetKerning('A', 'V', size));
+
+        // Assert: Courier and Open Sans have no kerning and are drawn with Tj; the others with TJ, whose adjustments
+        // put each letter exactly one advance after the previous one
+        Assert.Equal(["TJ", "TJ", "Tj", "Tj", "TJ"], operations.Select(operation => operation.Operator));
+        var letters = extracted.Letters;
+        Assert.Equal(text.Length * drawn.Length, letters.Count);
+        for (var fontIndex = 0; fontIndex < drawn.Length; fontIndex++)
+        {
+            var advances = drawn[fontIndex].GetAdvances(text, size, kerning: true);
+            for (var index = 1; index < text.Length; index++)
+            {
+                var first = letters[(fontIndex * text.Length) + index - 1];
+                var second = letters[(fontIndex * text.Length) + index];
+                Assert.Equal(advances[index - 1], second.Origin.X - first.Origin.X, 6);
+            }
+        }
+
+        // Assert: kerning adds no spaces to the text, which is the original text for each font
+        Assert.Equal(string.Concat(Enumerable.Repeat(text, drawn.Length)), extracted.Text);
+    }
+
+    /// <summary>
     ///     Proves that a font that has a GPOS kern feature is kerned by it, with the kern table ignored, in both the
     ///     measured width and the saved content stream.
     /// </summary>

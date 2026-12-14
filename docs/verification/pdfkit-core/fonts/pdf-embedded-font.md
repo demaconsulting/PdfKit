@@ -90,6 +90,11 @@ refused. This scenario is tested by `PdfEmbeddedFont_GetAdvanceWidth_NonThousand
 kerned, not kerned without a `kern` table, and the adjustment halves at 2000 units per em. This scenario is tested by
 `PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments`.
 
+**PdfEmbeddedFont_GetGlyphKerning_GlyphPair_MatchesCharacterPair**: the kern table value of A V scales with the font
+size and with 1000 / units per em (halved at 2000 units per em), equals the value `GetKerning` gives for the characters,
+a pair that is not kerned gives 0, and glyph IDs −1 and 9 and a NaN size are rejected. This scenario is tested by
+`PdfEmbeddedFont_GetGlyphKerning_GlyphPair_MatchesCharacterPair`.
+
 **PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable**: with a GPOS table (A V in format 1,
 V B in format 2) "AVB" is narrower by both adjustments only when kerning is requested, "VA" is not kerned although the
 `kern` table kerns it, and the adjustment halves at 2000 units per em. This scenario is tested by

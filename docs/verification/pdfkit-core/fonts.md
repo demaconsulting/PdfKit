@@ -81,6 +81,11 @@ scenario is tested by `FontsSubsystem_UnmappableCharacters_SubstituteOrReject`.
 points, 15.168 points with kerning, and the line height is 11.1 points. This scenario is tested by
 `FontsSubsystem_Measurement_KerningAndLineHeight_ScaleWithFontSize`.
 
+**FontsSubsystem_KerningLookup_PairsAndAdvances_MatchMeasuredWidth**: the A V pair of Helvetica at 12 points is −0.84
+points; the advances of "AVA" are the glyph widths with −70 and −80 added to the first two, and sum to the kerned
+measured width; the synthetic embedded font's advances and glyph-ID pair value use its `kern` table adjustment. This
+scenario is tested by `FontsSubsystem_KerningLookup_PairsAndAdvances_MatchMeasuredWidth`.
+
 **FontsSubsystem_FontDictionary_EachFont_AddsType1Dictionary**: each of the 14 fonts adds one Type1 dictionary naming
 it, with `/Encoding` for the text fonts only, and its resource holds the reference the callback returned. This
 scenario is tested by `FontsSubsystem_FontDictionary_EachFont_AddsType1Dictionary`.

@@ -83,7 +83,10 @@ glyphs shaped elsewhere.
 - *Role*: Provider, consumed by applications (to measure and encode text) and by the content building code.
 - *Contract*: `BaseFontName` and `Metrics` (a `PdfFontMetrics` in 1/1000 of the font size); `CanEncode(string)`;
   `Encode(string, PdfUnmappableCharacterHandling = Substitute)` returns the font codes; `MeasureWidth(string,
-  double fontSize, bool kerning = false)` returns points; `GetLineHeight(double fontSize)` returns
+  double fontSize, bool kerning = false)` returns points; `GetKerning(int leftCodePoint, int rightCodePoint, double
+  fontSize)` returns the pair adjustment in points (negative tightens); `GetAdvances(string, double fontSize, bool
+  kerning = false)` returns the advance of each Unicode scalar value including the kerning that follows it, summing to
+  `MeasureWidth`; `GetLineHeight(double fontSize)` returns
   `(Ascent − Descent) × fontSize / 1000`.
 - *Constraints*: Immutable and thread-safe. A null text throws `ArgumentNullException`; a non-finite font size or an
   undefined handling value throws `ArgumentOutOfRangeException`; a character the font cannot encode with
@@ -119,8 +122,8 @@ glyphs shaped elsewhere.
 - *Type*: Public sealed class deriving from `PdfFont`, with the factories `Load(byte[], int faceIndex = 0)`,
   `Load(ReadOnlySpan<byte>, int)`, `Load(Stream, int)`, and `Load(string path, int)`, the static
   `GetFaceCount(ReadOnlySpan<byte>)`, the properties `OutlineFormat` (`PdfFontOutlineFormat.TrueType` or `Cff`),
-  `GlyphCount`, `UnitsPerEm`, `Weight`, and `IsSubsettable`, and the methods `TryGetGlyphId(int codePoint, out int)`
-  and `GetAdvanceWidth(int glyphId)`.
+  `GlyphCount`, `UnitsPerEm`, `Weight`, and `IsSubsettable`, and the methods `TryGetGlyphId(int codePoint, out int)`,
+  `GetAdvanceWidth(int glyphId)`, and `GetGlyphKerning(int, int, double fontSize)`.
 - *Role*: Provider, consumed by applications and the content building code.
 - *Contract*: The font is validated completely when loaded; codes are two-byte glyph IDs; widths are the advances in
   glyph space units rounded to whole numbers; kerning comes from the `kern` table; each document embeds the font as a

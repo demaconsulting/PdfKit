@@ -299,6 +299,27 @@ public partial class PdfEmbeddedFontTests
     }
 
     /// <summary>
+    ///     Proves that the pair adjustment by glyph ID equals the adjustment of the characters that map to the glyphs,
+    ///     scales with the font size, and rejects glyph IDs outside the font and a non-finite size.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_GetGlyphKerning_GlyphPair_MatchesCharacterPair()
+    {
+        // Arrange: the synthetic font with its kern table and at 2000 units per em
+        var font = PdfEmbeddedFont.Load(Font().Build());
+        var doubled = PdfEmbeddedFont.Load(Font().AddTable("head", Head(2000, 0)).Build());
+
+        // Act / Assert: the table value scaled by the size, the same as by character, nothing for a pair not kerned
+        Assert.Equal(KernAV * 10 / 1000.0, font.GetGlyphKerning(AGlyph, VGlyph, 10), 10);
+        Assert.Equal(font.GetKerning('A', 'V', 10), font.GetGlyphKerning(AGlyph, VGlyph, 10));
+        Assert.Equal(KernAV / 2.0 * 10 / 1000.0, doubled.GetGlyphKerning(AGlyph, VGlyph, 10), 10);
+        Assert.Equal(0.0, font.GetGlyphKerning(AGlyph, BGlyph, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => font.GetGlyphKerning(-1, VGlyph, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => font.GetGlyphKerning(AGlyph, 9, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => font.GetGlyphKerning(AGlyph, VGlyph, double.NaN));
+    }
+
+    /// <summary>
     ///     Proves that kerning comes from the GPOS kern feature (format 1 and format 2 pairs) in preference to the kern
     ///     table, scaled to glyph space, and is only applied on request.
     /// </summary>

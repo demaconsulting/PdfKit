@@ -65,6 +65,10 @@ Unicode never map, and glyph 0 counts as unmapped.
 **GetAdvanceWidth(int glyphId)**: `round(advance × 1000 / unitsPerEm)`, halves away from zero; these are the `/W`
 values.
 
+**GetGlyphKerning(int leftGlyphId, int rightGlyphId, double fontSize)**: validates both glyph IDs against `GlyphCount`
+and the size, and returns `SfntFace.GetKerning(left, right) × _scale × fontSize / 1000`, the same value
+`PdfFont.GetKerning` gives for the characters that map to the glyphs.
+
 **GetGlyph(int glyphId, string? text)** (internal): the single factory of the font's glyphs: code = glyph ID, code
 length 2, width = `GetAdvanceWidth`, `Text` = the text. Used by `TryMapCodePoint`, `SubstituteGlyph`, and the glyph
 runs of the content builder.

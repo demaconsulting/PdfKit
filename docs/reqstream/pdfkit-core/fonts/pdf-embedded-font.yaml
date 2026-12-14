@@ -100,6 +100,17 @@ sections:
                   - PdfEmbeddedFont_MeasureWidth_KernTable_AppliesPairAdjustments
                   - PdfEmbeddedFont_MeasureWidth_GposKern_AppliesPairAdjustmentsInsteadOfKernTable
 
+              - id: PdfKitCore-PdfEmbeddedFont-GlyphKerning
+                title: >-
+                  The PdfEmbeddedFont unit shall report the kerning adjustment of a pair of glyph IDs at a font size
+                  as the adjustment of the same pair of characters, and reject a glyph ID outside the font or a
+                  non-finite font size with ArgumentOutOfRangeException.
+                justification: |
+                  Callers that map characters to glyph IDs themselves, for example to build glyph runs, need the pair
+                  value the font measures with, by glyph.
+                tests:
+                  - PdfEmbeddedFont_GetGlyphKerning_GlyphPair_MatchesCharacterPair
+
               - id: PdfKitCore-PdfEmbeddedFont-EmbeddingPermissions
                 title: >-
                   The PdfEmbeddedFont unit shall refuse, with PdfFontLicenseException reporting the permissions, a

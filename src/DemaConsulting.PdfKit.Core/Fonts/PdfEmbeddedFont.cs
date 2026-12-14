@@ -360,6 +360,39 @@ public sealed class PdfEmbeddedFont : PdfFont
         Math.Round(_face.GetAdvanceWidth(glyphId) * _scale, MidpointRounding.AwayFromZero);
 
     /// <summary>
+    ///     Gets the kerning adjustment between two neighboring glyphs of the font, by glyph ID, at a font size.
+    /// </summary>
+    /// <remarks>
+    ///     The glyph-ID counterpart of <see cref="PdfFont.GetKerning(int, int, double)"/>, for callers that map
+    ///     characters themselves (see <see cref="TryGetGlyphId"/>), for example to build a <see cref="PdfGlyphRun"/>;
+    ///     the same pair and font size give the same value. The value comes from the <c>GPOS</c> <c>kern</c> feature
+    ///     when the font has a usable one, otherwise from its <c>kern</c> table (never both), converted to glyph space
+    ///     without rounding and scaled by the font size: negative to move the glyphs closer, 0 when the pair is not
+    ///     kerned or the font has no kerning. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="leftGlyphId">The glyph ID of the first glyph, from 0 to <see cref="GlyphCount"/> − 1.</param>
+    /// <param name="rightGlyphId">The glyph ID of the glyph that follows it, in the same range.</param>
+    /// <param name="fontSize">The font size in points; must be finite. The result scales linearly with it.</param>
+    /// <returns>The adjustment in points (text space units at the given size) to add to the advance of the first glyph.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     Thrown when a glyph ID is out of range, or <paramref name="fontSize"/> is NaN or infinite.
+    /// </exception>
+    public double GetGlyphKerning(int leftGlyphId, int rightGlyphId, double fontSize)
+    {
+        // Reject IDs outside the font and sizes that cannot scale
+        ArgumentOutOfRangeException.ThrowIfNegative(leftGlyphId);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(leftGlyphId, _face.GlyphCount);
+        ArgumentOutOfRangeException.ThrowIfNegative(rightGlyphId);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(rightGlyphId, _face.GlyphCount);
+        if (!double.IsFinite(fontSize))
+        {
+            throw new ArgumentOutOfRangeException(nameof(fontSize), fontSize, "The font size must be a finite number.");
+        }
+
+        return _face.GetKerning(leftGlyphId, rightGlyphId) * _scale * fontSize / 1000.0;
+    }
+
+    /// <summary>
     ///     Creates the glyph of a glyph ID, with the text it shows.
     /// </summary>
     /// <remarks>
