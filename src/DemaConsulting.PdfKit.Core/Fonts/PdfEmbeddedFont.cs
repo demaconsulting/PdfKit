@@ -33,8 +33,9 @@ namespace DemaConsulting.PdfKit;
 ///         In a document the font is a composite font (<c>Type0</c> with <c>Identity-H</c> encoding), so each code
 ///         is a two-byte glyph ID. Every page and form of a document shares one font, whose font program, widths, and
 ///         ToUnicode map are written when the document is saved: fonts with TrueType outlines are subset to the
-///         glyphs the document shows (keeping their glyph IDs), while fonts with CFF outlines and fonts whose license
-///         forbids subsetting (<c>fsType</c> bit 8) are embedded whole. Embedding permissions: a font marked as
+///         glyphs the document shows (keeping their glyph IDs), as are fonts with CFF outlines (a CID-keyed CFF program
+///         with the used glyphs' charstrings and the subroutines they reach; CFF2 is not supported), while fonts whose
+///         license forbids subsetting (<c>fsType</c> bit 8) are embedded whole. Embedding permissions: a font marked as
 ///         Restricted License embedding (bit 1) is refused unless it is also marked Preview and Print (bit 2) or
 ///         Editable (bit 3); a font marked as Bitmap embedding only (bit 9) is refused. The caller remains
 ///         responsible for licensing the font for its use.
@@ -116,7 +117,7 @@ public sealed class PdfEmbeddedFont : PdfFont
         _scale = 1000.0 / face.UnitsPerEm;
         Glyphs = glyf;
         EmbeddingPermissions = embeddingPermissions;
-        IsSubsettable = glyf is not null && (embeddingPermissions & NoSubsettingFlag) == 0;
+        IsSubsettable = (embeddingPermissions & NoSubsettingFlag) == 0;
         Weight = face.Os2 is { WeightClass: > 0 } os2 ? os2.WeightClass : DefaultWeight;
         Metrics = CreateMetrics();
         SubstituteGlyph = GetGlyph(0, null);
@@ -175,9 +176,10 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     Gets a value indicating whether documents embed a subset of the font holding only the glyphs they show.
     /// </summary>
     /// <remarks>
-    ///     <see langword="true"/> for fonts with TrueType outlines whose license permits subsetting;
-    ///     <see langword="false"/> for fonts with CFF outlines and for fonts whose <c>fsType</c> sets bit 8 (No
-    ///     subsetting), which are embedded whole.
+    ///     <see langword="true"/> for fonts whose license permits subsetting, with TrueType outlines (a TrueType
+    ///     subset) or CFF outlines (a CID-keyed <c>CIDFontType0C</c> subset); <see langword="false"/> for fonts whose
+    ///     <c>fsType</c> sets bit 8 (No subsetting), which are embedded whole. A CFF font whose charstrings cannot be
+    ///     subset safely is also embedded whole when the document is saved.
     /// </remarks>
     public bool IsSubsettable { get; }
 

@@ -122,7 +122,7 @@ public partial class PdfEmbeddedFontTests
         Assert.Equal("SyntheticCff-Regular", cff.BaseFontName);
         Assert.Equal(PdfFontOutlineFormat.Cff, cff.OutlineFormat);
         Assert.Equal(3, cff.GlyphCount);
-        Assert.False(cff.IsSubsettable);
+        Assert.True(cff.IsSubsettable);
     }
 
     /// <summary>
@@ -514,15 +514,49 @@ public partial class PdfEmbeddedFontTests
     }
 
     /// <summary>
-    ///     Proves that a CFF font is embedded whole as an OpenType font program with a CIDFontType0 descendant, no
-    ///     CID-to-GID map, no subset tag, and the CMap name in the Type0 font name.
+    ///     Proves that a CFF font is embedded as a CID-keyed subset in a bare CFF program of subtype CIDFontType0C,
+    ///     with a CIDFontType0 descendant, no CID-to-GID map, a subset tag, and the CMap name in the Type0 font name.
     /// </summary>
     [Fact]
-    public void PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram()
+    public void PdfEmbeddedFont_Complete_Cff_EmbedsCidKeyedSubset()
     {
         // Arrange / Act: show A with the synthetic CFF font
-        var data = CffFont().Build();
+        var font = PdfEmbeddedFont.Load(CffFont().Build());
+        var (_, objects) = Complete(font, "A");
+
+        // Assert: the tagged names and the descendant type
+        var name = Assert.IsType<PdfName>(Assert.IsType<PdfDictionary>(objects[1])["BaseFont"]).Value;
+        Assert.Matches(SubsetName(), name);
+        Assert.EndsWith("+SyntheticCff-Regular", name, StringComparison.Ordinal);
+        Assert.Equal(name + "-Identity-H", BaseFont(objects));
+        var cidFont = Assert.IsType<PdfDictionary>(objects[1]);
+        Assert.Equal(new PdfName("CIDFontType0"), cidFont["Subtype"]);
+        Assert.False(cidFont.ContainsKey("CIDToGIDMap"));
+
+        // Assert: a bare CID-keyed CFF program in /FontFile3 of subtype CIDFontType0C, with .notdef and A
+        var descriptor = Assert.IsType<PdfDictionary>(objects[2]);
+        Assert.False(descriptor.ContainsKey("FontFile2"));
+        Assert.Equal(new PdfName(name), descriptor["FontName"]);
+        Assert.Equal(new PdfReference(4, 0), descriptor["FontFile3"]);
+        var file = Assert.IsType<PdfStream>(objects[3]);
+        Assert.Equal(new PdfName("CIDFontType0C"), file.Dictionary["Subtype"]);
+        var program = CffTestReader.Parse(TestImageCollector.Inflate(file));
+        Assert.True(program.IsCidKeyed);
+        Assert.Equal(name, program.Name);
+        Assert.Equal(2, program.CharStrings.Length);
+    }
+
+    /// <summary>
+    ///     Proves that a CFF font whose license forbids subsetting is embedded whole as an OpenType font program with
+    ///     a CIDFontType0 descendant, no CID-to-GID map, no subset tag, and the CMap name in the Type0 font name.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_Complete_CffNoSubsettingFlag_EmbedsWholeOpenTypeProgram()
+    {
+        // Arrange / Act: show A with the synthetic CFF font marked fsType bit 8
+        var data = CffFont().AddTable("OS/2", Os2(fsType: 0x0100)).Build();
         var font = PdfEmbeddedFont.Load(data);
+        Assert.False(font.IsSubsettable);
         var (_, objects) = Complete(font, "A");
 
         // Assert: the names and the descendant type
@@ -542,6 +576,28 @@ public partial class PdfEmbeddedFontTests
         Assert.Equal(0x4F54544Fu, program.SfntVersion);
         Assert.Equal(Cff(3), program.GetTable("CFF "));
         Assert.True(program.Tables.ContainsKey("cmap"));
+    }
+
+    /// <summary>
+    ///     Proves that a CFF font whose charstrings cannot be subset safely (here a reserved operator, which the font
+    ///     loader does not check) is embedded whole when the document is saved, instead of failing the save.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace()
+    {
+        // Arrange: the glyph of A holds a reserved operator
+        var cff = CffTestBuilder.Build([[CffTestBuilder.EndChar], [0, CffTestBuilder.EndChar], [CffTestBuilder.EndChar]]);
+        var font = PdfEmbeddedFont.Load(CffFont().AddTable("CFF ", cff).Build());
+        Assert.True(font.IsSubsettable);
+
+        // Act: show A and complete
+        var (_, objects) = Complete(font, "A");
+
+        // Assert: the untagged name and the whole face as an OpenType program with its CFF table unchanged
+        Assert.Equal("SyntheticCff-Regular-Identity-H", BaseFont(objects));
+        var file = Assert.IsType<PdfStream>(objects[3]);
+        Assert.Equal(new PdfName("OpenType"), file.Dictionary["Subtype"]);
+        Assert.Equal(cff, SfntTestReader.Parse(TestImageCollector.Inflate(file)).GetTable("CFF "));
     }
 
     /// <summary>

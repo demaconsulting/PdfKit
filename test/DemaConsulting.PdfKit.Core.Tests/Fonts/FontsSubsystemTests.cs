@@ -341,6 +341,37 @@ public class FontsSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that a subset of a real CFF font is a CID-keyed program, read back by the library as one, that holds
+    ///     the charstrings of the glyphs shown (and the components of the accented one) at their original glyph IDs.
+    /// </summary>
+    [Fact]
+    public void FontsSubsystem_Subsetting_SourceSans3_KeepsUsedCharStringsAtStableIds()
+    {
+        // Arrange: Source Sans 3 and the glyphs of "A\u00C4"
+        var data = FontFixtures.SourceSans3();
+        var face = SfntReader.ReadFace(data, 0);
+        var cmap = CmapTable.Read(face);
+        var used = "A\u00C4".Select(character => cmap.GetGlyphId(character)).ToList();
+        var whole = SfntTestReader.Parse(data).GetTable("CFF ");
+
+        // Act: subset the CFF table and read it back with the library's reader
+        var program = CffSubsetter.Subset(whole, used, "ABCDEF+" + FontFixtures.SourceSans3Name);
+        var reader = CffFontReader.Read(program, new List<string>());
+
+        // Assert: a CID-keyed program of the highest used glyph plus one, with CIDs equal to glyph IDs
+        Assert.NotNull(reader);
+        Assert.True(reader.IsCidKeyed);
+        Assert.Equal(used.Max() + 1, reader.GlyphCount);
+        Assert.All(used, glyph => Assert.Equal(glyph, reader.GetGlyphIdForCid(glyph)));
+
+        // Assert: the used glyphs have the original charstrings, and the program is a fraction of the table
+        var original = CffTestReader.Parse(whole);
+        var subset = CffTestReader.Parse(program);
+        Assert.All(used, glyph => Assert.Equal(original.CharStrings[glyph], subset.CharStrings[glyph]));
+        Assert.True(program.Length * 10 < whole.Length, $"The subset has {program.Length} of {whole.Length} bytes.");
+    }
+
+    /// <summary>
     ///     Proves that both faces of a real collection are extracted into standalone font programs.
     /// </summary>
     [Fact]

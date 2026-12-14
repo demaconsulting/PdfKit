@@ -21,18 +21,23 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///             collection;
 ///         </item>
 ///         <item>the font descriptor;</item>
-///         <item>the font program stream (<c>/FontFile2</c>, or <c>/FontFile3</c> of subtype <c>OpenType</c>);</item>
+///         <item>
+///             the font program stream (<c>/FontFile2</c>, or <c>/FontFile3</c> of subtype <c>CIDFontType0C</c> for a CFF
+///             subset and <c>OpenType</c> for a whole CFF face);
+///         </item>
 ///         <item>the ToUnicode CMap stream.</item>
 ///     </list>
 ///     <para>
 ///         <b>Glyph codes.</b> A code is the glyph ID, which is also the CID (Identity-H and an identity CID-to-GID
-///         map, or a CFF without CIDs, whose CIDs are glyph IDs), so content written before the subset exists stays
+///         map, or a CFF whose CIDs are glyph IDs: a whole name-keyed CFF face has no CIDs, and a CFF subset is
+///         CID-keyed with CID <c>i</c> for glyph <c>i</c>), so content written before the subset exists stays
 ///         valid: the subset keeps glyph IDs.
 ///     </para>
 ///     <para>
 ///         <b>Completion.</b> <see cref="RecordUse"/> collects the used glyph IDs and the first text recorded for
 ///         each. <see cref="Complete"/> then writes what depends on them: the font program (a subset for subsettable
-///         fonts, else the whole face), the names (a subset is named <c>TAG+PostScriptName</c>, where the six-letter
+///         fonts, else the whole face; a CFF subset that cannot be built from malformed charstrings falls back to the
+///         whole face), the names (a subset is named <c>TAG+PostScriptName</c>, where the six-letter
 ///         tag is derived from a SHA-256 hash of the glyph set, so equal subsets get equal names), the compact
 ///         <c>/W</c> array of the used glyphs, and the ToUnicode map, which maps every used glyph without a recorded
 ///         text to no text (an empty destination), so readers extract nothing for it instead of an arbitrary
@@ -170,6 +175,9 @@ internal sealed class EmbeddedFontResource : PdfFontResource
 
     /// <summary>The name <c>OpenType</c>, the subtype of an OpenType font program.</summary>
     private static readonly PdfName OpenTypeName = new("OpenType");
+
+    /// <summary>The name <c>CIDFontType0C</c>, the subtype of a bare CID-keyed CFF font program.</summary>
+    private static readonly PdfName CidFontType0CName = new("CIDFontType0C");
 
     /// <summary>
     ///     The font this resource embeds.
@@ -360,14 +368,10 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         }
 
         // Build the font program: a subset with stable glyph IDs, or the whole face
-        var face = _font.Face;
-        var isSubset = _font.IsSubsettable;
-        var program = isSubset
-            ? TrueTypeSubsetter.Subset(face, _font.Glyphs!, _usedGlyphs)
-            : TrueTypeSubsetter.ExtractFace(face);
+        var isCff = _font.OutlineFormat == PdfFontOutlineFormat.Cff;
+        var (program, isSubset) = BuildProgram(isCff);
 
         // Name the fonts: a subset carries the tag of its glyph set; a Type0 over a CIDFontType0 adds the CMap name
-        var isCff = _font.OutlineFormat == PdfFontOutlineFormat.Cff;
         var baseName = isSubset ? CreateTag(_usedGlyphs) + "+" + _font.BaseFontName : _font.BaseFontName;
         var name = new PdfName(baseName);
         _type0[BaseFontKey] = isCff ? new PdfName(baseName + "-Identity-H") : name;
@@ -375,14 +379,53 @@ internal sealed class EmbeddedFontResource : PdfFontResource
         _descriptor[FontNameKey] = name;
         _cidFont[PdfName.W] = CreateWidths();
 
-        // Replace the two placeholder streams under their reserved identities
-        var fileDictionary = isCff
-            ? new PdfDictionary { [PdfName.Subtype] = OpenTypeName }
-            : new PdfDictionary { [Length1Key] = new PdfInteger(program.Length) };
+        // Replace the two placeholder streams under their reserved identities; a CFF subset is a bare CID-keyed CFF
+        // program (CIDFontType0C), a whole CFF face an OpenType program
+        var fileDictionary = new PdfDictionary { [Length1Key] = new PdfInteger(program.Length) };
+        if (isCff)
+        {
+            fileDictionary = new PdfDictionary { [PdfName.Subtype] = isSubset ? CidFontType0CName : OpenTypeName };
+        }
         setObject(_fontFile, PdfStream.Create(program, [PdfName.FlateDecode], fileDictionary));
         var toUnicode = ToUnicodeCMapWriter.Write(_texts, GetGlyphsWithoutText());
         setObject(_toUnicode, PdfStream.Create(toUnicode, [PdfName.FlateDecode]));
         _isDirty = false;
+    }
+
+    /// <summary>
+    ///     Builds the font program for the glyphs recorded so far.
+    /// </summary>
+    /// <remarks>
+    ///     A subsettable font is subset (TrueType outlines with <see cref="TrueTypeSubsetter"/>, CFF outlines with
+    ///     <see cref="CffSubsetter"/>); other fonts are embedded whole. A CFF subset can fail on malformed charstrings,
+    ///     which the font loader does not validate; saving never fails because of that, the font is embedded whole
+    ///     instead.
+    /// </remarks>
+    /// <param name="isCff">Whether the font has CFF outlines.</param>
+    /// <returns>The program bytes, and whether they are a subset.</returns>
+    private (byte[] Program, bool IsSubset) BuildProgram(bool isCff)
+    {
+        var face = _font.Face;
+        if (!_font.IsSubsettable)
+        {
+            return (TrueTypeSubsetter.ExtractFace(face), false);
+        }
+
+        if (!isCff)
+        {
+            return (TrueTypeSubsetter.Subset(face, _font.Glyphs!, _usedGlyphs), true);
+        }
+
+        try
+        {
+            var table = face.Tables["CFF "];
+            var name = CreateTag(_usedGlyphs) + "+" + _font.BaseFontName;
+            return (CffSubsetter.Subset(face.Data.AsMemory(table.Offset, table.Length), _usedGlyphs, name), true);
+        }
+        catch (PdfFormatException)
+        {
+            return (TrueTypeSubsetter.ExtractFace(face), false);
+        }
     }
 
     /// <summary>

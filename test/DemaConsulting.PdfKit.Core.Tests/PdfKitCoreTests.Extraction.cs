@@ -690,7 +690,7 @@ public partial class PdfKitCoreTests
         // Assert: each letter has its font, size, and a box on its baseline; display space has y downward
         Assert.Equal(("Times-Roman", 14.0), (text.Letters[0].FontName, text.Letters[0].FontSize));
         Assert.Contains("+OpenSans", text.Letters[6].FontName, StringComparison.Ordinal);
-        Assert.StartsWith("SourceSans3", text.Letters[^1].FontName, StringComparison.Ordinal);
+        Assert.Contains("+SourceSans3", text.Letters[^1].FontName, StringComparison.Ordinal);
         Assert.All(text.Letters, letter => Assert.InRange(letter.Origin.Y, letter.Bounds.Bottom, letter.Bounds.Top));
         Assert.Equal(792 - text.Letters[0].Bounds.Top, text.Letters[0].DisplayBounds.Y, 9);
         Assert.True(text.Letters[1].Origin.X > text.Letters[0].Origin.X);

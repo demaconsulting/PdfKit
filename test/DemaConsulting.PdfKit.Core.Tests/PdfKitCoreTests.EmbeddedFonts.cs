@@ -204,18 +204,17 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that a CFF font, a CFF face of a collection, and a TrueType font whose license forbids subsetting
-    ///     are embedded whole, as standalone font programs the library reads back.
+    ///     Proves that a CFF font and a TrueType font whose license forbids subsetting are embedded whole, as
+    ///     standalone font programs the library reads back.
     /// </summary>
     [Fact]
-    public void PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole()
+    public void PdfKitCore_FontSubsetting_NoSubsetFlag_EmbeddedWhole()
     {
-        // Arrange: Source Sans 3, its face of the collection, and a synthetic font with fsType bit 8
-        var sourceSansData = FontFixtures.SourceSans3();
+        // Arrange: a synthetic CFF font and a synthetic TrueType font that set fsType bit 8
+        var cffData = SyntheticFontBuilder.CffFont().AddTable("OS/2", SyntheticFontBuilder.Os2(fsType: 0x0100)).Build();
         PdfEmbeddedFont[] fonts =
         [
-            PdfEmbeddedFont.Load(sourceSansData),
-            PdfEmbeddedFont.Load(FontFixtures.Collection(), 1),
+            PdfEmbeddedFont.Load(cffData),
             PdfEmbeddedFont.Load(SyntheticFontBuilder.Font(fsType: 0x0100).Build()),
         ];
         Assert.All(fonts, font => Assert.False(font.IsSubsettable));
@@ -229,25 +228,101 @@ public partial class PdfKitCoreTests
 
         using var saved = PdfDocument.Open(document.ToArray());
 
-        // Assert: the CFF fonts are CIDFontType0 with an OpenType program equal to the face, untagged
-        var expectedCff = SfntTestReader.Parse(sourceSansData).GetTable("CFF ");
-        for (var page = 0; page < 2; page++)
-        {
-            var (type0, cidFont, program) = ReadEmbeddedFont(saved, page, "FontFile3");
-            Assert.Equal(new PdfName(FontFixtures.SourceSans3Name + "-Identity-H"), type0["BaseFont"]);
-            Assert.Equal(new PdfName("CIDFontType0"), cidFont["Subtype"]);
-            Assert.Equal(expectedCff, SfntTestReader.Parse(program).GetTable("CFF "));
-            var reread = PdfEmbeddedFont.Load(program);
-            Assert.Equal((FontFixtures.SourceSans3Name, 2478), (reread.BaseFontName, reread.GlyphCount));
-        }
+        // Assert: the CFF font is a CIDFontType0 with an OpenType program equal to the face, untagged
+        var (type0, cidFont, program) = ReadEmbeddedFont(saved, 0, "FontFile3", "OpenType");
+        Assert.Equal(new PdfName("SyntheticCff-Regular-Identity-H"), type0["BaseFont"]);
+        Assert.Equal(new PdfName("CIDFontType0"), cidFont["Subtype"]);
+        Assert.Equal(SfntTestReader.Parse(cffData).GetTable("CFF "), SfntTestReader.Parse(program).GetTable("CFF "));
+        Assert.Equal(("SyntheticCff-Regular", 3), (PdfEmbeddedFont.Load(program).BaseFontName, PdfEmbeddedFont.Load(program).GlyphCount));
 
         // Assert: the TrueType font is a CIDFontType2 with every glyph of the face, untagged
-        var (synthetic, syntheticCid, syntheticProgram) = ReadEmbeddedFont(saved, 2, "FontFile2");
+        var (synthetic, syntheticCid, syntheticProgram) = ReadEmbeddedFont(saved, 1, "FontFile2");
         Assert.Equal(new PdfName("Synthetic-Regular"), synthetic["BaseFont"]);
         Assert.Equal(new PdfName("CIDFontType2"), syntheticCid["Subtype"]);
         var whole = PdfEmbeddedFont.Load(syntheticProgram);
         Assert.Equal((9, "Synthetic-Regular"), (whole.GlyphCount, whole.BaseFontName));
         Assert.Equal([0, 1], whole.Encode("A"));
+    }
+
+    /// <summary>
+    ///     Proves that a document with one line of Source Sans 3 (a font with CFF outlines) embeds a CID-keyed CFF
+    ///     subset under 30 percent of the size of the font file, whose used glyphs have the charstrings and widths of
+    ///     the font, and whose text maps back through ToUnicode.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_FontSubsetting_CffFont_EmbedsSmallCidKeyedSubset()
+    {
+        // Arrange: Source Sans 3 and one line of text
+        var sourceSansData = FontFixtures.SourceSans3();
+        var font = PdfEmbeddedFont.Load(sourceSansData);
+        Assert.True(font.IsSubsettable);
+        const string text = "Hello, subset world";
+
+        // Act: draw the line, save, and reopen
+        using var document = PdfDocument.Create();
+        document.AddPage(PdfPageSize.A5).BeginContent().BeginText().SetFont(font, 12).MoveText(20, 300).ShowText(text).EndText().Finish();
+        var bytes = document.ToArray();
+        using var saved = PdfDocument.Open(bytes);
+
+        // Assert: the whole document is far smaller than the font file
+        Assert.True(bytes.Length * 10 < sourceSansData.Length * 3, $"The document is {bytes.Length} bytes, the font {sourceSansData.Length}.");
+
+        // Assert: a tagged CIDFontType0 with a CIDFontType0C program, named with the subset tag
+        var (type0, cidFont, program) = ReadEmbeddedFont(saved, 0, "FontFile3", "CIDFontType0C");
+        var name = Assert.IsType<PdfName>(cidFont["BaseFont"]).Value;
+        Assert.Matches(TaggedSourceSans3(), name);
+        Assert.Equal(new PdfName(name + "-Identity-H"), type0["BaseFont"]);
+        Assert.Equal(new PdfName("CIDFontType0"), cidFont["Subtype"]);
+        Assert.False(cidFont.ContainsKey("CIDToGIDMap"));
+
+        // Assert: the used glyphs have the charstrings of the font, CIDs are glyph IDs, and the others are empty
+        var original = CffTestReader.Parse(SfntTestReader.Parse(sourceSansData).GetTable("CFF "));
+        var subset = CffTestReader.Parse(program);
+        var used = font.MapText(text, PdfUnmappableCharacterHandling.Substitute).Select(glyph => (int)glyph.Code).Distinct().Order().ToArray();
+        Assert.True(subset.IsCidKeyed);
+        Assert.Equal(name, subset.Name);
+        Assert.Equal(subset.CharStrings.Length, subset.Charset.Length);
+        Assert.Equal(Enumerable.Range(0, subset.CharStrings.Length), subset.Charset);
+        Assert.All(used, glyph => Assert.Equal(original.CharStrings[glyph], subset.CharStrings[glyph]));
+
+        // Assert: the widths of the used glyphs are those of the font, and the text maps back
+        var widths = ReadWidths(saved, cidFont);
+        Assert.All(used, glyph => Assert.Equal(font.GetAdvanceWidth(glyph), widths[glyph]));
+        Assert.Equal(text, PdfTextExtractor.Extract(saved.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Text);
+    }
+
+    /// <summary>
+    ///     Proves that a tagged PDF/A-3a and PDF/UA document that shows Source Sans 3 passes both checkers with the
+    ///     CID-keyed CFF subset embedded.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_FontSubsetting_CffFont_PdfAndPdfUaCheckersPass()
+    {
+        // Arrange: a tagged one-page document with a title and a language
+        var font = PdfEmbeddedFont.Load(FontFixtures.SourceSans3());
+        using var built = PdfDocument.Create();
+        var content = built.AddPage(PdfPageSize.A4).BeginContent();
+        var element = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
+        using (content.Tag(element))
+        {
+            content.BeginText().SetFont(font, 12).MoveText(72, 700).ShowText("PDF/A text").EndText();
+        }
+
+        content.Finish();
+        element.End();
+        built.StructureBuilder.Language = "en-US";
+        built.Info.Author = "Jane Doe";
+        built.StructureBuilder.EnablePdfUa("CFF subset report");
+        built.EnablePdfA(PdfAConformance.A3a);
+
+        // Act: save and reopen
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Assert: the font is the CFF subset, and the checkers find nothing
+        var (_, _, program) = ReadEmbeddedFont(document, 0, "FontFile3", "CIDFontType0C");
+        Assert.True(CffTestReader.Parse(program).IsCidKeyed);
+        Assert.Empty(PdfAChecker.Check(document));
+        Assert.Empty(PdfUaChecker.Check(document));
     }
 
     /// <summary>
@@ -405,17 +480,18 @@ public partial class PdfKitCoreTests
     /// <param name="document">The document.</param>
     /// <param name="page">The page index.</param>
     /// <param name="fileKey">The descriptor key of the font program, <c>FontFile2</c> or <c>FontFile3</c>.</param>
+    /// <param name="subtype">The expected <c>/Subtype</c> of a <c>FontFile3</c> program.</param>
     /// <returns>The Type0 font, the CIDFont, and the font program.</returns>
     private static (PdfDictionary Type0, PdfDictionary CidFont, byte[] Program) ReadEmbeddedFont(
-        PdfDocument document, int page, string fileKey)
+        PdfDocument document, int page, string fileKey, string? subtype = null)
     {
         var type0 = document.Resolve<PdfDictionary>(FontReference(document, page))!;
         var cidFont = document.Resolve<PdfDictionary>(document.Resolve<PdfArray>(type0["DescendantFonts"])![0])!;
         var descriptor = document.Resolve<PdfDictionary>(cidFont["FontDescriptor"])!;
         var file = document.Resolve<PdfStream>(descriptor[fileKey])!;
-        if (fileKey == "FontFile3")
+        if (subtype is not null)
         {
-            Assert.Equal(new PdfName("OpenType"), file.Dictionary["Subtype"]);
+            Assert.Equal(new PdfName(subtype), file.Dictionary["Subtype"]);
         }
 
         return (type0, cidFont, file.GetDecodedData(document));
@@ -577,4 +653,11 @@ public partial class PdfKitCoreTests
     /// <returns>The regular expression.</returns>
     [GeneratedRegex("^[A-Z]{6}\\+OpenSans-Regular$")]
     private static partial Regex TaggedOpenSans();
+
+    /// <summary>
+    ///     Matches the subset name of Source Sans 3: six uppercase letters, a plus sign, and the PostScript name.
+    /// </summary>
+    /// <returns>The regular expression.</returns>
+    [GeneratedRegex("^[A-Z]{6}\\+SourceSans3-Regular$")]
+    private static partial Regex TaggedSourceSans3();
 }
