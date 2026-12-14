@@ -669,6 +669,49 @@ public class PdfFunctionTests
     }
 
     /// <summary>
+    ///     Proves that an array that is longer than a limit of PdfKit (the 32 outputs of <c>/Range</c>, <c>/C0</c>, and
+    ///     <c>/C1</c>, the 32 inputs of <c>/Domain</c>) is limit exceeded, while a malformed one and one of the wrong
+    ///     length are malformed.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_TryLoad_OversizedArrays_LimitExceededNotMalformed()
+    {
+        // Arrange: 33 outputs and 33 inputs, in each entry that carries them; then the malformed counterparts
+        var range33 = string.Join(' ', Enumerable.Repeat("0 1", 33));
+        var values33 = string.Join(' ', Enumerable.Repeat("0", 33));
+        var domain33 = string.Join(' ', Enumerable.Repeat("0 1", 33));
+        using var document = Open(builder => builder
+            .Stream(10, $"/FunctionType 4 /Domain [0 1] /Range [{range33}]", PdfTestFileBuilder.Latin1("{ }"))
+            .Stream(11, $"/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [{range33}]", new byte[66])
+            .Object(12, $"<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [{values33}] /C1 [{values33}] >>")
+            .Object(13, $"<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0] /C1 [1] /Range [{range33}] >>")
+            .Object(14, $"<< /FunctionType 2 /Domain [{domain33}] /N 1 >>")
+            .Stream(15, "/FunctionType 4 /Domain [0 1] /Range [0 1 0]", PdfTestFileBuilder.Latin1("{ }"))
+            .Stream(16, "/FunctionType 4 /Domain [0 1] /Range [0 /A]", PdfTestFileBuilder.Latin1("{ }"))
+            .Stream(17, "/FunctionType 0 /Domain [0 1] /Size [2 2] /BitsPerSample 8 /Range [0 1]", new byte[2])
+            .Object(18, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0] /C1 [1] /Range [0 1 0 1] >>"));
+
+        // Act: the reason for each object
+        PdfFunctionFailure Reason(int number)
+        {
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out var function, out var failure));
+            Assert.Null(function);
+            return failure;
+        }
+
+        // Assert: too many is a limit, in every entry that is limited; damage and a wrong length are malformed
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(10));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(11));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(12));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(13));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(14));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(15));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(16));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(17));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(18));
+    }
+
+    /// <summary>
     ///     Proves that <see cref="PdfFunction.TryLoad"/> and <see cref="PdfFunction.TryLoadAll"/> give the function and
     ///     no failure when the function loads, and say why an array of functions does not.
     /// </summary>

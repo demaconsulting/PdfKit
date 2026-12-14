@@ -117,6 +117,12 @@ malformed; a table of 9 million samples, nine inputs, a program nested too deepl
 nested too deep are limit exceeded; a stitching function over an unsupported piece reports the piece's reason; a null
 resolver is rejected. This scenario is tested by `PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified`.
 
+**PdfFunction_TryLoad_OversizedArrays_LimitExceededNotMalformed** (error path): a `/Range` of 33 pairs in a calculator,
+a sampled, and an exponential function, 33-entry `/C0` and `/C1` arrays, and a `/Domain` of 33 pairs are limit exceeded,
+while a `/Range` with an odd count, a `/Range` with a non-number, a `/Size` that does not match the inputs, and a
+`/Range` that does not match the outputs are malformed. This scenario is tested by
+`PdfFunction_TryLoad_OversizedArrays_LimitExceededNotMalformed`.
+
 **PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList** (error path): an array and a single function load with no
 failure, an array with a missing function and an empty array are malformed, an array of 33 functions is limit exceeded,
 and a null resolver is rejected. This scenario is tested by `PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList`.

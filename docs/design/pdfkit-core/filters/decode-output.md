@@ -51,16 +51,19 @@ A doubling `byte[]` allocates about twice its final size in total, and a final t
 more, so a bomb stopped at a limit cost two to three times the limit (measured before this unit: a 64 MiB limit
 allocated 163 MiB, 8 MiB allocated 19.7 MiB). Pooled arrays are reused by later decodes, so refusing a bomb allocates at
 most about the limit on a cold pool (8 MiB limit: 8.0 MiB; 64 MiB: 58 MiB). A successful decode allocates the exact
-result and, on a cold pool, the chunks once. A unit test measures the allocation of filling the output to its limit
-with a generous margin; it is a regression test and is not linked to a requirement, because allocation is a design
-property rather than observable behavior.
+result and, on a cold pool, the chunks once. Allocation is a design property rather than observable behavior, so no
+unit test measures it. A regression test (not linked to a requirement) fills an output to its limit in 4 KiB steps and
+asserts the observable result: every byte is kept in order across chunks, the next byte is refused with the limit
+error code, and the result has exactly the limit's length.
 
 **Retention.** The first version rented from the shared pool, which kept every chunk returned by a large decode until
 its own trimming: the working set after a 256 MiB decode measured 442-644 MiB, and a repeated failing decode allocated
 nothing. The private pool bounds that: at most 8 arrays of each size up to 1 MiB, about 16 MiB in all, are kept
 between decodes whatever the size of the decode (the memory a decode holds while it runs is bounded only by its output
-limit). A second regression test decodes 64 MiB twice and requires the second decode to allocate more than 40 MiB
-(the pool can serve at most about 16 MiB of it), which an unbounded pool would fail.
+limit). A second, deterministic regression test fills one 64 MiB `DecodeOutput` with a marker byte and disposes it,
+then rents 1 MiB chunks from the pool and counts how many still hold the marker; it requires at most
+`MaxPooledPerBucket` of them, because the pool can return only its bounded share, which an unbounded pool would fail
+(it would serve nearly all of them). The test asserts the contents of the rented arrays, not allocation counts.
 
 The pooled arrays are not cleared when returned: nothing reads beyond the written bytes, and the arrays stay inside
 the process.

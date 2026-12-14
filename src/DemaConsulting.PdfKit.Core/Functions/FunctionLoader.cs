@@ -224,12 +224,7 @@ internal sealed class FunctionLoader
     /// <returns>The pairs; null (with the reason recorded) when the entry is missing, malformed, or has too many inputs.</returns>
     private double[]? ReadDomain(PdfDictionary dictionary)
     {
-        if (Resolve(dictionary.Get("Domain")) is PdfArray { Count: > 2 * PdfFunction.MaxInputs })
-        {
-            return Fail<double[]>(PdfFunctionFailure.LimitExceeded);
-        }
-
-        return ReadNumbers(dictionary.Get("Domain"), 2 * PdfFunction.MaxInputs) is { } domain && IsPairs(domain)
+        return ReadNumbers(dictionary.Get("Domain"), 2 * PdfFunction.MaxInputs, isLimit: true) is { } domain && IsPairs(domain)
             ? domain
             : Fail<double[]>(PdfFunctionFailure.Malformed);
     }
@@ -333,8 +328,8 @@ internal sealed class FunctionLoader
             return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
-        var start = ReadOptionalNumbers(dictionary.Get("C0"), 1, PdfFunction.MaxOutputs, [0.0]);
-        var end = ReadOptionalNumbers(dictionary.Get("C1"), 1, PdfFunction.MaxOutputs, [1.0]);
+        var start = ReadOptionalNumbers(dictionary.Get("C0"), 1, PdfFunction.MaxOutputs, [0.0], isLimit: true);
+        var end = ReadOptionalNumbers(dictionary.Get("C1"), 1, PdfFunction.MaxOutputs, [1.0], isLimit: true);
         if (start is null || end is null || start.Length != end.Length)
         {
             return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
@@ -492,21 +487,31 @@ internal sealed class FunctionLoader
     ///     Reads a range: a minimum and a maximum for each of 1 to 32 outputs.
     /// </summary>
     /// <param name="value">The <c>/Range</c> entry.</param>
-    /// <returns>The numbers; null when the entry is not an array of finite numbers in pairs, or has too many.</returns>
+    /// <returns>The numbers; null (with <see cref="PdfFunctionFailure.LimitExceeded"/> recorded for too many outputs) when the entry is not an array of finite numbers in pairs.</returns>
     private double[]? ReadRange(PdfObject? value) =>
-        ReadNumbers(value, 2 * PdfFunction.MaxOutputs) is { } range && IsPairs(range) ? range : null;
+        ReadNumbers(value, 2 * PdfFunction.MaxOutputs, isLimit: true) is { } range && IsPairs(range) ? range : null;
 
     /// <summary>
     ///     Reads an array of finite numbers.
     /// </summary>
     /// <param name="value">The entry, possibly a reference, or null.</param>
     /// <param name="maximum">The most numbers the array may have; a longer one is not read.</param>
+    /// <param name="isLimit">
+    ///     <see langword="true"/> when <paramref name="maximum"/> is a resource limit of PdfKit (the most inputs or
+    ///     outputs), so that a longer array is recorded as <see cref="PdfFunctionFailure.LimitExceeded"/>; otherwise
+    ///     it is the length the entry must have, and a longer array is simply malformed.
+    /// </param>
     /// <returns>The numbers; null when the entry is not an array, has more than <paramref name="maximum"/> items, or has an item that is not a finite number.</returns>
-    private double[]? ReadNumbers(PdfObject? value, int maximum)
+    private double[]? ReadNumbers(PdfObject? value, int maximum, bool isLimit = false)
     {
-        if (Resolve(value) is not PdfArray array || array.Count > maximum)
+        if (Resolve(value) is not PdfArray array)
         {
             return null;
+        }
+
+        if (array.Count > maximum)
+        {
+            return isLimit ? Fail<double[]>(PdfFunctionFailure.LimitExceeded) : null;
         }
 
         var numbers = new double[array.Count];
@@ -530,15 +535,16 @@ internal sealed class FunctionLoader
     /// <param name="minimum">The fewest numbers the array may have.</param>
     /// <param name="maximum">The most numbers the array may have.</param>
     /// <param name="defaultValue">The numbers for an absent entry.</param>
+    /// <param name="isLimit">Whether <paramref name="maximum"/> is a resource limit; see <see cref="ReadNumbers"/>.</param>
     /// <returns>The default when the entry is absent; the numbers when it is a valid array of an acceptable length; null when it is present but malformed.</returns>
-    private double[]? ReadOptionalNumbers(PdfObject? value, int minimum, int maximum, double[] defaultValue)
+    private double[]? ReadOptionalNumbers(PdfObject? value, int minimum, int maximum, double[] defaultValue, bool isLimit = false)
     {
         if (IsAbsent(value))
         {
             return defaultValue;
         }
 
-        var numbers = ReadNumbers(value, maximum);
+        var numbers = ReadNumbers(value, maximum, isLimit);
         return numbers is not null && numbers.Length >= minimum ? numbers : null;
     }
 
