@@ -38,7 +38,7 @@ sections:
 
               - id: PdfKitCore-DecodeOutput-Release
                 title: >-
-                  The DecodeOutput unit shall return the arrays it rents from the shared pool when it is disposed, and
+                  The DecodeOutput unit shall return the arrays it rents to its pool when it is disposed, and
                   tolerate being disposed more than once.
                 justification: |
                   Rented arrays that are never returned would be allocated again by the next decode, which defeats
@@ -46,3 +46,14 @@ sections:
                   output in a finally path, so a second disposal must be harmless.
                 tests:
                   - DecodeOutput_Dispose_CalledTwice_DoesNotThrow
+
+              - id: PdfKitCore-DecodeOutput-BoundedRetention
+                title: >-
+                  The DecodeOutput unit shall keep at most a bounded amount of memory (about 16 MiB) in its pool
+                  between decodes, however large the decodes were, and leave the rest to the garbage collector.
+                justification: |
+                  Chunks of a large decode that stay pooled keep the working set of the process at hundreds of
+                  megabytes after a 256 MiB decode (measured with the shared pool); a private pool with a small
+                  per-size cap returns that memory.
+                tests:
+                  - DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks

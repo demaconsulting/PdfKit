@@ -830,6 +830,11 @@ foreach (var (name, value) in images ?? new PdfDictionary())
 Damaged compressed data is decoded as far as it goes, and the output of each filter is limited in size, so a
 decompression bomb is reported as a `PdfFormatException` instead of exhausting memory. Every call decodes afresh.
 
+The buffers the decoders use are pooled in a private pool that keeps at most about 16 MiB between decodes (8 arrays of
+each power-of-two size up to 1 MiB); the chunks of a larger decode are released to the garbage collector when the decode
+ends, successfully or not, so a 256 MiB decode does not keep hundreds of megabytes resident (in 0.1.0-beta.4 the
+shared array pool did until it trimmed). While a decode runs it holds what it has produced, up to the output limit.
+
 ## Encrypted Documents
 
 A document encrypted with the Standard security handler opens with its user password or its owner password. Without

@@ -3,7 +3,7 @@
 #### Verification Approach
 
 The `DecodeOutput` unit is verified with unit tests in `Filters/DecodeOutputTests.cs`. The unit has no dependencies
-beyond the exception types and the shared array pool, so nothing is mocked. The tests write known bytes, and compare
+beyond the exception types and its own array pool, so nothing is mocked. The tests write known bytes, and compare
 output that spans several chunks with a plain list computed in parallel.
 
 #### Test Environment
@@ -17,6 +17,7 @@ N/A - standard test environment.
   than two chunks with back-references at the largest distance.
 - Output of exactly the limit is accepted and one byte more is refused with `PdfFormatException`.
 - Disposing twice does not throw.
+- After a 64 MiB decode the pool has kept at most about 16 MiB: a repeat allocates the rest anew.
 
 #### Test Scenarios
 
@@ -42,3 +43,8 @@ scenario is tested by `DecodeOutput_Dispose_CalledTwice_DoesNotThrow`.
 **DecodeOutput_GetSpan_FillToLimit_AllocatesNearLimit** (regression, not linked to a requirement): filling an output
 to an 8 MiB limit and refusing one more byte allocates less than 1.5 times the limit plus 256 KiB on the current
 thread. This scenario is tested by `DecodeOutput_GetSpan_FillToLimit_AllocatesNearLimit`.
+
+**DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks** (boundary): an output is filled to a 64 MiB limit and
+disposed; a second identical fill then allocates more than 40 MiB on the current thread, because the private pool
+returned at most about 16 MiB of the first one's chunks (an unbounded pool would serve nearly all of it). This scenario
+is tested by `DecodeOutput_Dispose_LargeDecode_RetainsOnlyBoundedChunks`.

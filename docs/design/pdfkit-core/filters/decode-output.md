@@ -16,13 +16,17 @@ Source file: `src/DemaConsulting.PdfKit.Core/Filters/DecodeOutput.cs`.
 The unit is an `IDisposable` class owned by one decode call (not thread-safe). It holds:
 
 - the limit and the filter name used in the limit error;
-- the **current array**, rented from `ArrayPool<byte>.Shared`, with the index of the first output byte (`start`) and
-  the index after the last written byte (`used`);
+- the **current array**, rented from the unit's private bounded pool, with the index of the first output byte (`start`)
+  and the index after the last written byte (`used`);
 - the **completed chunks**, each an array with the range of its output bytes;
 - `Count`, the total number of output bytes.
 
+The pool is `ArrayPool<byte>.Create(1 MiB, 8)`: it serves arrays up to 1 MiB and keeps at most 8 arrays of each
+power-of-two size, so the process retains at most about 16 MiB between decodes. A decode that rents more than the pool
+keeps (a large or hostile output) hands the surplus back to a pool that drops it, and the garbage collector reclaims it.
+
 Until the output reaches 1 MiB the current array is the only array: when it is full a larger one (twice the size, at
-most 1 MiB, the largest array the shared pool keeps) is rented, the bytes are copied, and the old one is returned.
+most 1 MiB, the largest array the pool keeps) is rented, the bytes are copied, and the old one is returned.
 After that, a full chunk is completed and a new 1 MiB array is rented. Every chunk after the first begins with a copy
 of the last 32 KiB of output (the window an LZ77 back-reference can reach), which is not part of the output, so a
 back-reference always reads one contiguous array.
@@ -37,17 +41,26 @@ copy. Every method checks the limit first.
 **ToArray()**: allocates the exact result once (uninitialized, as every byte is then written) and copies the chunks
 into it in order. It is the only allocation that grows with the output.
 
-**Dispose()**: returns every rented array to the pool; it may be called more than once.
+**Dispose()**: returns every rented array to the bounded pool (the pool keeps its share and drops the rest); it may be
+called more than once. The decoders call it in a `using` declaration, so the arrays are returned on success and on
+failure alike.
 
 #### Design Properties
 
 A doubling `byte[]` allocates about twice its final size in total, and a final trimmed copy adds the output size once
 more, so a bomb stopped at a limit cost two to three times the limit (measured before this unit: a 64 MiB limit
-allocated 163 MiB, 8 MiB allocated 19.7 MiB). Pooled arrays are reused by every later decode, so refusing a bomb now
-allocates at most about the limit on a cold pool (8 MiB limit: 8.0 MiB; 64 MiB: 58 MiB) and nothing on a warm one. A
-successful decode allocates the exact result and, on a cold pool, the chunks once. A unit test measures the
-allocation of filling the output to its limit with a generous margin; it is a regression test and is not linked to a
-requirement, because allocation is a design property rather than observable behavior.
+allocated 163 MiB, 8 MiB allocated 19.7 MiB). Pooled arrays are reused by later decodes, so refusing a bomb allocates at
+most about the limit on a cold pool (8 MiB limit: 8.0 MiB; 64 MiB: 58 MiB). A successful decode allocates the exact
+result and, on a cold pool, the chunks once. A unit test measures the allocation of filling the output to its limit
+with a generous margin; it is a regression test and is not linked to a requirement, because allocation is a design
+property rather than observable behavior.
+
+**Retention.** The first version rented from the shared pool, which kept every chunk returned by a large decode until
+its own trimming: the working set after a 256 MiB decode measured 442-644 MiB, and a repeated failing decode allocated
+nothing. The private pool bounds that: at most 8 arrays of each size up to 1 MiB, about 16 MiB in all, are kept
+between decodes whatever the size of the decode (the memory a decode holds while it runs is bounded only by its output
+limit). A second regression test decodes 64 MiB twice and requires the second decode to allocate more than 40 MiB
+(the pool can serve at most about 16 MiB of it), which an unbounded pool would fail.
 
 The pooled arrays are not cleared when returned: nothing reads beyond the written bytes, and the arrays stay inside
 the process.
@@ -60,7 +73,7 @@ message names the filter and the limit. The caller validates the limit (between 
 #### Dependencies
 
 - **PdfException** — `PdfFormatException`.
-- **.NET BCL** — `System.Buffers.ArrayPool<byte>`.
+- **.NET BCL** — `System.Buffers.ArrayPool<byte>` (a private pool made with `ArrayPool<byte>.Create`).
 
 #### Callers
 
