@@ -270,7 +270,7 @@ public class CMapParserTests
     [Fact]
     public void CMapParser_Parse_LongUnicodeDestination_CutWithWarning()
     {
-        // Arrange: a bfchar of 300 Bs; a bfchar of 255 Bs, a surrogate pair, and more; an array bfrange of 300 Cs;
+        // Arrange: a bfchar of 300 Bs; a bfchar of 255 Bs, a surrogate pair, and more; and an array bfrange of 300 Cs
         // a string bfrange from 255 Ds and U+FFFF, whose second code would end in a surrogate pair (257 code units)
         var bs = string.Concat(Enumerable.Repeat("0042", 300));
         var split = string.Concat(Enumerable.Repeat("0042", 255)) + "D83DDE00" + "0042";

@@ -1194,8 +1194,8 @@ public class PdfPageTests
     [InlineData("/UserUnit 8 0 R", 1.0)]
     public void PdfPage_UserUnit_ValuesAndDefault(string entry, double expected)
     {
-        // Arrange: a document whose page has the entry (object 7 is the number 4; object 8 is a reference cycle);
-        // the page tree node has a /UserUnit of its own, which the page does not inherit
+        // Arrange: a document whose page has the entry, where object 7 is the number 4 and object 8 is a reference
+        // cycle, and whose page tree node has a /UserUnit of its own, which the page does not inherit
         var data = new PdfTestFileBuilder()
             .Object(1, "<< /Type /Catalog /Pages 2 0 R >>")
             .Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /UserUnit 9 >>")

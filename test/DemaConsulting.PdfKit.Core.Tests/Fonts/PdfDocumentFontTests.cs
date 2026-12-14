@@ -1158,7 +1158,7 @@ public class PdfDocumentFontTests
     [Fact]
     public void PdfDocumentFont_GetWidth_TrueTypeWithoutWidths_ProgramAdvances()
     {
-        // Arrange: Open Sans embedded in a TrueType font without /Widths, and in one with /Widths for code 0x41 only;
+        // Arrange: Open Sans embedded in a TrueType font without /Widths, and in one with /Widths for code 0x41 only
         // the expected widths from the program's own tables
         var resolver = new TestObjectResolver();
         var program = FontFixtures.OpenSans();

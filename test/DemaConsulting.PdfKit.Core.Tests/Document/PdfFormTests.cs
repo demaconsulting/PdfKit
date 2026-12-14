@@ -849,7 +849,7 @@ public class PdfFormTests
         // Act: read the form
         var form = document.Form!;
 
-        // Assert: the text, the on check box, the combo box, and the leaf that inherits the group's value are filled;
+        // Assert: the text, the on check box, the combo box, and the leaf that inherits the group's value are filled
         // one signature is signed
         Assert.Equal(4, form.FilledFieldCount);
         Assert.Equal(1, form.SignedFieldCount);

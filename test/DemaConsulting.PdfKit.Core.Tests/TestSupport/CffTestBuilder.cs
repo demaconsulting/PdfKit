@@ -50,6 +50,9 @@ internal static class CffTestBuilder
     /// <param name="charsetSids">The SID of each glyph from glyph 1 (a format 0 charset); null for the ISOAdobe charset.</param>
     /// <param name="fontName">The font name.</param>
     /// <param name="notice">The <c>Notice</c> string, or null for none.</param>
+    /// <param name="subrsOffset">The <c>Subrs</c> offset to write instead of the correct one; null for the correct one.</param>
+    /// <param name="omitPrivateSize">Whether the <c>Private</c> operator lacks its size operand.</param>
+    /// <param name="extraSubrsOperand">Whether the <c>Subrs</c> operator has a second operand.</param>
     /// <returns>The program bytes.</returns>
     public static byte[] Build(
         IReadOnlyList<byte[]> charStrings,
@@ -57,7 +60,10 @@ internal static class CffTestBuilder
         IReadOnlyList<byte[]>? localSubrs = null,
         IReadOnlyList<int>? charsetSids = null,
         string fontName = "Synthetic",
-        string? notice = "Test notice")
+        string? notice = "Test notice",
+        int? subrsOffset = null,
+        bool omitPrivateSize = false,
+        bool extraSubrsOperand = false)
     {
         var nameIndex = SyntheticFontBuilder.CffIndex([Encoding.ASCII.GetBytes(fontName)]);
         var stringIndex = SyntheticFontBuilder.CffIndex(notice is null ? [] : [Encoding.ASCII.GetBytes(notice)]);
@@ -74,7 +80,12 @@ internal static class CffTestBuilder
         privateDict.Add(21);
         if (localSubrs is not null)
         {
-            AppendInteger(privateDict, privateDict.Count + 6);
+            if (extraSubrsOperand)
+            {
+                AppendInteger(privateDict, 0);
+            }
+
+            AppendInteger(privateDict, subrsOffset ?? privateDict.Count + 6);
             privateDict.Add(19);
         }
 
@@ -101,7 +112,11 @@ internal static class CffTestBuilder
 
             AppendInteger(dict, charStringsOffset);
             dict.Add(17);
-            AppendInteger(dict, privateDict.Count);
+            if (!omitPrivateSize)
+            {
+                AppendInteger(dict, privateDict.Count);
+            }
+
             AppendInteger(dict, privateOffset);
             dict.Add(18);
             return [.. dict];

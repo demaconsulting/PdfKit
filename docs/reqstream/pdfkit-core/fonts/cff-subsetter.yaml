@@ -18,7 +18,7 @@ sections:
                   The CffSubsetter unit shall build a CFF subset that holds the unchanged charstrings of the given
                   glyphs and of glyph 0 at their original glyph IDs, replaces every other charstring with a lone
                   endchar, and has the highest kept glyph ID plus one as its glyph count, producing the same bytes for
-                  the same glyph set.
+                  the same font program, glyph set, and font name.
                 justification: |
                   Content streams address embedded fonts by glyph ID and are written before the subset is known, so
                   the glyph IDs must not change; one-byte charstrings keep the subset small, and reproducible output
@@ -75,15 +75,17 @@ sections:
               - id: PdfKitCore-CffSubsetter-Malformed
                 title: >-
                   The CffSubsetter unit shall reject, with a PdfFormatException, a program that is truncated, CFF2, or
-                  CID-keyed, whose subroutines, Private DICT, or CharStrings lie outside the data, or whose kept
-                  charstrings hold a reserved or unsupported operator, a missing, computed, or recursive subroutine
-                  call, a truncated operand or hint mask, a stack that is too deep, an unknown accent component, or more
-                  steps than the walk budget allows.
+                  CID-keyed, whose subroutines, Private DICT, or CharStrings lie outside the data, whose Private or
+                  Subrs operator has the wrong operands or locates the local subroutines inside the Private DICT, or
+                  whose kept charstrings hold a reserved or unsupported operator, a missing, computed, or recursive
+                  subroutine call, a truncated operand or hint mask, a stack that is too deep, an unknown accent
+                  component, or more steps than the walk budget allows.
                 justification: |
                   Charstrings are not validated when the font is read, and subsets are built when a document is saved;
                   rejecting what cannot be followed safely lets the caller embed the whole font, and bounding the work
                   keeps hostile fonts from stalling the save.
                 tests:
                   - CffSubsetter_Subset_MalformedInput_ThrowsPdfFormatException
+                  - CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException
                   - CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException
                   - CffSubsetter_Subset_ExponentialCalls_ThrowsPdfFormatException

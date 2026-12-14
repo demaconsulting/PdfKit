@@ -57,7 +57,7 @@ public class PdfTextExtractorHiddenTextTests
         // Act: extract
         var text = PdfTextExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
 
-        // Assert: a (fill, ca 0), d (fill and stroke, both 0), e (stroke, CA 0), and f (fill, ca 0) are transparent;
+        // Assert: a (fill, ca 0), d (fill and stroke, both 0), e (stroke, CA 0), and f (fill, ca 0) are transparent
         // b (stroke, CA 1) and c (fill and stroke, CA 1) are not
         Assert.Equal(
             [true, false, false, true, true, true],

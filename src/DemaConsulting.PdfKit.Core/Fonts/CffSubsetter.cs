@@ -563,9 +563,14 @@ internal static class CffSubsetter
             ReadOnlySpan<byte> data,
             Dictionary<int, double[]> topValues)
         {
-            if (!topValues.TryGetValue(PrivateOperator, out var operands) || operands.Length != 2)
+            if (!topValues.TryGetValue(PrivateOperator, out var operands))
             {
                 return ((0, 0), []);
+            }
+
+            if (operands.Length != 2)
+            {
+                throw Malformed("The CFF Private operator does not have a size and an offset.");
             }
 
             var size = ToOffset(operands[0], data.Length);
@@ -581,7 +586,18 @@ internal static class CffSubsetter
                 return ((offset, size), []);
             }
 
-            var position = offset + GetOffset(privateValues, SubrsOperator, data.Length);
+            if (privateValues[SubrsOperator].Length != 1)
+            {
+                throw Malformed("The CFF Subrs operator does not have exactly one offset.");
+            }
+
+            var subrsOffset = GetOffset(privateValues, SubrsOperator, data.Length);
+            if (subrsOffset < size)
+            {
+                throw Malformed("The CFF local subroutines overlap the Private DICT.");
+            }
+
+            var position = offset + subrsOffset;
             return position < data.Length
                 ? ((offset, size), CffFontReader.ReadIndex(data, ref position))
                 : throw Malformed("The CFF local subroutines lie outside the program.");

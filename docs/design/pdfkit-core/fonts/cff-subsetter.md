@@ -64,8 +64,8 @@ builds a subset.
      subroutines directly follow it.
 - *Postconditions*: the output loads back through `CffFontReader` as a CID-keyed program of the highest kept ID plus one
   glyphs with `GetGlyphIdForCid(i) = i`; kept charstrings, `defaultWidthX`, `nominalWidthX`, and hint data equal the
-  source's, so outlines and widths of kept glyphs are identical. The output depends only on the program and the glyph
-  set.
+  source's, so outlines and widths of kept glyphs are identical. The output depends only on the program, the glyph set,
+  and the given font name.
 
 **CffCharStringScanner.Scan((int Offset, int Length) charString)**: walks one charstring and the subroutines it calls.
 
@@ -89,11 +89,12 @@ operator), bounds-checking every operand.
 - `Subset` throws `ArgumentNullException` for null arguments and `ArgumentOutOfRangeException` for a used glyph ID
   outside the font (before any work).
 - `Subset` throws `PdfFormatException` (code `FontProgramInvalid`) for a program that is truncated, not CFF version 1,
-  or CID-keyed; whose INDEXes, Private DICT, or local subroutines leave the data; or whose kept charstrings the scanner
-  cannot follow: a reserved or unsupported operator (including `index` and `roll`), a call with an empty stack or a
-  computed, unknown, or out-of-range subroutine number, a subroutine nested deeper than 10, a truncated number or hint
-  mask, an operand stack deeper than 96, an accent component the font does not have, or more than 4,000,000 operators
-  over all kept charstrings (calls can fan out exponentially).
+  or CID-keyed; whose INDEXes, Private DICT, or local subroutines leave the data, whose `Private` operator lacks a size
+  and an offset, or whose `Subrs` operator lacks exactly one offset or locates the subroutines inside the Private DICT;
+  or whose kept charstrings the scanner cannot follow: a reserved or unsupported operator (including `index` and
+  `roll`), a call with an empty stack or a computed, unknown, or out-of-range subroutine number, a subroutine nested
+  deeper than 10, a truncated number or hint mask, an operand stack deeper than 96, an accent component the font does
+  not have, or more than 4,000,000 operators over all kept charstrings (calls can fan out exponentially).
 - The caller (`EmbeddedFontResource`) catches `PdfFormatException` and embeds the whole font as an OpenType program
   instead, so saving never fails because of a CFF font. The save path has no diagnostics channel, so this fallback is
   silent; `PdfEmbeddedFont.IsSubsettable` is documented to say that subsetting is attempted.

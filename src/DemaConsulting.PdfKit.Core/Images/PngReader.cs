@@ -658,7 +658,7 @@ internal static class PngReader
             {
                 throw new PdfUnsupportedFeatureException(
                     "The PNG palette has partially transparent entries (alpha 1 to 254), which PdfImage.FromPng " +
-                    $"does not support: only fully transparent (0) and fully opaque (255) entries are. {DecodeAdvice}")
+                    $"does not support: only fully transparent (0) and fully opaque (255) entries are supported. {DecodeAdvice}")
                 {
                     Code = PdfErrorCodes.ImagePngPaletteTransparency,
                     Feature = "PNG palette transparency",

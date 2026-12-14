@@ -644,7 +644,7 @@ public partial class PdfKitCoreTests
         var fontText = PdfTextExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
         var fontImages = PdfImageExtractor.Extract(fontPage, null, cancellationToken: TestContext.Current.CancellationToken);
 
-        // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit;
+        // Assert: the shared CMap is decoded once, so all 50 fonts map their codes around the flood within the limit
         // G's copy does not fit, is reported once naming the limit, and shows its codes through its encoding; with
         // the defaults every font maps; the image list completes, empty
         Assert.Equal(string.Concat(Enumerable.Repeat("XY", 50)) + "AB", byFonts.Text);

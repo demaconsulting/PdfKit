@@ -23,7 +23,7 @@ N/A - standard test environment; all inputs are created in memory or loaded from
 - All unit tests pass with zero failures on every target framework.
 - A subset holds the unchanged charstrings of the used glyphs, glyph 0, and the components of accented glyphs at their
   original IDs, a lone `endchar` for every other glyph, and a glyph count of the highest kept ID plus one; the same
-  glyph set gives the same bytes.
+  glyph set and font name give the same bytes.
 - A subset is a CID-keyed program with the Adobe-Identity-0 ROS, an identity charset, one Font DICT with the Private
   DICT, an FDSelect selecting it, the kept identification strings and font box, and valid offsets; the library's reader
   reads it as CID-keyed with CID *i* at glyph *i*.
@@ -81,6 +81,10 @@ to number 5 keeps 1,240 and a call to number 1250 keeps 1,251. This scenario is 
 **CffSubsetter_Subset_MalformedInput_ThrowsPdfFormatException** (error path): a program with a truncated end, cut inside
 an INDEX, with major version 2, CID-keyed, or without glyphs is rejected. This scenario is tested by
 `CffSubsetter_Subset_MalformedInput_ThrowsPdfFormatException`.
+
+**CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException** (error path): a Private operator without its size,
+a Subrs operator with two operands, and a Subrs offset inside the Private DICT are rejected, while the valid program is
+subset. This scenario is tested by `CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException`.
 
 **CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException** (error path): a reserved operator, a computed,
 out-of-range, or missing subroutine number, a recursive subroutine, a truncated hint mask, number, or escaped operator,

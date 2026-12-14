@@ -330,6 +330,28 @@ public class CffSubsetterTests
     }
 
     /// <summary>
+    ///     Proves that a present Private operator with a missing size, a Subrs operator with other than one operand,
+    ///     and a Subrs offset that falls inside the Private DICT are reported with PdfFormatException instead of
+    ///     being subset as if the data were valid.
+    /// </summary>
+    [Fact]
+    public void CffSubsetter_Subset_MalformedPrivateDict_ThrowsPdfFormatException()
+    {
+        // Arrange: a missing Private size, two Subrs operands, and Subrs offsets inside the Private DICT
+        var missingSize = Build(SampleCharStrings, SampleGlobalSubrs, SampleLocalSubrs, omitPrivateSize: true);
+        var extraOperand = Build(SampleCharStrings, SampleGlobalSubrs, SampleLocalSubrs, extraSubrsOperand: true);
+        var insideZero = Build(SampleCharStrings, SampleGlobalSubrs, SampleLocalSubrs, subrsOffset: 0);
+        var insideEnd = Build(SampleCharStrings, SampleGlobalSubrs, SampleLocalSubrs, subrsOffset: 10);
+
+        // Act / Assert: each is rejected
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(missingSize, [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(extraOperand, [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(insideZero, [1], "Name"));
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(insideEnd, [1], "Name"));
+        Assert.NotEmpty(CffSubsetter.Subset(Sample(), [1], "Name"));
+    }
+
+    /// <summary>
     ///     Proves that each charstring the scanner cannot follow safely is reported with PdfFormatException.
     /// </summary>
     [Fact]
