@@ -42,8 +42,8 @@ embedded in the test assembly.
 - Real TrueType and CFF fonts and both faces of a collection read with their names, outlines, metrics, and
   permissions.
 - Text maps to the glyphs fontTools reports; kerning comes from the `kern` table only.
-- A subset of a real font is a valid program holding only the used glyphs and their components; extracted faces are
-  valid standalone programs.
+- A subset of a real font (TrueType, or CFF as a CID-keyed program) is a valid program holding only the used glyphs and
+  their components; extracted faces are valid standalone programs.
 - ToUnicode maps map glyphs back to their text, and glyphs that show no text of their own to no text; damaged and
   unsupported fonts are rejected with the documented exceptions.
 - An embedded font adds a Type0 font over a CIDFontType2 and completes its subset, widths, and ToUnicode map for the
@@ -123,6 +123,11 @@ T o by −66. This scenario is tested by `FontsSubsystem_EmbeddedKerning_GposAnd
 whose only non-empty glyphs are A, the dieresis (106), and Ä with their original bytes, with no `cmap` table and less
 than a tenth of the font's size. This scenario is tested by
 `FontsSubsystem_Subsetting_OpenSans_KeepsUsedGlyphsAndComponents`.
+
+**FontsSubsystem_Subsetting_SourceSans3_KeepsUsedCharStringsAtStableIds**: a CFF subset of "AÄ" from Source Sans 3 is
+read back by the library as a CID-keyed program of the highest used glyph plus one, with each used glyph at the CID of
+its glyph ID, the original charstrings of the used glyphs, and less than a tenth of the CFF table's size. This scenario
+is tested by `FontsSubsystem_Subsetting_SourceSans3_KeepsUsedCharStringsAtStableIds`.
 
 **FontsSubsystem_WholeEmbedding_CollectionFaces_StandaloneFontPrograms**: both faces of the collection are extracted
 into valid programs holding the original `glyf` and `CFF ` tables, without `DSIG`, readable as the original fonts.

@@ -216,7 +216,8 @@ sections:
             title: >-
               The Fonts subsystem shall produce, for a font with TrueType outlines, a valid font program that holds
               only the outlines of the glyphs shown and of the glyphs they are composed of, at their original glyph
-              IDs.
+              IDs, and, for a font with CFF outlines, a valid CID-keyed CFF program that holds only the charstrings of
+              the glyphs shown, of their components, and of the subroutines they reach, at their original glyph IDs.
             justification: |
               Embedding only the glyphs a document shows keeps documents small, while stable glyph IDs keep the
               already written page content valid (ISO 32000-2 §9.9).
@@ -226,18 +227,24 @@ sections:
               - PdfKitCore-TrueTypeSubsetter-Tables
               - PdfKitCore-TrueTypeSubsetter-LocaFormat
               - PdfKitCore-TrueTypeSubsetter-FontProgram
+              - PdfKitCore-CffSubsetter-UsedGlyphs
+              - PdfKitCore-CffSubsetter-CidKeyedOutput
+              - PdfKitCore-CffSubsetter-Subroutines
+              - PdfKitCore-CffSubsetter-AccentedGlyphs
+              - PdfKitCore-CffSubsetter-Malformed
               - PdfKitCore-PdfEmbeddedFont-Subset
               - PdfKitCore-PdfEmbeddedFont-Completion
             tests:
               - FontsSubsystem_Subsetting_OpenSans_KeepsUsedGlyphsAndComponents
+              - FontsSubsystem_Subsetting_SourceSans3_KeepsUsedCharStringsAtStableIds
 
           - id: PdfKitCore-Fonts-WholeEmbedding
             title: >-
               The Fonts subsystem shall produce, for a font embedded whole, a valid standalone font program holding
               every table of the face, also for a face of a collection.
             justification: |
-              Fonts whose license forbids subsetting, and fonts with CFF outlines, are embedded whole; a face of a
-              collection cannot be embedded as the whole collection.
+              Fonts whose license forbids subsetting, and fonts whose CFF charstrings cannot be subset safely, are
+              embedded whole; a face of a collection cannot be embedded as the whole collection.
             children:
               - PdfKitCore-TrueTypeSubsetter-WholeFace
               - PdfKitCore-TrueTypeSubsetter-FontProgram

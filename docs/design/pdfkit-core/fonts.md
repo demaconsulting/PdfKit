@@ -34,6 +34,8 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
 - **CmapTable** — maps Unicode code points to glyph IDs through the face's Unicode character map.
 - **TrueTypeSubsetter** — validates the glyph data of TrueType faces and writes font programs: subsets with stable
   glyph IDs, standalone copies of whole faces, and the sfnt table directory with its checksums.
+- **CffSubsetter** — builds CID-keyed CFF subsets of name-keyed CFF font programs with stable glyph IDs, keeping the
+  used charstrings and the subroutines they reach (found by a structural Type 2 walk), and writes the CFF structures.
 - **ToUnicodeCMapWriter** — writes the ToUnicode CMaps that map glyph codes back to Unicode text.
 - **PdfEmbeddedFont** — the public embedded TrueType or OpenType font: loading and licensing, character mapping to
   glyph IDs, widths and kerning, and the composite font (`EmbeddedFontResource`) it forms in each document.
@@ -50,7 +52,8 @@ The subsystem lives in the `Fonts/` source folder. Its consumer-facing types (`P
   glyph IDs: the Top DICT, the charset, and the built-in encoding, with the 391 standard strings
   (`CffStandardStrings`).
 
-`SfntReader`, `CmapTable`, `TrueTypeSubsetter`, and `ToUnicodeCMapWriter` are the internal font-program layer that
+`SfntReader`, `CmapTable`, `TrueTypeSubsetter`, `CffSubsetter`, and `ToUnicodeCMapWriter` are the internal font-program
+layer that
 `PdfEmbeddedFont` builds on (see *Font Programs* and *Embedded Fonts* below); `SfntReader` (its lenient table
 directory read) and `CmapTable` (its exact subtables and reverse lookup) also serve `PdfDocumentFont`, together with
 `Type1FontReader` and `CffFontReader` (see *Decoded Fonts* below).
@@ -144,7 +147,8 @@ glyphs shaped elsewhere.
   `SfntReader.ReadFace(byte[], int)` return a validated `SfntFace`; `CmapTable.Read(SfntFace)` and
   `GetGlyphId(int)` map code points; `GlyfTable.Read(SfntFace)` validates TrueType glyph data;
   `TrueTypeSubsetter.Subset(SfntFace, GlyfTable, IReadOnlyCollection<int>)` and `ExtractFace(SfntFace)` return font
-  programs; `ToUnicodeCMapWriter.Write(IReadOnlyDictionary<int, string>, IReadOnlyCollection<int>?)` returns
+  programs; `CffSubsetter.Subset(ReadOnlyMemory<byte>, IReadOnlyCollection<int>, string)` returns a CID-keyed CFF
+  subset; `ToUnicodeCMapWriter.Write(IReadOnlyDictionary<int, string>, IReadOnlyCollection<int>?)` returns
   CMap data, mapping the codes of the second argument to no text.
 - *Role*: Provider, consumed by `PdfEmbeddedFont`.
 - *Contract*: All validation of font data happens when a face and its glyph table are read; building font programs and
@@ -272,15 +276,24 @@ Embedding a TrueType or OpenType font needs four steps that the font-program uni
    records, and the absence of composite cycles and of nesting deeper than 16 levels. `TrueTypeSubsetter` then builds a
    subset that keeps the used glyphs and their components at their original glyph IDs and empties the others, or a
    standalone copy of the whole face; `SfntWriter` (also part of `TrueTypeSubsetter`) writes the table directory and
-   checksums.
+   checksums. For CFF outlines, `CffSubsetter` builds a CID-keyed CFF subset instead (see below).
 4. `ToUnicodeCMapWriter` writes the map from each glyph code back to the text it shows, and from each glyph code that
    shows no text of its own (such as the other glyphs of a multi-glyph cluster) to no text, so readers extract nothing
    for it rather than an arbitrary character.
 
 Glyph IDs stay stable because the codes of an embedded font (Identity-H encoding) are glyph IDs written into content
 streams before the set of used glyphs is known; a subset that renumbered glyphs would invalidate them. Composite glyph
-records stay valid for the same reason. Because all font data is validated when it is read, building a subset when a
-document is saved cannot fail on font data.
+records stay valid for the same reason. Because all font data is validated when it is read, building a TrueType subset
+when a document is saved cannot fail on font data.
+
+A CFF font is subset the same way, by `CffSubsetter`: it keeps the charstrings of the used glyphs (and of the base and
+accent glyphs of accented glyphs) at their original glyph IDs and makes every other charstring a lone `endchar`. The
+subset is written as a CID-keyed CFF program (`/FontFile3 /Subtype /CIDFontType0C`) whose charset gives CID *i* to glyph
+*i*, because a CIDFontType0 font has no CID-to-GID map and maps CIDs through the charset; it keeps only the global and
+local subroutines the kept charstrings reach, which a structural walk of the charstrings finds, and keeps their numbers
+stable. Charstrings are not validated when a CFF font is loaded (only the INDEX structure is), so the walk can reject a
+font when the document is saved; the font is then embedded whole as an OpenType program instead, and saving does not
+fail. CFF2 fonts are not supported.
 
 The following diagram shows the data flow from font data to the embedded font program and ToUnicode map:
 
@@ -291,8 +304,11 @@ flowchart LR
     R --> G[GlyfTable: validated glyph data]
     C --> U[Used glyph IDs and their text]
     G --> S[TrueTypeSubsetter: subset or whole face]
+    R --> F[CffSubsetter: CID-keyed CFF subset]
     U --> S
+    U --> F
     S --> W[SfntWriter: font program]
+    F --> W2[CffWriter: CFF program]
     U --> T[ToUnicodeCMapWriter: ToUnicode map]
 ```
 
@@ -314,14 +330,16 @@ flowchart LR
 4. **Record.** Every text-showing operation passes its glyphs to `RecordUse`, which collects the glyph IDs and the
    first text recorded per glyph.
 5. **Complete.** Before a save, and before its pages are imported elsewhere, the document calls `Complete` through its
-   resource cache. The resource subsets the font (or extracts the whole face), names it with a tag derived from the
+   resource cache. The resource subsets the font (a TrueType subset, or a CID-keyed CFF subset for CFF outlines; or
+   extracts the whole face), names it with a tag derived from the
    glyph set, writes the compact `/W` array and the names in place, and replaces the two placeholder streams. The
    ToUnicode map gives each used glyph its first recorded text, and every used glyph without one an empty
    destination. It does nothing when nothing new was recorded since the last completion.
 
 Content written before the subset exists stays valid because codes are glyph IDs (CID = GID) and the subset keeps
-glyph IDs. A CFF font is embedded whole as `/FontFile3 /Subtype /OpenType`; its CIDs are glyph IDs because CID-keyed
-CFF fonts are refused when loaded.
+glyph IDs. A CFF font is embedded as a CID-keyed subset (`/FontFile3 /Subtype /CIDFontType0C`) whose CIDs are the glyph
+IDs by its charset, or, when its license forbids subsetting or its charstrings cannot be followed, whole as
+`/FontFile3 /Subtype /OpenType`, whose CIDs are glyph IDs because CID-keyed CFF fonts are refused when loaded.
 
 The following diagram shows how an embedded font reaches a saved document:
 

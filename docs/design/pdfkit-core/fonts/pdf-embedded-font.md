@@ -27,8 +27,8 @@ Source files:
 - `BaseFontName`, `Metrics`, `OutlineFormat`, `GlyphCount`, `UnitsPerEm`, `Weight`, `IsSubsettable` (public), and
   `SubstituteGlyph` (internal, glyph 0 without text).
 
-Invariants: every value is fixed at load; `IsSubsettable` is true exactly for TrueType outlines without the No
-subsetting bit; the face, glyph table, and character map were validated before the instance exists.
+Invariants: every value is fixed at load; `IsSubsettable` is true exactly for fonts (TrueType or CFF outlines) without
+the No subsetting bit; the face, glyph table, and character map were validated before the instance exists.
 
 **EmbeddedFontResource** (internal sealed class, derives from `PdfFontResource`, one per font and document, not
 thread-safe):
@@ -94,15 +94,20 @@ replace. The content builder uses it to decide whether a glyph run or a shown te
 
 **EmbeddedFontResource.Complete(setObject)**: returns at once unless `_isDirty`; otherwise:
 
-1. Builds the font program: `TrueTypeSubsetter.Subset` with the used glyph IDs when subsettable, else
-   `TrueTypeSubsetter.ExtractFace`.
+1. Builds the font program (`BuildProgram`): when subsettable, `TrueTypeSubsetter.Subset` with the used glyph IDs for
+   TrueType outlines, or `CffSubsetter.Subset` over the `CFF ` table with the used glyph IDs and the tagged name for CFF
+   outlines; else, and when `CffSubsetter` throws `PdfFormatException` (charstrings are only checked while a subset is
+   built, so a damaged CFF font must not fail the save), `TrueTypeSubsetter.ExtractFace` with an untagged name. The save
+   path has no diagnostics channel, so the fallback is silent.
 2. Names the font: `TAG+PostScriptName` for a subset, where the six letters are `'A' + byte % 26` of the first six
    bytes of SHA-256 over the used glyph IDs (two bytes each, ascending), else the PostScript name; the Type0 name adds
-   `-Identity-H` over a `CIDFontType0` (ISO 32000-2 Table 119).
+   `-Identity-H` over a `CIDFontType0` (ISO 32000-2 Table 119). A CFF subset carries the same tagged name in its Name
+   INDEX.
 3. Writes `/W` compactly: runs of three or more consecutive glyph IDs with equal widths as `first last width`, other
    consecutive glyph IDs as `first [widths]`.
-4. Replaces the font program stream (Flate-compressed, with `/Length1` for `/FontFile2` or `/Subtype /OpenType` for
-   `/FontFile3`) and the ToUnicode stream through `setObject`. The ToUnicode stream is `ToUnicodeCMapWriter.Write`
+4. Replaces the font program stream (Flate-compressed, with `/Length1` for `/FontFile2`, `/Subtype /CIDFontType0C` for
+   a CFF subset, or `/Subtype /OpenType` for a whole CFF face in `/FontFile3`) and the ToUnicode stream through
+   `setObject`. The ToUnicode stream is `ToUnicodeCMapWriter.Write`
    of the recorded texts, with every used glyph ID that has no recorded text (the other glyphs of multi-glyph
    clusters, glyphs of runs without text, and `.notdef`) as a code without text, written as an empty destination.
    This set is computed at every completion, so a glyph that receives a text later loses its empty entry. Readers
@@ -117,14 +122,15 @@ replace. The content builder uses it to decide whether a glyph run or a shown te
 the permissions for license refusals, and the file system exceptions of `File.ReadAllBytes` for the path overload.
 `GetAdvanceWidth` and `GetGlyph` throw `ArgumentOutOfRangeException` for glyph IDs outside the font. `Complete` and
 `Create` throw `ArgumentNullException` for null callbacks; whatever the callbacks throw (for example
-`ObjectDisposedException`) propagates. Completion itself raises no font errors because the data was validated at load.
+`ObjectDisposedException`) propagates. Completion itself raises no font errors: TrueType data was validated at load, and
+a CFF subset that cannot be built (`PdfFormatException` from `CffSubsetter`) falls back to the whole face.
 Texts a ToUnicode map cannot hold are not recorded rather than failing a later save.
 
 #### Dependencies
 
 - *PdfFont* (same subsystem): the base class, `PdfGlyph`, `PdfFontMetrics`, and `PdfFontResource`.
-- *SfntReader*, *CmapTable*, *TrueTypeSubsetter*, and *ToUnicodeCMapWriter* (same subsystem): reading, mapping,
-  validating, font programs, and ToUnicode maps.
+- *SfntReader*, *CmapTable*, *TrueTypeSubsetter*, *CffSubsetter*, and *ToUnicodeCMapWriter* (same subsystem): reading,
+  mapping, validating, font programs, and ToUnicode maps.
 - *Objects* subsystem: `PdfDictionary`, `PdfArray`, `PdfName`, `PdfString`, `PdfInteger`, `PdfReal`, `PdfStream`,
   `PdfReference`, and `PdfObjectId` for the composite font's objects.
 - *PdfPage* unit: `PdfRectangle` for the bounding box.

@@ -4172,7 +4172,8 @@ outlines such as bitmap-only or color-bitmap fonts, and WOFF or WOFF2 files, whi
 `Metrics` reports the font-wide values in 1/1000 of the font size, as for the standard fonts: the ascent and descent
 come from the `OS/2` typographic values when the font asks for them (`USE_TYPO_METRICS`), and from the `hhea` table
 otherwise. `BaseFontName` is the PostScript name, `OutlineFormat` is `TrueType` or `Cff`, `Weight` is the
-`usWeightClass` (400 when absent), and `IsSubsettable` tells whether documents embed a subset.
+`usWeightClass` (400 when absent), and `IsSubsettable` tells whether documents embed a subset (TrueType or CFF outlines,
+unless the license forbids subsetting).
 
 ### Drawing and Measuring Text
 
@@ -4234,8 +4235,13 @@ alike:
 - Fonts with TrueType outlines are embedded as a subset holding the glyphs the document shows, the glyphs they are
   built from, and `.notdef`, under a tagged name such as `ABCDEF+OpenSans-Regular`. Glyph IDs are kept, so content
   written before saving stays valid.
-- Fonts with CFF outlines (`.otf` files with `OutlineFormat` `Cff`), and fonts whose license forbids subsetting, are
-  embedded whole. PdfKit does not subset CFF outlines, so such fonts can add hundreds of kilobytes to a document.
+- Fonts with CFF outlines (`.otf` files with `OutlineFormat` `Cff`) are embedded the same way, as a subset of the CFF
+  program with the same tagged name: a bare CID-keyed CFF (`/FontFile3` of subtype `CIDFontType0C`) holding the
+  charstrings of the glyphs the document shows (and of the base and accent glyphs of accented glyphs) and the
+  subroutines they use, with glyph IDs kept. A one-line document with Source Sans 3 is about 6 KB instead of about
+  200 KB. If a font's charstrings cannot be followed safely (a damaged font), the font is embedded whole instead, and
+  saving does not fail. CFF2 fonts are not supported.
+- Fonts whose license forbids subsetting (`fsType` bit 8) are embedded whole.
 - A face of a collection is embedded as a standalone font.
 - Saving again after more text was drawn writes a new, larger subset with a new tag in the same objects.
 - `ImportPages` and `AppendDocument` complete the source document's fonts before copying them; text drawn in the
@@ -4339,7 +4345,7 @@ A font states in its `OS/2` table (`fsType`) whether it may be embedded. PdfKit 
 
 | `fsType` | Meaning | PdfKit |
 | --- | --- | --- |
-| 0 | Installable embedding | Loads and subsets |
+| 0 | Installable embedding | Loads and subsets (TrueType and CFF outlines) |
 | Bit 1 (0x0002) without bit 2 or 3 | Restricted License embedding | Throws `PdfFontLicenseException` |
 | Bit 2 (0x0004) or bit 3 (0x0008) | Preview and Print, or Editable embedding | Loads and subsets |
 | Bit 8 (0x0100) | No subsetting | Loads and embeds the whole font |
@@ -4356,7 +4362,8 @@ only what the font declares: the application remains responsible for licensing e
   engine and draw glyph runs.
 - Kerning only from the `GPOS` `kern` feature (pair adjustment lookups, advance of the first glyph; lookup flags and
   device tables are ignored) or, for fonts without one, from the `kern` table (format 0).
-- CFF outlines are embedded whole, never subset; CFF2 and CID-keyed CFF fonts are refused.
+- CFF2 and CID-keyed CFF fonts are refused; CFF outlines are subset (see *Subsetting and Saving*), or embedded whole
+  when the font forbids subsetting or its charstrings cannot be subset.
 - Variable fonts are embedded at their default instance.
 - Horizontal writing only.
 - Fonts embedded in opened documents cannot be reused for new text, and text drawn in a document after its pages were

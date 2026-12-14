@@ -769,14 +769,31 @@ Appends Open Sans text to the page of an existing file and saves incrementally. 
 one more revision, a tagged subset name, a valid font program of 540 glyphs holding the euro sign, `/W` entries for the
 glyphs shown, and that the result opens without repair.
 
-### Font Subsetting: CFF and No-Subsetting Fonts Embedded Whole
+### Font Subsetting: No-Subsetting Fonts Embedded Whole
 
-**Test**: `PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole`
+**Test**: `PdfKitCore_FontSubsetting_NoSubsetFlag_EmbeddedWhole`
 
-Shows text with Source Sans 3, with its face of the collection, and with a synthetic font whose embedding permissions
-forbid subsetting. Asserts CIDFontType0 descendants whose `/FontFile3` of subtype OpenType holds the original `CFF `
-table and reads back as the 2478-glyph font, Type0 names ending in `-Identity-H` without a tag, and a whole untagged
-CIDFontType2 program of 9 glyphs that reads back and encodes as the original.
+Shows text with a synthetic CFF font and a synthetic TrueType font whose embedding permissions forbid subsetting.
+Asserts a CIDFontType0 descendant whose `/FontFile3` of subtype OpenType holds the original `CFF ` table and reads back
+as the 3-glyph font under a Type0 name ending in `-Identity-H` without a tag, and a whole untagged CIDFontType2 program
+of 9 glyphs that reads back and encodes as the original.
+
+### Font Subsetting: CFF Font Embedded as a Small CID-Keyed Subset
+
+**Test**: `PdfKitCore_FontSubsetting_CffFont_EmbedsSmallCidKeyedSubset`
+
+Shows one line of text with Source Sans 3, saves, and reopens. Asserts that the whole document is under 30 percent of
+the size of the font file (about 3 percent), a `TAG+SourceSans3-Regular` CIDFontType0 with a `/FontFile3` of subtype
+CIDFontType0C and no CID-to-GID map, a bare CID-keyed CFF program (read with an independent test reader) with the name
+of the CIDFont, an identity charset, the original charstrings of the glyphs shown, `/W` entries equal to the font's
+widths, and the text read back through ToUnicode.
+
+### Font Subsetting: CFF Subset in a PDF/A and PDF/UA Document
+
+**Test**: `PdfKitCore_FontSubsetting_CffFont_PdfAndPdfUaCheckersPass`
+
+Builds a tagged one-page document with Source Sans 3 text, a title, and a language, enables PDF/UA and PDF/A-3a, saves,
+and reopens. Asserts the CIDFontType0C subset program and that `PdfAChecker` and `PdfUaChecker` report no issues.
 
 ### Extractable Text: ToUnicode Maps Back to the Text
 

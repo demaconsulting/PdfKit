@@ -6,6 +6,7 @@ package PdfKitCore_FontsSubsystem {
     public import PdfKitCore_SfntReader::*;
     public import PdfKitCore_CmapTable::*;
     public import PdfKitCore_TrueTypeSubsetter::*;
+    public import PdfKitCore_CffSubsetter::*;
     public import PdfKitCore_ToUnicodeCMapWriter::*;
     public import PdfKitCore_PdfEmbeddedFont::*;
     public import PdfKitCore_PdfDocumentFont::*;
@@ -32,6 +33,7 @@ package PdfKitCore_FontsSubsystem {
         part sfntReader : SfntReader;
         part cmapTable : CmapTable;
         part trueTypeSubsetter : TrueTypeSubsetter;
+        part cffSubsetter : CffSubsetter;
         part toUnicodeCMapWriter : ToUnicodeCMapWriter;
         part pdfEmbeddedFont : PdfEmbeddedFont;
         part pdfDocumentFont : PdfDocumentFont;

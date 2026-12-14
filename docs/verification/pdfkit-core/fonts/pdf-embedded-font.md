@@ -6,12 +6,14 @@ The `PdfEmbeddedFont` unit is verified with unit tests in `Fonts/PdfEmbeddedFont
 fonts from the `SyntheticFontBuilder` test support class, whose glyphs, advances, kerning pairs, metrics, and embedding
 permissions are chosen so that every expected value is known; individual tables are replaced to reach each branch (for
 example a `head` table with 2048 units per em, an `OS/2` table of version 1, or no `OS/2` table). The real OFL fixtures
-are used for collections. The documented dependencies (the *SfntReader*, *CmapTable*, *TrueTypeSubsetter*, and
+are used for collections. The documented dependencies (the *SfntReader*, *CmapTable*, *TrueTypeSubsetter*,
+*CffSubsetter*, and
 *ToUnicodeCMapWriter* units and the object model) are used as they are, not mocked.
 
 The composite font is exercised through `CreateResource`, `RecordUse`, and `Complete`, with a `TestImageCollector`
 standing in for a document: it numbers the added objects, and the completion callback replaces them in place. Font
-program streams are inflated with the .NET decompressor and checked with the independent `SfntTestReader`, and
+program streams are inflated with the .NET decompressor and checked with the independent `SfntTestReader` (and, for CFF
+subsets, the independent `CffTestReader`), and
 ToUnicode streams with the independent `ToUnicodeTestParser`; neither shares code with the library.
 
 #### Test Environment
@@ -31,9 +33,9 @@ deletes it.
 - Text encodes to two-byte glyph IDs, surrogate pairs as one character; missing characters become `.notdef` or are
   rejected.
 - Widths are rounded scaled advances; kerning comes from the `kern` table.
-- The composite font's dictionaries, descriptor values and flags, `/W` array, font program, names, and ToUnicode map
-  are as specified for TrueType, CFF, and no-subsetting fonts; tags are deterministic; completion is repeatable under
-  the same identities.
+- The composite font's dictionaries, descriptor values and flags, `/W` array, font program, names, and ToUnicode map are
+  as specified for TrueType, CFF subset, and whole (no-subsetting or damaged CFF) fonts; tags are deterministic;
+  completion is repeatable under the same identities.
 - Malformed and unsupported fonts are rejected when loaded.
 
 #### Test Scenarios
@@ -122,10 +124,20 @@ glyph seen before, replaces nothing; after a new glyph, both streams are replace
 changes; no object is added, and a null callback is refused. This scenario is tested by
 `PdfEmbeddedFont_Complete_Repeated_RewritesOnlyAfterNewGlyphs`.
 
-**PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram**: the CFF font's Type0 font is named
-`SyntheticCff-Regular-Identity-H`, its CIDFontType0 has no CID-to-GID map, and its `/FontFile3` of subtype OpenType is
-an `OTTO` program holding the original `CFF ` and `cmap` tables. This scenario is tested by
-`PdfEmbeddedFont_Complete_Cff_EmbedsWholeOpenTypeProgram`.
+**PdfEmbeddedFont_Complete_Cff_EmbedsCidKeyedSubset**: the CFF font's Type0 font is named
+`TAG+SyntheticCff-Regular-Identity-H`, its CIDFontType0 has no CID-to-GID map, and its `/FontFile3` of subtype
+CIDFontType0C is a bare CID-keyed CFF program (read with the independent `CffTestReader`) named like the CIDFont, with
+`.notdef` and A. This scenario is tested by `PdfEmbeddedFont_Complete_Cff_EmbedsCidKeyedSubset`.
+
+**PdfEmbeddedFont_Complete_CffNoSubsettingFlag_EmbedsWholeOpenTypeProgram**: a CFF font with permissions 0x0100 has the
+untagged Type0 name `SyntheticCff-Regular-Identity-H`, a CIDFontType0 without a CID-to-GID map, and a `/FontFile3` of
+subtype OpenType that is an `OTTO` program holding the original `CFF ` and `cmap` tables. This scenario is tested by
+`PdfEmbeddedFont_Complete_CffNoSubsettingFlag_EmbedsWholeOpenTypeProgram`.
+
+**PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace** (error path): a subsettable CFF font
+whose glyph for A holds a reserved operator is saved whole, untagged, as an OpenType program with its original `CFF `
+table, instead of failing. This scenario is tested by
+`PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace`.
 
 **PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace**: a font with permissions 0x0100 is a CIDFontType2 named
 without a tag whose program holds all 9 glyphs and the `cmap` table. This scenario is tested by

@@ -75,6 +75,7 @@ input-files:
   - docs/verification/pdfkit-core/fonts/sfnt-reader.md
   - docs/verification/pdfkit-core/fonts/cmap-table.md
   - docs/verification/pdfkit-core/fonts/true-type-subsetter.md
+  - docs/verification/pdfkit-core/fonts/cff-subsetter.md
   - docs/verification/pdfkit-core/fonts/to-unicode-cmap-writer.md
   - docs/verification/pdfkit-core/fonts/pdf-embedded-font.md
   - docs/verification/pdfkit-core/fonts/pdf-document-font.md

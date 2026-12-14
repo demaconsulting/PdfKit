@@ -83,6 +83,7 @@ includes:
   - docs/reqstream/pdfkit-core/fonts/sfnt-reader.yaml
   - docs/reqstream/pdfkit-core/fonts/cmap-table.yaml
   - docs/reqstream/pdfkit-core/fonts/true-type-subsetter.yaml
+  - docs/reqstream/pdfkit-core/fonts/cff-subsetter.yaml
   - docs/reqstream/pdfkit-core/fonts/to-unicode-cmap-writer.yaml
   - docs/reqstream/pdfkit-core/fonts/pdf-embedded-font.yaml
   - docs/reqstream/pdfkit-core/fonts/pdf-document-font.yaml

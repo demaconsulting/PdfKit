@@ -821,8 +821,8 @@ sections:
       - id: PdfKitCore-FontSubsetting
         title: >-
           The library shall embed the fonts used in a document as composite fonts shared by every page, holding only
-          the glyphs the document shows for fonts with TrueType outlines and the whole font when its license forbids
-          subsetting or its outlines are CFF, in both full and incremental saves.
+          the glyphs the document shows for fonts with TrueType or CFF outlines (a CFF font as a CID-keyed subset) and
+          the whole font when its license forbids subsetting, in both full and incremental saves.
         tags: [system]
         justification: |
           A document must carry the fonts it shows so that it looks the same everywhere (ISO 32000-2 §9.9), but whole
@@ -838,7 +838,9 @@ sections:
         tests:
           - PdfKitCore_FontSubsetting_TwoPagesOneFont_SharedSubsetValidAndReopened
           - PdfKitCore_FontSubsetting_IncrementalUpdate_FontAddedAsSubset
-          - PdfKitCore_FontSubsetting_CffAndNoSubsetFlag_EmbeddedWhole
+          - PdfKitCore_FontSubsetting_NoSubsetFlag_EmbeddedWhole
+          - PdfKitCore_FontSubsetting_CffFont_EmbedsSmallCidKeyedSubset
+          - PdfKitCore_FontSubsetting_CffFont_PdfAndPdfUaCheckersPass
 
       - id: PdfKitCore-ExtractableText
         title: >-
