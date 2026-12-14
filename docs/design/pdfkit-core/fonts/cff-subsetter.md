@@ -74,7 +74,10 @@ builds a subset.
   stack depth to the stem count; `hintmask` and `cntrmask` do the same and skip `(stems + 7) / 8` mask bytes; path
   operators clear the stack; `callsubr` and `callgsubr` pop the number, add the bias of the subroutine count, record the
   index, and run the subroutine (at most 10 levels deep); `return` ends a subroutine and `endchar` ends the charstring,
-  recording the base and accent codes when the stack holds four or five values. `add`, `sub`, `neg`, `dup`, and `exch`
+  recording the base and accent codes when the stack holds four or five values. A subroutine that runs out of data acts
+  as if it returned. The top-level charstring must end with `endchar`, executed directly or inside a (nested)
+  subroutine as Technical Note 5177 allows; a top-level `return` or running out of data without `endchar` is malformed.
+  `add`, `sub`, `neg`, `dup`, and `exch`
   follow their values; other arithmetic and stack operators only change the depth; flex operators clear the stack.
 - *Rationale*: subroutine numbers and mask sizes are the only values the structure depends on, and a lone `endchar`
   walk is enough for accent components. Nothing is drawn or measured.
@@ -93,7 +96,8 @@ operator), bounds-checking every operand.
   and an offset, or whose `Subrs` operator lacks exactly one offset or locates the subroutines inside the Private DICT;
   or whose kept charstrings the scanner cannot follow: a reserved or unsupported operator (including `index` and
   `roll`), a call with an empty stack or a computed, unknown, or out-of-range subroutine number, a subroutine nested
-  deeper than 10, a truncated number or hint mask, an operand stack deeper than 96, an accent component the font does
+  deeper than 10, a truncated number or hint mask, a charstring that returns or runs out of data without `endchar`, an
+  operand stack deeper than 96, an accent component the font does
   not have, or more than 4,000,000 operators over all kept charstrings (calls can fan out exponentially).
 - The caller (`EmbeddedFontResource`) catches `PdfFormatException` and embeds the whole font as an OpenType program
   instead, so saving never fails because of a CFF font. The save path has no diagnostics channel, so this fallback is

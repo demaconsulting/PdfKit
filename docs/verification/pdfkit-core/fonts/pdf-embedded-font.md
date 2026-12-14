@@ -144,6 +144,10 @@ whose glyph for A holds a reserved operator is saved whole, untagged, as an Open
 table, instead of failing. This scenario is tested by
 `PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace`.
 
+**PdfEmbeddedFont_Complete_CffWithTruncatedCharString_FallsBackToWholeFace** (error path): a subsettable CFF font whose
+glyph for A runs out of data without `endchar` is saved whole, untagged, as an OpenType program with its original
+`CFF ` table. This scenario is tested by `PdfEmbeddedFont_Complete_CffWithTruncatedCharString_FallsBackToWholeFace`.
+
 **PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace**: a font with permissions 0x0100 is a CIDFontType2 named
 without a tag whose program holds all 9 glyphs and the `cmap` table. This scenario is tested by
 `PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace`.

@@ -622,6 +622,26 @@ public partial class PdfEmbeddedFontTests
     }
 
     /// <summary>
+    ///     Proves that a CFF font with a truncated glyph (a charstring that runs out of data without <c>endchar</c>)
+    ///     is embedded whole when the document is saved, instead of copying the malformed glyph into a subset.
+    /// </summary>
+    [Fact]
+    public void PdfEmbeddedFont_Complete_CffWithTruncatedCharString_FallsBackToWholeFace()
+    {
+        // Arrange: the glyph of A is a move without endchar
+        var cff = CffTestBuilder.Build([[CffTestBuilder.EndChar], [139, 139, CffTestBuilder.RMoveTo], [CffTestBuilder.EndChar]]);
+        var font = PdfEmbeddedFont.Load(CffFont().AddTable("CFF ", cff).Build());
+
+        // Act: show A and complete
+        var (_, objects) = Complete(font, "A");
+
+        // Assert: the untagged name and the whole face with its CFF table unchanged
+        Assert.Equal("SyntheticCff-Regular-Identity-H", BaseFont(objects));
+        var file = Assert.IsType<PdfStream>(objects[3]);
+        Assert.Equal(cff, SfntTestReader.Parse(TestImageCollector.Inflate(file)).GetTable("CFF "));
+    }
+
+    /// <summary>
     ///     Proves that a TrueType font whose license forbids subsetting is embedded whole without a subset tag.
     /// </summary>
     [Fact]

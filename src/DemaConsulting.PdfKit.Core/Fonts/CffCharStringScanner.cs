@@ -21,7 +21,8 @@ namespace DemaConsulting.PdfKit.Fonts;
 ///         96 values, every operand and mask is bounds-checked, and the walk spends at most 4,000,000 steps in total
 ///         (calls can fan out exponentially). Anything the scanner cannot follow safely (an operator that is reserved or
 ///         not supported, such as <c>index</c> and <c>roll</c>; a subroutine number that is unknown or out of range; a
-///         truncated operand; an exhausted budget) throws a <see cref="PdfFormatException"/>, so the caller can embed
+///         truncated operand; an exhausted budget; a charstring that returns or runs out of data without
+///         <c>endchar</c>, directly or inside a subroutine) throws a <see cref="PdfFormatException"/>, so the caller can embed
 ///         the font whole instead of risking a subset with a missing subroutine. Not thread-safe; one instance scans
 ///         the charstrings of one font.
 ///     </para>
@@ -169,13 +170,22 @@ internal sealed class CffCharStringScanner
     ///     The standard-encoding codes of the base and accent glyphs when the charstring ends with the four-argument
     ///     <c>endchar</c>; otherwise <see langword="null"/>.
     /// </returns>
-    /// <exception cref="PdfFormatException">Thrown when the charstring cannot be followed; see the class remarks.</exception>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the charstring cannot be followed (see the class remarks) or does not end with <c>endchar</c>.
+    /// </exception>
     public (int Base, int Accent)? Scan((int Offset, int Length) charString)
     {
         _stack.Clear();
         _stems = 0;
         Composition = null;
-        Run(charString.Offset, charString.Length, 0);
+
+        // A glyph must finish with endchar, directly or from inside a (nested) subroutine; a top-level return or
+        // running out of data is malformed. Only a subroutine's end of data acts as an implicit return.
+        if (!Run(charString.Offset, charString.Length, 0))
+        {
+            throw Unsupported("A CFF charstring ends without an endchar.");
+        }
+
         return Composition;
     }
 

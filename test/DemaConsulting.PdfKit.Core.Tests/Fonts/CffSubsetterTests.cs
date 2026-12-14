@@ -375,6 +375,9 @@ public class CffSubsetterTests
             [12, 24, EndChar],
             [139, 139, .. Number(65), 255, 0, 0, 128, 0, EndChar],
             [12, 10, EndChar],
+            [139, 139, RMoveTo],
+            [Return],
+            [.. Call(0, 5)],
         ];
         byte[][] localSubrs = [[Return], [Return], [Return], [Return], [.. Call(4, 5), Return]];
         var data = Build([SampleCharStrings[0], .. charStrings], localSubrs: localSubrs, charsetSids: [.. Enumerable.Range(1, charStrings.Length).Select(index => 33 + index)]);
@@ -385,6 +388,37 @@ public class CffSubsetterTests
             var current = glyph;
             Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(data, [current], "Name"));
         }
+    }
+
+    /// <summary>
+    ///     Proves that a glyph may end with <c>endchar</c> inside a (nested) subroutine, as the Type 2 charstring
+    ///     specification allows, while a top-level charstring that runs out of data or returns without an
+    ///     <c>endchar</c> is rejected.
+    /// </summary>
+    [Fact]
+    public void CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected()
+    {
+        // Arrange: local subroutine 0 ends the glyph; subroutine 1 calls it and runs out of data; glyph 1 calls
+        // subroutine 1 directly, glyph 2 through a global subroutine; glyph 3 never ends
+        byte[][] localSubrs = [[139, 139, RMoveTo, EndChar], [.. Call(0, 2)]];
+        byte[][] globalSubrs = [[.. Call(1, 2)]];
+        byte[][] charStrings =
+        [
+            SampleCharStrings[0],
+            [.. Call(1, 2)],
+            [.. Call(0, 1, global: true)],
+            [139, 139, RMoveTo],
+        ];
+        var data = Build(charStrings, globalSubrs, localSubrs);
+
+        // Act
+        var subset = CffTestReader.Parse(CffSubsetter.Subset(data, [1, 2], "Name"));
+
+        // Assert: the glyphs and the subroutines they reach are kept; glyph 3 never ends, subroutine 1 runs on
+        Assert.Equal(charStrings[1], subset.CharStrings[1]);
+        Assert.Equal(charStrings[2], subset.CharStrings[2]);
+        Assert.Equal(localSubrs, subset.LocalSubrs);
+        Assert.Throws<PdfFormatException>(() => CffSubsetter.Subset(data, [3], "Name"));
     }
 
     /// <summary>

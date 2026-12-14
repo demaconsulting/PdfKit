@@ -88,8 +88,14 @@ subset. This scenario is tested by `CffSubsetter_Subset_MalformedPrivateDict_Thr
 
 **CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException** (error path): a reserved operator, a computed,
 out-of-range, or missing subroutine number, a recursive subroutine, a truncated hint mask, number, or escaped operator,
-an unsupported escaped operator, a 100-deep stack, unknown accent components, and arithmetic on an empty stack are each
+an unsupported escaped operator, a 100-deep stack, unknown accent components, arithmetic on an empty stack, and
+charstrings that run out of data, return, or call a subroutine that returns, all without `endchar`, are each
 rejected. This scenario is tested by `CffSubsetter_Subset_DamagedCharStrings_ThrowPdfFormatException`.
+
+**CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected**: glyphs that end with `endchar` inside a
+local subroutine, or inside a nested subroutine reached through a global one, are kept with their subroutines, while a
+charstring that runs out of data without `endchar` is rejected. This scenario is tested by
+`CffSubsetter_Subset_EndCharInSubroutine_IsAcceptedAndTruncationRejected`.
 
 **CffSubsetter_Subset_ExponentialCalls_ThrowsPdfFormatException** (boundary): 30 glyphs each calling a ten-level tree of
 subroutines that call the next level three times exceed the step budget, while one glyph does not. This scenario is

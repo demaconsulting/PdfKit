@@ -165,6 +165,7 @@ sections:
                 tests:
                   - PdfEmbeddedFont_Complete_CffNoSubsettingFlag_EmbedsWholeOpenTypeProgram
                   - PdfEmbeddedFont_Complete_CffWithDamagedCharString_FallsBackToWholeFace
+                  - PdfEmbeddedFont_Complete_CffWithTruncatedCharString_FallsBackToWholeFace
                   - PdfEmbeddedFont_Complete_NoSubsettingFlag_EmbedsWholeFace
 
               - id: PdfKitCore-PdfEmbeddedFont-WidthArray
