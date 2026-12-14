@@ -42,7 +42,7 @@ internal sealed class PdfExponentialFunction : PdfFunction
     /// <param name="end">The outputs at input 1, as many as <paramref name="start"/>.</param>
     /// <param name="exponent">The exponent.</param>
     internal PdfExponentialFunction(double[] domain, double[]? range, double[] start, double[] end, double exponent)
-        : base(2, domain, range, start.Length)
+        : base(2, domain, range, start.Length, 1 + start.Length)
     {
         _start = start;
         _end = end;
@@ -50,7 +50,7 @@ internal sealed class PdfExponentialFunction : PdfFunction
     }
 
     /// <inheritdoc/>
-    internal override bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
+    internal override PdfFunctionFailure EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
     {
         // x^N once, then a blend of every output
         var weight = Math.Pow(input[0], _exponent);
@@ -59,6 +59,6 @@ internal sealed class PdfExponentialFunction : PdfFunction
             output[index] = _start[index] + (weight * (_end[index] - _start[index]));
         }
 
-        return true;
+        return PdfFunctionFailure.None;
     }
 }

@@ -23,6 +23,8 @@ N/A - standard test environment.
   buffers are rejected with `ArgumentException`.
 - Damaged, hostile, and oversized functions give null and never throw; a function is usable after the document is
   disposed and from several threads.
+- `Breakpoints`, `EstimatedCost`, and the failure reasons of `TryLoad`, `TryLoadAll`, and `TryEvaluate` have the
+  documented values, and `TryEvaluate` agrees with `Evaluate`.
 
 #### Test Scenarios
 
@@ -97,6 +99,33 @@ This scenario is tested by `PdfFunction_Load_NotAFunction_NullAndArgumentsChecke
 list of one, and an array with a missing function, an empty array, and 33 functions are not loaded. This scenario is
 tested by `PdfFunction_LoadAll_SingleAndArray_ListInOrder`.
 
+**PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct**: a stitching function of three pieces, each
+a stitching function with one bound (one piece encoded backwards, one whose mapped bound falls outside its subdomain),
+lists its two bounds and the mapped nested bounds in ascending order (0.2, 0.4, 0.7, 0.8); bounds at the ends of the
+domain are not listed, repeated bounds are listed once, a constant encoding contributes no nested bounds, and sampled,
+exponential, and calculator functions have none. This scenario is tested by
+`PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct`.
+
+**PdfFunction_EstimatedCost_EachType_RelativeUnits**: a two-input three-output sampled function costs 12, a
+three-output exponential function 4, a stitching function of an exponential and a sampled piece 3 (4 when nested once
+more), and a two-instruction calculator 2. This scenario is tested by `PdfFunction_EstimatedCost_EachType_RelativeUnits`.
+
+**PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified** (error path): an unknown type, an unsupported width, a
+program word that is not an operator, and a sampled stream in an image filter are unsupported; a missing type, a size
+that does not match, a program that does not close, an entry that is not numbers, a cycle, and a missing object are
+malformed; a table of 9 million samples, nine inputs, a program nested too deeply, 20 MiB of sample data, and a chain
+nested too deep are limit exceeded; a stitching function over an unsupported piece reports the piece's reason; a null
+resolver is rejected. This scenario is tested by `PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified`.
+
+**PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList** (error path): an array and a single function load with no
+failure, an array with a missing function and an empty array are malformed, an array of 33 functions is limit exceeded,
+and a null resolver is rejected. This scenario is tested by `PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList`.
+
+**PdfFunction_TryEvaluate_RuntimeFailures_ReasonIsClassified** (error path): a doubling program succeeds; a division by
+zero, a stack underflow, a stitching piece that divides by zero, and a negative base with a fractional exponent are
+malformed; a program that duplicates its operand 120 times is limit exceeded; `Evaluate` agrees with `TryEvaluate` in
+every case, and an empty input is rejected. This scenario is tested by
+`PdfFunction_TryEvaluate_RuntimeFailures_ReasonIsClassified`.
 **PdfFunction_Evaluate_AfterDisposalAndConcurrently_Works**: a function loaded from a document that is then disposed
 evaluates the same ramp from eight tasks. This scenario is tested by
 `PdfFunction_Evaluate_AfterDisposalAndConcurrently_Works`.

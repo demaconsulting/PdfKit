@@ -49,7 +49,7 @@ internal sealed class PostScriptFunction : PdfFunction
     /// <param name="range">The range, one pair for each output.</param>
     /// <param name="code">The compiled program.</param>
     internal PostScriptFunction(double[] domain, double[] range, PostScriptInstruction[] code)
-        : base(4, domain, range, range.Length / 2)
+        : base(4, domain, range, range.Length / 2, Math.Max(1, code.Length))
     {
         _code = code;
     }
@@ -63,7 +63,7 @@ internal sealed class PostScriptFunction : PdfFunction
     internal static bool IsInt32(double value) => value >= int.MinValue && value <= int.MaxValue;
 
     /// <inheritdoc/>
-    internal override bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
+    internal override PdfFunctionFailure EvaluateCore(ReadOnlySpan<double> input, Span<double> output)
     {
         // Push the inputs, run the program, and take the top of the stack as the outputs
         Span<PsValue> stack = stackalloc PsValue[MaxStackDepth];
@@ -74,7 +74,13 @@ internal sealed class PostScriptFunction : PdfFunction
         }
 
         machine.Run(_code);
-        return machine.TakeOutputs(output);
+        if (machine.TakeOutputs(output))
+        {
+            return PdfFunctionFailure.None;
+        }
+
+        // Running out of instructions or stack is a limit; every other defect is in the program
+        return machine.LimitReached ? PdfFunctionFailure.LimitExceeded : PdfFunctionFailure.Malformed;
     }
 
     /// <summary>
@@ -131,12 +137,19 @@ internal sealed class PostScriptFunction : PdfFunction
             _stack = stack;
             _count = 0;
             Failed = false;
+            LimitReached = false;
         }
 
         /// <summary>
         ///     Gets a value indicating whether the program has failed.
         /// </summary>
         public bool Failed { get; private set; }
+
+        /// <summary>
+        ///     Gets a value indicating whether the failure was a limit: the instruction budget or the operand stack was
+        ///     exhausted.
+        /// </summary>
+        public bool LimitReached { get; private set; }
 
         /// <summary>
         ///     Runs a program: instructions one after another, the jumps skipping forward.
@@ -152,6 +165,7 @@ internal sealed class PostScriptFunction : PdfFunction
                 if (--budget < 0)
                 {
                     Failed = true;
+                    LimitReached = true;
                     return;
                 }
 
@@ -216,7 +230,14 @@ internal sealed class PostScriptFunction : PdfFunction
         public void Push(PsValue value)
         {
             // The single place every numeric result goes through, so that no NaN or infinity travels on
-            if (_count >= _stack.Length || (value.IsNumber && !double.IsFinite(value.Value)))
+            if (_count >= _stack.Length)
+            {
+                Failed = true;
+                LimitReached = true;
+                return;
+            }
+
+            if (value.IsNumber && !double.IsFinite(value.Value))
             {
                 Failed = true;
                 return;

@@ -21,13 +21,16 @@ Source files: `src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs`, 
 - `PostScriptCompiler` (internal static): the operator name table and a private `Parser` over the program bytes. Limits:
   `MaxSourceBytes` (256 KiB), `MaxInstructions` (8,192), and `MaxNesting` (16 blocks deep).
 - `PostScriptFunction` (internal sealed, derives `PdfFunction`): the compiled instructions, with the private `Machine`
-  ref struct (the operand stack as a span of 100 values, the count, a `Failed` flag) and the private value type
+  ref struct (the operand stack as a span of 100 values, the count, and the `Failed` and `LimitReached` flags) and the
+  private value type
   `PsValue` (a number or a boolean, tagged integer, real, or boolean). Limits: `MaxStackDepth` (100) and
   `MaxExecutedInstructions` (65,536).
 
 #### Key Methods
 
-**PostScriptCompiler.Compile(source)**: compiles a program once.
+**PostScriptCompiler.Compile(source, out failure)**: compiles a program once; `failure` says why a program was not
+compiled: `LimitExceeded` for a source over 256 KiB, a block nested beyond 16, or more than 8,192 instructions;
+`Unsupported` for a word that starts with a letter and is not an operator; `Malformed` for any other defect.
 
 - *Algorithm*: Skip white space and `%` comments; require `{`; read tokens up to the matching `}`. A block (`{`) is
   parsed recursively and kept pending; `if` takes one pending block and emits `JumpIfFalse (length)` then the block;
@@ -57,9 +60,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Functions/PostScriptFunction.cs`, 
   `eq ne ge gt le lt` give booleans (a number never equals a boolean); `and or xor not` work on two booleans (logical)
   or two integers (bitwise); `if` and `ifelse` are the compiled jumps; `copy dup exch index pop roll` arrange the stack
   (`roll` is three reversals).
-- *Postconditions*: Returns false (and the caller clears the outputs) when the program failed or left fewer values than
-  outputs, or a boolean among the outputs. Values below the top `n` are ignored (a program may leave extra operands, as
-  other viewers accept).
+- *Postconditions*: Returns `None` when the program ran and left a number for every output, `LimitExceeded` when the
+  budget or the operand stack was exhausted, and `Malformed` for any other failure or a boolean or too few values among
+  the outputs (the caller clears the outputs). Values below the top `n` are ignored (a program may leave extra operands,
+  as other viewers accept).
 
 #### Error Handling
 
@@ -67,7 +71,7 @@ Compilation reports a malformed or oversized program by returning null (so the f
 throws: the `Machine` sets `Failed` for a stack underflow or overflow, an operand of the wrong type, a division by zero,
 the square root of a negative number or the logarithm of a non-positive one, `atan` of (0, 0), a result that is not
 finite, a `cvi` beyond 32 bits, a count or index out of range, and an exhausted budget, and `EvaluateCore` returns
-false. The budget cannot be reached by a program that compiles (at most 8,192 forward-only instructions); it guards the
+`Malformed` (`LimitExceeded` for an exhausted budget or a full operand stack). The budget cannot be reached by a program that compiles (at most 8,192 forward-only instructions); it guards the
 interpreter against a corrupt instruction array.
 
 #### Dependencies

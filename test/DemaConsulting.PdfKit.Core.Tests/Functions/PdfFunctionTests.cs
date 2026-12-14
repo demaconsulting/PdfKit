@@ -538,6 +538,220 @@ public class PdfFunctionTests
     }
 
     /// <summary>
+    ///     Proves that the breakpoints of a stitching function are its interior bounds together with the bounds of
+    ///     nested stitching functions mapped back through the inverse of their piece's encoding (also a reversed one),
+    ///     that a nested point outside its piece's subdomain is dropped, that repeated bounds and bounds at the ends of
+    ///     the domain are not listed, and that other functions have none.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct()
+    {
+        // Arrange: three pieces on [0, 0.4), [0.4, 0.8), [0.8, 1] encoded [0 1], [1 0] (backwards), and [0 0.5], each a
+        // stitching function with one bound of its own (0.5, 0.25, and 0.75); a function with repeated bounds and
+        // bounds at both ends; a function whose second piece has a constant encoding; and one of each other type
+        using var document = Open(builder => builder
+            .Object(10, "<< /FunctionType 3 /Domain [0 1] /Functions [11 0 R 12 0 R 13 0 R] /Bounds [0.4 0.8] /Encode [0 1 1 0 0 0.5] >>")
+            .Object(11, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R 20 0 R] /Bounds [0.5] /Encode [0 1 0 1] >>")
+            .Object(12, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R 20 0 R] /Bounds [0.25] /Encode [0 1 0 1] >>")
+            .Object(13, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R 20 0 R] /Bounds [0.75] /Encode [0 1 0 1] >>")
+            .Object(14, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R 20 0 R 20 0 R 20 0 R 20 0 R] /Bounds [0 0.5 0.5 1] /Encode [0 1 0 1 0 1 0 1 0 1] >>")
+            .Object(15, "<< /FunctionType 3 /Domain [0 1] /Functions [11 0 R 12 0 R] /Bounds [0.5] /Encode [0 1 0.5 0.5] >>")
+            .Object(16, "<< /FunctionType 3 /Domain [0 1] /Functions [20 0 R 20 0 R 20 0 R] /Bounds [0.5 0.5] /Encode [0 1 0 1 0 1] >>")
+            .Object(20, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Stream(21, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1]", [0, 255])
+            .Stream(22, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 2 mul }")));
+
+        // Act
+        var nested = Load(document, 10);
+        var edges = Load(document, 14);
+        var constant = Load(document, 15);
+        var repeated = Load(document, 16);
+
+        // Assert: 0.5 in the first piece lies at 0.2; 0.25 in the backwards second piece at 0.4 + 0.75 × 0.4 = 0.7; 0.75
+        // in the third piece would lie at 1.1, beyond its subdomain, and is dropped
+        Assert.Equal([0.2, 0.4, 0.7, 0.8], nested.Breakpoints.Select(point => Math.Round(point, Precision)));
+        Assert.Equal([0.5], edges.Breakpoints);
+        Assert.Equal([0.25, 0.5], constant.Breakpoints.Select(point => Math.Round(point, Precision)));
+        Assert.Equal([0.5], repeated.Breakpoints);
+        Assert.All([21, 22, 20], number => Assert.Empty(Load(document, number).Breakpoints));
+    }
+
+    /// <summary>
+    ///     Proves that the estimated cost is the samples blended for a sampled function (2 to the inputs, times the
+    ///     outputs), 1 plus the outputs for an exponential function, 1 plus the largest piece for a stitching
+    ///     function, and the instruction count for a PostScript calculator.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_EstimatedCost_EachType_RelativeUnits()
+    {
+        // Arrange: a two-input three-output sampled function, a three-output exponential function, a stitching function
+        // of an exponential and a sampled piece, one nested around it, and a calculator of two instructions
+        using var document = Open(builder => builder
+            .Stream(10, "/FunctionType 0 /Domain [0 1 0 1] /Size [2 2] /BitsPerSample 8 /Range [0 1 0 1 0 1]", new byte[12])
+            .Object(11, "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 1 1] /N 1 >>")
+            .Object(12, "<< /FunctionType 3 /Domain [0 1] /Functions [13 0 R 14 0 R] /Bounds [0.5] /Encode [0 1 0 1] >>")
+            .Object(13, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Stream(14, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1]", [0, 255])
+            .Object(15, "<< /FunctionType 3 /Domain [0 1] /Functions [12 0 R] /Bounds [] /Encode [0 1] >>")
+            .Stream(16, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 2 mul }")));
+
+        // Act / Assert
+        Assert.Equal(12, Load(document, 10).EstimatedCost);
+        Assert.Equal(4, Load(document, 11).EstimatedCost);
+        Assert.Equal(3, Load(document, 12).EstimatedCost);
+        Assert.Equal(4, Load(document, 15).EstimatedCost);
+        Assert.Equal(2, Load(document, 16).EstimatedCost);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfFunction.TryLoad"/> says why a function is not loaded: unsupported for an unknown
+    ///     type, bits per sample, program operator, or filter; malformed for missing or wrong entries, a program that
+    ///     does not parse, and a cycle; limit exceeded for too many inputs or samples, sample data beyond its limit,
+    ///     and nesting too deep; and that a nested defect is the reason of the whole function.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified()
+    {
+        // Arrange: each defect in turn; a stitching function over an unsupported piece; a chain nested 17 deep
+        var bomb = TestEncoders.ZlibCompress(new byte[20 * 1024 * 1024]);
+        using var document = Open(builder =>
+        {
+            builder
+                .Object(10, "<< /FunctionType 1 /Domain [0 1] >>")
+                .Stream(11, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 5 /Range [0 1]", [0, 255])
+                .Object(12, "<< /Domain [0 1] >>")
+                .Stream(13, "/FunctionType 0 /Domain [0 1] /Size [2 2] /BitsPerSample 8 /Range [0 1]", [0, 255, 0, 0])
+                .Stream(14, "/FunctionType 0 /Domain [0 1 0 1] /Size [3000 3000] /BitsPerSample 8 /Range [0 1]", [0])
+                .Stream(15, "/FunctionType 0 /Domain [0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1] /Size [2 2 2 2 2 2 2 2 2] /BitsPerSample 8 /Range [0 1]", new byte[512])
+                .Stream(16, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ frobnicate }"))
+                .Stream(17, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 2 mul"))
+                .Stream(18, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ " + string.Concat(Enumerable.Repeat("{ ", 20)) + "1 " + string.Concat(Enumerable.Repeat("} if ", 20)) + "}"))
+                .Stream(19, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Filter /DCTDecode", [0, 255])
+                .Stream(20, "/FunctionType 0 /Domain [0 1] /Size [2] /BitsPerSample 8 /Range [0 1] /Filter /FlateDecode", bomb)
+                .Object(21, "<< /FunctionType 3 /Domain [0 1] /Functions [22 0 R 10 0 R] /Bounds [0.5] /Encode [0 1 0 1] >>")
+                .Object(22, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+                .Object(23, "<< /FunctionType 3 /Domain [0 1] /Functions [23 0 R] /Bounds [] /Encode [0 1] >>")
+                .Object(24, "<< /FunctionType 2 /Domain [0 1] /N 1 /C0 [0 /A] >>")
+                .Object(200, "<< /FunctionType 2 /Domain [0 1] /N 1 >>");
+            for (var level = 1; level <= 17; level++)
+            {
+                builder.Object(200 + level, $"<< /FunctionType 3 /Domain [0 1] /Functions [{199 + level} 0 R] /Bounds [] /Encode [0 1] >>");
+            }
+        });
+
+        // Act: the reason for each object
+        PdfFunctionFailure Reason(int number)
+        {
+            Assert.False(PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(number, 0)), out var function, out var failure));
+            Assert.Null(function);
+            return failure;
+        }
+
+        // Assert
+        Assert.Equal(PdfFunctionFailure.Unsupported, Reason(10));
+        Assert.Equal(PdfFunctionFailure.Unsupported, Reason(11));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(12));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(13));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(14));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(15));
+        Assert.Equal(PdfFunctionFailure.Unsupported, Reason(16));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(17));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(18));
+        Assert.Equal(PdfFunctionFailure.Unsupported, Reason(19));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(20));
+        Assert.Equal(PdfFunctionFailure.Unsupported, Reason(21));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(23));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(24));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(217));
+        Assert.False(PdfFunction.TryLoad(document, null, out _, out var missing));
+        Assert.Equal(PdfFunctionFailure.Malformed, missing);
+        Assert.Throws<ArgumentNullException>(() => PdfFunction.TryLoad(null!, PdfNull.Instance, out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfFunction.TryLoad"/> and <see cref="PdfFunction.TryLoadAll"/> give the function and
+    ///     no failure when the function loads, and say why an array of functions does not.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList()
+    {
+        // Arrange: an array of two functions, one with a bad member, an empty array, and one of 33 functions
+        var tooMany = string.Join(' ', Enumerable.Repeat("11 0 R", 33));
+        using var document = Open(builder => builder
+            .Object(10, "[11 0 R 12 0 R]")
+            .Object(11, "<< /FunctionType 2 /Domain [0 1] /N 1 >>")
+            .Object(12, "<< /FunctionType 2 /Domain [0 1] /N 2 >>")
+            .Object(13, "[11 0 R 99 0 R]")
+            .Object(14, "[]")
+            .Object(15, $"[{tooMany}]"));
+        PdfObject Reference(int number) => new PdfReference(new PdfObjectId(number, 0));
+
+        // Act
+        var loaded = PdfFunction.TryLoadAll(document, Reference(10), out var functions, out var none);
+        var single = PdfFunction.TryLoad(document, Reference(11), out var function, out var singleFailure);
+        var bad = PdfFunction.TryLoadAll(document, Reference(13), out var badList, out var badFailure);
+        var empty = PdfFunction.TryLoadAll(document, Reference(14), out _, out var emptyFailure);
+        var many = PdfFunction.TryLoadAll(document, Reference(15), out _, out var manyFailure);
+
+        // Assert
+        Assert.True(loaded);
+        Assert.Equal(2, functions!.Count);
+        Assert.Equal(PdfFunctionFailure.None, none);
+        Assert.True(single);
+        Assert.NotNull(function);
+        Assert.Equal(PdfFunctionFailure.None, singleFailure);
+        Assert.False(bad);
+        Assert.Null(badList);
+        Assert.Equal(PdfFunctionFailure.Malformed, badFailure);
+        Assert.False(empty);
+        Assert.Equal(PdfFunctionFailure.Malformed, emptyFailure);
+        Assert.False(many);
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, manyFailure);
+        Assert.Throws<ArgumentNullException>(() => PdfFunction.TryLoadAll(null!, PdfNull.Instance, out _, out _));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfFunction.TryEvaluate"/> agrees with <see cref="PdfFunction.Evaluate"/> and says
+    ///     why a function failed: malformed for a non-finite result, a division by zero, and a stack underflow; limit
+    ///     exceeded for a program that overflows its operand stack; none when it succeeds.
+    /// </summary>
+    [Fact]
+    public void PdfFunction_TryEvaluate_RuntimeFailures_ReasonIsClassified()
+    {
+        // Arrange: a calculator that doubles, one that divides by zero, one that underflows, one that overflows the
+        // stack with 120 duplicates, a stitching function over the dividing piece, and an exponential function with a
+        // negative input and a fractional exponent
+        var overflow = "{ " + string.Concat(Enumerable.Repeat("dup ", 120)) + "pop }";
+        using var document = Open(builder => builder
+            .Stream(10, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 2 mul }"))
+            .Stream(11, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ 0 div }"))
+            .Stream(12, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1("{ pop pop }"))
+            .Stream(13, "/FunctionType 4 /Domain [0 1] /Range [0 1]", PdfTestFileBuilder.Latin1(overflow))
+            .Object(14, "<< /FunctionType 3 /Domain [0 1] /Functions [11 0 R] /Bounds [] /Encode [0 1] >>")
+            .Object(15, "<< /FunctionType 2 /Domain [-1 1] /N 0.5 >>"));
+
+        // Act
+        PdfFunctionFailure Reason(int number, double input, out bool agrees)
+        {
+            var function = Load(document, number);
+            Span<double> output = stackalloc double[1];
+            var succeeded = function.TryEvaluate([input], output, out var failure);
+            agrees = succeeded == function.Evaluate([input], output) && succeeded == (failure == PdfFunctionFailure.None);
+            return failure;
+        }
+
+        // Assert
+        Assert.Equal(PdfFunctionFailure.None, Reason(10, 0.25, out var agreesDouble));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(11, 0.5, out var agreesDivide));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(12, 0.5, out var agreesUnderflow));
+        Assert.Equal(PdfFunctionFailure.LimitExceeded, Reason(13, 0.5, out var agreesOverflow));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(14, 0.5, out var agreesStitching));
+        Assert.Equal(PdfFunctionFailure.Malformed, Reason(15, -1.0, out var agreesNan));
+        Assert.True(agreesDouble && agreesDivide && agreesUnderflow && agreesOverflow && agreesStitching && agreesNan);
+        Assert.Throws<ArgumentException>(() => Load(document, 10).TryEvaluate([], new double[1], out _));
+    }
+
+    /// <summary>
     ///     Proves that a loaded function keeps working after the document is disposed, and from many threads at once.
     /// </summary>
     [Fact]

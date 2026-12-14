@@ -51,6 +51,43 @@ sections:
                   - PdfFunction_Evaluate_Stitching_PiecesBoundsAndEncode
                   - PdfFunction_Load_StitchingNestedAndShared_Evaluates
 
+              - id: PdfKitCore-PdfFunction-Breakpoints
+                title: >-
+                  The PdfFunction unit shall list the interior stitching bounds of a type 3 function as Breakpoints,
+                  including those of nested type 3 pieces mapped back into the outer domain through the inverse of the
+                  piece's Encode map (a reversed pair included), dropping points outside the piece's subdomain and
+                  bounds at the ends of the domain, sorted and without duplicates, and give none for the other types.
+                justification: |
+                  A shading renders a hard stop at each breakpoint of its gradient; nested stitching functions place
+                  theirs in the coordinates of the piece, so a consumer needs them in the outer domain.
+                tests:
+                  - PdfFunction_Breakpoints_StitchingNestedAndOthers_MappedSortedAndDistinct
+
+              - id: PdfKitCore-PdfFunction-EstimatedCost
+                title: >-
+                  The PdfFunction unit shall give an EstimatedCost of one evaluation in relative units: 2 to the number
+                  of inputs times the number of outputs for a sampled function, 1 plus the outputs for an exponential
+                  function, 1 plus the largest piece for a stitching function, and the instruction count for a
+                  PostScript calculator.
+                justification: |
+                  A consumer that budgets the evaluations of a function per pixel needs a comparable measure of what
+                  one evaluation costs before it evaluates.
+                tests:
+                  - PdfFunction_EstimatedCost_EachType_RelativeUnits
+
+              - id: PdfKitCore-PdfFunction-FailureReason
+                title: >-
+                  The PdfFunction unit shall report through TryLoad and TryLoadAll, and through TryEvaluate, why a
+                  function could not be loaded or evaluated (unsupported, malformed, or limit exceeded) with the
+                  first defect found, and TryEvaluate shall agree with Evaluate without storing any state.
+                justification: |
+                  A consumer maps an unsupported feature, damage, and a limit to different errors of its own, and
+                  would otherwise have to guess from a bare null or false.
+                tests:
+                  - PdfFunction_TryLoad_DamagedAndUnsupported_ReasonIsClassified
+                  - PdfFunction_TryLoadAll_SuccessAndFailures_ReasonAndList
+                  - PdfFunction_TryEvaluate_RuntimeFailures_ReasonIsClassified
+
               - id: PdfKitCore-PdfFunction-Clipping
                 title: >-
                   The PdfFunction unit shall clip each input to its domain (a NaN input to the lower bound), clip each

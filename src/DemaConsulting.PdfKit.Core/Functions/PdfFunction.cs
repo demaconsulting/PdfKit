@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using DemaConsulting.PdfKit.Objects;
 
 namespace DemaConsulting.PdfKit;
@@ -40,6 +41,13 @@ namespace DemaConsulting.PdfKit;
 ///         contains itself is not loaded; a PostScript program is at most 256 KiB, 8,192 instructions, and 16 blocks
 ///         deep, its operand stack holds at most 100 values (the limit of the standard), and an evaluation runs at
 ///         most 65,536 instructions.
+///     </para>
+///     <para>
+///         <b>Reasons, breakpoints, and cost.</b> <see cref="Load"/> and <see cref="Evaluate"/> only say that they
+///         failed; <see cref="TryLoad"/>, <see cref="TryLoadAll"/>, and <see cref="TryEvaluate"/> also give a
+///         <see cref="PdfFunctionFailure"/> (unsupported, malformed, or a limit), returned and never stored, so the
+///         function stays immutable. <see cref="Breakpoints"/> lists where a stitching function changes piece, and
+///         <see cref="EstimatedCost"/> is a relative hint of the work of one evaluation.
 ///     </para>
 ///     <para>
 ///         Immutable and safe for concurrent use: a function can be loaded once and evaluated from many threads.
@@ -88,10 +96,12 @@ public abstract class PdfFunction
     /// <param name="domain">The validated domain: pairs of finite numbers, 1 to <see cref="MaxInputs"/> pairs.</param>
     /// <param name="range">The validated range, 1 to <see cref="MaxOutputs"/> pairs of finite numbers, or null.</param>
     /// <param name="outputCount">The number of outputs.</param>
-    private protected PdfFunction(int functionType, double[] domain, double[]? range, int outputCount)
+    /// <param name="estimatedCost">The relative cost of one evaluation, at least 1 (see <see cref="EstimatedCost"/>).</param>
+    private protected PdfFunction(int functionType, double[] domain, double[]? range, int outputCount, int estimatedCost)
     {
         FunctionType = functionType;
         OutputCount = outputCount;
+        EstimatedCost = estimatedCost;
         _domain = domain;
         _range = range;
         _domainView = Array.AsReadOnly(domain);
@@ -127,6 +137,48 @@ public abstract class PdfFunction
     ///     Gets the number of outputs <c>n</c>, from 1 to 32.
     /// </summary>
     public int OutputCount { get; }
+
+    /// <summary>
+    ///     Gets a hint of what one evaluation costs, in relative units (not time): use it to compare functions and to
+    ///     budget evaluations, for example per pixel, never as a measure of seconds.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The unit is roughly one primitive step (a sample read, an arithmetic operation, an instruction run), and
+    ///         the value is an upper bound for the work of one <see cref="Evaluate"/>, at least 1:
+    ///     </para>
+    ///     <list type="bullet">
+    ///         <item>type 0 (sampled): <c>2<sup>m</sup> × n</c>, the samples blended for one result, with <c>m</c>
+    ///         inputs and <c>n</c> outputs (the size of the table does not matter);</item>
+    ///         <item>type 2 (exponential): <c>1 + n</c>, the power and one blend for each output;</item>
+    ///         <item>type 3 (stitching): 1 plus the largest cost of its pieces (one piece is evaluated), nested ones
+    ///         included;</item>
+    ///         <item>type 4 (PostScript calculator): the number of compiled instructions (a program has only forward
+    ///         jumps, so each runs at most once).</item>
+    ///     </list>
+    /// </remarks>
+    public int EstimatedCost { get; }
+
+    /// <summary>
+    ///     Gets the interior points of the input domain at which a stitching function changes from one piece to the
+    ///     next, in ascending order and without duplicates; empty for every other type.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         For a type 3 function these are the numbers of its <c>/Bounds</c> that lie strictly inside its
+    ///         <see cref="Domain"/>, plus the breakpoints of nested type 3 pieces. A nested piece's bounds are in the
+    ///         piece's own input, so each is mapped back into this function's domain through the inverse of the
+    ///         piece's linear map (the subdomain of the piece to its <c>/Encode</c> pair, which may be reversed); a
+    ///         mapped point outside the piece's subdomain is dropped, and a piece with an empty subdomain or a
+    ///         constant encoding (the two <c>/Encode</c> numbers are equal) contributes none. Points that differ by
+    ///         less than a relative 10<sup>−12</sup> count as one. A shading uses them for hard stops in a gradient.
+    ///     </para>
+    ///     <para>
+    ///         The sampled, exponential, and PostScript calculator functions have no breakpoints, although their
+    ///         values need not be smooth. The list is computed when the function is loaded and shared by every call.
+    ///     </para>
+    /// </remarks>
+    public virtual IReadOnlyList<double> Breakpoints => [];
 
     /// <summary>
     ///     Loads a function from the object a document stores it as.
@@ -193,6 +245,72 @@ public abstract class PdfFunction
     }
 
     /// <summary>
+    ///     Loads a function as <see cref="Load"/> does and, when that is not possible, says why.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         Like <see cref="Load"/>, damage never throws. The reason is the first defect found: for a stitching
+    ///         function, the defect of the piece that failed. A missing or non-function object, a missing or wrong
+    ///         entry, a stream that cannot be decoded, a program that does not parse, and a function that contains
+    ///         itself are <see cref="PdfFunctionFailure.Malformed"/>; a <c>/FunctionType</c> other than 0, 2, 3, and
+    ///         4, an unsupported <c>/BitsPerSample</c>, an unknown operator of a program, and function data that uses
+    ///         a filter PdfKit does not know are <see cref="PdfFunctionFailure.Unsupported"/>; a limit listed in the
+    ///         remarks of <see cref="PdfFunction"/> is <see cref="PdfFunctionFailure.LimitExceeded"/>.
+    ///     </para>
+    ///     <para>
+    ///         Only an <see cref="ObjectDisposedException"/> is passed on, as for <see cref="Load"/>.
+    ///     </para>
+    /// </remarks>
+    /// <param name="resolver">The document, or another resolver of the references in the function; must not be null.</param>
+    /// <param name="source">The function object, a reference to it, or null.</param>
+    /// <param name="function">Receives the function; null when it could not be loaded.</param>
+    /// <param name="failure">Receives <see cref="PdfFunctionFailure.None"/> when the function was loaded, otherwise the reason.</param>
+    /// <returns><see langword="true"/> when the function was loaded.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public static bool TryLoad(
+        IPdfObjectResolver resolver,
+        PdfObject? source,
+        [NotNullWhen(true)] out PdfFunction? function,
+        out PdfFunctionFailure failure)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        var loader = new FunctionLoader(resolver);
+        function = loader.Load(source);
+        failure = function is null ? loader.Failure : PdfFunctionFailure.None;
+        return function is not null;
+    }
+
+    /// <summary>
+    ///     Loads the functions of an entry that may hold one function or an array of them as <see cref="LoadAll"/>
+    ///     does and, when that is not possible, says why.
+    /// </summary>
+    /// <remarks>
+    ///     The reason is the first defect found, classified as for <see cref="TryLoad"/>; an empty array is
+    ///     <see cref="PdfFunctionFailure.Malformed"/> and one with more than 32 functions is
+    ///     <see cref="PdfFunctionFailure.LimitExceeded"/>.
+    /// </remarks>
+    /// <param name="resolver">The document, or another resolver of the references in the functions; must not be null.</param>
+    /// <param name="source">A function, an array of functions, a reference to either, or null.</param>
+    /// <param name="functions">Receives the functions, at least one; null when they could not be loaded.</param>
+    /// <param name="failure">Receives <see cref="PdfFunctionFailure.None"/> when the functions were loaded, otherwise the reason.</param>
+    /// <returns><see langword="true"/> when the functions were loaded.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolver"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public static bool TryLoadAll(
+        IPdfObjectResolver resolver,
+        PdfObject? source,
+        [NotNullWhen(true)] out IReadOnlyList<PdfFunction>? functions,
+        out PdfFunctionFailure failure)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        var loader = new FunctionLoader(resolver);
+        functions = loader.LoadAll(source);
+        failure = functions is null ? loader.Failure : PdfFunctionFailure.None;
+        return functions is not null;
+    }
+
+    /// <summary>
     ///     Evaluates the function.
     /// </summary>
     /// <remarks>
@@ -215,7 +333,52 @@ public abstract class PdfFunction
     ///     <paramref name="output"/> has room for fewer than <see cref="OutputCount"/> values: a call that cannot be
     ///     right (it is a defect of the caller, not of the document).
     /// </exception>
-    public bool Evaluate(ReadOnlySpan<double> input, Span<double> output)
+    public bool Evaluate(ReadOnlySpan<double> input, Span<double> output) =>
+        EvaluateChecked(input, output) == PdfFunctionFailure.None;
+
+    /// <summary>
+    ///     Evaluates the function as <see cref="Evaluate"/> does and, when it cannot give a result, says why.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The outputs, the clipping, and the buffer checks are those of <see cref="Evaluate"/>, which this method
+    ///         agrees with: it returns <see langword="true"/> exactly when <see cref="Evaluate"/> does. The reason is
+    ///         <see cref="PdfFunctionFailure.LimitExceeded"/> when a PostScript program runs out of its 65,536
+    ///         instructions or 100 stack values, and <see cref="PdfFunctionFailure.Malformed"/> for every other defect
+    ///         that shows at run time (a stack underflow, a division by zero, an operand of the wrong type, a boolean
+    ///         or too few values left as the result, a result that is NaN or infinite). The failure is returned, not
+    ///         stored, so the function stays immutable and the method is safe for concurrent use. Nothing is allocated.
+    ///     </para>
+    /// </remarks>
+    /// <param name="input">The input values; at least <see cref="InputCount"/> (more are ignored).</param>
+    /// <param name="output">Receives the output values; at least <see cref="OutputCount"/> (more are left alone).</param>
+    /// <param name="failure">Receives <see cref="PdfFunctionFailure.None"/> when the outputs are the result, otherwise the reason.</param>
+    /// <returns><see langword="true"/> when the outputs are the result of the function; <see langword="false"/> when it failed at run time.</returns>
+    /// <exception cref="ArgumentException">
+    ///     Thrown when <paramref name="input"/> holds fewer than <see cref="InputCount"/> values or
+    ///     <paramref name="output"/> has room for fewer than <see cref="OutputCount"/> values.
+    /// </exception>
+    public bool TryEvaluate(ReadOnlySpan<double> input, Span<double> output, out PdfFunctionFailure failure)
+    {
+        failure = EvaluateChecked(input, output);
+        return failure == PdfFunctionFailure.None;
+    }
+
+    /// <summary>
+    ///     Describes the function, for diagnostics.
+    /// </summary>
+    /// <returns>For example <c>function type 2 (in: 1, out: 3)</c>.</returns>
+    public override string ToString() =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"function type {FunctionType} (in: {InputCount}, out: {OutputCount})");
+
+    /// <summary>
+    ///     Evaluates the function: clips the inputs, computes, and clips the outputs.
+    /// </summary>
+    /// <param name="input">The input values; at least <see cref="InputCount"/>.</param>
+    /// <param name="output">Receives the output values; at least <see cref="OutputCount"/>.</param>
+    /// <returns><see cref="PdfFunctionFailure.None"/> when the outputs are the result; otherwise why not.</returns>
+    /// <exception cref="ArgumentException">Thrown when a buffer is too short.</exception>
+    internal PdfFunctionFailure EvaluateChecked(ReadOnlySpan<double> input, Span<double> output)
     {
         // The spans must be large enough: a short buffer is a caller defect and would otherwise give wrong colors
         var inputCount = InputCount;
@@ -239,8 +402,13 @@ public abstract class PdfFunction
 
         // Compute; a result that is not a finite number is a failure, so that no color is made of it
         var result = output[..OutputCount];
-        var succeeded = EvaluateCore(clipped, result) && AllFinite(result);
-        if (!succeeded)
+        var failure = EvaluateCore(clipped, result);
+        if (failure == PdfFunctionFailure.None && !AllFinite(result))
+        {
+            failure = PdfFunctionFailure.Malformed;
+        }
+
+        if (failure != PdfFunctionFailure.None)
         {
             result.Clear();
         }
@@ -254,23 +422,16 @@ public abstract class PdfFunction
             }
         }
 
-        return succeeded;
+        return failure;
     }
-
-    /// <summary>
-    ///     Describes the function, for diagnostics.
-    /// </summary>
-    /// <returns>For example <c>function type 2 (in: 1, out: 3)</c>.</returns>
-    public override string ToString() =>
-        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"function type {FunctionType} (in: {InputCount}, out: {OutputCount})");
 
     /// <summary>
     ///     Computes the function for inputs that are already clipped to the domain.
     /// </summary>
     /// <param name="input">The clipped inputs, exactly <see cref="InputCount"/>.</param>
     /// <param name="output">Receives the outputs, exactly <see cref="OutputCount"/>; the range is applied afterwards.</param>
-    /// <returns><see langword="true"/> when the outputs are valid; <see langword="false"/> for a failure at run time.</returns>
-    internal abstract bool EvaluateCore(ReadOnlySpan<double> input, Span<double> output);
+    /// <returns><see cref="PdfFunctionFailure.None"/> when the outputs are valid; otherwise the kind of failure at run time.</returns>
+    internal abstract PdfFunctionFailure EvaluateCore(ReadOnlySpan<double> input, Span<double> output);
 
     /// <summary>
     ///     Clips a value to the interval between two bounds, given in either order.

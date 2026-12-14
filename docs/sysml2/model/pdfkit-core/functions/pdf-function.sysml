@@ -6,11 +6,12 @@ package PdfKitCore_PdfFunction {
     private import PdfKitCore_PdfStream::*;
 
     part def PdfFunction {
-        doc /* The public PDF function model: loads a function object (function dictionary or stream, direct or by reference, or an array of functions as a shading holds them) into a typed function of type 0 (sampled, multilinear interpolation with Encode, Decode, and 1 to 32 bits per sample), 2 (exponential interpolation), 3 (stitching, with cycle detection and depth and count limits), or 4 (through the PostScript unit), giving null for anything damaged or beyond a limit; evaluates a function with domain clipping of inputs and range clipping of outputs, no allocation, and a result that says whether the function failed at run time. */
+        doc /* The public PDF function model: loads a function object (function dictionary or stream, direct or by reference, or an array of functions as a shading holds them) into a typed function of type 0 (sampled, multilinear interpolation with Encode, Decode, and 1 to 32 bits per sample), 2 (exponential interpolation), 3 (stitching, with cycle detection and depth and count limits), or 4 (through the PostScript unit), giving null for anything damaged or beyond a limit; evaluates a function with domain clipping of inputs and range clipping of outputs, no allocation, and a result that says whether the function failed at run time; reports the stitching Breakpoints, an EstimatedCost, and the reason (unsupported, malformed, limit exceeded) a function could not be loaded or evaluated. */
 
         metadata info : SoftwareInfo {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Functions/PdfFunction.cs",
+                "src/DemaConsulting.PdfKit.Core/Functions/PdfFunctionFailure.cs",
                 "src/DemaConsulting.PdfKit.Core/Functions/FunctionLoader.cs",
                 "src/DemaConsulting.PdfKit.Core/Functions/PdfSampledFunction.cs",
                 "src/DemaConsulting.PdfKit.Core/Functions/PdfExponentialFunction.cs",

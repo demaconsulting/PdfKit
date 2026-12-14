@@ -1873,6 +1873,33 @@ IReadOnlyList<PdfFunction>? functions = PdfFunction.LoadAll(document, shading.Ge
   leaves a boolean, a sample table shorter than it declares, or a result that is NaN or infinite. Check the result
   before using a color.
 - A loaded function is immutable, safe for concurrent use, and stays usable after the document is disposed.
+- **Why a function failed.** `Load` and `Evaluate` keep their `null` and `false`. To learn the reason, call
+  **`PdfFunction.TryLoad(resolver, object, out function, out failure)`** (and **`TryLoadAll`** for an array) or
+  **`function.TryEvaluate(input, output, out failure)`**, which does what `Evaluate` does and also reports a
+  `PdfFunctionFailure`: `Unsupported` (a function type, a sample width, a program operator, or a stream filter PdfKit
+  does not have), `Malformed` (a missing or wrong entry, a program that does not parse, a cycle, or at run time a
+  division by zero, a stack underflow, a boolean result, or a result that is NaN or infinite), or `LimitExceeded` (one
+  of the limits below, or at run time a program that overflows its operand stack or runs out of instructions). The
+  reason is the first defect found, so for a stitching function it is the defect of the piece that failed. Nothing is
+  stored on the function: `TryEvaluate` returns the reason, so concurrent calls do not interfere. The catalog codes that
+  fit are `PdfErrorCodes.FeatureUnsupported`, `PdfErrorCodes.FormatMalformed`, and `PdfErrorCodes.LimitExceeded`.
+
+  ```csharp
+  if (!PdfFunction.TryLoad(document, shading.Get("Function"), out var function, out var failure))
+  {
+      Console.WriteLine($"No function: {failure}");   // for example Unsupported for /FunctionType 5
+  }
+  ```
+
+- **`Breakpoints`** lists where a stitching function changes piece, for hard stops in a gradient: the `/Bounds` strictly
+  inside `Domain`, ascending and without duplicates, together with the breakpoints of nested stitching pieces, which
+  are mapped back into the outer domain through the inverse of the piece's `/Encode` map (so a nested bound at 0.25 in
+  a piece that covers 0.4 to 0.8 and is encoded backwards (`1 0`) is listed at 0.7); points that fall outside their
+  piece's subdomain are dropped. Types 0, 2, and 4 have none.
+- **`EstimatedCost`** is a hint of what one evaluation costs, in relative units, not time: `2^m × n` for a sampled
+  function (the samples blended), `1 + n` for an exponential one, `1 +` the largest piece for a stitching one, and the
+  number of instructions for a PostScript calculator. Use it to compare functions or to budget evaluations, for example
+  per pixel; multiply by the number of evaluations, never by a duration.
 - **Limits** (not options): a function has at most 32 inputs and 32 outputs; a sampled function at most 8 inputs and
   4,194,304 samples (`product(Size) × outputs`; at most 16 MiB of decoded data); a stitching function nests at most 16
   deep with at most 1,024 pieces, and a function that contains itself is not loaded; a PostScript program is at most 256
@@ -6258,10 +6285,16 @@ decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, `byte[]? GetJbig2Gl
 
 `public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
 calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
-`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`,
+`IReadOnlyList<double>? Range`, `int InputCount`, `int OutputCount`, `int EstimatedCost`,
+`IReadOnlyList<double> Breakpoints`,
 `bool Evaluate(ReadOnlySpan<double> input, Span<double> output)`,
-`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`, and
-`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` (see *PDF Functions*).
+`bool TryEvaluate(ReadOnlySpan<double> input, Span<double> output, out PdfFunctionFailure failure)`,
+`static PdfFunction? Load(IPdfObjectResolver resolver, PdfObject? function)`,
+`static IReadOnlyList<PdfFunction>? LoadAll(IPdfObjectResolver resolver, PdfObject? functions)`,
+`static bool TryLoad(IPdfObjectResolver resolver, PdfObject? source, out PdfFunction? function, out PdfFunctionFailure
+failure)`, and `static bool TryLoadAll(IPdfObjectResolver resolver, PdfObject? source, out IReadOnlyList<PdfFunction>?
+functions, out PdfFunctionFailure failure)` (see *PDF Functions*). `public enum PdfFunctionFailure`: `None`,
+`Unsupported`, `Malformed`, and `LimitExceeded`.
 
 ### PdfDisplayRectangle and PdfQuadrilateral
 

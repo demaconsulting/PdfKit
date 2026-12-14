@@ -68,6 +68,12 @@ internal sealed class FunctionLoader
     }
 
     /// <summary>
+    ///     Gets the reason the last load gave null: the first defect found, which is the cause of every null that
+    ///     follows from it. <see cref="PdfFunctionFailure.None"/> when nothing failed.
+    /// </summary>
+    public PdfFunctionFailure Failure { get; private set; }
+
+    /// <summary>
     ///     Loads a function.
     /// </summary>
     /// <param name="value">The function object, a reference to it, or null.</param>
@@ -88,9 +94,14 @@ internal sealed class FunctionLoader
             return Load(value) is { } single ? [single] : null;
         }
 
-        if (array.Count is 0 or > MaxArrayFunctions)
+        if (array.Count == 0)
         {
-            return null;
+            return Fail<IReadOnlyList<PdfFunction>>(PdfFunctionFailure.Malformed);
+        }
+
+        if (array.Count > MaxArrayFunctions)
+        {
+            return Fail<IReadOnlyList<PdfFunction>>(PdfFunctionFailure.LimitExceeded);
         }
 
         var functions = new List<PdfFunction>(array.Count);
@@ -128,13 +139,31 @@ internal sealed class FunctionLoader
 
         if (!_open.Add(reference.Id))
         {
-            return null;
+            // A function that contains itself
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
         var function = LoadResolved(Resolve(reference), depth);
         _open.Remove(reference.Id);
         _loaded[reference.Id] = function;
         return function;
+    }
+
+    /// <summary>
+    ///     Records why a load gave null, keeping the first reason, which is the root cause of the nulls that follow.
+    /// </summary>
+    /// <typeparam name="T">The type of the null the caller returns.</typeparam>
+    /// <param name="kind">The reason.</param>
+    /// <returns>Always null.</returns>
+    private T? Fail<T>(PdfFunctionFailure kind)
+        where T : class
+    {
+        if (Failure == PdfFunctionFailure.None)
+        {
+            Failure = kind;
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -152,26 +181,57 @@ internal sealed class FunctionLoader
             PdfDictionary plain => plain,
             _ => null,
         };
-        if (dictionary is null || depth > MaxDepth || ++_count > MaxFunctions)
+        if (dictionary is null)
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
-        if (ReadInteger(dictionary.Get("FunctionType")) is not { } type ||
-            ReadNumbers(dictionary.Get("Domain"), 2 * PdfFunction.MaxInputs) is not { } domain ||
-            !IsPairs(domain))
+        if (depth > MaxDepth || ++_count > MaxFunctions)
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.LimitExceeded);
+        }
+
+        // The type decides what is supported; only then is the rest of the dictionary read
+        if (ReadInteger(dictionary.Get("FunctionType")) is not { } type)
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+        }
+
+        if (type is not (0 or 2 or 3 or 4))
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.Unsupported);
+        }
+
+        if (ReadDomain(dictionary) is not { } domain)
         {
             return null;
         }
 
         return type switch
         {
-            0 => resolved is PdfStream sampled ? LoadSampled(sampled, dictionary, domain) : null,
+            0 when resolved is PdfStream sampled => LoadSampled(sampled, dictionary, domain),
             2 => LoadExponential(dictionary, domain),
             3 => LoadStitching(dictionary, domain, depth),
-            4 => resolved is PdfStream calculator ? LoadPostScript(calculator, dictionary, domain) : null,
-            _ => null,
+            4 when resolved is PdfStream calculator => LoadPostScript(calculator, dictionary, domain),
+            _ => Fail<PdfFunction>(PdfFunctionFailure.Malformed),
         };
+    }
+
+    /// <summary>
+    ///     Reads the domain of a function.
+    /// </summary>
+    /// <param name="dictionary">The function dictionary.</param>
+    /// <returns>The pairs; null (with the reason recorded) when the entry is missing, malformed, or has too many inputs.</returns>
+    private double[]? ReadDomain(PdfDictionary dictionary)
+    {
+        if (Resolve(dictionary.Get("Domain")) is PdfArray { Count: > 2 * PdfFunction.MaxInputs })
+        {
+            return Fail<double[]>(PdfFunctionFailure.LimitExceeded);
+        }
+
+        return ReadNumbers(dictionary.Get("Domain"), 2 * PdfFunction.MaxInputs) is { } domain && IsPairs(domain)
+            ? domain
+            : Fail<double[]>(PdfFunctionFailure.Malformed);
     }
 
     /// <summary>
@@ -185,26 +245,29 @@ internal sealed class FunctionLoader
     {
         // The grid: a size for each input, the bits of a sample, and the range, which every sampled function has
         var inputCount = domain.Length / 2;
+        if (inputCount > PdfSampledFunction.MaxSampledInputs)
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.LimitExceeded);
+        }
+
         if (ReadRange(dictionary.Get("Range")) is not { } range ||
             ReadIntegers(dictionary.Get("Size"), inputCount) is not { } size ||
             ReadInteger(dictionary.Get("BitsPerSample")) is not { } bits ||
-            inputCount > PdfSampledFunction.MaxSampledInputs ||
-            !IsSampleWidth(bits) ||
             !IsSupportedOrder(dictionary.Get("Order")))
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+        }
+
+        if (!IsSampleWidth(bits))
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.Unsupported);
         }
 
         // The table must fit the limit: the product of the sizes times the outputs, with no overflow
         var outputCount = range.Length / 2;
-        long samples = outputCount;
-        foreach (var length in size)
+        if (CountSamples(size, outputCount) is not { } samples)
         {
-            samples *= length;
-            if (length < 1 || samples > PdfSampledFunction.MaxSamples)
-            {
-                return null;
-            }
+            return null;
         }
 
         // The mappings, with their defaults: encode to the whole grid, decode to the range
@@ -212,14 +275,46 @@ internal sealed class FunctionLoader
         var decode = ReadOptionalNumbers(dictionary.Get("Decode"), 2 * outputCount, 2 * outputCount, range);
         if (encode is null || decode is null)
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
         // The samples, which must be complete
-        var data = DecodeStream(stream, PdfSampledFunction.MaxSampleBytes);
-        return data is not null && data.Length >= ((samples * bits) + 7) / 8
+        if (DecodeStream(stream, PdfSampledFunction.MaxSampleBytes) is not { } data)
+        {
+            return null;
+        }
+
+        return data.Length >= ((samples * bits) + 7) / 8
             ? new PdfSampledFunction(domain, range, size, (int)bits, encode, decode, data)
-            : null;
+            : Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+    }
+
+    /// <summary>
+    ///     Counts the samples of a sampled function's table.
+    /// </summary>
+    /// <param name="size">The number of samples along each input.</param>
+    /// <param name="outputCount">The number of outputs.</param>
+    /// <returns>The product of the sizes and the outputs; null (with the reason recorded) when a size is below 1 or the table is too large.</returns>
+    private long? CountSamples(int[] size, int outputCount)
+    {
+        long samples = outputCount;
+        foreach (var length in size)
+        {
+            if (length < 1)
+            {
+                Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+                return null;
+            }
+
+            samples *= length;
+            if (samples > PdfSampledFunction.MaxSamples)
+            {
+                Fail<PdfFunction>(PdfFunctionFailure.LimitExceeded);
+                return null;
+            }
+        }
+
+        return samples;
     }
 
     /// <summary>
@@ -235,18 +330,20 @@ internal sealed class FunctionLoader
             Resolve(dictionary.Get("N")) is not PdfNumber exponent ||
             !double.IsFinite(exponent.ToDouble()))
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
         var start = ReadOptionalNumbers(dictionary.Get("C0"), 1, PdfFunction.MaxOutputs, [0.0]);
         var end = ReadOptionalNumbers(dictionary.Get("C1"), 1, PdfFunction.MaxOutputs, [1.0]);
         if (start is null || end is null || start.Length != end.Length)
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
         var range = ReadOptionalRange(dictionary, start.Length);
-        return range.IsValid ? new PdfExponentialFunction(domain, range.Values, start, end, exponent.ToDouble()) : null;
+        return range.IsValid
+            ? new PdfExponentialFunction(domain, range.Values, start, end, exponent.ToDouble())
+            : Fail<PdfFunction>(PdfFunctionFailure.Malformed);
     }
 
     /// <summary>
@@ -260,10 +357,14 @@ internal sealed class FunctionLoader
     {
         // The pieces: at least one, and the bounds and the encoding that match their number (a single piece may omit
         // its empty /Bounds)
-        if (domain.Length != 2 ||
-            Resolve(dictionary.Get("Functions")) is not PdfArray { Count: > 0 and <= MaxFunctions } pieces)
+        if (domain.Length != 2 || Resolve(dictionary.Get("Functions")) is not PdfArray { Count: > 0 } pieces)
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+        }
+
+        if (pieces.Count > MaxFunctions)
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.LimitExceeded);
         }
 
         var bounds = pieces.Count == 1
@@ -272,7 +373,7 @@ internal sealed class FunctionLoader
         var encode = ReadNumbers(dictionary.Get("Encode"), 2 * pieces.Count);
         if (bounds is null || bounds.Length != pieces.Count - 1 || encode is null || encode.Length != 2 * pieces.Count || !AreBounds(bounds, domain))
         {
-            return null;
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
         }
 
         var functions = LoadPieces(pieces, depth);
@@ -282,7 +383,9 @@ internal sealed class FunctionLoader
         }
 
         var range = ReadOptionalRange(dictionary, functions[0].OutputCount);
-        return range.IsValid ? new PdfStitchingFunction(domain, range.Values, functions, bounds, encode) : null;
+        return range.IsValid
+            ? new PdfStitchingFunction(domain, range.Values, functions, bounds, encode)
+            : Fail<PdfFunction>(PdfFunctionFailure.Malformed);
     }
 
     /// <summary>
@@ -296,10 +399,14 @@ internal sealed class FunctionLoader
         var functions = new PdfFunction[pieces.Count];
         for (var index = 0; index < functions.Length; index++)
         {
-            if (LoadAt(pieces[index], depth + 1) is not { InputCount: 1 } piece ||
-                (index > 0 && piece.OutputCount != functions[0].OutputCount))
+            if (LoadAt(pieces[index], depth + 1) is not { } piece)
             {
                 return null;
+            }
+
+            if (piece.InputCount != 1 || (index > 0 && piece.OutputCount != functions[0].OutputCount))
+            {
+                return Fail<PdfFunction[]>(PdfFunctionFailure.Malformed);
             }
 
             functions[index] = piece;
@@ -317,14 +424,18 @@ internal sealed class FunctionLoader
     /// <returns>The function, or null when the range is missing or malformed, the stream cannot be decoded, or the program is malformed or too large.</returns>
     private PdfFunction? LoadPostScript(PdfStream stream, PdfDictionary dictionary, double[] domain)
     {
-        if (ReadRange(dictionary.Get("Range")) is not { } range ||
-            DecodeStream(stream, PostScriptCompiler.MaxSourceBytes) is not { } source ||
-            PostScriptCompiler.Compile(source) is not { } code)
+        if (ReadRange(dictionary.Get("Range")) is not { } range)
+        {
+            return Fail<PdfFunction>(PdfFunctionFailure.Malformed);
+        }
+
+        if (DecodeStream(stream, PostScriptCompiler.MaxSourceBytes) is not { } source)
         {
             return null;
         }
 
-        return new PostScriptFunction(domain, range, code);
+        var code = PostScriptCompiler.Compile(source, out var failure);
+        return code is null ? Fail<PdfFunction>(failure) : new PostScriptFunction(domain, range, code);
     }
 
     /// <summary>
@@ -332,17 +443,22 @@ internal sealed class FunctionLoader
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <param name="limit">The largest decoded size in bytes.</param>
-    /// <returns>The data; null when the stream cannot be decoded or the data exceeds the limit.</returns>
+    /// <returns>The data; null (with the reason recorded) when the stream cannot be decoded or the data exceeds the limit.</returns>
     private byte[]? DecodeStream(PdfStream stream, long limit)
     {
         try
         {
             return stream.GetDecodedData(_resolver, limit);
         }
-        catch (PdfException)
+        catch (PdfException exception)
         {
-            // A function whose data cannot be read is not usable
-            return null;
+            // A function whose data cannot be read is not usable: over the limit, in a filter PdfKit does not know, or damaged
+            return Fail<byte[]>(exception.Code switch
+            {
+                PdfErrorCodes.LimitExceeded => PdfFunctionFailure.LimitExceeded,
+                PdfErrorCodes.FilterUnsupported or PdfErrorCodes.FeatureUnsupported => PdfFunctionFailure.Unsupported,
+                _ => PdfFunctionFailure.Malformed,
+            });
         }
     }
 
