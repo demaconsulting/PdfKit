@@ -91,11 +91,15 @@ public class ImagesSubsystemTests
         var interlaced = TestPngWriter.Write(3, 3, 2, 8, TestPngWriter.CreatePattern(3, 3, 3, 8), interlaced: true);
         var paletteAlpha = TestPngWriter.Write(2, 1, 3, 8, [0, 1], palette: [0, 0, 0, 9, 9, 9], transparency: [64]);
 
-        // Act / Assert: each is unsupported and names the remedy
-        foreach (var png in new[] { alpha, interlaced, paletteAlpha })
+        // Act / Assert: each is unsupported with its variant's code and names the remedy, but no consumer
+        string[] codes = [PdfErrorCodes.ImagePngAlpha, PdfErrorCodes.ImagePngInterlaced, PdfErrorCodes.ImagePngPaletteTransparency];
+        var files = new[] { alpha, interlaced, paletteAlpha };
+        for (var index = 0; index < files.Length; index++)
         {
+            var png = files[index];
             var exception = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(png));
-            Assert.Contains("CanvasNet", exception.Message, StringComparison.Ordinal);
+            Assert.Equal(codes[index], exception.Code);
+            Assert.DoesNotContain("CanvasNet", exception.Message, StringComparison.Ordinal);
             Assert.Contains("FromPixels", exception.Message, StringComparison.Ordinal);
         }
     }

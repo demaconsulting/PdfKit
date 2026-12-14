@@ -147,10 +147,35 @@ public static class PdfErrorCodes
     public const string FilterUnsupported = "filter.unsupported";
 
     /// <summary>
-    ///     An image variant that PdfKit cannot embed without decoding its pixels, or a coding process it does not
-    ///     support.
+    ///     An image variant that PdfKit cannot embed without decoding its pixels no more specific code describes, or a
+    ///     coding process it does not support (for example an unknown critical chunk of a PNG, or a JPEG that is not
+    ///     baseline or progressive).
     /// </summary>
     public const string ImageUnsupported = "image.unsupported";
+
+    /// <summary>
+    ///     A PNG with an alpha channel (color type 4, gray with alpha, or 6, RGB with alpha), which
+    ///     <see cref="PdfImage.FromPng(ReadOnlySpan{byte})"/> cannot embed; decode it and use
+    ///     <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>, which supports alpha. Thrown
+    ///     with <see cref="PdfUnsupportedFeatureException"/>.
+    /// </summary>
+    public const string ImagePngAlpha = "image.png-alpha";
+
+    /// <summary>
+    ///     An Adam7-interlaced PNG, which <see cref="PdfImage.FromPng(ReadOnlySpan{byte})"/> cannot embed; decode it
+    ///     and use <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>. Thrown with
+    ///     <see cref="PdfUnsupportedFeatureException"/>.
+    /// </summary>
+    public const string ImagePngInterlaced = "image.png-interlaced";
+
+    /// <summary>
+    ///     A palette PNG whose <c>tRNS</c> chunk cannot become one color key mask of palette indices: an entry with
+    ///     partial transparency (alpha 1 to 254), or fully transparent entries that are not one consecutive range of
+    ///     indices. Decode the image and use
+    ///     <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat, ReadOnlySpan{byte})"/> with
+    ///     an alpha buffer. Thrown with <see cref="PdfUnsupportedFeatureException"/>.
+    /// </summary>
+    public const string ImagePngPaletteTransparency = "image.png-palette-transparency";
 
     /// <summary>
     ///     A font format or font outline type that PdfKit does not support (web fonts, CFF2, bitmap-only fonts).

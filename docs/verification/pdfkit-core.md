@@ -645,7 +645,9 @@ library's own Flate and PNG predictor reading path gives the samples written.
 **Test**: `PdfKitCore_PngImagesNeedingDecoding_AlphaInterlaceOrPaletteAlpha_ThrowUnsupported`
 
 Asserts that an RGBA PNG, a gray-and-alpha PNG, an interlaced gray PNG, and a palette PNG with a half-transparent
-entry each throw `PdfUnsupportedFeatureException` whose message names `FromPixels`, and that the documented fallback,
+entry each throw `PdfUnsupportedFeatureException` with the code of its variant (`image.png-alpha`,
+`image.png-interlaced`, or `image.png-palette-transparency`) and a message that names `FromPixels`, and that the
+documented fallback,
 the RGBA PNG's known samples passed as an RGB buffer with a separate alpha buffer, gives an 8-bit RGB image with
 alpha.
 

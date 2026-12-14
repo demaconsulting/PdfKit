@@ -319,20 +319,65 @@ public class PdfImageTests
     }
 
     /// <summary>
-    ///     Proves that PNGs whose pixels would have to be decoded are rejected with advice to pass the pixels.
+    ///     Proves that PNGs whose pixels would have to be decoded are rejected through the public factory with the code
+    ///     of their variant and a message that names the variant and the pixel factory.
     /// </summary>
     [Fact]
     public void PdfImage_FromPng_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException()
     {
-        // Arrange: an RGBA PNG and an interlaced gray PNG
+        // Arrange: an RGBA PNG, an interlaced gray PNG, and a palette PNG with a half-transparent entry
         var rgba = TestPngWriter.Write(4, 3, 6, 8, TestPngWriter.CreatePattern(4, 3, 4, 8));
         var interlaced = TestPngWriter.Write(4, 3, 0, 8, TestPngWriter.CreatePattern(4, 3, 1, 8), interlaced: true);
+        var halfTransparent = TestPngWriter.Write(2, 1, 3, 8, [0, 1], palette: [0, 0, 0, 9, 9, 9], transparency: [255, 128]);
 
-        // Act / Assert: both are unsupported and name the pixel factory
+        // Act / Assert: each is unsupported with its own code and names the pixel factory
         var alphaError = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(rgba));
         var interlaceError = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(interlaced));
-        Assert.Contains("FromPixels", alphaError.Message, StringComparison.Ordinal);
-        Assert.Contains("FromPixels", interlaceError.Message, StringComparison.Ordinal);
+        var paletteError = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromPng(halfTransparent));
+        Assert.Equal(PdfErrorCodes.ImagePngAlpha, alphaError.Code);
+        Assert.Equal(PdfErrorCodes.ImagePngInterlaced, interlaceError.Code);
+        Assert.Equal(PdfErrorCodes.ImagePngPaletteTransparency, paletteError.Code);
+        Assert.Contains("alpha channel", alphaError.Message, StringComparison.Ordinal);
+        Assert.Contains("Adam7-interlaced", interlaceError.Message, StringComparison.Ordinal);
+        Assert.Contains("partially transparent", paletteError.Message, StringComparison.Ordinal);
+        Assert.All(
+            new[] { alphaError, interlaceError, paletteError },
+            error =>
+            {
+                Assert.Contains("PdfImage.FromPixels", error.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("CanvasNet", error.Message, StringComparison.Ordinal);
+            });
+    }
+
+    /// <summary>
+    ///     Proves that every accepted PNG color type and bit depth is embedded.
+    /// </summary>
+    /// <param name="colorType">The PNG color type.</param>
+    /// <param name="bitDepth">The bit depth.</param>
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(0, 2)]
+    [InlineData(0, 4)]
+    [InlineData(0, 8)]
+    [InlineData(0, 16)]
+    [InlineData(2, 8)]
+    [InlineData(2, 16)]
+    [InlineData(3, 1)]
+    [InlineData(3, 2)]
+    [InlineData(3, 4)]
+    [InlineData(3, 8)]
+    public void PdfImage_FromPng_AcceptedColorTypesAndDepths_Embedded(int colorType, int bitDepth)
+    {
+        // Arrange: a PNG of the accepted combination
+        var channels = TestPngWriter.GetChannels(colorType);
+        var palette = colorType == 3 ? new byte[] { 0, 0, 0, 255, 255, 255 } : null;
+        var data = TestPngWriter.Write(5, 4, colorType, bitDepth, TestPngWriter.CreatePattern(5, 4, channels, bitDepth), palette: palette);
+
+        // Act: create the image
+        var image = PdfImage.FromPng(data);
+
+        // Assert: the size and bit depth are those of the PNG
+        Assert.Equal((5, 4, bitDepth), (image.Width, image.Height, image.BitsPerComponent));
     }
     /// <summary>
     ///     Proves that a PNG is read from a stream.

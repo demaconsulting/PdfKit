@@ -67,11 +67,14 @@ sections:
                 title: >-
                   The PngReader unit shall report a PNG with an alpha channel (color type 4 or 6), with Adam7
                   interlacing, with a partially transparent palette entry, or with fully transparent palette entries
-                  that are not one range of indices with PdfUnsupportedFeatureException whose message advises decoding
-                  the image with an imaging library such as CanvasNet and creating it from the raw pixels.
+                  that are not one range of indices with PdfUnsupportedFeatureException, whose code is
+                  image.png-alpha, image.png-interlaced, or image.png-palette-transparency respectively, and whose
+                  message names the variant and advises decoding the image with an imaging library and creating it
+                  with PdfImage.FromPixels, without naming any imaging library.
                 justification: |
                   These PNGs cannot be embedded without decoding their pixels, and the library contains no pixel
-                  codecs; the message gives the caller the remedy.
+                  codecs; a specific code lets callers choose the fallback programmatically, and the message gives the
+                  caller the remedy without tying the library to a consumer.
                 tests:
                   - PngReader_Read_PixelDecodingRequired_ThrowsPdfUnsupportedFeatureException
 
@@ -89,7 +92,7 @@ sections:
               - id: PdfKitCore-PngReader-UnknownCriticalChunk
                 title: >-
                   The PngReader unit shall report a critical chunk it does not know with
-                  PdfUnsupportedFeatureException naming the chunk.
+                  PdfUnsupportedFeatureException with the code image.unsupported, naming the chunk.
                 justification: |
                   A critical chunk is needed to show the image correctly (ISO/IEC 15948 §5.4), so it cannot be skipped.
                 tests:

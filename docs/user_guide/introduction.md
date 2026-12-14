@@ -4396,7 +4396,7 @@ only what the font declares: the application remains responsible for licensing e
 
 ## Images
 
-PdfKit embeds images; it does not decode pixels — decode with an imaging library such as CanvasNet and pass raw
+PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
 pixels. JPEG data and most PNG data are embedded in a form PDF readers decode themselves; any other picture, and every
 PNG that would need its pixels decoded, is decoded by your imaging library and passed to PdfKit as a raw pixel buffer.
 
@@ -4408,14 +4408,11 @@ stores it once.
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
   Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
 - `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
-  readers decode it: gray PNGs at 1, 2, 4, 8, or 16 bits, RGB PNGs at 8 or 16 bits, and palette PNGs at 1, 2, 4, or
-  8 bits, when they are not interlaced. Palette images keep their palette. The transparent key color of a gray or RGB
-  PNG, and fully transparent palette entries that form one range of indices, become a color key mask. Gamma and color
-  profiles are not applied.
+  readers decode it. See *Accepted PNG Subset* below for exactly which PNGs are accepted.
 - `PdfImage.FromPng` throws `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded: one with an
   alpha channel (gray or RGB with alpha), an interlaced one, or a palette PNG with partially transparent entries (or
-  transparent entries that are not one range). The message says so; decode such a PNG with an imaging library and use
-  `FromPixels` instead.
+  transparent entries that are not one range). Each variant has its own error code, and the message names the variant
+  and points to `PdfImage.FromPixels`, which supports alpha.
 - `PdfImage.FromPixels` takes a raw buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`: 8 bits per component,
   rows top to bottom without padding, and straight (not premultiplied) alpha, which becomes a soft mask. The buffer
   length must be the width times the height times the bytes per pixel. A second overload takes a `Gray8` or `Rgb24`
@@ -4462,7 +4459,8 @@ page.BeginContent()
 document.Save("images.pdf");
 ```
 
-A PNG logo with an alpha channel is decoded first, for example with CanvasNet, and its pixels passed with the alpha.
+A PNG logo with an alpha channel is decoded first, for example with an imaging library such as CanvasNet, and its
+pixels passed with the alpha.
 `DecodeWithYourImagingLibrary` stands for that library's call, returning the width, the height, the RGB bytes, and one
 alpha byte per pixel:
 
@@ -4473,13 +4471,52 @@ try
 {
     logo = PdfImage.FromPng(png);
 }
-catch (PdfUnsupportedFeatureException)
+catch (PdfUnsupportedFeatureException error) when (error.Code is PdfErrorCodes.ImagePngAlpha
+    or PdfErrorCodes.ImagePngInterlaced or PdfErrorCodes.ImagePngPaletteTransparency)
 {
     // An alpha channel, interlacing, or palette alpha: decode the pixels and pass them with their alpha
     var (width, height, rgb, alpha) = DecodeWithYourImagingLibrary(png);
     logo = PdfImage.FromPixels(rgb, width, height, PdfPixelFormat.Rgb24, alpha);
 }
 ```
+
+### Accepted PNG Subset
+
+`PdfImage.FromPng` accepts exactly the PNGs whose compressed image data a PDF reader can decode itself (`FlateDecode`
+with the PNG predictors). Everything else is rejected when the image is created.
+
+| PNG | Accepted | Becomes |
+| --- | --- | --- |
+| Color type 0 (gray) | Bit depth 1, 2, 4, 8, or 16 | `DeviceGray` |
+| Color type 2 (RGB) | Bit depth 8 or 16 | `DeviceRGB` |
+| Color type 3 (palette) | Bit depth 1, 2, 4, or 8 | Indexed `DeviceRGB` |
+| Color type 4 or 6 (alpha) | Rejected | `image.png-alpha` |
+| Interlace method 1 (Adam7) | Rejected | `image.png-interlaced` |
+
+Only interlace method 0 is accepted. A gray or RGB image keeps its PNG bit depth; a palette is extended with black
+entries to 2^depth entries so that every index a pixel can hold has a color.
+
+Transparency (`tRNS`):
+
+- A gray or RGB PNG's single transparent key color becomes a color key mask (`/Mask`), unless it lies beyond the bit
+  depth and so matches no pixel.
+- A palette PNG's `tRNS` is accepted only when every entry it lists is fully transparent (alpha 0) or fully opaque
+  (alpha 255), entries beyond the chunk being opaque, and the fully transparent entries are consecutive. They become an
+  index color key mask (`/Mask [first last]`); a chunk of only opaque entries adds no mask. A palette entry with partial
+  alpha (1 to 254), or fully transparent entries that are not one consecutive range, is rejected with
+  `image.png-palette-transparency`.
+
+Other chunks: the signature, every chunk's length and CRC-32, and the order and content of `IHDR`, `PLTE`, `tRNS`,
+`IDAT`, and `IEND` are checked; malformed data throws `PdfFormatException` (`format.image-invalid`). The ancillary
+chunks are ignored and have no effect: gamma (`gAMA`), chromaticities (`cHRM`), the color profile (`iCCP`), the sRGB
+rendering intent (`sRGB`), the suggested palette (`sPLT`), and the background, physical size, text, and time chunks. The
+image is always `DeviceGray`, `DeviceRGB`, or an indexed `DeviceRGB`; no color management is applied. An unknown
+critical chunk is rejected with `image.unsupported`.
+
+The rejected variants throw `PdfUnsupportedFeatureException` with the code in the table above (see the error-code
+catalog) and a message that names the variant and says to create the image with `PdfImage.FromPixels`, which supports
+alpha (an `Rgba32` buffer, or a `Gray8` or `Rgb24` buffer with a separate alpha buffer). PdfKit does not decode pixels:
+decode such a PNG with an imaging library, for example CanvasNet.
 
 `DrawImage(image, x, y, width, height)` stretches the image to the rectangle; a negative width or height mirrors it.
 `DrawImage(image)` draws it into the unit square of the current coordinate system, so `Translate`, `Scale`, and
@@ -5654,7 +5691,10 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `encryption.unsupported-write` | `PdfUnsupportedFeatureException` | Writing an encrypted document. |
 | `feature.unsupported` | `PdfUnsupportedFeatureException` | The default for an unsupported feature. |
 | `filter.unsupported` | `PdfUnsupportedFeatureException` | A stream filter PdfKit does not decode or encode. |
-| `image.unsupported` | `PdfUnsupportedFeatureException` | An image needing pixel decoding, or JPEG coding. |
+| `image.unsupported` | `PdfUnsupportedFeatureException` | Unsupported image coding, such as an unknown PNG chunk. |
+| `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
+| `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
+| `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |
@@ -6045,9 +6085,10 @@ immutable.
 
 - `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
   embedded unchanged.
-- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray,
-  RGB, or palette PNG that is not interlaced, its image data embedded without decoding; a PNG that would need its pixels
-  decoded throws `PdfUnsupportedFeatureException`.
+- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray, RGB,
+  or palette PNG that is not interlaced, its image data embedded without decoding (see *Accepted PNG Subset*); a PNG
+  that would need its pixels decoded throws `PdfUnsupportedFeatureException` with the code `image.png-alpha`,
+  `image.png-interlaced`, or `image.png-palette-transparency`.
 - `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`: a raw
   buffer in `PdfPixelFormat.Gray8`, `Rgb24`, or `Rgba32`.
 - `static PdfImage FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format,

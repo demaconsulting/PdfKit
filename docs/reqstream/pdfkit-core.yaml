@@ -956,14 +956,15 @@ sections:
         title: >-
           The library shall reject PNG data that cannot be embedded without decoding its pixels (an alpha channel,
           Adam7 interlacing, partially transparent palette entries, or fully transparent palette entries that are not
-          one range of indices) with PdfUnsupportedFeatureException whose message tells the caller to decode the image
-          with an imaging library and create it from the raw pixels.
+          one range of indices) with PdfUnsupportedFeatureException with a code specific to the variant and a message
+          that names the variant and tells the caller to decode the image with an imaging library and create it from
+          the raw pixels.
         tags: [system]
         justification: |
-          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries such as CanvasNet, which
-          depends on PdfKit, and duplicating a codec here is not allowed. A PNG that needs its pixels decoded must
-          therefore fail clearly, with the remedy in the message, rather than be shown wrongly; the caller decodes it
-          and passes the pixels and alpha to the raw pixel image factory.
+          PdfKit contains no pixel codecs: decoding pixels belongs to imaging libraries, which depend on PdfKit, and
+          duplicating a codec here is not allowed. A PNG that needs its pixels decoded must therefore fail clearly,
+          with a specific code and the remedy in the message, rather than be shown wrongly; the caller decodes it and
+          passes the pixels and alpha to the raw pixel image factory.
         children:
           - PdfKitCore-Images-PixelDecodingRequired
           - PdfKitCore-Images-Pixels
