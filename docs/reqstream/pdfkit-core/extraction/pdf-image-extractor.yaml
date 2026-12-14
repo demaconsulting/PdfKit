@@ -319,3 +319,18 @@ sections:
                   - PdfPageImage_Matte_WrongCardinalityOrType_NullWithImageDefect
                   - PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance
                   - PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks
+
+              - id: PdfKitCore-PdfImageExtractor-DecoderInputs
+                title: >-
+                  The PdfImageExtractor unit shall give an image's soft mask in data setting (SMaskInData: 1 or 2 as
+                  stored, otherwise 0) and its JBIG2 globals (JBIG2Globals: the stream the parameters of the
+                  JBIG2Decode filter name, for a single filter or an array of filters with an array of parameters;
+                  null otherwise), with the globals' decoded bytes (GetJbig2GlobalsBytes) under a limit, and read both
+                  safely from concurrent threads.
+                justification: |
+                  A JPEG 2000 and a JBIG2 decoder need these inputs, which are otherwise reachable only through the raw
+                  dictionary and by walking the filter and parameter arrays by hand.
+                tests:
+                  - PdfPageImage_SMaskInData_ValuesAndDamage_TypedWithDefaultZero
+                  - PdfPageImage_JBIG2Globals_FilterShapes_ResolvedStreamAndDecodedBytes
+                  - PdfPageImage_JBIG2GlobalsAndSMaskInData_ConcurrentReads_SameResults

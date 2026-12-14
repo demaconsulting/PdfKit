@@ -48,6 +48,23 @@ public sealed class PdfPageImage
     private volatile PdfColorSpaceInfo? _colorSpaceInfo;
 
     /// <summary>
+    ///     Guards the first reads of <see cref="SMaskInData"/> and <see cref="JBIG2Globals"/> and the decoding of the
+    ///     globals, which read the document.
+    /// </summary>
+    private readonly object _decoderInputLock = new();
+
+    /// <summary>
+    ///     The soft mask in data setting, or -1 before it is read; written only while holding
+    ///     <see cref="_decoderInputLock"/>.
+    /// </summary>
+    private int _sMaskInData = -1;
+
+    /// <summary>
+    ///     The JBIG2 globals, read on first use; written only while holding <see cref="_decoderInputLock"/>.
+    /// </summary>
+    private volatile GlobalsHolder? _globals;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfPageImage"/> class.
     /// </summary>
     /// <param name="resolver">The document of the image.</param>
@@ -172,6 +189,118 @@ public sealed class PdfPageImage
     ///     reference resolved, or null.
     /// </summary>
     public PdfObject? DecodeParms { get; internal init; }
+
+    /// <summary>
+    ///     Gets the soft mask in data setting of a JPEG 2000 image (<c>/SMaskInData</c>, ISO 32000-2 §8.9.5.4): 0 when
+    ///     the alpha channel of the data, if any, is ignored (the default), 1 when it is the image's soft mask, and 2
+    ///     when it is a soft mask with the color already premultiplied by it.
+    /// </summary>
+    /// <remarks>
+    ///     Read from <see cref="Dictionary"/> on first use and then kept; concurrent first reads are safe. A missing
+    ///     entry, an entry that is not a number, and a number other than 1 or 2 give 0. A reference is resolved through
+    ///     the document, which must be open; a reference that cannot be read gives 0. A read that fails because the
+    ///     document is disposed keeps nothing.
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public int SMaskInData
+    {
+        get
+        {
+            var known = Volatile.Read(ref _sMaskInData);
+            if (known >= 0)
+            {
+                return known;
+            }
+
+            lock (_decoderInputLock)
+            {
+                if (_sMaskInData < 0)
+                {
+                    Volatile.Write(ref _sMaskInData, ReadSMaskInData());
+                }
+
+                return _sMaskInData;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the global data stream of a JBIG2 image (<c>/JBIG2Globals</c>, ISO 32000-2 §7.4.7), the segments shared
+    ///     by the images of a document, as the document stores it (still encoded); null when the image has no
+    ///     <c>JBIG2Decode</c> filter or that filter has no globals.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The entry is read from the parameter dictionary of the <c>JBIG2Decode</c> filter: <see cref="DecodeParms"/>
+    ///         is that dictionary for a single filter, or an array with one entry for each filter (the entry at the
+    ///         position of <c>JBIG2Decode</c> in <see cref="Filters"/>; references are resolved). A single filter whose
+    ///         parameters are given as a one-item array is read too. The stream is the document's own object, so it
+    ///         needs the document to be open. It is looked up on first use and then kept; concurrent first reads are
+    ///         safe and give the same stream. A read that fails because the document is disposed keeps nothing.
+    ///     </para>
+    ///     <para>
+    ///         An inline image has no indirect objects, so its globals are always null. Use
+    ///         <see cref="GetJbig2GlobalsBytes()"/> for the decoded bytes a JBIG2 decoder takes.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public PdfStream? JBIG2Globals
+    {
+        get
+        {
+            var known = _globals;
+            if (known is not null)
+            {
+                return known.Stream;
+            }
+
+            lock (_decoderInputLock)
+            {
+                return (_globals ??= new GlobalsHolder(ReadJbig2Globals())).Stream;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with the default limit of
+    ///     64 MiB on the output.
+    /// </summary>
+    /// <remarks>
+    ///     Every call decodes afresh. The limit applies to the output of each filter, as for
+    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long)"/>. Decoding reads the document, so the
+    ///     decodes of one image run one after the other.
+    /// </remarks>
+    /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
+    /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds the limit.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public byte[]? GetJbig2GlobalsBytes() => GetJbig2GlobalsBytes(PdfStream.DefaultMaxDecodedBytes);
+
+    /// <summary>
+    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with a given limit on the
+    ///     output.
+    /// </summary>
+    /// <param name="maxBytes">The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>.</param>
+    /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds <paramref name="maxBytes"/>.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
+    public byte[]? GetJbig2GlobalsBytes(long maxBytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        var globals = JBIG2Globals;
+        if (globals is null)
+        {
+            return null;
+        }
+
+        lock (_decoderInputLock)
+        {
+            return globals.GetDecodedData(_resolver, maxBytes);
+        }
+    }
 
     /// <summary>
     ///     Gets a value indicating whether the image is a stencil mask (<c>/ImageMask true</c>) that paints the fill
@@ -403,4 +532,75 @@ public sealed class PdfPageImage
     /// <returns>For example <c>XObject /Im0 640x480 /DeviceRGB</c>.</returns>
     public override string ToString() =>
         $"{Source} {ResourceName?.ToString() ?? string.Empty} {Width}x{Height} {ColorSpaceName?.ToString() ?? string.Empty}".Replace("  ", " ", StringComparison.Ordinal).Trim();
+
+    /// <summary>
+    ///     Reads the soft mask in data setting from the image dictionary.
+    /// </summary>
+    /// <returns>1 or 2 as stored; 0 for anything else, including a reference that cannot be read.</returns>
+    private int ReadSMaskInData()
+    {
+        try
+        {
+            return Dictionary.Get<PdfNumber>("SMaskInData", _resolver)?.ToDouble() switch
+            {
+                1.0 => 1,
+                2.0 => 2,
+                _ => 0,
+            };
+        }
+        catch (PdfException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    ///     Reads the JBIG2 globals stream named by the parameters of the <c>JBIG2Decode</c> filter.
+    /// </summary>
+    /// <returns>The stream; null when there is none or it cannot be read.</returns>
+    private PdfStream? ReadJbig2Globals()
+    {
+        try
+        {
+            return FindJbig2Parameters()?.Get<PdfStream>("JBIG2Globals", _resolver);
+        }
+        catch (PdfException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     Finds the parameter dictionary of the <c>JBIG2Decode</c> filter among the filters and parameters of the image
+    ///     dictionary, which are aligned by position.
+    /// </summary>
+    /// <returns>The parameter dictionary; null when there is no such filter or it has no dictionary.</returns>
+    private PdfDictionary? FindJbig2Parameters()
+    {
+        // The filters as stored, one resolved object each, so that the positions match the parameters
+        PdfObject[] filters = Dictionary.Get<PdfObject>("Filter", _resolver) switch
+        {
+            PdfName single => [single],
+            PdfArray list => [.. list.Select(_resolver.Resolve)],
+            _ => [],
+        };
+        var index = Array.FindIndex(filters, filter => filter is PdfName { Value: "JBIG2Decode" });
+        if (index < 0)
+        {
+            return null;
+        }
+
+        return Dictionary.Get<PdfObject>("DecodeParms", _resolver) switch
+        {
+            PdfDictionary single when index == 0 => single,
+            PdfArray list when index < list.Count => _resolver.Resolve(list[index]) as PdfDictionary,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    ///     Holds the result of reading the JBIG2 globals, so that "no globals" can be told from "not read yet".
+    /// </summary>
+    /// <param name="Stream">The globals stream, or null when there is none.</param>
+    private sealed record GlobalsHolder(PdfStream? Stream);
 }

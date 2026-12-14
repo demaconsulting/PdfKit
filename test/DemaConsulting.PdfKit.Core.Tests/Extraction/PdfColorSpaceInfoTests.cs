@@ -644,6 +644,98 @@ public class PdfColorSpaceInfoTests
     }
 
     /// <summary>
+    ///     Proves that the soft mask in data setting is read as 0, 1, or 2 and is 0 when it is absent, not a number, or
+    ///     another number.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_SMaskInData_ValuesAndDamage_TypedWithDefaultZero()
+    {
+        // Arrange: images with the entry 1, 2, a real 1.0 through a reference, absent, 5, and a string
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do /Im5 Do",
+            "/XObject << /Im0 5 0 R /Im1 6 0 R /Im2 7 0 R /Im3 8 0 R /Im4 9 0 R /Im5 10 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceGray /SMaskInData 1", [0])
+                .Stream(6, $"{Image} /ColorSpace /DeviceGray /SMaskInData 2", [0])
+                .Stream(7, $"{Image} /ColorSpace /DeviceGray /SMaskInData 11 0 R", [0])
+                .Stream(8, $"{Image} /ColorSpace /DeviceGray", [0])
+                .Stream(9, $"{Image} /ColorSpace /DeviceGray /SMaskInData 5", [0])
+                .Stream(10, $"{Image} /ColorSpace /DeviceGray /SMaskInData (1)", [0])
+                .Object(11, "1.0"));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the typed value follows the entry
+        Assert.Equal([1, 2, 1, 0, 0, 0], images.Select(image => image.SMaskInData));
+    }
+
+    /// <summary>
+    ///     Proves that the JBIG2 globals are found in the parameters of the JBIG2 filter whether the filter and the
+    ///     parameters are single entries or arrays, are null otherwise, and decode through the stream's own filters
+    ///     with a limit.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_JBIG2Globals_FilterShapes_ResolvedStreamAndDecodedBytes()
+    {
+        // Arrange: globals of 3 bytes stored with Flate; a single filter; a filter array with the parameters in an
+        // array (null for the first filter) and one reached through a reference; and images with no globals
+        byte[] globals = [1, 2, 3];
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do /Im1 Do /Im2 Do /Im3 Do /Im4 Do /Im5 Do",
+            "/XObject << /Im0 5 0 R /Im1 7 0 R /Im2 8 0 R /Im3 9 0 R /Im4 10 0 R /Im5 11 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceGray /Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >>", [0])
+                .Stream(6, "/Filter /FlateDecode", TestEncoders.ZlibCompress(globals))
+                .Stream(7, $"{Image} /ColorSpace /DeviceGray /Filter [/FlateDecode /JBIG2Decode] /DecodeParms [null << /JBIG2Globals 6 0 R >>]", [0])
+                .Stream(8, $"{Image} /ColorSpace /DeviceGray /Filter [/JBIG2Decode] /DecodeParms [12 0 R]", [0])
+                .Stream(9, $"{Image} /ColorSpace /DeviceGray /Filter /JBIG2Decode", [0])
+                .Stream(10, $"{Image} /ColorSpace /DeviceGray /Filter /FlateDecode /DecodeParms << /JBIG2Globals 6 0 R >>", [0])
+                .Stream(11, $"{Image} /ColorSpace /DeviceGray /Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 13 0 R >>", [0])
+                .Object(12, "<< /JBIG2Globals 6 0 R >>")
+                .Object(13, "(not a stream)"));
+
+        // Act: list the images
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Assert: the first three find the same globals stream; the others have none
+        Assert.NotNull(images[0].JBIG2Globals);
+        Assert.Same(images[0].JBIG2Globals, images[1].JBIG2Globals);
+        Assert.Same(images[0].JBIG2Globals, images[2].JBIG2Globals);
+        Assert.All(images.Skip(3), image => Assert.Null(image.JBIG2Globals));
+        Assert.All(images.Skip(3), image => Assert.Null(image.GetJbig2GlobalsBytes()));
+        Assert.Equal(globals, images[0].GetJbig2GlobalsBytes());
+        Assert.Equal(globals, images[1].GetJbig2GlobalsBytes(1024));
+        Assert.Throws<PdfFormatException>(() => images[2].GetJbig2GlobalsBytes(2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => images[0].GetJbig2GlobalsBytes(-1));
+    }
+
+    /// <summary>
+    ///     Proves that the typed JBIG2 and soft mask in data members are read by concurrent first reads without
+    ///     interference.
+    /// </summary>
+    [Fact]
+    public void PdfPageImage_JBIG2GlobalsAndSMaskInData_ConcurrentReads_SameResults()
+    {
+        // Arrange: a JBIG2 image with globals and a soft mask in data setting
+        using var document = ExtractionTestFile.Open(
+            "/Im0 Do",
+            "/XObject << /Im0 5 0 R >>",
+            objects: builder => builder
+                .Stream(5, $"{Image} /ColorSpace /DeviceGray /SMaskInData 2 /Filter /JBIG2Decode /DecodeParms << /JBIG2Globals 6 0 R >>", [0])
+                .Stream(6, string.Empty, [9, 8]));
+        var image = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken)[0];
+
+        // Act: read from many threads at once
+        var results = new (int Mode, byte[]? Bytes)[16];
+        Parallel.For(0, results.Length, index => results[index] = (image.SMaskInData, image.GetJbig2GlobalsBytes()));
+
+        // Assert: every read gives the same values
+        Assert.All(results, result => Assert.Equal(2, result.Mode));
+        Assert.All(results, result => Assert.Equal(new byte[] { 9, 8 }, result.Bytes));
+    }
+
+    /// <summary>
     ///     Proves that the mask image of an image that is drawn twice is shared by both draws.
     /// </summary>
     [Fact]

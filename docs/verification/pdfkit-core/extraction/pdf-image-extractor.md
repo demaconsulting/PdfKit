@@ -244,6 +244,21 @@ right size is returned, and an image that is not a soft mask has none. This scen
 at once returns one instance. This scenario is tested by
 `PdfPageImage_ColorSpaceInfo_ConcurrentFirstReads_ShareOneInstance`.
 
+**PdfPageImage_SMaskInData_ValuesAndDamage_TypedWithDefaultZero** (error path): images with `/SMaskInData` 1, 2, a
+reference to 1.0, no entry, 5, and a string give 1, 2, 1, 0, 0, and 0. This scenario is tested by
+`PdfPageImage_SMaskInData_ValuesAndDamage_TypedWithDefaultZero`.
+
+**PdfPageImage_JBIG2Globals_FilterShapes_ResolvedStreamAndDecodedBytes**: a single `JBIG2Decode` filter, a filter array
+with a parameter array that has null for the first filter, and a one-item parameter array reached through a reference
+all give the globals stream; an image with no parameters, one whose parameters belong to another filter, and one whose
+globals entry is not a stream give null and no bytes; the Flate-compressed globals decode to their three bytes, a limit
+of two bytes throws `PdfFormatException`, and a negative limit throws `ArgumentOutOfRangeException`. This scenario is
+tested by `PdfPageImage_JBIG2Globals_FilterShapes_ResolvedStreamAndDecodedBytes`.
+
+**PdfPageImage_JBIG2GlobalsAndSMaskInData_ConcurrentReads_SameResults**: reading both members and the decoded globals
+from 16 parallel calls gives the same values each time. This scenario is tested by
+`PdfPageImage_JBIG2GlobalsAndSMaskInData_ConcurrentReads_SameResults`.
+
 **PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks**: an image with a soft mask drawn twice lists the same soft
 mask image for both draws. This scenario is tested by `PdfPageImage_TypedMembers_ImageDrawnTwice_SharedMasks`.
 

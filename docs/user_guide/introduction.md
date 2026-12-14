@@ -1767,6 +1767,16 @@ image (`IsImageMask` is `true`, one bit unless stated). `ColorKeyMask` is the in
 a maximum for each color component; one that cannot be used is `null` with an `ImageDefect` warning in `Issues`. The
 mask images are not drawn (`IsDrawn` is `false`) and have no masks of their own; every draw of an image shares them.
 
+The inputs of the image decoders are typed too. `SMaskInData` is the `/SMaskInData` of a JPEG 2000 image as an `int`: 0
+(the default, also for a missing or unusable entry) ignores the alpha channel of the data, 1 uses it as the soft mask,
+and 2 uses it as a soft mask with the color premultiplied by it. `JBIG2Globals` is the stream of shared segments that
+the parameters of the image's `JBIG2Decode` filter name (`null` when the image has no such filter or no globals), found
+whether `/Filter` and `/DecodeParms` are single entries or arrays of equal length (a `null` entry for a filter without
+parameters), and `GetJbig2GlobalsBytes()` returns its bytes decoded through the stream's own filters, with a default
+limit of 64 MiB (`GetJbig2GlobalsBytes(maxBytes)` chooses another; a stream that exceeds it throws
+`PdfFormatException`). Both are read on first use and kept, are safe to read from several threads, and are also on the
+image `e.GetImage()` returns. The bytes are decoded afresh on each call.
+
 A device that renders from interpreter events (see *Interpreting Content*) gets the same typed information at paint time
 from the event: `e.GetImage()` on the `PdfImageEvent` returns the `PdfPageImage` of the image the event paints, so
 `e.GetImage().ColorSpaceInfo`, `.SoftMaskImage` (with its `.Matte`), `.StencilMaskImage`, and `.ColorKeyMask` need no
@@ -6242,7 +6252,9 @@ stored, and `PdfFunction? TintTransformFunction`, the same function as a typed m
 `PdfColorSpaceInfo` also has `int? AlternateComponentCount` and
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
 `PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
-`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`.
+`PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`, and the
+decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, `byte[]? GetJbig2GlobalsBytes()`, and
+`byte[]? GetJbig2GlobalsBytes(long maxBytes)`.
 
 `public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
 calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
