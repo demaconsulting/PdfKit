@@ -76,25 +76,25 @@ The system exposes the following public API to external consumers (namespace `De
   `PdfOptionalContentContext`, and the annotation types `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
   belong to PdfKitCore
 - **Results**: `PdfLayoutDocument` (`Pages`, `IsTagged`, `UsedStructure`, `BodyFontSize`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`,
-  `Width`, `Height`, `Items`, `Blocks`, `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`,
-  `BodyFontSize`, `IsTruncated`, `IsReadingOrderApproximate`, `Issues`, `UnmappedGlyphCount`, `PrivateUseCount`,
-  `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfLayoutAnnotationText`
-  (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`, `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the
-  `PdfIssue` type of PdfKitCore for the issues, `PdfLayoutSource` (`Structure`, `Geometry`),
-  `PdfLayoutContentKind` (`Empty`, `Text`, `ImageOnly`, `OcrLayer`), `PdfLayoutItem` (`Kind`, `DisplayBounds`,
-  `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`, `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind`
-  (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`, `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`,
-  `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`, `IsEntirelyHidden`, `PreviousPart`, `NextPart`,
-  `ContinuesFromPrevious`, `ContinuesOnNext`), `PdfLayoutFigure` (`Image`, `AlternateDescription`, `Text`, `Letters`,
-  `CaptionBlocks`, `CaptionText`, `CaptionSource`), `PdfLayoutLine` (`Words`, `Letters`, `Text`, `DisplayBounds`,
-  `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`, `DisplayBounds`, `Rotation`, `FontName`, `FontSize`,
-  `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`, `HiddenReasons`), `PdfBaselineShift` (`None`,
-  `Superscript`, `Subscript`), `PdfFontStatistics` (with `MonospaceRatio`, `IsMonospace`), `PdfLayoutColumn` (`Index`,
-  `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and
-  `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`), and the regions `PdfLayoutRegion`
-  (`Kind`, `Source`, `Confidence`, `StructureElement`, `StructurePath`, `ContentItems`, `FirstItemIndex`),
-  `PdfLayoutTable`, `PdfLayoutList`, and `PdfLayoutRegionKind`
+  `Statistics`, `GetText`), `PdfLayoutPage` (`PageIndex`, `Source`, `DisplayWidth`, `DisplayHeight`, `Items`, `Blocks`,
+  `Figures`, `Decorations`, `AnnotationTexts`, `Columns`, `Coverage`, `BodyFontSize`, `IsTruncated`,
+  `IsReadingOrderApproximate`, `Issues`, `Statistics`, `ContentKind`, `IsLikelyScanned`, `GetText`), `PdfTextStatistics`
+  of PdfKitCore (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`; the document's
+  are the sums over its pages), `PdfLayoutAnnotationText` (`Annotation`, `AnnotationIndex`, `FieldName`, `Source`,
+  `Text`, `Words`, `Rectangle`, `DisplayRectangle`), with the `PdfIssue` type of PdfKitCore for the issues,
+  `PdfLayoutSource` (`Structure`, `Geometry`), `PdfLayoutContentKind` (`Empty`, `Text`, `ImageOnly`, `OcrLayer`),
+  `PdfLayoutItem` (`Kind`, `DisplayBounds`, `ReadingIndex`, `ContentIndex`, `PageIndex`, `StructureType`,
+  `HeadingLevel`, `StructureElement`), `PdfLayoutItemKind` (`Block`, `Figure`), `PdfLayoutBlock` (`Lines`, `Letters`,
+  `Text`, `GetText`, `Font`, `LineSpacing`, `Rotation`, `Column`, `HiddenLetterCount`, `HiddenReasons`, `IsHidden`,
+  `IsEntirelyHidden`, `PreviousPart`, `NextPart`, `ContinuesFromPrevious`, `ContinuesOnNext`), `PdfLayoutFigure`
+  (`Image`, `AlternateDescription`, `Text`, `Letters`, `CaptionBlocks`, `CaptionText`, `CaptionSource`), `PdfLayoutLine`
+  (`Words`, `Letters`, `Text`, `DisplayBounds`, `Rotation`, `Font`), `PdfLayoutWord` (`Letters`, `Text`,
+  `DisplayBounds`, `Rotation`, `FontName`, `FontSize`, `IsBold`, `IsItalic`, `IsMonospace`, `BaselineShift`, `IsHidden`,
+  `HiddenReasons`), `PdfBaselineShift` (`None`, `Superscript`, `Subscript`), `PdfFontStatistics` (with `MonospaceRatio`,
+  `IsMonospace`), `PdfLayoutColumn` (`Index`, `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`,
+  `Score`, `Text`), and `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`), and the
+  regions `PdfLayoutRegion` (`Kind`, `Source`, `Confidence`, `StructureElement`, `StructurePath`, `ContentItems`,
+  `FirstItemIndex`), `PdfLayoutTable`, `PdfLayoutList`, and `PdfLayoutRegionKind`
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |

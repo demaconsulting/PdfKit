@@ -23,7 +23,8 @@ name), `Reason`, `Location`, `ContactInfo`, `SigningTime` (default now), `Certif
 
 `PdfSubFilter`: `CadesDetached` (`/ETSI.CAdES.detached`) and `Pkcs7Detached` (`/adbe.pkcs7.detached`).
 
-`PdfSigningResult` (public sealed class, immutable): `FieldName`, `ByteRange`, `ContentsSize`, `SignatureSize`,
+`PdfSigningResult` (public sealed class, immutable): `FieldName`, `ByteRange` (an `IReadOnlyList<PdfByteRange>` of the
+two covered ranges, `(0, a)` and `(b, c)` as offset and length), `ContentsSize`, `SignatureSize`,
 `Length`, `SigningTime`, and `TimestampTime`.
 
 ### Key Methods

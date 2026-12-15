@@ -11,21 +11,22 @@ text that page content does not: what people typed and chose. An application tha
 filled-in document needs the values, the export values of check boxes and radio buttons, and every selection of a
 multiple selection list, and it must get them from damaged and hostile files without the read failing or growing
 without bound. The unit exists so that every consumer shares one reading of the field tree, one set of inheritance and
-button-state rules, and one set of bounds. New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the beta API
-changes.
+button-state rules, and one set of bounds.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfForm.cs` (the snapshot, the lookups, the widget page
 lookup, and the issue list), `PdfForm.Reader.cs` (the bounded, cycle-safe walk, the inheritance, and the value, option,
 and button-state decoding), `PdfFormField.cs`, `PdfFormWidget.cs`, `PdfFormChoiceOption.cs`, `PdfFormFieldType.cs`, and
 `PdfFormFieldFlags.cs`. `PdfDocument.Form.cs` (the lazy property) belongs to the `PdfDocument` unit. The issue kind
-`FormDefect` and its factory in `ExtractionIssueMapper` belong to the Extraction subsystem, which owns the issue model.
-The signing library keeps its own `SignatureFieldReader`, which needs the raw signature dictionaries and the field lock
-and DocMDP rules and has security-relevant bounds pinned by its own tests; `PdfFormField.Dictionary` and `ObjectId`
-(and the widget's) are public so that the two readings can be joined, and a later refactor stays possible.
+`FormDefect` and its factory (`IssueFactory.CreateFormDefect`) belong to the `Foundation` folder, which holds the issue
+model. The signing library keeps its own `SignatureFieldReader`, which needs the raw signature dictionaries and the
+field lock and DocMDP rules and has security-relevant bounds pinned by its own tests; `PdfFormField.Dictionary` and
+`ObjectId` (and the widget's) are public so that the two readings can be joined, and a later refactor stays possible.
 
 #### Data Model
 
-- **PdfForm** (public sealed partial class, private constructor, created by `Read`): `Dictionary`, `Fields` (every
+- **PdfForm** (public sealed partial class, private constructor, created by `Read` or `CreateAbsent`): `Dictionary`,
+  `IsPresent` (false for the form of a document without `/AcroForm`, which has an empty dictionary, no fields, and no
+  issues), `Fields` (every
   node depth first), `RootFields`, `TerminalFields`, `NeedAppearances`, `DefaultAppearance`, `Quadding`,
   `DefaultResources`, `SignatureFlags`, `FilledFieldCount`, `SignedFieldCount`, `IsTruncated`, `Issues` (a snapshot of a
   lock-guarded list), `FindField`, and `FindWidget`. Private state: the document (the resolver), the widgets by object
@@ -42,8 +43,7 @@ and DocMDP rules and has security-relevant bounds pinned by its own tests; `PdfF
   and `GetAnnotation()`.
 - **PdfFormChoiceOption** (record struct): `ExportValue`, `DisplayValue`. **PdfFormFieldType**: `Unknown`,
   `PushButton`, `CheckBox`, `RadioButton`, `Text`, `ComboBox`, `ListBox`, `Signature`. **PdfFormFieldFlags** (`uint`
-  flags): the bits of ISO 32000-2 Tables 226 to 234 at their positions; `RichText` and `RadiosInUnison` share a bit. The
-  type is named in the singular, as `PdfAnnotationFlags` is.
+  flags): the bits of ISO 32000-2 Tables 226 to 234 at their positions; `RichText` and `RadiosInUnison` share a bit.
 - Bounds (internal constants): a depth of 64 fields, 10,000 fields, 1,000 widgets per field, 200,000 `/Fields` and
   `/Kids` entries examined in all, 10,000 options or selected values, 1 MiB of text per value (also the largest decoded
   value stream), 1,024 characters per partial name and 4,096 per full name, 1,000,000 page annotation entries searched
@@ -55,8 +55,9 @@ every widget belongs to the field that lists it; a terminal field's `Children` i
 #### Key Methods
 
 **Read(catalog, document)** (internal): resolves `/AcroForm` tolerantly; a dictionary gives a new `PdfForm`, anything
-else null. The constructor reads the form's own entries first (the fields inherit the default appearance and quadding
-from them), then walks the tree, then counts.
+else the absent form of **CreateAbsent(document)** (internal; `IsPresent` false, nothing read). The constructor reads
+the form's own entries first (the fields inherit the default appearance and quadding from them), then walks the tree,
+then counts.
 
 **ReadFieldTree**: iterative, with a stack of frames, each holding a `/Fields` or `/Kids` array and the position in it,
 so depth costs no call stack and a huge array is neither copied nor queued whole. Every entry examined counts against
@@ -95,11 +96,11 @@ there is one, any other name stands for itself. A field's value is a name (or a 
 that value is not `Off`, and, when it has no value, when one of its widgets is checked; its `ExportValue` is the mapped
 value, else the export value of its first checked widget. `Value` of a button is its `ExportValue`.
 
-**Widgets**: the rectangle is read with `PdfRectangle.TryRead` (normalized); `Flags` is `/F` as `PdfAnnotationFlags`; the
-captions come from `/MK`. `PageIndex` is resolved on first use: `/P` through `PdfDocument.FindPageIndex`, else one scan
-of the pages' `/Annots` arrays shared by all widgets (a map from annotation dictionary to page index, within 1,000,000
-entries), else null. `DisplayRectangle` maps the rectangle with the page's display transformation; `GetAnnotation` finds
-the widget's dictionary among `page.GetAnnotations()`.
+**Widgets**: the rectangle is read with `PdfRectangle.TryRead` (normalized); `Flags` is `/F` as `PdfAnnotationFlags`;
+the captions come from `/MK`. `PageIndex` is resolved on first use: `/P` through `PdfDocument.FindPageIndex`, else one
+scan of the pages' `/Annots` arrays shared by all widgets (a map from annotation dictionary to page index, within
+1,000,000 entries), else null. `DisplayRectangle` maps the rectangle with the page's display transformation;
+`GetAnnotation` finds the widget's dictionary among `page.GetAnnotations()`.
 
 **Counts**: `FilledFieldCount` counts the terminal fields other than push buttons and signature fields that have a
 value; `SignedFieldCount` the terminal signature fields whose value is a dictionary.
@@ -117,7 +118,8 @@ into absence; `ObjectDisposedException` propagates (`PdfDocument.Form`, `PageInd
 `GetAnnotation` throw it once the document is disposed). Each distinct message is recorded once; at most 100 defects are
 kept, followed by one that says later ones are not recorded, while limit issues are always kept (there are few distinct
 ones), so a truncated form always says why. The issue list is guarded by a lock because a page lookup can append to it;
-the rest of the snapshot is immutable and thread-safe.
+the rest of the snapshot is fixed once the form is read, so the form is snapshot-safe and not immutable: every member
+may be used from several threads, and `Issues` may grow after the first read.
 
 **Approximations (the contract).** The selection indexes (`/I`) are ignored (the value takes precedence); XFA data and
 JavaScript are not read; appearances are not interpreted; names and values longer than the bounds are cut; the snapshot
@@ -132,8 +134,8 @@ read as separate fields that inherit the type and flags.
   tolerates.
 - **PdfPage**, **PdfRectangle**, **PdfDisplayRectangle**, **PdfQuadrilateral**, and **PdfAnnotation** — widget pages,
   rectangles, and annotations; **PdfDocument** — `FindPageIndex` and `Pages`.
-- **PdfIssue**, `PdfIssueKind`, and `ExtractionIssueMapper` (Extraction subsystem, which owns the
-  issue type, a deliberate exception to the usual direction of dependencies, as for `PdfDocument.Issues`).
+- **PdfIssue**, `PdfIssueKind`, and `IssueFactory` (the `Foundation` folder, which holds the issue model and the
+  construction shared with the Extraction subsystem).
 
 #### Callers
 

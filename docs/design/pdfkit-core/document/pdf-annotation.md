@@ -21,20 +21,22 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 `PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
-and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` values created by `ExtractionIssueMapper`.
+and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` values created by
+`IssueFactory.CreateAnnotationEntryDefect` (the entries of `/Annots` that cannot be read) and by the internal
+`PdfAnnotation.CreateDefect` (the defect of an appearance).
 
 #### Data Model
 
 - **PdfAnnotation** (public class, internal constructor): `Subtype` (`PdfName?`), `Dictionary`, `ObjectId`
   (`PdfObjectId?`, when the `/Annots` entry is a reference), `Index` (position in `/Annots`), `Rectangle`
-  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`), `RawModificationDate`
-  (`/M` as written) and `ModificationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags` (`PdfAnnotationFlags`),
-  `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`), `ReplyType` (`/RT`),
-  `RawCreationDate` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), and
-  the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
+  (`PdfRectangle`, normalized), `DisplayRectangle` (`PdfDisplayRectangle`), `Contents`, `Name` (`/NM`),
+  `RawModificationDate` (`/M` as written) and `ModificationDate` (`DateTimeOffset?` from `PdfDate.TryParse`), `Flags`
+  (`PdfAnnotationFlags`), `IsMarkup`, `Title` (`/T`), `Subject` (`/Subj`), `PopupId`, `InReplyToId` (`/IRT`),
+  `ReplyType` (`/RT`), `RawCreationDate` (`/CreationDate` as written) and `CreationDate` (`DateTimeOffset?` from
+  `PdfDate.TryParse`), and the linked `Popup` (`PdfPopupAnnotation?`), `InReplyTo` (`PdfAnnotation?`), and `Replies`
   (`IReadOnlyList<PdfAnnotation>`, the inverse of `InReplyTo`, in `/Annots` order), set once when the page is read, and
-  `GetReviewState()`. All values
-  are read when the instance is created; only `Dictionary` is live (the document's own mutable object).
+  `GetReviewState()`. All values are read when the instance is created; only `Dictionary` is live (the document's own
+  mutable object).
 - **PdfLinkAnnotation**: `Action` (`PdfAction?`), `Destination` (`PdfDestination?`), `QuadPoints`.
 - **PdfTextMarkupAnnotation**: `QuadPoints` (`IReadOnlyList<PdfQuadrilateral>`).
 - **PdfPopupAnnotation**: `ParentId`, `Parent` (linked), `IsOpen` (`/Open`).
@@ -44,9 +46,9 @@ and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` valu
 - **PdfFreeTextAnnotation**: `DefaultAppearance` (`/DA`), `RichText` (`/RC` as a string, or a stream decoded to at most
   4 MiB as UTF-8 or as UTF-16 with a byte order mark), `Intent` (`/IT`), and `Justification` (`PdfTextJustification`
   from `/Q`: `Left` by default and for an out-of-range value, `Center`, `Right`).
-- **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`,
-  `ReviewTime`, `IsMarked` (`bool?`), `MarkedAuthor`, `MarkedTime`, `Author` and `ChangeTime` (of the most recent change of
-  either model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
+- **PdfAnnotationReviewState** (public sealed class, internal constructor): `ReviewState`, `ReviewAuthor`, `ReviewTime`,
+  `IsMarked` (`bool?`), `MarkedAuthor`, `MarkedTime`, `Author` and `ChangeTime` (of the most recent change of either
+  model), `HasState`, and the constants `None`, `Accepted`, `Rejected`, `Cancelled`, and `Completed`. Immutable.
 - **PdfAnnotationFlags** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
@@ -90,11 +92,11 @@ increase in list order; `Popup`, `InReplyTo`, and `Parent` are never the annotat
 with a `State` is a candidate of its `StateModel`: `Review` or `Marked`; other models are ignored. Candidates are
 visited in `/Annots` order and the candidate replaces the current latest of its model unless both have a date and the
 candidate's is earlier; the date of a change is its `/M`, else its `/CreationDate`. So the later date wins, and a
-missing or equal date falls back to the later position. The result keeps the state as written (`Accepted`,
-`Rejected`, `Cancelled`, `Completed`, `None`, or any other text); `Marked` is true for `Marked`, false for `Unmarked`,
-and null for another text. `Author` and `Date` are those of the later of the two changes (the review change when only
-one has a date, or on a tie). An annotation without such replies gets the shared empty state (`HasState` false). The
-cost is the number of replies, so resolving every annotation of a page is linear.
+missing or equal date falls back to the later position. The result keeps the state as written (`Accepted`, `Rejected`,
+`Cancelled`, `Completed`, `None`, or any other text); `IsMarked` is true for `Marked`, false for `Unmarked`, and null
+for another text. `Author` and `ChangeTime` are those of the later of the two changes (the review change when only one
+has a date, or on a tie). An annotation without such replies gets the shared empty state (`HasState` false). The cost is
+the number of replies, so resolving every annotation of a page is linear.
 
 **ReadQuadPoints(source)** (private protected, used by links and text markup): reads groups of eight numbers, skipping
 a group with a non-number and a trailing partial group. Each group's four points are oriented: the first two give the

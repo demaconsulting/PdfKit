@@ -64,7 +64,7 @@ and `BudgetRefusals`, the count of decodes refused because the budget had too li
 `FontWeight`, `Dictionary`) with the flag tests `IsFixedPitch`, `IsSerif`, `IsSymbolic`, `IsNonsymbolic`, and
 `IsItalic`; missing or malformed entries read as 0 or null. `PdfFontProgram` is a public sealed class holding `Kind`
 (`PdfFontProgramKind`: `Type1`, `TrueType`, `Type1C`, `CidFontType0C`, `OpenType`, `Unknown`), `Stream`, and the
-resolver. `PdfCharacterCode` is a public readonly record struct (`Code`, `Length`).
+resolver. `PdfCharacterCode` is a public readonly record struct (`CharacterCode`, `Length`).
 
 Invariant: after `Load` returns nothing changes, so every lookup is a pure read.
 

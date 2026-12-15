@@ -10,8 +10,8 @@ reader, and answers the questions consumers ask of it: which elements in which o
 which element owns a piece of content, which element has an identifier, and whether the tree is worth using.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfStructureTree.cs`, `StructureTreeReader.cs`,
-`ContentOwnerKey.cs`, `PdfMarkInfo.cs`, `PdfStructureReadOptions.cs`, and
-`StructureIssueKind.cs`.
+`ContentOwnerKey.cs`, `PdfMarkInfo.cs`, `PdfStructureReadOptions.cs`, `StructureIssueKind.cs`, and
+`StructureIssueMapper.cs` (the mapping of the reader's defects to `PdfIssue` values).
 
 #### Data Model
 
@@ -30,13 +30,15 @@ Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsP
 The defects of the tree are `PdfIssue` values (there is no type of their own). The reader's internal
 `StructureIssueKind` (`CyclicElement`, `SharedElement`, `DepthExceeded`, `NodeLimitReached`, `InvalidKid`,
 `MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`, `UnresolvedObject`) is mapped by
-`StructureIssueMapper.FromStructure`: `NodeLimitReached` and `DepthExceeded` become `LimitReached` warnings with the
-code `limit.exceeded` that name `MaxNodes` or `MaxDepth` and carry the value of the options; `SharedElement` and
-`CyclicElement` become `StructureDefect` information; every other kind becomes a `StructureDefect` warning. Each kind
-has its own code (`structure.cyclic-element`, `structure.shared-element`, `structure.invalid-kid`,
-`structure.missing-type`, `structure.role-map-cycle`, `structure.missing-page`, `structure.invalid-attribute`,
-`structure.unresolved-object`); the context entry `source` holds the kind name, and `ObjectId` and `Message` are set.
-The page index is null; the layout analysis attributes an issue to the pages that show its element.
+`StructureIssueMapper.FromStructure` (an internal static class of the `Structure` folder, separate from the extraction
+mapper because the mapping is specific to the structure reader): `NodeLimitReached` and `DepthExceeded` become
+`LimitReached` warnings with the code `limit.exceeded` that name `MaxNodes` or `MaxDepth` and carry the value of the
+options; `SharedElement` and `CyclicElement` become `StructureDefect` information; every other kind becomes a
+`StructureDefect` warning. Each kind has its own code (`structure.cyclic-element`, `structure.shared-element`,
+`structure.invalid-kid`, `structure.missing-type`, `structure.role-map-cycle`, `structure.missing-page`,
+`structure.invalid-attribute`, `structure.unresolved-object`); the context entry `source` holds the kind name, and
+`ObjectId` and `Message` are set. The page index is null; the layout analysis attributes an issue to the pages that show
+its element.
 
 `StructureTreeReader` (internal sealed class): the document, root, options, catalog language, page list, class map; the
 issues (at most `MaxIssues` = 1,024), the root's elements, the element of each element dictionary (by identity), the

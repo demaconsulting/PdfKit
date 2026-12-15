@@ -4,7 +4,9 @@
 
 The `PdfTextExtractor` unit is verified with unit tests in `Extraction/PdfTextExtractorTests.cs` (and, for the text
 normalization and the private use glyphs, `Extraction/PdfTextNormalizationTests.cs`, which opens a page whose font has a
-ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). Each test
+ToUnicode map giving the codes A, B, and C a ligature, a private use character, and a decomposed letter). The glyph
+counts (`PdfTextStatistics`) are verified directly, with a page built by the document API, in
+`Extraction/PdfTextStatisticsTests.cs`. Every other test
 opens a hand-written one-page document from the `ExtractionTestFile` helper (written with the independent
 `PdfTestFileBuilder`) whose content states the case directly, with a test font of WinAnsiEncoding, width 500 for every
 code, and descent and ascent of −200 and 800, so every expected position is computed by hand. The extractor runs with
@@ -44,14 +46,18 @@ N/A - standard test environment; all inputs are created in memory.
 - The warnings of a font are reported once per font and page, with the resource name and base font name of the font,
   also when a shared interpreter loads the font only on its first page; the interpreter's summary of the font is not
   reported on top of them.
-- Glyphs without Unicode text are counted in `PdfPageText.UnmappedGlyphCount` and flagged on their letters; a glyph
-  whose text an applied `/ActualText` supplies is not counted. Each font with unmapped glyphs has one issue with the
-  count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
+- Glyphs without Unicode text are counted in `PdfPageText.Statistics.UnmappedGlyphCount` and flagged on their letters; a
+  glyph whose text an applied `/ActualText` supplies is not counted. Each font with unmapped glyphs has one issue with
+  the count, the location of the first glyph, and the reason, which names the predefined CMap when it is not available.
 - The issue limit (`MaxIssues`, 1,000 by default) bounds the issues kept; the issue that says so is added once, the
   limit issue that explains a stopped run is kept, and the text is not marked truncated by the issue limit.
-- Private use glyphs (U+E000 to U+F8FF and the supplementary planes) are counted in `PdfPageText.PrivateUseCount`,
+- Private use glyphs (U+E000 to U+F8FF and the supplementary planes) are counted in
+  `PdfPageText.Statistics.PrivateUseCount`,
   flagged on their letters, and reported once per font with an information issue that counts against the issue
   budget; a glyph whose text an applied `/ActualText` supplies is not counted.
+- The glyph counts of a page are one immutable `PdfTextStatistics` value (`PdfPageText.Statistics`), never null, that
+  counts nothing for a page with plain visible text, and refuses a negative count or a null reason breakdown when a
+  value is created.
 - By default the text is exactly as the fonts map it. `ExpandLigatures` turns the ligature characters into letters and
   `UnicodeNormalization` applies form C or KC to the plain text only (the letters keep their text, the ligatures are
   expanded first, text that is not valid Unicode is kept, an undefined form is refused); `PdfTextNormalizer` expands
@@ -200,6 +206,18 @@ mapping" and names the CMap and its character collection as not available, with 
 `/ActualText` is "A" extracts as "A" with an unmapped count of 0 and no issue while the letter still has no Unicode of
 its own; with replacement text not applied, the glyph counts as 1 unmapped and has an `UnmappedGlyphs` issue. This
 scenario is tested by `PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted`.
+
+**PdfTextStatistics_Empty_CountsNothing**: `PdfTextStatistics.Empty` has zero unmapped, private use, and hidden counts
+and an empty reason breakdown that is not null; statistics with the same counts are equal and statistics with another
+count are not. This scenario is tested by `PdfTextStatistics_Empty_CountsNothing`.
+
+**PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws** (error path): a negative unmapped, private use, or hidden
+count throws `ArgumentOutOfRangeException` and a null reason breakdown throws `ArgumentNullException` where the value
+is set. This scenario is tested by `PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws`.
+
+**PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty**: a page that shows "Hello" in a standard font
+extracts to a page text whose statistics have no unmapped, private use, or hidden glyphs and no reasons. This scenario
+is tested by `PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty`.
 
 **PdfTextExtractor_Extract_IssueLimit_StopsAddingAndNotTruncated** (boundary): ten unknown operators after one glyph
 extract with an issue limit of 3 as three `ContentOperation` issues followed by one `IssueLimitReached` issue that names

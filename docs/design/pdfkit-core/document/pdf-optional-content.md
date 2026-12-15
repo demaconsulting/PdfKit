@@ -10,8 +10,7 @@ decides what a reader sees: a drawing with its construction layers off, a form w
 kept in a layer that is off until someone turns it on. Applications that draw, extract, or review pages must honor it,
 and a text extractor that does not returns text a reader never sees. The unit exists so that the interpreter, the
 extractors, and annotations share one reading of the layers and one set of rules, and so that damaged or hostile layer
-structures are bounded and reported instead of trusted. New in PdfKit after `0.1.0-beta.1`, and additive: nothing in the
-beta API changes.
+structures are bounded and reported instead of trusted.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfOptionalContent.cs` (the snapshot, the evaluation, and
 the issue list), `PdfOptionalContent.Reader.cs` (the tolerant reader and the shared value readers),
@@ -23,7 +22,9 @@ to the `PdfAnnotation` unit.
 
 #### Data Model
 
-- **PdfOptionalContent** (public sealed class, private constructor, created by `Read`): `Groups` (the `/OCGs` in
+- **PdfOptionalContent** (public sealed class, private constructor, created by `Read` or `CreateAbsent`):
+  `IsPresent` (false for the optional content of a document without `/OCProperties`, which has no groups, an
+  all-on default configuration, no issues, and shows everything), `Groups` (the `/OCGs` in
   order), `DefaultConfiguration` (`/D`, synthesized with every group on when absent), `AlternateConfigurations`
   (`/Configs`), `Issues` (a snapshot of a lock-guarded list), `FindGroup`, `IsOn`, and `IsVisible`. Private state: the
   resolver, the groups by object identifier (those listed by reference) and by dictionary identity, and the issue list
@@ -51,7 +52,9 @@ the state of the group in `DefaultConfiguration` without automatic states.
 #### Key Methods
 
 **Read(catalog, resolver)** (internal): resolves `/OCProperties` tolerantly; a dictionary gives a new
-`PdfOptionalContent`, anything else null. The constructor reads, in order, the groups, the default configuration, the
+`PdfOptionalContent`, anything else the absent snapshot of **CreateAbsent(resolver)** (internal; `IsPresent` false,
+nothing read, so `IsVisible` returns true for any content). The constructor reads, in order, the groups, the default
+configuration, the
 alternate configurations, and sets `IsOnByDefault`.
 
 **Reading the groups.** `/OCGs` must be an array; each entry must resolve to a dictionary and be new (by identity and by
@@ -104,7 +107,9 @@ damaged, unknown, and over-bound optional content as visible, so a defect never 
 `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates (the document's
 `OptionalContent` and the evaluation methods throw it once the document is disposed). The issue list is bounded to 100
 entries, each distinct message once, followed by one entry that says later ones are not recorded; it is guarded by a
-lock, because evaluations append to it. The snapshot is otherwise immutable and thread-safe; `RadioButtonGroups` and
+lock, because evaluations append to it. The snapshot is otherwise fixed once it is read, so it is snapshot-safe and not
+immutable: every member may be used from several threads, and `Issues` may grow after the first read;
+`RadioButtonGroups` and
 `LockedGroups` are reported and **not enforced** (a conforming file's `/D` is already consistent).
 
 **Approximations (the contract).** The `Zoom`, `Language`, and `User` usage categories depend on the viewer's state and

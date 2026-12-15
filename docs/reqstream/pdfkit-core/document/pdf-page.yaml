@@ -3,7 +3,8 @@
 #
 # PURPOSE:
 # - Define requirements for the PdfPage unit of the Document subsystem: one page with its dictionary, effective
-#   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), and the
+#   geometry (PdfRectangle), resources, and content streams, the page-space quadrilateral (PdfQuadrilateral), the point
+#   value (PdfPoint), and the
 #   display transformation with its display rectangle (PdfDisplayRectangle), the list of its annotations, and link
 #   annotations to a URI or a page
 
@@ -28,16 +29,33 @@ sections:
               - id: PdfKitCore-PdfPage-Rectangle
                 title: >-
                   The PdfPage unit shall represent a rectangle with its corners ordered so that its width and height
-                  are never negative, read rectangles only from arrays of four numbers, and reject coordinates that
-                  are not finite.
+                  are never negative, read rectangles only from arrays of four numbers, create one from a corner and a
+                  size, and reject coordinates and sizes that are not finite.
                 justification: |
                   ISO 32000-2 §7.9.5 allows a rectangle to be written with any two opposite corners; consumers must
-                  not have to normalize it themselves.
+                  not have to normalize it themselves, and callers that know a corner and a size should not have to
+                  compute the opposite corner.
                 tests:
                   - PdfRectangle_Constructor_ReversedCorners_Normalizes
                   - PdfRectangle_Constructor_NonFiniteCoordinate_ThrowsArgumentOutOfRangeException
                   - PdfRectangle_TryRead_Values_AcceptsOnlyFourNumbers
                   - PdfRectangle_Intersect_Rectangles_ReturnsOverlap
+                  - PdfRectangle_FromSize_CornerAndSize_MatchesEdges
+                  - PdfRectangle_FromSize_NotFinite_ThrowsArgumentOutOfRange
+
+              - id: PdfKitCore-PdfPage-Point
+                title: >-
+                  The PdfPage unit shall provide a point value of two named coordinates with value equality and an
+                  invariant text form, convertible implicitly from and to the tuple of two coordinates, and use it for
+                  the corners of a quadrilateral and the results of the display mapping.
+                justification: |
+                  A named point says what each coordinate is, which an unnamed tuple of two numbers does not; the
+                  implicit conversions keep code that builds or names the tuple working.
+                tests:
+                  - PdfPoint_Equality_SameCoordinates_EqualAndDeconstructs
+                  - PdfPoint_TupleConversion_BothDirections_KeepsCoordinates
+                  - PdfPoint_ToString_AnyCulture_UsesInvariantFormat
+                  - PdfPoint_PublicMembers_ReturnAndAcceptPoints
 
               - id: PdfKitCore-PdfPage-ContentStreams
                 title: >-
@@ -307,7 +325,7 @@ sections:
                   A go-to action refers to its page by object, so a page of another document would write a dangling
                   reference; refusing invalid arguments keeps the document unchanged.
                 tests:
-                  - PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid
+                  - PdfPage_AddLinkAnnotation_PageDestination_WritesDestinationAndRefusesInvalid
 
               - id: PdfKitCore-PdfPage-LinkNamedDestinations
                 title: >-

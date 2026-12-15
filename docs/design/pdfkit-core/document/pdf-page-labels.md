@@ -9,8 +9,7 @@ questions readers ask of it: what is the label of a page, and which page has a l
 equal the position of a page in the file: front matter is numbered with Roman numerals, the body restarts at 1, an
 appendix has a prefix such as `A-`. Citations, tables of contents, and review tools must speak the labels readers see,
 and must read damaged and hostile label trees without failing or growing without bound. The unit exists so that every
-consumer shares one numbering and one set of bounds. The unit is additive: no member of an
-earlier release changes.
+consumer shares one numbering and one set of bounds.
 
 The unit also writes page labels: `PdfDocument.SetPageLabels` takes the ranges (the same `PdfPageLabelRange` records the
 reader returns), checks them against the rules the reader applies, and writes the catalog's `/PageLabels` number tree,
@@ -21,17 +20,20 @@ formatting), `PdfPageLabels.Reader.cs` (the reader of the number tree), `PdfPage
 ranges and their conversion to the pairs of the tree), `PdfPageLabelRange.cs` (the record), and
 `PdfPageLabelStyle.cs` (the enumeration). `PdfDocument.PageLabels.cs` (the lazy property, the document-level lookups,
 and `SetPageLabels` and `RemovePageLabels`) belongs to the `PdfDocument` unit, and `PdfPage.Label` to the `PdfPage`
-unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the shared `IssueLog`
-belong to the Extraction subsystem, which owns the issue model, the full-tree read `NumberTreeReader.ReadAll` to the
+unit. The issue kind `MetadataDefect`, its factory (`IssueFactory.CreateMetadataDefect`), and the shared `IssueLog`
+belong to the `Foundation` folder, which holds the issue model, the full-tree read `NumberTreeReader.ReadAll` to the
 `NumberTreeReader` unit, and the tree writing (`TreeWriter`, `TreeNodePool`) to the `TreeWriter` unit.
 
 #### Data Model
 
 - **PdfPageLabels** (public sealed partial class implementing `IReadOnlyList<PdfPageLabelRange>`, private constructor,
-  created by `Read`): the list, `Count`, the indexer, `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues` (a
+  created by `Read` or `CreateAbsent`): the list, `Count`, the indexer, `IsPresent` (false for the labels of a document
+  without a page label tree, which has no ranges and no issues), `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and
+  `Issues` (a
   snapshot of the log). Private state: the document (which gives the page count), the ranges ordered by start page, the
   `IssueLog`, and the lazily built reverse lookup with the page count it was built for, guarded by a lock. The
-  ranges are complete when the constructor returns, so the snapshot is immutable apart from the log and the cache.
+  ranges are complete when the constructor returns, so the snapshot is immutable apart from the log and the cache, and
+  thread-safe.
 - **PdfPageLabelRange** (public sealed record): `StartPageIndex`, `Style`, `Prefix` (null when none), and `FirstNumber`.
 - **PdfPageLabelStyle** (public enumeration): `None` (0), `DecimalArabic` (1), `UpperRoman` (2), `LowerRoman` (3),
   `UpperLetters` (4), and `LowerLetters` (5), for an absent `/S` and for `/S` values `D`, `R`, `r`, `A`, and `a`.
@@ -44,7 +46,8 @@ is at least 1.
 
 #### Key Methods
 
-**Read(catalog, document)** (internal): returns null when the catalog has no `/PageLabels` dictionary; otherwise reads
+**Read(catalog, document)** (internal): returns the absent snapshot of **CreateAbsent(document)** (`IsPresent` false, no
+ranges) when the catalog has no `/PageLabels` dictionary; otherwise reads
 every pair of the tree with `NumberTreeReader.ReadAll` (a truncated read is a `LimitReached` issue named
 `PageLabelEntries`), orders the pairs by key, and reads one range for each. A negative key or one beyond `int.MaxValue`
 and a value that is not a dictionary are skipped with a `MetadataDefect`. When 100,000 ranges are kept, the next one is
@@ -97,16 +100,16 @@ when there is none) and discards the snapshot. Both throw `ObjectDisposedExcepti
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped or read as absent and reported as
-`PdfIssue` values of kind `MetadataDefect` (a bad key or value, an unknown style, a bad first number or
-prefix, a cut prefix, a first range that does not start at the first page, a first number too large for its style), and
-every limit that cuts the read short is reported as `LimitReached` with the `LimitName` `PageLabelEntries` or
-`PageLabelRanges`, with `IsTruncated` set. `NameTreeReader.TryResolve` turns `PdfException` into absence;
-`ObjectDisposedException` propagates. The lookups throw `ArgumentOutOfRangeException` for an index outside the pages,
-`ArgumentNullException` for a null label, `PdfFormatException` when the page tree cannot be read, and
-`ObjectDisposedException` when the document is disposed. A `PdfException` while loading the catalog gives no snapshot
-(`PageLabels` is null). Each distinct message is recorded once; at most 100 defects are kept, followed by one that says
-later ones are not recorded, while limit issues are always kept.
+Malformed data never throws: entries that cannot be used are skipped or read as absent and reported as `PdfIssue` values
+of kind `MetadataDefect` (a bad key or value, an unknown style, a bad first number or prefix, a cut prefix, a first
+range that does not start at the first page, a first number too large for its style), and every limit that cuts the read
+short is reported as `LimitReached` with the `LimitName` `PageLabelEntries` or `PageLabelRanges`, with `IsTruncated`
+set. `NameTreeReader.TryResolve` turns `PdfException` into absence; `ObjectDisposedException` propagates. The lookups
+throw `ArgumentOutOfRangeException` for an index outside the pages, `ArgumentNullException` for a null label,
+`PdfFormatException` when the page tree cannot be read, and `ObjectDisposedException` when the document is disposed. A
+`PdfException` while loading the catalog gives the absent snapshot (`PageLabels.IsPresent` is false). Each distinct
+message is recorded once; at most 100 defects are kept, followed by one that says later ones are not recorded, while
+limit issues are always kept.
 
 The writer throws before anything changes: `ArgumentNullException` for a null list, `ArgumentException` for an empty
 list, a null range, a first range that does not start at page 0, start pages that are not strictly ascending, and a
@@ -129,9 +132,8 @@ number.
 - **PdfForm** — the shared `ReadEntry` helper; **PdfEmbeddedFiles** — the shared `Truncate` text helper.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `IPdfObjectResolver`;
   **PdfException** — the damage it tolerates; **PdfDocument** — the page count.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
-  subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
-  `PdfForm` and `PdfEmbeddedFiles`).
+- **PdfIssue**, `PdfIssueKind`, `IssueFactory`, and `IssueLog` (the `Foundation` folder, which holds the issue model
+  and its shared construction).
 
 #### Callers
 

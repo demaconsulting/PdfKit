@@ -25,12 +25,12 @@ Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfEmbeddedFiles.cs`
 lookup, and the text helpers), `PdfEmbeddedFiles.Reader.cs` (the bounded reader of the name tree, the annotations, the
 associated files, and the file specifications), `PdfEmbeddedFile.cs` (one file and its lazy data),
 `PdfEmbeddedFileSources.cs` (the flags), `PdfPortfolio.cs` (the portfolio description and `PdfPortfolioField`),
-`PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association),
-and `PdfAssociatedFileRelationship.cs` (the enumeration).
-`PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder property) belongs to the `PdfDocument` unit. The issue
-kind `EmbeddedFileDefect`, its factory in `ExtractionIssueMapper`, and the shared `IssueLog` belong to the
-Extraction subsystem, which owns the issue model, the full-tree read `NameTreeReader.ReadAll` to the
-`NameTreeReader` unit, and the tree writing (`NameTreeEditor`, `TreeNodePool`) to the `TreeWriter` unit.
+`PdfEmbeddedFileBuilder.cs` (the writer), `PdfEmbeddedFileOptions.cs` (the descriptive entries and the association), and
+`PdfAssociatedFileRelationship.cs` (the enumeration). `PdfDocument.EmbeddedFiles.cs` (the lazy property and the builder
+property) belongs to the `PdfDocument` unit. The issue kind `EmbeddedFileDefect`, its factory
+(`IssueFactory.CreateEmbeddedFileDefect`), and the shared `IssueLog` belong to the `Foundation` folder, which holds the
+issue model, the full-tree read `NameTreeReader.ReadAll` to the `NameTreeReader` unit, and the tree writing
+(`NameTreeEditor`, `TreeNodePool`) to the `TreeWriter` unit.
 
 #### Data Model
 
@@ -41,9 +41,9 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
   so the snapshot is immutable apart from the log and thread-safe.
 - **PdfEmbeddedFile** (public sealed class, internal constructor): `Source`, `Name`, `TreeName`, `PageIndex`,
   `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`, `MediaType`, `Relationship`, `Size`,
-  `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`, `OpenRead()`,
-  `VerifyCheckSum()`, and `ToString()`. `Source`, `TreeName`, `PageIndex`, and `Annotation` have internal setters
-  because a file reached in a second place gains them; the reader sets them before the snapshot is returned.
+  `EncodedSize`, `CreationDate`, `ModificationDate`, `CheckSum`, `CollectionItem`, `GetBytes()`, `GetBytes(long)`,
+  `OpenRead()`, `VerifyCheckSum()`, and `ToString()`. `Source`, `TreeName`, `PageIndex`, and `Annotation` have internal
+  setters because a file reached in a second place gains them; the reader sets them before the snapshot is returned.
 - **PdfEmbeddedFileSources** (public `[Flags]` enumeration): `None` (0), `NameTree` (1), `Annotation` (2), and
   `Associated` (4).
 - **PdfPortfolio** (public sealed class, internal `Read`): `Dictionary`, `InitialDocument`, `View`, `Schema`, and
@@ -58,8 +58,9 @@ Extraction subsystem, which owns the issue model, the full-tree read `NameTreeRe
   `Add(fileName, data, options)`, which returns the reference of the file specification. Internally: the document, the
   `NameTreeEditor` that writes the tree, a dictionary of the file specifications added, by name (ordinal), and a changed
   flag.
-- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`, `CreationDate`,
-  `ModificationDate`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage` (`PdfPage?`).
+- **PdfEmbeddedFileOptions** (public sealed class with init-only properties): `MediaType`, `Description`,
+  `CreationDate`, `ModificationDate`, `Relationship` (`PdfAssociatedFileRelationship?`), and `AssociatedPage`
+  (`PdfPage?`).
 - **PdfAssociatedFileRelationship** (public enumeration): `Source`, `Data`, `Alternative`, `Supplement`,
   `EncryptedPayload`, `FormData`, `Schema`, and `Unspecified`; the member name is the name that is written.
 
@@ -147,8 +148,8 @@ Nothing is decoded.
 **Descriptive entries**: `Name` is the decoded name or the tree key. `Description` is `/Desc` as text. `MediaType` is
 the stream's `/Subtype` name (the name object holds the decoded value, so an escaped slash reads as `/` in
 `application/pdf`). `Relationship` is the `/AFRelationship` name. From the stream's `/Params`: `Size` when a
-non-negative integer; `CreationDate` and `ModificationDate` through `PdfDate.TryParse`; `CheckSum` from the string's bytes (at most
-1,024) as lowercase hexadecimal digits. An entry that is present but invalid reads as absent with one
+non-negative integer; `CreationDate` and `ModificationDate` through `PdfDate.TryParse`; `CheckSum` from the string's
+bytes (at most 1,024) as lowercase hexadecimal digits. An entry that is present but invalid reads as absent with one
 `EmbeddedFileDefect`. `CollectionItem` renders the entries of `/CI` as text: a string, a name, a number, or a nested
 item dictionary (`/P` prefix and `/D` data) at one level.
 
@@ -221,9 +222,8 @@ stream, and it writes `/F` in ASCII with underscores for other characters, the f
   **PdfDocument** — `Pages`, `Catalog`, `AddObject`, and the tracker's `Set` (through the pool).
 - **PdfStream** (*Objects* subsystem) — creating the compressed embedded file stream;
   `System.Security.Cryptography.MD5` (part of .NET) — the checksum.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
-  subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
-  `PdfDocument.Issues` and `PdfForm`).
+- **PdfIssue**, `PdfIssueKind`, `IssueFactory`, and `IssueLog` (the `Foundation` folder, which holds the issue model
+  and its shared construction).
 
 #### Callers
 

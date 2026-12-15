@@ -13,7 +13,9 @@ destinations for the annotation readers. It gives the builder of tagged PDF stru
 wrote every time the document is saved. It reports the damage it tolerates (a damaged page tree, page content entries
 that are not streams, objects a repaired file defines twice) as `PdfIssue` values in `Issues`, with
 `ValidatePages` and the `Open` overloads that take `PdfOpenOptions`. It also contains `PdfRevision`,
-the public description of one revision of the file. The open pattern was ported from the CanvasNet reader (same
+the public description of one revision of the file. `PdfRevision`, the members that expose the trailer, the catalog, and
+the objects (`Trailer`, `Catalog`, `GetObject`, `AddObject`, and `SetObject`) are the low-level seams
+of the library and carry `[Experimental("PDFKIT0001")]`. The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
 
@@ -296,13 +298,16 @@ name tree with `NameTreeReader.Find`; a string in the reverse order. Entries are
 is not a value.
 
 **OptionalContent** (property, in `PdfDocument.OptionalContent.cs`): throws `ObjectDisposedException` when disposed; on
-first access reads the catalog with `PdfOptionalContent.Read` (a `PdfException` while loading the catalog reads as no
-optional content) and caches the result, null included; `Dispose` clears it. The snapshot does not follow later edits of
+first access reads the catalog with `PdfOptionalContent.Read` and caches the result; it is never null: when the catalog
+has no `/OCProperties` dictionary, or a `PdfException` happens while loading the catalog, the result is the absent
+snapshot of `PdfOptionalContent.CreateAbsent` (`IsPresent` false, no groups, no issues, everything visible);
+`Dispose` clears it. The snapshot does not follow later edits of
 the catalog. The interpreter and the extractors reach it through the page's resolver, which is the document.
 
 **Form** (property, in `PdfDocument.Form.cs`): throws `ObjectDisposedException` when disposed; on first access reads the
-catalog with `PdfForm.Read` (a `PdfException` while loading the catalog reads as no form) and caches the result, null
-included. The snapshot does not follow later edits of the catalog.
+catalog with `PdfForm.Read` and caches the result; it is never null: without an `/AcroForm` dictionary, or when a
+`PdfException` happens while loading the catalog, the result is the absent form of `PdfForm.CreateAbsent` (`IsPresent`
+false, no fields, no issues). The snapshot does not follow later edits of the catalog.
 
 **EmbeddedFiles** (property, in `PdfDocument.EmbeddedFiles.cs`): throws `ObjectDisposedException` when disposed; on
 first access reads the catalog with `PdfEmbeddedFiles.Read` and caches the result; a `PdfException` while loading the
@@ -318,11 +323,12 @@ files added so far. **HasEmbeddedFileInTree(key)** (internal) looks a key up in 
 without writing the pending files, for the builder's duplicate check.
 
 **PageLabels** (property, in `PdfDocument.PageLabels.cs`): throws `ObjectDisposedException` when disposed; on first
-access reads the catalog with `PdfPageLabels.Read` and caches the result, which is null when the catalog has no
-`/PageLabels` dictionary; a `PdfException` while loading the catalog gives null. **GetPageLabel(pageIndex)** and
-**TryGetPageIndex(label, out pageIndex)** use the snapshot when there is one; without one the label is the decimal
-one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the pages
-is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
+access reads the catalog with `PdfPageLabels.Read` and caches the result; it is never null: when the catalog has no
+`/PageLabels` dictionary, or a `PdfException` happens while loading the catalog, the result is the absent snapshot of
+`PdfPageLabels.CreateAbsent` (`IsPresent` false, no ranges, no issues). **GetPageLabel(pageIndex)** and
+**TryGetPageIndex(label, out pageIndex)** use the ranges when the snapshot is present; otherwise the label is the
+decimal one-based page number and only a canonical decimal page number within `PageCount` is found; an index outside the
+pages is an `ArgumentOutOfRangeException`, a null label an `ArgumentNullException`.
 
 **SetPageLabels(ranges)** and **RemovePageLabels()** (in `PdfDocument.PageLabels.cs`): both throw
 `ObjectDisposedException` when disposed. `SetPageLabels` validates the ranges with `PdfPageLabels.ValidateRanges`,

@@ -222,8 +222,10 @@ whose only issue is the limit issue. This scenario is tested by
 `PdfLayoutAnalyzer_AnalyzeLetters_MaxLetters_LimitIssue`.
 
 **PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder**: a document built from two pages with issues and
-unmapped counts and one document-level issue lists the document issue, then the first page's issue, then the second
-page's two, and sums the counts; without a document issue the list is the pages' issues. This scenario is tested by
+statistics and one document-level issue lists the document issue, then the first page's issue, then the second
+page's two, and sums the statistics (the unmapped, private use, and hidden counts, and the count per hidden reason, here
+7, 3, and 5 with 3 and 4 for two reasons) with the page statistics of a page without any being the empty statistics;
+without a document issue the list is the pages' issues. This scenario is tested by
 `PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder`.
 
 **PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every method (document, page, and

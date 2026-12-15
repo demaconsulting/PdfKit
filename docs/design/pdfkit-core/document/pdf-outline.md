@@ -19,13 +19,12 @@ what the reader reads is what the builder wrote. The builder is the counterpart 
 reader's limits, so a written outline is always read in full.
 
 Source files (`src/DemaConsulting.PdfKit.Core/Document/`): `PdfOutline.cs` (the snapshot collection),
-`PdfOutline.Reader.cs` (the reader of the tree), `PdfOutlineItem.cs` (the item and the walk),
-`PdfOutlineItemStyles.cs` (the enumeration), `PdfOutlineBuilder.cs` (the writer of the tree), and
-`PdfOutlineItemBuilder.cs` (an item being built). `PdfDocument.Outline.cs` (the lazy property and the builder property)
-belongs to the `PdfDocument` unit. The issue kind `MetadataDefect`, its factory in `ExtractionIssueMapper`, and the
-shared `IssueLog` belong to the Extraction subsystem, which owns the issue model; `PdfAction`,
-`PdfDestination`, and the destination writer `PdfDestinationTarget` belong to the `PdfAction` unit and are reused
-unchanged.
+`PdfOutline.Reader.cs` (the reader of the tree), `PdfOutlineItem.cs` (the item and the walk), `PdfOutlineItemStyles.cs`
+(the enumeration), `PdfOutlineBuilder.cs` (the writer of the tree), and `PdfOutlineItemBuilder.cs` (an item being
+built). `PdfDocument.Outline.cs` (the lazy property and the builder property) belongs to the `PdfDocument` unit. The
+issue kind `MetadataDefect`, its factory (`IssueFactory.CreateMetadataDefect`), and the shared `IssueLog` belong to the
+`Foundation` folder, which holds the issue model; `PdfAction`, `PdfDestination`, and the destination writer
+`PdfDestinationTarget` belong to the `PdfAction` unit and are reused unchanged.
 
 #### Data Model
 
@@ -155,9 +154,8 @@ appended after the last item that could be reached by reference.
 - **Objects subsystem** — `PdfDictionary`, `PdfName`, `PdfString`, `PdfInteger`, `PdfNumber`, `PdfArray`,
   `IPdfObjectResolver`; **PdfException** — the damage it tolerates; **PdfDocument** — resolves references, destinations,
   and pages.
-- **PdfIssue**, `PdfIssueKind`, `ExtractionIssueMapper`, and `IssueLog` (Extraction
-  subsystem, which owns the issue type, a deliberate exception to the usual direction of dependencies, as for
-  `PdfPageLabels`).
+- **PdfIssue**, `PdfIssueKind`, `IssueFactory`, and `IssueLog` (the `Foundation` folder, which holds the issue model
+  and its shared construction).
 
 #### Callers
 

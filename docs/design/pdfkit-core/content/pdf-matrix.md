@@ -26,7 +26,7 @@ other angles `cos` and `sin` of the angle in radians; the matrix is `[cos sin �
 **Multiply(other)**: the product `this × other`, so that transforming by the product equals transforming by `this`
 and then by `other`; `m.Multiply(ctm)` is the matrix in effect after `m cm`.
 
-**Transform(x, y)**: `(a·x + c·y + e, b·x + d·y + f)`.
+**Transform(x, y)**: the point `(a·x + c·y + e, b·x + d·y + f)`, as a `PdfPoint`.
 
 **TryInvert(out inverse)**: the inverse `[d/Δ −b/Δ −c/Δ a/Δ (c·f − d·e)/Δ (b·e − a·f)/Δ]` with `Δ = a·d − b·c`; returns
 false (and the identity) when `Δ` is zero or not finite, or any element of the inverse is not finite (a determinant that
@@ -41,7 +41,7 @@ The constructor and the factories throw `ArgumentOutOfRangeException` for an ele
 
 #### Dependencies
 
-None beyond the .NET base class library.
+- **PdfPoint** (PdfPage unit, Document subsystem) — the point that `Transform(x, y)` returns.
 
 #### Callers
 

@@ -42,7 +42,7 @@ tag tree when the document has a usable one and the page geometry otherwise. (6)
 of the first page, in both modes, call `WriteIssues` once for the issues of the document that belong to no page, under
 the scope `document` (`DocumentIssues`: the `PdfDocument.Issues` of a damaged page tree, then, in reading order, the
 issues of the layout analysis that name no page and are not already listed), and after the text of each page call
-`WriteIssues` with the page's `Issues` and `UnmappedGlyphCount` (`PdfPageText` with `--raw`, `PdfLayoutPage`
+`WriteIssues` with the page's `Issues` and `Statistics.UnmappedGlyphCount` (`PdfPageText` with `--raw`, `PdfLayoutPage`
 otherwise).
 
 **Hidden text.** `ParseHidden` reads `--hidden` (case-insensitive `include`, `mark`, or `exclude`; none means `include`)
@@ -110,14 +110,15 @@ catch these; `CommandDispatcher` and `Program` turn them into an `Error:` messag
 - **Context** — receives every output line through `WriteLine` and, with `--show-issues`, every issue line through
   `WriteWarning`.
 - **PdfKitCore** — `PdfDocument` and `PdfTextExtractor` for the content-order text, `PdfPageText.Issues` and
-  `UnmappedGlyphCount`, and `PdfIssue`.
+  `PdfPageText.Statistics` (`PdfTextStatistics`), and `PdfIssue`.
 - **PdfKitLayout** — `PdfLayoutAnalyzer.Analyze` and `PdfLayoutOptions` (`PageIndexes`, `HiddenText`,
   `AnnotationAppearances`) for the
-  reading-order text, and `PdfLayoutPage.Issues`, `PdfLayoutPage.UnmappedGlyphCount`, `PdfLayoutPage.HiddenGlyphCount`,
-  `PdfLayoutPage.HiddenGlyphReasonCounts`, `PdfLayoutPage.AnnotationTexts` with `PdfLayoutAnnotationText`,
+  reading-order text, and `PdfLayoutPage.Issues`, `PdfLayoutPage.Statistics` (`UnmappedGlyphCount`,
+  `HiddenGlyphCount`, and `HiddenGlyphReasonCounts`), `PdfLayoutPage.AnnotationTexts` with `PdfLayoutAnnotationText`,
   `PdfLayoutBlock.IsHidden`, `PdfLayoutBlock.IsEntirelyHidden`,
   `PdfLayoutWord.IsHidden`, and `PdfLayoutDocument.Issues` for the issues and the marks. PdfKitCore also supplies
-  `PdfHiddenTextHandling`, `PdfHiddenReasons`, `PdfTextExtractionOptions.HiddenText`, `PdfPageText.HiddenGlyphCount`,
+  `PdfHiddenTextHandling`, `PdfHiddenReasons`, `PdfTextExtractionOptions.HiddenText`,
+  `PdfPageText.Statistics.HiddenGlyphCount`,
   `PdfAnnotationAppearanceKinds`, and `PdfTextExtractionOptions.AnnotationAppearances`.
 
 #### Callers

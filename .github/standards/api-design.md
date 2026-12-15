@@ -47,7 +47,11 @@ removed without `[Obsolete]` stubs.
   public surface is the single contract. `InternalsVisibleTo` is allowed only for the test assemblies. A low-level seam
   that must be public is marked `[Experimental]` and grouped in the documentation rather than hidden behind
   `InternalsVisibleTo`.
-- **Pre-stable API** carries `[Experimental]` until the next minor release.
+- **Pre-stable API** carries `[Experimental]` until the next minor release. The low-level access members
+  (`PdfDocument.Catalog`, `Trailer`, `GetObject`, `AddObject`, `SetObject`, `PdfSaveOptions.TrackedObjects`,
+  `PdfContentOperation.Serialize`, and the types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`) carry
+  `[Experimental(ExperimentalIds.LowLevelAccess)]`, the diagnostic `PDFKIT0001`; each project that uses them (the
+  libraries, the tool, and the tests) lists it in `NoWarn` with a comment. A test checks the marks.
 
 # Naming
 
@@ -70,7 +74,9 @@ removed without `[Obsolete]` stubs.
 - **Dates**: `CreationDate` and `ModificationDate` (the PDF terms) everywhere; other instants are `...Time`.
 - **Parsed versus raw**: the parsed model has the plain name and the raw COS object has the `Raw` prefix
   (`ColorSpace`, `RawColorSpace`). Never add an `Info` or `Function` suffix to disambiguate.
-- **Enums**: flags enums are plural nouns with `[Flags]` and `None = 0`; other enums are singular.
+- **Enums**: flags enums are plural nouns with `[Flags]` and `None = 0`; other enums are singular. The rule S2344 (no
+  `Flags` suffix) is suppressed, with the justification that the PDF specification calls the values flags, on
+  `PdfAnnotationFlags` and `PdfFormFieldFlags`.
 - **`Code`** is reserved for the machine-readable diagnostic code (see *Diagnostics*); a PDF character code is
   `CharacterCode`.
 - **Callbacks** for interpreter operations are named `BeforeOperation` and `AfterOperation`.
@@ -177,7 +183,19 @@ document's (`PdfDocument.Language`); a builder does not repeat it.
 
 Public Core types live in `DemaConsulting.PdfKit` (flat), with `DemaConsulting.PdfKit.Objects` for COS objects;
 Layout, Signing, and CJK use their own namespace. The folder namespaces (`.Fonts`, `.Parsing`, and so on) contain only
-internal types. The public namespaces stay flat; the package is not split by subsystem.
+internal types. The public namespaces stay flat; the package is not split by subsystem. A test in the system tests of
+each library (for example `PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes`) fails when a public
+type is in another namespace.
+
+# Internal Layering
+
+The source folders of Core are layers, so that a change in a foundation type does not ripple through unrelated folders.
+The layers are 0 Foundation (the root files, `Foundation`, `Objects`, `Filters`), 1 (`Parsing`, `Security`,
+`Functions`, `Images`, `Writing`, `Fonts`), 2 (`Content`, `Document`, `StructureWriting`, `Interpretation`), and 3
+(`Extraction`, `Structure`). A folder uses only types of its own layer or a lower layer, with the few upward
+dependencies and same-layer cycles that `PdfKitCoreTests.Architecture.cs` lists and justifies. A new type that several
+folders share goes to `Foundation` (geometry, colors, the issue model); a new folder gets a layer in that test, and a
+new upward dependency is a design decision that is added to the list with its reason.
 
 # Thread Safety
 

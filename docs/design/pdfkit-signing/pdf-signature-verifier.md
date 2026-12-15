@@ -26,7 +26,9 @@ Source files: `src/DemaConsulting.PdfKit.Signing/PdfSignatureVerifier.cs`, `PdfV
 part, the form or permissions could not be read, or more signatures exist than `MaxSignatures`.
 `PdfSignatureInfo`: `FieldName`, `Kind` (`Approval`, `Certification`, `DocumentTimestamp`), `Filter`, `SubFilter`,
 `Name`, `Reason`, `Location`, `ContactInfo`, `SigningTime` (`/M`), `CmsSigningTime`, `SignerCertificate`,
-`Certificates`, `DigestAlgorithmOid`, `SignatureAlgorithmOid`, `ByteRange`, `IsByteRangeValid`,
+`Certificates`, `DigestAlgorithmOid`, `SignatureAlgorithmOid`, `ByteRange` (the covered ranges as an
+`IReadOnlyList<PdfByteRange>` of two entries, offset and length, empty when the `/ByteRange` is not usable),
+`IsByteRangeValid`,
 `CoveredRevisionIndex`, `CoversWholeFile`, `IsDigestValid`, `IsSignatureValid`, `IsSigningCertificateBound`,
 `Timestamp`, `Chain`, `CertificationLevel`, `FieldLock`, `LaterRevisions`, `Modifications`, `AreChangesPermitted`,
 `Issues`, `IsIntact`, and `IsTrusted` (intact and chain valid). `PdfTimestampInfo`: `Time`, `Authority`, `PolicyOid`,

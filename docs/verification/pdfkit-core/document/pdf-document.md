@@ -479,14 +479,16 @@ references after a second and a third save, and the saved size does not change. 
 
 **PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull** and
 **PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose** (boundary, error path): the optional content of a
-document is null without `/OCProperties` or when the entry is not a dictionary, is the same instance on every access,
+document is never null; without `/OCProperties`, or when the entry is not a dictionary, it is not present (`IsPresent`
+is false), has no groups and no issues, and shows everything; it is the same instance on every access,
 and throws `ObjectDisposedException` after disposal. These scenarios are tested by
 `PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull` and
 `PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose`, tests of the *PdfOptionalContent* unit.
 
 **PdfDocument_Form_Lazy_NotPresentWithoutAcroForm**, **PdfForm_NoAcroForm_FormIsNotPresent**,
 **PdfForm_Cached_SameInstanceOnSecondAccess**, and **PdfForm_DisposedDocument_ThrowsObjectDisposedException** (boundary,
-error path): the form of a document is null without `/AcroForm` or when the entry is not a dictionary, is read on first
+error path): the form of a document is never null; without `/AcroForm`, or when the entry is not a dictionary, it is not
+present (`IsPresent` is false) and has no fields and no issues; it is read on first
 access, is the same instance on every access (not following a later catalog edit), and throws `ObjectDisposedException`
 after disposal. These scenarios are tested by the tests of the same names, which belong to the *PdfDocument* and
 *PdfForm* units.
@@ -508,10 +510,10 @@ string and reads back, null removes the entry, and a disposed document refuses t
 
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
-instance on every access, null for a document without a label tree, and throws `ObjectDisposedException` after disposal;
-the label of a page index outside the pages is refused, with and without labels, and without labels the labels are the
-decimal page numbers. These scenarios are tested by the tests of the same names, which belong to the *PdfPageLabels*
-unit.
+instance on every access, never null (not present, `IsPresent` false, with no ranges and no issues, for a document
+without a label tree), and throws `ObjectDisposedException` after disposal; the label of a page index outside the pages
+is refused, with and without labels, and without labels the labels are the decimal page numbers. These scenarios are
+tested by the tests of the same names, which belong to the *PdfPageLabels* unit.
 
 **PdfOutline_Document_NoOutlineOrBadRoot_EmptyAndCached** and
 **PdfOutline_Document_DisposedAndConcurrent_ThrowsAndSharesInstance** (boundary, error path): the outline member is the

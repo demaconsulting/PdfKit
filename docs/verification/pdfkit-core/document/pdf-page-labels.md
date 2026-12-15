@@ -67,7 +67,8 @@ the new range is found; a null label is refused by the document and by the snaps
 `PdfPageLabels_TryGetPageIndex_Labels_FoundOrdinalAndFollowsPageCount`.
 
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary): a document without a tree and one whose `/PageLabels`
-is a number have no snapshot; the pages are labeled `1 2 3`; `3` is found at index 2; `03`, `0`, `4`, `-1`, and `x` are
+is a number have page labels that are not null and not present (`IsPresent` is false, no ranges, no issues); the pages
+are labeled `1 2 3`; `3` is found at index 2; `03`, `0`, `4`, `-1`, and `x` are
 not. This scenario is tested by `PdfPageLabels_Default_NoLabels_DecimalPageNumbers`.
 
 **PdfPageLabels_GetLabel_FirstRangeNotAtZero_EarlierPagesDecimalWithIssue** (boundary): a single range that starts at

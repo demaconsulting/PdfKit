@@ -16,7 +16,7 @@ Source files: `src/DemaConsulting.PdfKit.Core/Interpretation/PdfPath.cs`, `PdfPa
 `PdfPath` (public sealed class): `Segments` (a read-only copy), `IsEmpty`, and `Empty`.
 
 `PdfPathSegment` (public readonly record struct): `Kind` (`PdfPathSegmentKind`: `MoveTo`, `LineTo`, `CurveTo`,
-`ClosePath`, `Rectangle`) and `Point1` to `Point4` (`(double X, double Y)`); `PointCount` is 1 for moves and lines, 3
+`ClosePath`, `Rectangle`) and `Point1` to `Point4` (`PdfPoint`); `PointCount` is 1 for moves and lines, 3
 for curves (two control points and the end point), 4 for rectangles (corners in operand order), and 0 for closes.
 
 `PathBuilder` (internal sealed class): `_segments`, `_currentPoint`, and `_subpathStart` (both in user space, because

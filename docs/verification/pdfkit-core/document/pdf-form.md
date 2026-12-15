@@ -36,8 +36,9 @@ N/A - standard test environment.
 
 #### Test Scenarios
 
-**PdfForm_NoAcroForm_FormIsNotPresent** (boundary): a catalog without `/AcroForm`, and one whose entry is an integer, have no
-form. This scenario is tested by `PdfForm_NoAcroForm_FormIsNotPresent`.
+**PdfForm_NoAcroForm_FormIsNotPresent** (boundary): a catalog without `/AcroForm`, and one whose entry is an integer,
+have a form that is not null and not present (`IsPresent` is false): it has no fields, no terminal fields, and no
+issues, finds no field, and does not need appearances. This scenario is tested by `PdfForm_NoAcroForm_FormIsNotPresent`.
 
 **PdfForm_EmptyFields_NoFields** (boundary): an empty `/Fields` array gives a form without fields, issues, or
 truncation. This scenario is tested by `PdfForm_EmptyFields_NoFields`.
@@ -120,8 +121,9 @@ after the document is disposed the form property and a widget's page lookup thro
 snapshot's own data stays readable; the form is the same instance on every access and does not follow a later catalog
 edit. These scenarios are tested by the tests of the same names.
 
-**PdfDocument_Form_Lazy_NotPresentWithoutAcroForm** (boundary): a created document has no form, a file with a form gives its
-field, and the member throws after disposal. This scenario is tested by `PdfDocument_Form_Lazy_NotPresentWithoutAcroForm`.
+**PdfDocument_Form_Lazy_NotPresentWithoutAcroForm** (boundary): a created document has a form that is not present (not
+null, no fields), a file with a form gives a present form with its field, and the member throws after disposal. This
+scenario is tested by `PdfDocument_Form_Lazy_NotPresentWithoutAcroForm`.
 
 **PdfForm_HugeNameValue_CutAndReported** (boundary): a text field value and a check box state that are names one
 character over 1 MiB are cut to it with one limit issue. This scenario is tested by

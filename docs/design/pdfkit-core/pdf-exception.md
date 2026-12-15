@@ -9,7 +9,7 @@ or its use. Its single responsibility is to classify a failure so that consumers
 type for "any PDF failure", and one derived type for each failure a consumer can act on differently.
 
 The unit consists of eight public types in the root `DemaConsulting.PdfKit` namespace (the signing library adds
-`PdfSigningException`, derived from `PdfException`):
+`PdfSigningException`, derived from `PdfException`) and one internal class:
 
 - `PdfException` — the base of every PDF-specific exception.
 - `PdfFormatException` — malformed input that the library cannot recover from.
@@ -23,6 +23,10 @@ The unit consists of eight public types in the root `DemaConsulting.PdfKit` name
   `PdfSignatureIssue`.
 - `PdfReadResult<TValue, TIssue>` — the record (`Value`, `Issues`) that a tolerant `Read...` method returns instead of
   an `out` issues parameter.
+- `ExperimentalIds` — an internal static class in the `Foundation` folder with the diagnostic identifier of the
+  experimental low-level members (`LowLevelAccess`, `PDFKIT0001`). A caller that uses one of those members gets the
+  compiler diagnostic and suppresses it for the project or for one use; the list of the marked members is in the
+  PdfKitCore system design.
 
 Programming errors such as a null argument are not part of this family; they keep the standard .NET argument
 exceptions so that they are never mistaken for a problem with the file.

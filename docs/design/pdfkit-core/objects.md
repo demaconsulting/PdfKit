@@ -15,7 +15,8 @@ units:
 - **PdfObject** — the abstract root `PdfObject`, the scalar types (`PdfNull`, `PdfBoolean`, `PdfNumber`,
   `PdfInteger`, `PdfReal`), indirect references (`PdfReference`, `PdfObjectId`), and the `IPdfObjectResolver`
   interface.
-- **PdfName** — name objects with byte-exact equality and predefined well-known names.
+- **PdfName** — name objects with byte-exact equality, a factory that shares the common names, and the internal table
+  of predefined well-known names.
 - **PdfString** — string objects, PDF text-string decoding, and text-string creation, including the internal
   PDFDocEncoding table.
 - **PdfArray** — the mutable array object.

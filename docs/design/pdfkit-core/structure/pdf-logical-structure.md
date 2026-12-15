@@ -35,7 +35,8 @@ extraction not truncated, the page's text
 coverage at least `MinimumCoverage`, and, when the page has references, at least one that found content; the internal
 `IsCovered` applies the last two to a page or to the summed coverage), `IsTruncated` (the page's text extraction),
 `Issues` (the extraction issues of the page's content: `PdfStructureContent.Issues`; structure-tree issues are the
-document's, in `Tree.Issues`), `UnmappedGlyphCount` (the page's text extraction's, `PdfPageText.UnmappedGlyphCount`),
+document's, in `Tree.Issues`), `Statistics` (the page's text extraction's `PdfPageText.Statistics`: a
+`PdfTextStatistics` with `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, and `HiddenGlyphReasonCounts`),
 and,
 only with `IncludeArtifacts`,
 `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`, and `UnreferencedAnnotations`.
@@ -67,9 +68,9 @@ unknown letters; nothing is inserted; the text is cut at `MaxTextLength`.
 
 **EnumerateElements()**: depth first, an explicit stack, lazy.
 
-**Hidden glyph counts.** The `PdfLogicalPage` constructor copies `HiddenGlyphCount` and `HiddenGlyphReasonCounts` from
-the page's `PdfPageText`, as it does the unmapped glyph count; the structure reading uses the default hidden text
-handling, so letters are kept and the counts say how many were hidden.
+**Page statistics.** The `PdfLogicalPage` constructor takes `Statistics` from the page's `PdfPageText` (the unmapped
+glyph, private use, and hidden glyph counts, with the count per reason); the structure reading uses the default hidden
+text handling, so letters are kept and the counts say how many were hidden.
 
 #### Error Handling
 

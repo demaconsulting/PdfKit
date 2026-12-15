@@ -19,14 +19,15 @@ inherited; null when none), and the internal `PageIndex` (-1 without a page).
 
 `PdfStructureElement` (public sealed class, internal constructor): `Dictionary`, `ObjectId` (null for a direct
 dictionary), `Type` (`/S`, or `/NonStruct`), `StandardType`, `HeadingLevel` (derived from the standard type),
-`Namespace`, `Depth` (1 for the root's kids), `Kids` (a read-only view of the list filled while reading), `Elements`
-(the kids that are elements), `Id` (`PdfString`), `Title`, `Language`, `EffectiveLanguage`, `AlternateDescription`,
-`ActualText`, `Expansion`, `Classes`, `Attributes` (a read-only view over the own attribute list and the classes'
-shared lists, never copied), and the typed attributes `RowSpan` and `ColSpan` (1), `TableHeaders` (empty),
-`TableScope`, `TableSummary`, `ListNumbering` (`/None`), `Placement` (`/Inline`), and `BoundingBox`. The internal lists
-of kids, own attributes, and classes are filled by the readers of the `PdfStructureTree` and `PdfStructureAttribute`
-units; the typed values are set by the attribute reader. Invariants: `Depth` is the parent's plus one; every kid's
-`Parent` is the element and `IndexInParent` its position.
+`Namespace`, `Depth` (1 for the root's kids), `Kids` (a read-only view of the list filled while reading),
+`EnumerateElements()` (a method that lists the kids that are elements; it allocates nothing until it is enumerated),
+`Id` (`PdfString`), `Title`, `Language`, `EffectiveLanguage`, `AlternateDescription`, `ActualText`, `Expansion`,
+`Classes`, `Attributes` (a read-only view over the own attribute list and the classes' shared lists, never copied), and
+the typed attributes `RowSpan` and `ColSpan` (1), `TableHeaders` (empty), `TableScope`, `TableSummary`, `ListNumbering`
+(`/None`), `Placement` (`/Inline`), and `BoundingBox`. The internal lists of kids, own attributes, and classes are
+filled by the readers of the `PdfStructureTree` and `PdfStructureAttribute` units; the typed values are set by the
+attribute reader. Invariants: `Depth` is the parent's plus one; every kid's `Parent` is the element and `IndexInParent`
+its position.
 
 `PdfMarkedContentReference` (public sealed class): `Mcid` (at least 0), `Dictionary` (null for an integer kid),
 `Stream`, `StreamId`, `StreamOwner`, and `IsInPageContent` (no stream).

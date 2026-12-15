@@ -15,7 +15,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Names are equal, including through `==`, exactly when their bytes are equal; letter case matters.
 - Text is encoded as UTF-8; bytes are presented as UTF-8 when valid and byte for byte otherwise.
-- Predefined names carry the keys they are named after.
+- Predefined names carry the keys they are named after, `PdfName.Of` equals a constructed name for any text, and it
+  returns the shared instance for exactly the predefined names.
 
 #### Test Scenarios
 
@@ -52,3 +53,13 @@ tested by `PdfName_Constructor_Null_ThrowsArgumentNullException`.
 **PdfName_PredefinedNames_Read_HaveExpectedValues**: a sample of predefined names, including every name added for
 writing and page editing, have their expected values and equal freshly built names. This scenario is tested by
 `PdfName_PredefinedNames_Read_HaveExpectedValues`.
+
+**PdfName_Of_KnownAndUnknownText_EqualsConstructedName**: `PdfName.Of` equals `new PdfName` for a predefined text, for
+an unknown text, and for the empty text; it returns the shared instance for the predefined text and a new instance each
+time for the unknown text; a null text is rejected. This scenario is tested by
+`PdfName_Of_KnownAndUnknownText_EqualsConstructedName`.
+
+**PdfNames_Find_EveryPredefinedName_ReturnsTheSharedInstance**: `PdfNames.Find` returns, for the text of every
+predefined name (found by reflection), that name's instance, whose value is its property name, and returns null for
+text that no predefined name has. This scenario is tested by
+`PdfNames_Find_EveryPredefinedName_ReturnsTheSharedInstance`.

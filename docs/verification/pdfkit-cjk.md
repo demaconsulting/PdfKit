@@ -14,9 +14,10 @@ embedded data, the PdfKitCore registry and CMap parser, and the font decoding) r
 test doubles are used. The tests of the cases where the package is absent, and of the registry with test providers, are
 in the PdfKitCore verification (the PdfKitCore test project does not reference this package).
 
-System tests reside in the `DemaConsulting.PdfKit.CJK.Tests` project (`PdfKitCjkTests.cs`); the document builder is in
-`CjkTestFile.cs`. Unit tests of each unit reside in `{UnitName}Tests.cs` of the same project. All tests of the project
-run one after the other, because they share the process-wide registry of providers and reset it to test discovery.
+System tests reside in the `DemaConsulting.PdfKit.CJK.Tests` project (`PdfKitCjkTests.cs`, and
+`PdfKitCjkTests.PublicSurface.cs` for the public namespace); the document builder is in `CjkTestFile.cs`. Unit tests of
+each unit reside in `{UnitName}Tests.cs` of the same project. All tests of the project run one after the other, because
+they share the process-wide registry of providers and reset it to test discovery.
 
 ## Test Environment
 
@@ -92,6 +93,11 @@ checksum is the one recorded in `SHA256SUMS`; the two license files of the sourc
 checksum list are in the folder the data is imported from, and the checksum list covers both licenses. This scenario is
 tested by `PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying`; the packed archive itself, which
 carries the licenses, the provenance, and the checksums through the project's pack items, is not opened by a test.
+
+### Public Namespace: Every Public Type Is in the CJK Namespace
+
+A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.CJK`. This scenario is
+tested by `PdfKitCjk_PublicNamespaces_AllPublicTypes_InTheCjkNamespace`.
 
 ### Platform Support
 

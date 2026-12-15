@@ -17,14 +17,16 @@ selected annotation, tags the letters with the annotation and form field, and re
 
 Opt-in, it also cleans the plain text: `ExpandLigatures` and `UnicodeNormalization` rewrite `PdfPageText.Text` (letters
 keep the text of their glyphs), by the public `PdfTextNormalizer`. It always counts the letters whose text is a private
-use character (`PdfPageText.PrivateUseCount`, `PdfLetter.IsPrivateUse`) and reports them with one issue per font.
+use character (`PdfPageText.Statistics.PrivateUseCount`, `PdfLetter.IsPrivateUse`) and reports them with one issue per
+font.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractor.cs`, `PdfTextExtractor.Annotations.cs` (the
-annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextExtractionOptions.cs`, `PdfTextNormalizer.cs`,
-`PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
-`PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `PdfIssue.cs`, `PdfIssueKind.cs`,
-`PdfIssueSeverity.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and
-`IssueLog.cs` (the thread-safe, bounded issue list of the snapshots of document data).
+annotation pass), `PdfLetter.cs`, `PdfPageText.cs`, `PdfTextStatistics.cs`, `PdfTextExtractionOptions.cs`,
+`PdfTextNormalizer.cs`, `PdfUnicodeNormalization.cs`, `PdfAnnotationAppearanceKinds.cs`,
+`PdfAnnotationText.cs`, `PdfAnnotationTextSource.cs`, `ExtractionIssueMapper.cs` (shared with the image extractor), and,
+in the `Foundation` folder, `PdfIssue.cs`, `PdfIssueKind.cs`, `PdfIssueSeverity.cs`, `IssueFactory.cs` (the issue
+construction shared with the `Document` classes), and `IssueLog.cs` (the thread-safe, bounded issue list of the
+snapshots of document data).
 
 #### Data Model
 
@@ -41,21 +43,26 @@ were reported (a set by reference) with the last font checked, and the tally of 
 fonts first showed one), and the total count.
 
 `PdfLetter` (public sealed record with internal constructor and internal `init` accessors): `Text` (null when unknown),
-`Code`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept), `FontSize`
-(`Tf`), `PointSize` (the length of the text rendering matrix's vertical axis), `Origin` and `EndPoint` (origin plus
-the glyph's displacement), `Quad` and `Bounds` (page space), `DisplayBounds` (display space; the default value when the
-mapped box is out of range), `Rotation` (baseline direction in display space, degrees clockwise, 0 to below 360),
-`RenderingMode` and the derived `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`, `MarkedContent` with the
-derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`, `ActualTextSpan`, `Location`, and
-`IndexInOperation`, and (internal `init`) `SourceAnnotation` (`PdfAnnotation?`), `SourceAnnotationIndex` (`int?`), and
-`SourceFieldName` (`string?`), null for a glyph of the page's own content and set for a glyph an annotation's
-appearance draws.
+`CharacterCode`, `Cid`, `GlyphId`, `GlyphName`, `Font` and the derived `FontName` (`/BaseFont`, subset tag kept),
+`FontSize` (`Tf`), `PointSize` (the length of the text rendering matrix's vertical axis), `Origin` and `EndPoint`
+(`PdfPoint`: origin plus the glyph's displacement), `Quad` and `Bounds` (page space), `DisplayBounds` (display space;
+the default value when the mapped box is out of range), `Rotation` (baseline direction in display space, degrees
+clockwise, 0 to below 360), `RenderingMode` and the derived `IsInvisible`, `IsVertical`, `FillColor`, `StrokeColor`,
+`MarkedContent` with the derived `Mcid` (nearest) and `MarkedContentTags` (outermost first), `ActualText`,
+`ActualTextSpan`, `Location`, and `IndexInOperation`, and (internal `init`) `SourceAnnotation` (`PdfAnnotation?`),
+`SourceAnnotationIndex` (`int?`), and `SourceFieldName` (`string?`), null for a glyph of the page's own content and set
+for a glyph an annotation's appearance draws.
 
 `PdfLetter.HasUnicode` (derived) is `Text is not null`: a null `Text` means unknown (an unmapped glyph), while an empty
 string means known to be no text and is not unmapped.
 
-`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null),
-`UnmappedGlyphCount`, `PrivateUseCount`, and `AnnotationTexts` (empty by default). `PdfTextExtractionOptions` (public
+`PdfPageText` (public sealed class): `Letters` (a copy), `Text`, `IsTruncated`, `Issues` (never null), `Statistics`
+(a `PdfTextStatistics`, never null), and `AnnotationTexts` (empty by default). `PdfTextStatistics` (public sealed
+record, `PdfTextStatistics.cs`): `UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`, and
+`HiddenGlyphReasonCounts` (a read-only dictionary, empty and never null), all set by `init` accessors that refuse
+a negative count or a null dictionary, and the shared instance `Empty` that counts nothing. The same type describes a
+page at every level (`PdfLogicalPage`, `PdfLayoutPage`) and, as the sum over its pages, a `PdfLayoutDocument`.
+`PdfTextExtractionOptions` (public
 sealed record):
 `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
 `MaxIssues` (1,000), `AnnotationAppearances` (`PdfAnnotationAppearanceKinds.None`), `ExpandLigatures` (false),
@@ -97,18 +104,27 @@ enumeration with explicit values that are never renumbered: `Other` (0), `Conten
 subsystem); then `HiddenText` (16), `OptionalContent` (17), `FormDefect` (18), `AnnotationAppearance` (19, the summary
 or a defect of annotation text extraction), `EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect`
 (21, a defect of page labels, the language, or XMP), and `ImageDefect` (22, a defect of an image's description), each
-created as a warning by a `CreateXxxDefect` factory of `ExtractionIssueMapper`; and `ConflictingTrailers` (23, trailers
+created as a warning by a defect factory (`IssueFactory.CreateFormDefect`, `CreateEmbeddedFileDefect`,
+`CreateMetadataDefect`, and `CreateAnnotationEntryDefect`, or `ExtractionIssueMapper.CreateImageDefect`); and
+`ConflictingTrailers` (23, trailers
 of a repaired file that disagree on `/Encrypt`, reported by `PdfDocument.Issues`); consumers must tolerate values they
 do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
 
-**IssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
-snapshots of document data (`PdfEmbeddedFiles`, and the later page labels and metadata), constructed with the factory
+**IssueFactory** (internal static class, stateless, in the `Foundation` folder): the construction of the issues that
+every layer builds in the same way: `CreateLimitReached`, the defect factories above, and `CreateContext` (the read-only
+context dictionary; `SourceKey` is the context key `source`). It has no dependency on the readers, so the `Document`
+classes and the extractors create identical issues for the same defect. The issues that need a font, an image, or an
+extraction setting stay in `ExtractionIssueMapper`.
+
+**IssueLog** (internal sealed class, thread-safe, in the `Foundation` folder): the issue list of the
+snapshots of document data (`PdfEmbeddedFiles`, page labels, and metadata), constructed with the factory
 of its defect kind and the noun of its "more than" message. `AddDefect` and `AddLimit` record an issue once per
 distinct message; at most 100 defects (`MaxIssues`) are kept, followed by one defect that says later ones are not
 recorded; an issue of kind `LimitReached` is always kept and sets `IsTruncated`; `Snapshot` returns a copy. It repeats
 the rules `PdfForm` applies to its own list, which is left as it is.
 
-**Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless) maps each
+**Mapping of content issues.** `ExtractionIssueMapper` (internal static class, stateless, in the `Extraction` folder)
+maps each
 `PdfContentIssueKind` the interpreter reports to one extraction kind and severity; the image extractor uses the same
 table.
 
@@ -187,19 +203,19 @@ annotations by `MaxTextLength`, `MaxIssues`, the annotation count, and the token
 approach the interpreter's per-run limits costs their sum, which is why the token is honored.
 
 **GetResult()**: a new `PdfPageText` of a copy of the letters, the (normalized, see below) text so far, the truncated
-flag, the issues, and the unmapped and private use glyph counts. It appends to a copy of the issues found so far
-(`AddGlyphSummaries`) one `UnmappedGlyphs` warning per font in the unmapped tally (message
-`font F2 (Name): 3 glyphs had no Unicode mapping (<reason>)`, where the reason is
+flag, the issues, and the statistics (the unmapped, private use, and hidden glyph counts, in one `PdfTextStatistics`).
+It appends to a copy of the issues found so far (`AddGlyphSummaries`) one `UnmappedGlyphs` warning per font in the
+unmapped tally (message `font F2 (Name): 3 glyphs had no Unicode mapping (<reason>)`, where the reason is
 `PdfDocumentFont.GetUnmappedReason()`; `Count`, the font's names, and the location of the font's first unmapped glyph),
 then one `PrivateUseCharacters` information issue per font in the private use tally (message
-`font F (Name): 2 glyphs map to private use characters, which have no standard meaning`, with the same members),
-each counted against the issue budget, and, when any issue was dropped, the `IssueLimitReached` issue, so every
-snapshot is consistent with the letters it holds. The plain text is rewritten at the end, after the whole text is
-built and before it is returned, when `ExpandLigatures` is set or `UnicodeNormalization` is not `None`
-(`PdfTextNormalizer.Normalize`; with both defaults the same string as the builder gives, so the default output is
-unchanged): it covers replacement texts and the annotation text that follows the page text; the letters, the
-annotation text entries, `MaxTextLength` (charged before the rewrite), and the counts are not affected. The
-options refuse an undefined `UnicodeNormalization` when it is set.
+`font F (Name): 2 glyphs map to private use characters, which have no standard meaning`, with the same members), each
+counted against the issue budget, and, when any issue was dropped, the `IssueLimitReached` issue, so every snapshot is
+consistent with the letters it holds. The plain text is rewritten at the end, after the whole text is built and before
+it is returned, when `ExpandLigatures` is set or `UnicodeNormalization` is not `None` (`PdfTextNormalizer.Normalize`;
+with both defaults the same string as the builder gives, so the default output is unchanged): it covers replacement
+texts and the annotation text that follows the page text; the letters, the annotation text entries, `MaxTextLength`
+(charged before the rewrite), and the counts are not affected. The options refuse an undefined `UnicodeNormalization`
+when it is set.
 
 **ReportIssue(issue)**: sets the truncated flag for `OperationLimitReached` (the run stopped at an interpreter limit);
 for the interpreter's font summary (the issue that carries `Font`) it calls `ReportFontWarnings` and nothing else;

@@ -2034,3 +2034,54 @@ sections:
           - PdfKitCore-Writing-FullSave
         tests:
           - PdfKitCore_PdfAOutput_TaggedReportWithSource_IdentifiedAndChecked
+
+      - id: PdfKitCore-InternalLayering
+        title: >-
+          The source folders of the library shall depend only on their own layer or on lower layers (the foundation,
+          then the readers and writers, then the document, content, and interpretation folders, then the extraction
+          and structure folders), apart from a short list of accepted upward dependencies and cycles inside a layer.
+        tags: [system]
+        justification: |
+          A change in a low-level type must not ripple into the layers above by accident, and a higher layer must not
+          become a dependency of a lower one; a test of the sources keeps every new dependency a recorded decision.
+        tests:
+          - PdfKitCore_Architecture_SourceFolders_DependOnLowerLayersOnly
+          - PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle
+
+      - id: PdfKitCore-FlatPublicNamespaces
+        title: >-
+          The library shall keep every public type in the root namespace or in the object model namespace, and keep
+          the namespaces of its source folders for internal types only.
+        tags: [system]
+        justification: |
+          Consumers should not depend on the folder structure of the library, which changes as the implementation is
+          reorganized; a flat public namespace keeps their code stable.
+        tests:
+          - PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes
+
+      - id: PdfKitCore-ExperimentalLowLevelAccess
+        title: >-
+          The library shall mark the low-level access to the objects, revisions, and saved bytes of a document (the
+          catalog, trailer, and object members of a document, the tracked objects of the save options, the save result,
+          revisions and byte ranges, and the serialization of content operations) as experimental with one diagnostic
+          identifier, so that a caller that uses them acknowledges that they may change.
+        tags: [system]
+        justification: |
+          Signing and other tools that work on the file itself need these seams, but their shape is not settled; the
+          compiler diagnostic tells a caller that the call depends on an API that is not stable yet.
+        tests:
+          - PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId
+
+      - id: PdfKitCore-OptionalFeatureModels
+        title: >-
+          The library shall give the interactive form, the page labels, and the optional content of a document as models
+          that are never null, each with a flag that tells whether the document has the feature, and that are empty
+          (no fields, ranges, or groups, no issues, and everything visible for optional content) when it has not.
+        tags: [system]
+        justification: |
+          A model that is null for a missing feature forces every caller to check before use, and the check is easy
+          to forget; an empty model that says it is not present is safe to use and still tells the two cases apart.
+        tests:
+          - PdfDocument_OptionalFeatures_Absent_NeverNullWithIsPresentFalse
+          - PdfForm_NoAcroForm_FormIsNotPresent
+          - PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull

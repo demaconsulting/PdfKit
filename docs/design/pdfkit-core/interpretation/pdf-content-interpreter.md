@@ -15,7 +15,8 @@ resources, and the execution frame), `.GraphicsState.cs` (graphics state, `gs`, 
 procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and nested runs), `.MarkedContent.cs`
 (marked content and compatibility sections), `PdfInterpreterOptions.cs`, `PdfInterpreterCache.cs` (the shared font
 cache), `PdfInterpreterBudget.cs` (the render-wide budget), `PdfRunStatistics.cs` (the per-run consumption), and
-`OperatorTable.cs`. The interpreter reads
+`OperatorTable.cs`, and `Foundation/BudgetCounter.cs` (the all-or-nothing counter that the budget and the filter
+pipeline share). The interpreter reads
 resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which shares it with
 `PdfContentScope.GetResource`).
 
@@ -66,7 +67,8 @@ budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal constant
 `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, `ResetGroupTransparency` (default
 true), `SharedBudget` (a `PdfInterpreterBudget`, null by default), and the static `Default`.
 
-`PdfInterpreterBudget` (public sealed class) holds eight internal `Counter` objects, one per limit, each a total and a
+`PdfInterpreterBudget` (public sealed class) holds eight `BudgetCounter` objects (internal, in the `Foundation` folder),
+one per limit, each a total and a
 `long` remaining that `TryTake` (all or nothing) and `TakeUpTo` (what is left) reduce with a compare-and-swap loop; its
 `Limits`, `Consumed`, and `Remaining` read them as a `PdfRunStatistics` (public readonly record struct). The
 interpreter's counts are charged through `TryCount`, which checks the run limit first and takes from the shared counter
@@ -145,14 +147,14 @@ reports `BeginContent`, runs the frame, and reports `EndContent`. `RunFrame` (th
 reports the parser's issues with their location on the content's first execution in the run, executes the operations
 until the end or the stop, ends marked content left open (reporting it unless the run stopped), and restores the frame's
 leftover saves one by one, innermost first, reporting each as a `RestoreState` event of cause `FrameEnd`
-(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `BeforeOperation`, reports unknown
-operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an operation whose
-used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family (`TryExecute` holds
-the checks and the dispatch and returns whether the operation ran); then, for a device that overrides
-`AfterOperation` and when `ReportOperations` is set, it reports the operation again with the resulting state and
-`IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or that
-the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array and
-the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
+(`RaiseStateEvent`). `Step` counts the operation with `TryCountOperation`, reports it to `BeforeOperation`, reports
+unknown operators outside compatibility sections, applies `OperatorTable.Check`, skips with `OperandMismatch` an
+operation whose used name operand is longer than `MaxNameLength`, and calls `Execute`, which dispatches by family
+(`TryExecute` holds the checks and the dispatch and returns whether the operation ran); then, for a device that
+overrides `AfterOperation` and when `ReportOperations` is set, it reports the operation again with the resulting state
+and `IsExecuted`, also for skipped operations and after the nested content run of `Do`; an operation that throws, or
+that the operation limit refuses, is not reported. `TryCountOperation` and `TryCountWork` (the elements of a dash array
+and the entries of inline image parameters when first read), `TryCountGlyph`, `TryCountImage`, `TryCountShading`, and
 `TryCountPathSegments` charge the run's counter of their limit through `TryCount`; beyond `MaxOperations`, `MaxGlyphs`,
 `MaxImages`, `MaxShadings`, or `MaxPathSegments` it reports `OperationLimitReached` (naming the limit, and carrying it
 as `LimitName` with the configured `LimitValue`), sets the stopped flag that ends every loop of the run, and returns
@@ -282,14 +284,14 @@ are untouched — and the same dictionary reported for every execution. `sh` rep
 **Transparency groups**: `ReadFormSetup` reads the `/Group` dictionary once per form and run (`ReadTransparencyGroup`,
 also used for the page): a dictionary whose `/S` is `/Transparency` is a group, with `/I` and `/K` (false unless the
 boolean true) and the resolved `/CS`; any other subtype, or no `/Group`, is not a group. The scope holds the result
-(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `RawGroupColorSpace`). When `RunNested` starts a scope that is a group
-and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1, `BlendMode`
-`/Normal`, and no `SoftMask` (ISO 32000-2 §11.6.6); the state before the reset is the `InvokingState`
-of the scope event (set for every nested run, null for the run's root scope, whose state starts from the initial one
-anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout (`/TK`) are not
-reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the start of a group,
-and `/AIS` only qualifies how those constants are read. With the option off the content starts from the invoking state
-unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
+(`IsTransparencyGroup`, `IsIsolated`, `IsKnockout`, `RawGroupColorSpace`). When `RunNested` starts a scope that is a
+group and `ResetGroupTransparency` is set, the state the content starts from has `FillAlpha` and `StrokeAlpha` 1,
+`RawBlendMode` `/Normal`, and no `RawSoftMask` or `SoftMask` (ISO 32000-2 §11.6.6); the state before the reset is the
+`InvokingState` of the scope event (set for every nested run, null for the run's root scope, whose state starts from the
+initial one anyway) and is what is restored when the content ends. The alpha source flag (`/AIS`) and text knockout
+(`/TK`) are not reset: §11.6.6 lists only the blend mode, the alpha constants, and the soft mask as initialized at the
+start of a group, and `/AIS` only qualifies how those constants are read. With the option off the content starts from
+the invoking state unchanged, as `0.1.0-beta.1` did, and the scope still identifies the group.
 
 **Marked content**: `BMC`/`BDC` push a `PdfMarkedContent` node (property lists named by `BDC` resolved through
 `/Properties`; beyond `MaxStateDepth` counted and reported once); `EMC` ends the innermost node of the frame or

@@ -348,12 +348,16 @@ src/
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
 │   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs, PdfErrorCodes.cs, IPdfIssue.cs,
 │   │                               PdfReadResult.cs)
+│   ├── Foundation/               — the foundation layer shared by every folder (PdfPoint.cs, PdfRectangle.cs,
+│   │                               PdfDisplayRectangle.cs, PdfQuadrilateral.cs, PdfMatrix.cs, PdfColor.cs,
+│   │                               PdfIssue.cs, PdfIssueKind.cs, PdfIssueSeverity.cs, IssueFactory.cs, IssueLog.cs,
+│   │                               BudgetCounter.cs, ExperimentalIds.cs; the files belong to the unit that owns
+│   │                               their purpose)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
 │   │                               PdfDocument.Structure.cs, PdfDocument.Issues.cs, PdfOpenOptions.cs,
 │   │                               PdfRevision.cs, ObjectStore.cs, ChangeTracker.cs,
-│   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfRectangle.cs, PdfQuadrilateral.cs,
-│   │                               PdfDisplayRectangle.cs, PdfPageSize.cs,
+│   │                               PageTree.cs, PdfPage.cs, PdfPage.Links.cs, PdfPageSize.cs,
 │   │                               PageEditor.cs, PageContentTarget.cs, ObjectImporter.cs,
 │   │                               PageFeatureEditor.cs, PageFeatureEditor.Forms.cs,
 │   │                               PageFeatureEditor.Structure.cs, PageFeatureEditor.Removal.cs,
@@ -386,7 +390,7 @@ src/
 │   │                               PdfAction.cs, PdfDestination.cs, PdfDestinationKind.cs, PdfDestinationTarget.cs,
 │   │                               PdfNamedDestinationBuilder.cs, NameTreeReader.cs, NumberTreeReader.cs,
 │   │                               TreeWriter.cs, TreeNodePool.cs, NameTreeEditor.cs)
-│   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs,
+│   ├── Objects/                  — Objects subsystem (PdfObject.cs and the scalar types, PdfName.cs, PdfNames.cs,
 │   │                               PdfString.cs, PdfArray.cs, PdfDictionary.cs, PdfStream.cs, ...)
 │   ├── Filters/                  — Filters subsystem (FilterPipeline.cs and one file per filter)
 │   ├── Parsing/                  — Parsing subsystem (Lexer.cs, ObjectParser.cs, CrossReferenceReader.cs,
@@ -420,10 +424,10 @@ src/
 │   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
 │   ├── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs,
 │   │                               .XObjects, and .Tagging parts, PdfMarkedContentScope.cs, PdfArtifactEnums.cs,
-│   │                               IContentTarget.cs, PdfColor.cs, PdfGraphicsEnums.cs,
-│   │                               PdfTextItem.cs, PdfContentPlacement.cs, PdfMatrix.cs, ContentWriter.cs,
+│   │                               IContentTarget.cs, PdfGraphicsEnums.cs,
+│   │                               PdfTextItem.cs, PdfContentPlacement.cs, ContentWriter.cs,
 │   │                               ResourceRegistry.cs, DocumentResourceCache.cs, PdfExtGState.cs, PdfBlendMode.cs,
-│   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs, PdfGlyphOffset.cs,
+│   │                               PdfFormXObject.cs, PdfTransparencyGroup.cs, PdfGlyphRun.cs,
 │   │                               GlyphRunSegment.cs, PdfContentOperation.cs, PdfContentParser.cs and its
 │   │                               .InlineImages part, PdfContentIssue.cs, PdfContentIssueKind.cs)
 │   ├── Interpretation/           — Interpretation subsystem (PdfContentInterpreter.cs and its .GraphicsState, .Paths,
@@ -440,15 +444,14 @@ src/
 │   │                               PdfPath.cs, PdfPathSegment.cs,
 │   │                               PdfPathSegmentKind.cs, PathBuilder.cs, TextPositioner.cs)
 │   ├── Extraction/               — Extraction subsystem (PdfTextExtractor.cs, PdfLetter.cs, PdfPageText.cs,
-│   │                               PdfTextExtractionOptions.cs, PdfIssue.cs, PdfIssueKind.cs,
-│   │                               PdfIssueSeverity.cs, ExtractionIssueMapper.cs, IssueLog.cs,
+│   │                               PdfTextStatistics.cs, PdfTextExtractionOptions.cs, ExtractionIssueMapper.cs,
 │   │                               ExtractionVisibility.cs,
 │   │                               PdfHiddenReasons.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
 │   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
-│   │                               StructureIssueKind.cs, PdfStructureNode.cs,
+│   │                               StructureIssueKind.cs, StructureIssueMapper.cs, PdfStructureNode.cs,
 │   │                               PdfStructureElement.cs, PdfMarkedContentReference.cs, PdfObjectReference.cs,
 │   │                               PdfStructureAttribute.cs, StructureAttributeReader.cs, StructureRoleMap.cs,
 │   │                               PdfStructureNamespace.cs, PdfStructureContent.cs, PdfStructureContentOptions.cs,
@@ -520,8 +523,19 @@ types of the `Structure/` and `StructureWriting/` folders, and the exceptions ar
 `DemaConsulting.PdfKit`, and the object model is in `DemaConsulting.PdfKit.Objects`. The Parsing, Filters, and Security
 subsystems and the other Writing, Fonts, Images, Content, Interpretation, Structure, and StructureWriting units are
 `internal`, in `DemaConsulting.PdfKit.Parsing`, `.Filters`, `.Security`, `.Writing`, `.Fonts`, `.Images`, `.Content`,
-`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers. As the planned
-capabilities are added, the library gains further subsystem folders.
+`.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without breaking consumers. The shared
+types of the `Foundation/` folder (public values such as `PdfPoint` and `PdfRectangle`, and internal helpers such as
+`IssueFactory`) are in the root namespace, and the predefined names of `Objects/PdfNames.cs` are internal. As the
+planned capabilities are added, the library gains further subsystem folders.
+
+The source folders of PdfKitCore form layers, and a folder depends only on its own layer or a lower one: layer 0 is the
+foundation (the files at the root of the project, `Foundation/`, `Objects/`, and `Filters/`), layer 1 is `Parsing/`,
+`Security/`, `Functions/`, `Images/`, `Writing/`, and `Fonts/`, layer 2 is `Content/`, `Document/`,
+`StructureWriting/`, and `Interpretation/`, and layer 3 is `Extraction/` and `Structure/`. Five upward dependencies are
+accepted (`Document` to `Extraction` and to `Structure`, `Foundation` to `Interpretation`, `Interpretation` to
+`Extraction`, and `StructureWriting` to `Structure`), and two cycles inside a layer (the root files, `Filters/`,
+`Foundation/`, and `Objects/`; and `Content/`, `Document/`, `Interpretation/`, and `StructureWriting/`). A test of the
+sources enforces the rule; see the PdfKitCore design.
 
 Each public namespace has a `NamespaceDoc.cs` (an `internal static class NamespaceDoc` that carries only an XML
 documentation comment: summary, remarks, and a compiling example). `DemaConsulting.PdfKit` has its file at the root of
@@ -543,11 +557,12 @@ PdfKitLayout is one folder in the namespace `DemaConsulting.PdfKit.Layout`. Its 
 public; the algorithm units (`LayoutGeometry`, `WordGrouper`, `LineGrouper`, `BlockSegmenter`, `FigureDetector`,
 `ReadingOrderDetector`, `HeaderFooterDetector`, `StructureLayout`, and `GeometricRegions`) are `internal`, so the
 tunable algorithms can change without breaking consumers, and the test project reaches them through
-`InternalsVisibleTo`.
+`InternalsVisibleTo`. All its public types are in the one namespace, which a system test checks.
 
 PdfKitSigning is one folder in the namespace `DemaConsulting.PdfKit.Signing`. Its facades, signer and timestamp
 contracts and implementations, options, and result models are public; the CMS, byte range, field, appearance builder,
-and change analysis units are `internal`, and the test project reaches them through `InternalsVisibleTo`.
+and change analysis units are `internal`, and the test project reaches them through `InternalsVisibleTo`. All its public
+types are in the one namespace, which a system test checks.
 
 ## Document Conventions
 

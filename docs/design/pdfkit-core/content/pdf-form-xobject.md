@@ -21,8 +21,8 @@ builder numbers the marked content of a tagged form per form and exempts it from
 tagged content is completed by the StructureWriting subsystem when the document is saved (the form's `/StructParents`
 and the `/Stm` and `/Pg` of its marked-content references); the form itself only identifies itself.
 
-`PdfTransparencyGroup` (public sealed record) has `ColorSpace` (`PdfDeviceColorSpace?`, checked on init), `IsIsolated`, and
-`IsKnockout`.
+`PdfTransparencyGroup` (public sealed record) has `ColorSpace` (`PdfDeviceColorSpace?`, checked on init), `IsIsolated`,
+and `IsKnockout`.
 
 #### Key Methods
 

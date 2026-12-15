@@ -6,19 +6,21 @@
 
 The `PdfPage` unit represents one page of a document: its dictionary, its effective geometry, its resources, and its
 content, and lets applications set the geometry, replace or append content, load the content as an editable list of
-content operations and store the edited list, and build content with a content builder.
-It also contains `PdfRectangle`, the
-normalized rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a
-transformation that keeps its corners in their own order (the outline of a rotated glyph or placed image),
-`PdfDisplayRectangle`, a rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper
-sizes. The page also gives its display transformation, which maps page space to the space of the page as a viewer shows
-it, lists its annotations (read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a
-page of the document, which a tagged document attaches to the structure of its link text. The content
-concatenation logic was extracted from the CanvasNet content-stream reader (same owner, MIT).
+content operations and store the edited list, and build content with a content builder. It also contains `PdfPoint`, the
+two-coordinate value that the page's geometry types and the glyph geometry share, `PdfRectangle`, the normalized
+rectangle used for the media box and crop box, `PdfQuadrilateral`, a page-space rectangle after a transformation that
+keeps its corners in their own order (the outline of a rotated glyph or placed image), `PdfDisplayRectangle`, a
+rectangle in the page's top-left-origin display space, and `PdfPageSize`, the common paper sizes. The page also gives
+its display transformation, which maps page space to the space of the page as a viewer shows it, lists its annotations
+(read by the *PdfAnnotation* unit), and adds link annotations that open a URI or go to a page of the document, which a
+tagged document attaches to the structure of its link text. The content concatenation logic was extracted from the
+CanvasNet content-stream reader (same owner, MIT).
 
 Source files: `src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs`, `Document/PdfPage.Links.cs`,
-`Foundation/PdfRectangle.cs`, `Foundation/PdfQuadrilateral.cs`, `Foundation/PdfDisplayRectangle.cs`,
-`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`.
+`Foundation/PdfPoint.cs`, `Foundation/PdfRectangle.cs`, `Foundation/PdfQuadrilateral.cs`,
+`Foundation/PdfDisplayRectangle.cs`,
+`Document/PdfPageSize.cs`, and `Document/PageContentTarget.cs`. The geometry types are in the `Foundation` folder
+because every layer uses them; they are part of this unit.
 
 #### Data Model
 
@@ -50,9 +52,21 @@ thread-safe and needs no cleanup.
 
 `PdfRectangle` is a readonly record struct with `Left`, `Bottom`, `Right`, and `Top`, normalized on construction so
 that `Left` ≤ `Right` and `Bottom` ≤ `Top`, and the derived `Width` and `Height`. It has value equality.
+`PdfRectangle.FromSize(x, y, width, height)` creates the rectangle of a corner and a size: the corner is (`x`, `y`) and
+a negative size extends the rectangle the other way, so the result equals the rectangle of the two opposite corners
+(`x`, `y`) and (`x + width`, `y + height`); a value that is not finite throws `ArgumentOutOfRangeException` that names
+the parameter.
+
+`PdfPoint` is a public readonly record struct of two `double` values, `X` and `Y`, in the space of the member that
+returns it (page space in points, display space, or glyph space units for the offsets of a glyph run). It has value
+equality, deconstructs as a positional record, and converts implicitly from and to the tuple `(double X, double Y)`
+(`FromTuple` and `ToTuple` are the named forms), so code that builds or names the tuple keeps working. `ToString`
+returns `(X, Y)` with the invariant culture. Nothing is checked: the members that accept a point say what they
+require. The default value is the origin.
 
 `PdfQuadrilateral` is a readonly record struct with the corners `BottomLeft`, `BottomRight`, `TopRight`, and `TopLeft`
-(`(double X, double Y)`), named after the rectangle they come from, before the transformation. It has value equality.
+(`PdfPoint`; the constructor accepts tuples through the implicit conversion), named after the rectangle they come from,
+before the transformation. It has value equality.
 Invariant: every coordinate is finite.
 
 `PdfDisplayRectangle` is a readonly record struct with `X` and `Y` (the top-left corner in display space, y growing
@@ -206,10 +220,10 @@ page is the display size × `UserUnit` × 1/72 inch. `GetDisplayTransform(true)`
 the scaling `(UserUnit, UserUnit)`, so every display coordinate is scaled; `GetDisplayTransform(false)` is
 `DisplayTransform`. A page without `/UserUnit` has the same matrix both ways.
 
-**ToDisplay(x, y)**: the point mapped by `DisplayTransform`. **ToDisplay(quadrilateral)** (a `PdfRectangle` converts
-implicitly): the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle` that contains them (the
-exact image of a rectangle, because the transformation only swaps and mirrors axes); `ArgumentOutOfRangeException` when
-a mapped value is not finite.
+**ToDisplay(x, y)**: the point mapped by `DisplayTransform`, as a `PdfPoint`. **ToDisplay(quadrilateral)** (a
+`PdfRectangle` converts implicitly): the corners mapped by `DisplayTransform` and the smallest `PdfDisplayRectangle`
+that contains them (the exact image of a rectangle, because the transformation only swaps and mirrors axes);
+`ArgumentOutOfRangeException` when a mapped value is not finite.
 
 **Label**: without an owning `Document`, the decimal one-based page number (`Index + 1`); otherwise
 `Document.GetPageLabel(Index)` at each read (nothing is cached on the page). An `ArgumentOutOfRangeException` from the

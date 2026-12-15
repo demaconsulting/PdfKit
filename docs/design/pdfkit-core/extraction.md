@@ -17,8 +17,9 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
 
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
-  (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, and the internal
-  `ExtractionIssueMapper`), and the hidden content types (`PdfHiddenReasons`, `PdfHiddenTextHandling`, and the internal
+  (`PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, in the `Foundation` folder; the internal
+  `ExtractionIssueMapper`), the glyph counts (`PdfTextStatistics`), and the hidden content types (`PdfHiddenReasons`,
+  `PdfHiddenTextHandling`, and the internal
   `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
@@ -46,18 +47,18 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
   `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
   `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfIssue`), and
-  `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry, rendering
-  mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions` has
-  `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
-  `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`), and
-  `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
-  `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsOptionalContentHidden`, and
-  `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets the size below which text is
-  `BelowMinimumSize`; `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
-  `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags value, `None` by default)
-  opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`, `SourceAnnotationIndex`, and
-  `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per annotation, and
-  `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
+  `Statistics` (a `PdfTextStatistics`). `PdfLetter` is an immutable record of the letter's text, codes, font, sizes,
+  geometry, rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`.
+  `PdfTextExtractionOptions` has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true),
+  `MaxTextLength` (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default,
+  `Mark`, `Exclude`), and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has
+  `HiddenReasons` (a `PdfHiddenReasons` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`,
+  `IsOptionalContentHidden`, and `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets
+  the size below which text is `BelowMinimumSize`; `PdfTextStatistics` has `HiddenGlyphCount` and
+  `HiddenGlyphReasonCounts`. `PdfTextExtractionOptions.AnnotationAppearances` (a `PdfAnnotationAppearanceKinds` flags
+  value, `None` by default) opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`,
+  `SourceAnnotationIndex`, and `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per
+  annotation, and `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
   `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, or a display-space rectangle; a page-space
   `PdfRectangle` converts implicitly to a quadrilateral) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by
   default, `HalfArea`, `Any`, `Contained`).
@@ -117,24 +118,24 @@ its letters report the replacement and the span's number, and the plain text rec
 span's first extracted letter, or when the span ends if it extracted none.
 
 **Diagnostics.** Extraction never fails for malformed content, so it says what it could not do. Both extractors map the
-interpreter's content issues with one `ExtractionIssueMapper` (the table is in *PdfTextExtractor*), so the text pass
-and the image pass of a page describe a defect in the same way. The text extractor adds what only it can see: every
-warning of every font the page shows (once per font and page, also when a shared interpreter loaded the font earlier),
-one `UnmappedGlyphs` summary per font with a count and the reason from `PdfDocumentFont.GetUnmappedReason()`, and a
+interpreter's content issues with one `ExtractionIssueMapper` (the table is in *PdfTextExtractor*), so the text pass and
+the image pass of a page describe a defect in the same way. The text extractor adds what only it can see: every warning
+of every font the page shows (once per font and page, also when a shared interpreter loaded the font earlier), one
+`UnmappedGlyphs` summary per font with a count and the reason from `PdfDocumentFont.GetUnmappedReason()`, and a
 `LimitReached` issue naming `MaxTextLength` when the text limit truncates the page. The issues are bounded by
 `PdfTextExtractionOptions.MaxIssues` (1,000): when the budget is spent, further issues are dropped and one
 `IssueLimitReached` issue is added, except that `LimitReached` issues are always kept, so a truncated result
 (`IsTruncated`) always has an issue that names the limit. The image extractor is bounded by the interpreter's
 `MaxIssues` and does not report fonts or undecodable images (image data is never decoded). A letter whose font gives no
-text has `Text` null (`HasUnicode` false) and counts in `UnmappedGlyphCount`, unless an applied `/ActualText` supplies
-the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
+text has `Text` null (`HasUnicode` false) and counts in `Statistics.UnmappedGlyphCount`, unless an applied `/ActualText`
+supplies the text; a glyph mapped to an empty string is known to be no text and is not unmapped.
 
 **Text quality.** A glyph whose text is a private use character (`PdfLetter.IsPrivateUse`) is as little readable as an
-unmapped glyph, so it is counted in `PdfPageText.PrivateUseCount` under the same rule (an applied `/ActualText` covers
-it) and summarized per font by an information issue of kind `PrivateUseCharacters`. Cleaning the text is opt in:
-`PdfTextExtractionOptions.ExpandLigatures` and `UnicodeNormalization` (`None`, `NFC`, `NFKC`) rewrite `PdfPageText.Text`
-with the public `PdfTextNormalizer` and leave the letters, the annotation texts, the text limit, and the default
-output unchanged.
+unmapped glyph, so it is counted in `PdfPageText.Statistics.PrivateUseCount` under the same rule (an applied
+`/ActualText` covers it) and summarized per font by an information issue of kind `PrivateUseCharacters`. Cleaning the
+text is opt in: `PdfTextExtractionOptions.ExpandLigatures` and `UnicodeNormalization` (`None`, `NFC`, `NFKC`) rewrite
+`PdfPageText.Text` with the public `PdfTextNormalizer` and leave the letters, the annotation texts, the text limit, and
+the default output unchanged.
 
 **Hidden content.** Text a reader does not see is still returned by every text extractor, which makes it an injection
 vector for programs that read the text (a language model, for example) as well as the normal home of the text layer of
@@ -190,7 +191,8 @@ The `PdfTextExtractionOptions.OptionalContent` context is passed to
 the interpreter the static `Extract` methods create (a caller with its own interpreter sets it in the interpreter's
 options).
 
-The text extractor tallies each hidden glyph (`HiddenGlyphCount`, and once per reason in `HiddenGlyphReasonCounts`)
+The text extractor tallies each hidden glyph (`Statistics.HiddenGlyphCount`, and once per reason in
+`Statistics.HiddenGlyphReasonCounts`)
 after the glyphs that `IncludeInvisibleText` dropped and after the text limit truncated the page are left out, and
 applies `HiddenText`: `Include` (the default) keeps the letters and adds nothing, so that the text, letters, and issues
 are those of `0.1.0-beta.1`; `Mark` also adds one `HiddenText` warning per page that has hidden glyphs, with the number

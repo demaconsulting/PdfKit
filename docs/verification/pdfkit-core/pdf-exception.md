@@ -5,7 +5,10 @@
 The `PdfException` unit is verified with unit tests in `PdfExceptionTests.cs`. The exception types depend only on
 the .NET base class library, so no mocking or test doubles are used. Tests construct each type, throw it where the
 catch behavior matters, and assert on the message, the inner exception, the offset, and the type relationships. The
-stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper.
+stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper. The diagnostic identifier of
+the experimental members (`ExperimentalIds`) is verified by the system test
+`PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`, which reads it from the attributes of the marked
+members.
 
 ### Test Environment
 

@@ -245,6 +245,7 @@ sections:
               reason (no ToUnicode map, or a predefined CMap the library does not have) to explain the loss.
             children:
               - PdfKitCore-PdfTextExtractor-UnmappedCount
+              - PdfKitCore-PdfTextExtractor-Statistics
               - PdfKitCore-PdfTextExtractor-UnmappedIssues
               - PdfKitCore-PdfTextExtractor-LetterHasUnicode
               - PdfKitCore-PdfDocumentFont-UnmappedReason

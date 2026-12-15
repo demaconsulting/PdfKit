@@ -100,8 +100,8 @@ forms start with the transparency of the invoking content reset (added after 0.1
 
 - *Type*: Public abstract class with virtual methods that do nothing by default.
 - *Role*: Consumer interface implemented by applications: `BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`,
-  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `BeforeOperation`, `AfterOperation`,
-  `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
+  `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`, `MarkPoint`, `BeforeOperation`,
+  `AfterOperation`, `SaveState`, and `RestoreState`, each taking its event by `in` reference, and `ReportIssue` taking a
   `PdfContentIssue` whose `Location` is set.
 - *Constraints*: Called on the running thread in content order; an exception from a device method ends the run.
 
@@ -136,10 +136,10 @@ operations, and reports `EndContent`. The page's content is decoded and parsed a
 (so a page-level operation index is an index into that list), but charged to the run's content limits; content that
 cannot be decoded or parsed runs as empty content with an `UnreadableContent` issue.
 
-**Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope,
-operations, resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text
-clips, marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the
-limits. For each operation the interpreter counts it against `MaxOperations`, reports it to `BeforeOperation`, looks it up in
+**Execution.** One `ExecutionFrame` per running content stream holds what is not graphics state: its scope, operations,
+resources, resolver, path builder, text positioner, text object flag, pending clip, glyph boxes for text clips,
+marked-content stack and its base, compatibility depth, and the counters of saves and sequences beyond the limits. For
+each operation the interpreter counts it against `MaxOperations`, reports it to `BeforeOperation`, looks it up in
 `OperatorTable`, applies the operand rules (extra leading operands ignored, missing or mistyped ones skip the
 operation), and dispatches by operator family to the partial file of that family. Unknown operators are passed through
 and reported outside `BX`/`EX`.
@@ -156,8 +156,8 @@ tells what it did. `Depth` is the size of the stored stack after the event (shar
 includes the invoking content's saved states); `State` is the state in effect after the event (for a restore that popped
 a state, the restored one; for a frame-end restore, the saved state popped, which the interpreter also makes the current
 state, so after the unwinding of a run's root content the state of its `EndContent` is the state before the first
-unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `IsStored`, pop when
-a restore is `IsApplied`, ignore the rest.
+unbalanced `q`; otherwise the unchanged state). The mirroring rule for a device: push when a save is `IsStored`, pop
+when a restore is `IsApplied`, ignore the rest.
 
 | Case | Event | `IsStored` | `IsApplied` | `Depth` |
 | --- | --- | --- | --- | --- |

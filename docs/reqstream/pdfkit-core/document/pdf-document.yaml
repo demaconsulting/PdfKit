@@ -539,11 +539,13 @@ sections:
               - id: PdfKitCore-PdfDocument-OptionalContent
                 title: >-
                   The PdfDocument unit shall give the optional content of the document, read from the catalog's
-                  /OCProperties on first access and cached, or null when the catalog has none or its entry is not a
-                  dictionary, and throw the disposed-object exception once the document is disposed.
+                  /OCProperties on first access and cached, never null (a snapshot that is not present, with no groups
+                  or issues and everything visible, when the catalog has none or its entry is not a dictionary), and
+                  throw the disposed-object exception once the document is disposed.
                 justification: |
                   The interpreter, the extractors, and annotations find the layers of a document through the document;
-                  reading them once keeps documents without layers free of cost.
+                  reading them once keeps documents without layers free of cost, and a snapshot that is never null
+                  spares callers a null check.
                 tests:
                   - PdfOptionalContent_Document_NoProperties_IsNotPresentButNeverNull
                   - PdfOptionalContent_Document_CachedAndDisposed_ThrowsAfterDispose
@@ -551,12 +553,12 @@ sections:
               - id: PdfKitCore-PdfDocument-Form
                 title: >-
                   The PdfDocument unit shall give the interactive form of the document, read from the catalog's
-                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), or null
-                  when the catalog has none or its entry is not a dictionary, and throw the disposed-object exception
-                  once the document is disposed.
+                  /AcroForm on first access and cached (the snapshot not following later edits of the catalog), never
+                  null (a form that is not present, with no fields or issues, when the catalog has none or its entry is
+                  not a dictionary), and throw the disposed-object exception once the document is disposed.
                 justification: |
                   Consumers find the fields of a document through the document; reading the form once keeps documents
-                  without a form free of cost.
+                  without a form free of cost, and a form that is never null spares callers a null check.
                 tests:
                   - PdfDocument_Form_Lazy_NotPresentWithoutAcroForm
                   - PdfForm_NoAcroForm_FormIsNotPresent
@@ -592,7 +594,8 @@ sections:
               - id: PdfKitCore-PdfDocument-PageLabels
                 title: >-
                   The PdfDocument unit shall give the page labels of the document, read on first access and cached,
-                  null when the catalog has no page label tree, give the label of a page by index (the decimal page
+                  never null (page labels that are not present, with no ranges or issues, when the catalog has no page
+                  label tree), give the label of a page by index (the decimal page
                   number without labels) and find the first page that has a label, refuse an index outside the pages,
                   and throw the disposed-object exception once the document is disposed.
                 justification: |

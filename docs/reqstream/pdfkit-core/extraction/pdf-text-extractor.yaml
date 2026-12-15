@@ -217,6 +217,21 @@ sections:
                   - PdfTextExtractor_Extract_CidFontWithoutToUnicode_UnmappedCountAndIssue
                   - PdfTextExtractor_Extract_ActualTextCoversUnmapped_NotCounted
 
+              - id: PdfKitCore-PdfTextExtractor-Statistics
+                title: >-
+                  The PdfTextExtractor unit shall give the unmapped, private use, and hidden glyph counts of a page and
+                  the hidden count for each reason as one immutable statistics value of the page text (never null,
+                  empty for a page that has none), and refuse a negative count or a null reason breakdown when a value
+                  is created.
+                justification: |
+                  Four counters on every result type repeated one concept; one value says what a page does not carry as
+                  readable text and can be reused by the logical, layout, and document results, which sum it over
+                  pages.
+                tests:
+                  - PdfTextStatistics_Empty_CountsNothing
+                  - PdfTextStatistics_Init_NegativeCountOrNullReasons_Throws
+                  - PdfTextStatistics_PageText_PageWithoutHiddenOrUnmappedGlyphs_IsEmpty
+
               - id: PdfKitCore-PdfTextExtractor-UnmappedIssues
                 title: >-
                   The PdfTextExtractor unit shall give the page text one issue of the unmapped-glyphs kind for each font

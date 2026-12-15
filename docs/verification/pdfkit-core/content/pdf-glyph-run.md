@@ -2,8 +2,8 @@
 
 #### Verification Approach
 
-The `PdfGlyphRun` unit, with its `PdfGlyphOffset` values and internal layout segments, is verified with unit tests in
-`Content/PdfGlyphRunTests.cs`. The unit has no dependencies: each test creates runs directly, reads what they report
+The `PdfGlyphRun` unit, with its offsets (`PdfPoint` values) and internal layout segments, is verified with unit tests
+in `Content/PdfGlyphRunTests.cs`. The unit has no dependencies: each test creates runs directly, reads what they report
 and the text each glyph carries, and lays them out with font widths given by the test, so no font is involved. The
 expected adjustments are computed by hand in each test from the documented layout rule.
 
@@ -72,6 +72,6 @@ segments at 0, 120, and 0, with 450 before the mark and −150 before V. This sc
 no segments, and a width count that differs from the glyph count is refused. This scenario is tested by
 `PdfGlyphRun_Layout_EmptyRunOrWrongWidthCount_NoSegmentsOrThrows`.
 
-**PdfGlyphOffset_Values_CoordinatesAndEquality**: an offset reports its coordinates and equals an offset with the same
-coordinates, and the default is no displacement. This scenario is tested by
-`PdfGlyphOffset_Values_CoordinatesAndEquality`.
+**PdfPoint_Values_CoordinatesAndEquality**: an offset (a `PdfPoint`) reports its coordinates and equals an offset with
+the same coordinates, and the default is no displacement. This scenario is tested by
+`PdfPoint_Values_CoordinatesAndEquality`.

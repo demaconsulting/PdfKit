@@ -16,8 +16,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Content/PdfContentBuilder.cs` (sta
 content, and `Finish`), `PdfContentBuilder.Paths.cs`, `PdfContentBuilder.Text.cs`, `PdfContentBuilder.Glyphs.cs`,
 `PdfContentBuilder.XObjects.cs`, `PdfContentBuilder.Tagging.cs` (`Tag`, `Artifact`, and the guard),
 `PdfMarkedContentScope.cs`, `PdfArtifactEnums.cs` (`PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`),
-`IContentTarget.cs`, `PdfColor.cs` (with `PdfDeviceColorSpace`), `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
-`PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`.
+`IContentTarget.cs`, `PdfGraphicsEnums.cs` (`PdfLineCap`, `PdfLineJoin`,
+`PdfFillRule`, `PdfTextRenderingMode`), `PdfTextItem.cs`, and `PdfContentPlacement.cs`, and `Foundation/PdfColor.cs`
+(`PdfColor` with `PdfDeviceColorSpace`, which belongs to this unit and is in the `Foundation` folder because every layer
+uses it).
 
 #### Data Model
 
@@ -49,12 +51,12 @@ sequences right after its own sequence was begun (`_depth`), and a disposed flag
 enumeration: `None`, `Top`, `Bottom`, `Left`, `Right`) are public enumerations whose names are the PDF names of the
 `/Type`, `/Subtype`, and `/Attached` entries of an artifact property list (ISO 32000-2 §14.8.2.2.2).
 
-`PdfColor` is a readonly record struct of a `PdfDeviceColorSpace` and up to four components held in fields (so equality is by
-value), with factories `FromGray`, `FromRgb` (components 0 to 1), `FromRgbBytes` (8-bit components divided by 255), and
-`FromCmyk`, and `Black` and `White`; the default value is black. `PdfTextItem` is a readonly record struct holding a
-text or an adjustment (`IsText`, `Text`, `Adjustment`), with implicit conversions from `string` and `double` and the
-named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCache`, `Owner`, `GetResources()`, and
-`WriteContent(byte[])`. `Owner` is the page or form XObject the content is for (`PageContentTarget` returns its
+`PdfColor` is a readonly record struct of a `PdfDeviceColorSpace` and up to four components held in fields (so equality
+is by value), with factories `FromGray`, `FromRgb` (components 0 to 1), `FromRgbBytes` (8-bit components divided by
+255), and `FromCmyk`, and `Black` and `White`; the default value is black. `PdfTextItem` is a readonly record struct
+holding a text or an adjustment (`IsText`, `Text`, `Adjustment`), with implicit conversions from `string` and `double`
+and the named factories `FromString` and `FromDouble`. `IContentTarget` has `ResourceCache`, `Owner`, `GetResources()`,
+and `WriteContent(byte[])`. `Owner` is the page or form XObject the content is for (`PageContentTarget` returns its
 `PdfPage`, the form's nested target its `PdfFormXObject`, test doubles themselves); tagging numbers marked content per
 owner and tells pages, whose content the guard checks, from forms, which it exempts. The internal
 `DocumentResourceCache.Structure` (`PdfStructureBuilder?`, set by `PdfDocument` when its structure builder is created,
@@ -108,9 +110,9 @@ received the space as its text, so the text does not map back. The decisions are
   `.notdef`, which never has a recorded text, so such text is always wrapped, with the caller's original text as
   ActualText. Readers that support replacement text extract what the caller wrote; readers that ignore it extract
   nothing for `.notdef`, as before. A lone surrogate cannot be encoded and appears as U+FFFD in the ActualText.
-- **Item arrays.** `ShowText(params ReadOnlySpan<PdfTextItem>)` joins the texts of the items in order and the glyphs of the items
-  in order, and one span wraps the whole `TJ`. The joined glyphs and text are built only for an embedded font, so
-  other fonts allocate nothing more.
+- **Item arrays.** `ShowText(params ReadOnlySpan<PdfTextItem>)` joins the texts of the items in order and the glyphs of
+  the items in order, and one span wraps the whole `TJ`. The joined glyphs and text are built only for an embedded font,
+  so other fonts allocate nothing more.
 - **`'` and `"`.** The span wraps the whole operator, operands included (`BDC … (codes) ' EMC` and
   `BDC … aw ac (codes) " EMC`); the line move and the spacing are graphics state and are not affected by marked
   content.
@@ -213,7 +215,7 @@ All checks happen before writing. `InvalidOperationException` reports a call tha
 text without a font, a glyph run without an embedded font, `Q` or `EMC` without a match, an unfinished form, an
 incomplete `Finish`, and any call after `Finish`. `ArgumentOutOfRangeException` reports numbers that are not finite and
 values outside their range (line width, miter limit, dash lengths and phase, radii, MCID, enumerations),
-`ArgumentException` an all-zero dash pattern, a property list with indirect values, a null text item, an character that
+`ArgumentException` an all-zero dash pattern, a property list with indirect values, a null text item, a character that
 cannot be encoded with `Throw` handling, a glyph ID the font does not have, a form of another document, a tagged
 element of another document (or of none), and an artifact subtype without a `Pagination` type, and
 `ArgumentNullException` null arguments. `Tag` also throws `InvalidOperationException` for an element that has ended, in

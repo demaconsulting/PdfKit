@@ -196,16 +196,15 @@ Namespaces: the consumer-facing types (`PdfDocument`, `PdfPage`, `PdfRectangle`,
 `PdfPixelFormat`, and `PdfImageColorSpace`, the content types `PdfContentBuilder`, `PdfMatrix`, `PdfColor`,
 `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`, `PdfTextRenderingMode`, `PdfTextItem`,
 `PdfContentPlacement`, `PdfExtGState`, `PdfBlendMode`, `PdfFormXObject`, `PdfTransparencyGroup`, `PdfGlyphRun`,
-`PdfGlyphOffset`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the
-interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events
-`PdfContentScopeEvent`, `PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`,
-`PdfMarkedContentEvent`, and `PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`,
-`PdfContentLocation`, `PdfMarkedContent`, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
-`PdfPathSegment`, and `PdfPathSegmentKind`, `PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types
-`PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfIssue`,
-`PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
-`PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`, `PdfStructureReadOptions`,
-`PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
+`PdfPoint`, `PdfContentOperation`, `PdfContentParser`, `PdfContentIssue`, and `PdfContentIssueKind`, the interpretation
+types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfContentDevice`, the events `PdfContentScopeEvent`,
+`PdfGlyphEvent`, `PdfPathEvent`, `PdfClipEvent`, `PdfImageEvent`, `PdfShadingEvent`, `PdfMarkedContentEvent`, and
+`PdfOperationEvent`, `PdfClipKind`, `PdfContentScope`, `PdfContentScopeKind`, `PdfContentLocation`, `PdfMarkedContent`,
+`PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`, and `PdfPathSegmentKind`,
+`PdfQuadrilateral`, `PdfDisplayRectangle`, the extraction types `PdfTextExtractor`, `PdfLetter`, `PdfPageText`,
+`PdfTextStatistics`, `PdfTextExtractionOptions`, `PdfIssue`, `PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`,
+`PdfPageImage`, `PdfPageImageSource`, and `PdfImageExtractionOptions`, the structure types `PdfStructureTree`,
+`PdfMarkInfo`, `PdfStructureReadOptions`, `PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
 `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent`,
 `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`, `PdfLogicalElement`,
 `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`, the structure writing
@@ -214,12 +213,12 @@ types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructure
 `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and `PdfUaIssueKind`, the
 annotation types `PdfAnnotation`, `PdfLinkAnnotation`, `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`,
 `PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`, `PdfAnnotationReviewState`, `PdfAnnotationFlags`,
-the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types
-`PdfAnnotationAppearanceKinds`, `PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional content types
-`PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
-`PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
-and `PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReasons` and `PdfHiddenTextHandling`, the form
-types `PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlags`, the
+the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types `PdfAnnotationAppearanceKinds`,
+`PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional content types `PdfOptionalContent`,
+`PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`, `PdfOptionalContentContext`,
+`PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`, and
+`PdfOptionalContentBaseState`, the hidden content types `PdfHiddenReasons` and `PdfHiddenTextHandling`, the form types
+`PdfForm`, `PdfFormField`, `PdfFormWidget`, `PdfFormChoiceOption`, `PdfFormFieldType`, and `PdfFormFieldFlags`, the
 embedded file types `PdfEmbeddedFiles`, `PdfEmbeddedFile`, `PdfEmbeddedFileSources`, `PdfPortfolio`, and
 `PdfPortfolioField`, `PdfEmbeddedFileBuilder`, `PdfEmbeddedFileOptions`, `PdfAssociatedFileRelationship`, the metadata
 types `PdfPageLabels`, `PdfPageLabelRange`, `PdfPageLabelStyle`, `PdfOutline`, `PdfOutlineItem`, `PdfOutlineItemStyles`,
@@ -232,6 +231,53 @@ Structure, and StructureWriting internals are in `DemaConsulting.PdfKit.Parsing`
 `.Fonts`, `.Images`, `.Content`, `.Interpretation`, `.Structure`, and `.StructureWriting`, so they can change without
 breaking consumers.
 
+### Internal Layering
+
+The source folders of the library form layers, and a folder depends only on its own layer or a lower one:
+
+- layer 0, the foundation: the files at the root of the project, `Foundation`, `Objects`, and `Filters`;
+- layer 1: `Parsing`, `Security`, `Functions`, `Images`, `Writing`, and `Fonts`;
+- layer 2: `Content`, `Document`, `StructureWriting`, and `Interpretation`;
+- layer 3: `Extraction` and `Structure`.
+
+The `Foundation` folder holds the small types that every layer shares and that have no dependency on the readers:
+`PdfPoint`, `PdfRectangle`, `PdfDisplayRectangle`, `PdfQuadrilateral`, `PdfMatrix`, `PdfColor` and
+`PdfDeviceColorSpace`, `PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, the internal `IssueFactory` and
+`IssueLog`, the internal `BudgetCounter` (shared by the filter pipeline and the interpreter), and the internal
+`ExperimentalIds`. The public namespaces stay flat, so the folder is not visible to consumers.
+
+Five upward dependencies are accepted: `Document` uses `Extraction` (the text of annotations) and `Structure` (the
+PDF/A checker and the role map); `Foundation` uses `Interpretation` (`PdfIssue.Location` is a `PdfContentLocation`);
+`Interpretation` uses `Extraction` (`PdfImageEvent.GetImage` returns a `PdfPageImage`); and `StructureWriting` uses
+`Structure` (the PDF/UA checker). Two cycles inside a layer are accepted: the root files, `Filters`, `Foundation`, and
+`Objects`; and `Content`, `Document`, `Interpretation`, and `StructureWriting`. The system tests
+`PdfKitCore_Architecture_SourceFolders_DependOnLowerLayersOnly` (a scan of the sources that reports every dependency of
+a folder on a higher layer that is not listed above, and every other cycle) and
+`PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle` (which shows that the scan finds a back edge and a cycle)
+enforce the rule. The public namespaces are enforced too: the namespaces of the folders (`DemaConsulting.PdfKit.Parsing`
+and the others) contain only internal types (`PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes`),
+and the experimental marks of the low-level members are checked by
+`PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`.
+
+### Experimental Low-Level Access
+
+The members that expose the objects, revisions, and saved bytes of a document are the seams that signing and other
+tools that work on the file itself need. They are expected to change, so they carry `[Experimental("PDFKIT0001")]`
+(the identifier is the internal constant `ExperimentalIds.LowLevelAccess`): the types `PdfByteRange`, `PdfRevision`,
+and `PdfSaveResult`, and the members `PdfDocument.Catalog`, `Trailer`, `GetObject`, `SetObject`, and `AddObject`,
+`PdfSaveOptions.TrackedObjects`, and `PdfContentOperation.Serialize`. A caller that uses one gets the compiler
+diagnostic `PDFKIT0001` and suppresses it for the project (`NoWarn`) or for one use (`#pragma warning disable`). The
+other libraries of the repository, which are such callers, suppress it in their projects.
+
+### Optional Feature Models
+
+`PdfDocument.Form`, `PdfDocument.PageLabels`, and `PdfDocument.OptionalContent` are never null. Each of `PdfForm`,
+`PdfPageLabels`, and `PdfOptionalContent` has an `IsPresent` property that is false when the catalog has no
+`/AcroForm`, `/PageLabels`, or `/OCProperties` entry. The absent snapshot has no fields, ranges, or groups and no
+issues, and an absent optional content shows everything (`IsVisible` returns true), so callers need no null check.
+`PdfDocument.Encryption` and `PdfDocument.GetXmpInfo()` stay nullable, because their absence is a fact about the file
+that no empty value can express.
+
 ## External Interfaces
 
 The system exposes the following public API to external consumers:
@@ -241,27 +287,34 @@ The system exposes the following public API to external consumers:
 - **PdfDocument.Create**: Creates an empty document
 - **PdfImportOptions**: `Default`, `ImportOutlines`, `OutlineTitle`, `ImportFormFields`, `ImportStructure`,
   `StructureWrapper`, `CopyDocumentInfo` (which features travel with imported pages)
-- **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
-  `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
+- **PdfDocument**: `HeaderVersion`, `Version` (settable), `Info`, `Pages`, `PageCount`,
+  `Revisions`, `IsEncrypted`, `IsRepaired`, `Resolve`, `Resolve<T>`,
   `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (with optional `PdfImportOptions`, whose
   `InsertIndex` chooses the position), `AppendDocument` (with optional options),
   `CreateFormXObject`, `Save(Stream)`,
   `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
-  `RemoveXmpMetadata`, and `Dispose`
+  `RemoveXmpMetadata`, and `Dispose`; the low-level access members `Trailer`, `Catalog`, `GetObject`, `AddObject`, and
+  `SetObject` are experimental (diagnostic `PDFKIT0001`, see *Experimental Low-Level Access* below)
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
-  `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
+  `RemoveEncryption`, and the experimental `TrackedObjects`) and `PdfSaveResult` (experimental: `Length`,
+  `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
   `GetContentStreams()`, `GetContentData(long? maxBytes = null)`, `GetContentOperations(long? maxBytes = null)` and
-  `ReadContentOperations(long? maxBytes = null)`, `SetContent` (bytes or operations), `AppendContent`, `BeginContent`,
-  `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a rectangle, or a quadrilateral), and
+  `ReadContentOperations(long? maxBytes = null)` (both returning an `IReadOnlyList<PdfContentOperation>`), `SetContent`
+  (bytes or operations), `AppendContent`, `BeginContent`,
+  `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a `PdfPoint`, a rectangle, or a quadrilateral), and
   `GetAnnotations` (two overloads)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
-- **PdfDocumentInfo**, **PdfDate**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
-  **PdfRevision**: document information (settable), date parsing and formatting, rectangles, transformed rectangles,
-  display-space rectangles, and revisions
+- **PdfDocumentInfo**, **PdfDate**, **PdfPoint**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
+  **PdfRevision**: document information (settable), date parsing and formatting, points (which convert implicitly from
+  and to the tuple `(double X, double Y)`), rectangles (`PdfRectangle.FromSize` builds one from a corner and a size),
+  transformed rectangles (the constructor and the four corners use `PdfPoint`),
+  display-space rectangles, and revisions (experimental)
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
-  `PdfStream.Create`, `PdfString.FromText`, and `PdfStreamDecodeResult`
+  `PdfStream.Create`, `PdfString.FromText`, `PdfName.Of` (creates any name and shares the common ones), and
+  `PdfStreamDecodeResult`; the predefined names of the standard (`/Type`, `/Kids`, and the others) are internal
+  (`PdfNames`)
 - **Fonts**: `PdfFont` (`BaseFontName`, `Metrics`, `CanEncode`, `Encode`, `MeasureWidth`, `GetKerning`, `GetAdvances`,
   `GetLineHeight`),
   `PdfStandardFont` (the 14 font properties, `Get`, and `Name`), `PdfStandardFontName`, `PdfEmbeddedFont` (`Load` from
@@ -277,64 +330,62 @@ The system exposes the following public API to external consumers:
 - **Images**: `PdfImage` (`FromJpeg`, `FromPng`, `FromPixels` with or without a separate alpha buffer, `Width`,
   `Height`, `BitsPerComponent`, `ColorSpace`, `HasAlpha`, `HasColorKeyMask`), `PdfPixelFormat`, and
   `PdfImageColorSpace`
-- **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text, glyph run, image, form, graphics state,
+- **Content**: `PdfContentBuilder` (graphics state, color, path, shape, text (`ShowText` takes its items as a
+  `ReadOnlySpan<PdfTextItem>` `params` array), glyph run, image, form, graphics state,
   and marked content methods, `Finish`, `IsFinished`, `StateDepth`, `InTextObject`, `UnmappableCharacters`),
   `PdfMatrix`, `PdfColor`, `PdfTextItem`, `PdfExtGState`, `PdfFormXObject` (`BoundingBox`, `Matrix`, `Group`,
-  `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` and `PdfGlyphOffset` (shaped glyph
-  runs in glyph space units), and the enumerations `PdfDeviceColorSpace`, `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
+  `IsFinished`, `Reference`, `BeginContent`), `PdfTransparencyGroup`, `PdfGlyphRun` (shaped glyph
+  runs in glyph space units, with its offsets as `PdfPoint` values), and the enumerations `PdfDeviceColorSpace`,
+  `PdfLineCap`, `PdfLineJoin`, `PdfFillRule`,
   `PdfTextRenderingMode`, `PdfContentPlacement`, and `PdfBlendMode`; `PdfContentParser` (`ReadOperations`, `Issues`,
-  and the static `Parse` overloads), `PdfContentOperation` (`Operator`, `Operands`, `IsInlineImage`,
+  and the static `Parse` overloads, which return an `IReadOnlyList<PdfContentOperation>`), `PdfContentOperation`
+  (`Operator`, `Operands`, `IsInlineImage`,
   `InlineImageParameters`, `InlineImageData`, `GetExpandedInlineImageParameters`, `Offset`, `CreateInlineImage`,
-  `Serialize`), `PdfContentIssue` (with `Location`, and the font and limit context `Font`, `FontResourceName`,
+  and the experimental `Serialize`), `PdfContentIssue` (with `Location`, and the font and limit context `Font`,
+  `FontResourceName`,
   `LimitName`, and `LimitValue` that the interpreter sets), and `PdfContentIssueKind`
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,
   `Run` for an operation list, each also with a trailing `CancellationToken`, and `Options`), `PdfInterpreterOptions`
-  (`SkipInvisibleText`, `InterpretType3Glyphs`, `OptionalContent`, `SkipHiddenOptionalContent`,
-  `ReportOperations`, `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`,
-  `MaxShadings`, `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`),
-  `PdfContentDevice` (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`,
-  `BeginMarkedContent`,
-  `EndMarkedContent`, `MarkPoint`, `BeforeOperation`, `AfterOperation`, `ReportIssue`, and the protected `RequestStop`), the event values,
-  scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`, `PdfPathSegment`,
-  and `PdfPathSegmentKind`
+  (`SkipInvisibleText`, `InterpretType3Glyphs`, `OptionalContent`, `SkipHiddenOptionalContent`, `ReportOperations`,
+  `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
+  `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`), `PdfContentDevice`
+  (`BeginContent`, `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`,
+  `EndMarkedContent`, `MarkPoint`, `BeforeOperation`, `AfterOperation`, `ReportIssue`, and the protected `RequestStop`),
+  the event values, scopes, locations, marked content, `PdfGraphicsState`, `PdfColorState`, `PdfDashPattern`, `PdfPath`,
+  `PdfPathSegment`, and `PdfPathSegmentKind`
 - **Extraction**: `PdfTextExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, a content device,
   `ExtractAnnotationAppearances` for annotation text), the text-under-region helpers (`PdfPageText.GetLettersIn` and
   `GetTextIn`, `PdfLetter.IsIn`, `PdfOverlapRule`), `PdfTextExtractionOptions` (`IncludeInvisibleText`,
   `UnmappedCharacter`, `ApplyActualText`, `MaxTextLength`, `MaxIssues`, `HiddenText`, `MinimumVisibleFontSize`,
-  `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`,
-  `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, `AnnotationTexts`), `PdfLetter` (text,
-  `HasUnicode`, codes, font, sizes, page-space and display-space geometry, rendering mode, colors, marked content,
-  replacement text, location, `HiddenReasons` with `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and
-  `IsOptionalContentHidden`, `VisibleFraction`, and `SourceAnnotation`, `SourceAnnotationIndex`, and
-  `SourceFieldName`), `PdfAnnotationText` (annotation, index, field name and field, text, source, rectangles) with
-  `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`, `PdfIssue` (`Kind`, `Severity`, `Message`, and
-  optional page, location, font, object, limit, count, and `Context`) with `PdfIssueKind` and
-  `PdfIssueSeverity`, `PdfImageExtractor` (`Extract`, also with a `CancellationToken`, `GetResult`, `Issues`,
-  a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`), `PdfPageImage` (source,
-  names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`, placement, bounds, location, and
-  the hidden members of the letter; the typed `ColorSpace` of `PdfColorSpace` and its subclasses with
-  `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`; `PdfSeparationColorSpace`
-  also gives its `TintTransform` and `PdfColorSpace` its `AlternateComponentCount` and `TryToAlternate`),
-  and `PdfPageImageSource`
+  `OptionalContent`, `AnnotationAppearances`), `PdfPageText` (`Letters`, `Text`, `IsTruncated`, `Issues`, `Statistics`,
+  `AnnotationTexts`), `PdfTextStatistics` (`UnmappedGlyphCount`, `PrivateUseCount`, `HiddenGlyphCount`,
+  `HiddenGlyphReasonCounts`, and `Empty`), `PdfLetter` (text, `HasUnicode`, `CharacterCode`, font, sizes, page-space and
+  display-space geometry, rendering mode, colors, marked content, replacement text, location, `HiddenReasons` with
+  `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, and `IsOptionalContentHidden`, `VisibleFraction`, and
+  `SourceAnnotation`, `SourceAnnotationIndex`, and `SourceFieldName`), `PdfAnnotationText` (annotation, index, field
+  name and field, text, source, rectangles) with `PdfAnnotationAppearanceKinds` and `PdfAnnotationTextSource`,
+  `PdfIssue` (`Kind`, `Severity`, `Message`, and optional page, location, font, object, limit, count, and `Context`)
+  with `PdfIssueKind` and `PdfIssueSeverity`, `PdfImageExtractor` (`Extract`, also with a `CancellationToken`,
+  `GetResult`, `Issues`, a content device), `PdfImageExtractionOptions` (`IncludeUndrawnImages`, `OptionalContent`),
+  `PdfPageImage` (source, names, parameters, masks, `DecodeArray`, `ComponentCount`, `Intent`, data, `Decode`,
+  placement, bounds, location, and the hidden members of the letter; the typed `ColorSpace` of `PdfColorSpace` and its
+  subclasses with `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`;
+  `PdfSeparationColorSpace` also gives its `TintTransform` and `PdfColorSpace` its `AlternateComponentCount` and
+  `TryToAlternate`), and `PdfPageImageSource`
 - **Functions**: `PdfFunction` (`Load`, `LoadAll`, `TryLoad`, `TryLoadAll`, `FunctionType`, `Domain`, `Range`,
   `InputCount`, `OutputCount`, and `Evaluate`; the sampled, exponential, stitching, and PostScript calculator functions
   are internal)
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
-  `Children`, `RoleMap`, `Namespaces`,
-  counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
-  `FindById`, `FindElement`), `PdfStructureReadOptions` (`MaxDepth`, `MaxNodes`), `PdfStructureElement` (types, kids,
-  properties, inherited values, attributes and typed standard attributes), `PdfMarkedContentReference`,
-  `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent` (`Link`, also with a
-  `CancellationToken`, content of
-  references and elements, text, reverse lookups, `Artifacts`, unreferenced content, `EmptyReferences`, `Coverage`,
-  `Issues`),
+  `Children`, `RoleMap`, `Namespaces`, counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`,
+  `GetStandardType`, `GetClassAttributes`, `FindById`, `FindElement`), `PdfStructureReadOptions` (`MaxDepth`,
+  `MaxNodes`), `PdfStructureElement` (types, kids, properties, inherited values, attributes and typed standard
+  attributes, and `EnumerateElements`), `PdfMarkedContentReference`, `PdfObjectReference`, `PdfStructureAttribute`,
+  `PdfStructureNamespace`, `PdfStructureContent` (`Link`, also with a `CancellationToken`, content of references and
+  elements, text, reverse lookups, `Artifacts`, unreferenced content, `EmptyReferences`, `Coverage`, `Issues`),
   `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure` (`Read`, `ReadPage`, also with a `CancellationToken`,
-  `Elements`, `Pages`, `Coverage`,
-  `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`, `Content`, `GetText`),
-  `PdfLogicalContent`, `PdfLogicalPage` (with `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, and
-  `HiddenGlyphReasonCounts`), and `PdfLogicalReadingOptions`
-  (`MaxTextLength`, `MinimumCoverage`,
-  `IncludeArtifacts`)
+  `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`), `PdfLogicalElement` (types, `Children`,
+  `Content`, `GetText`), `PdfLogicalContent`, `PdfLogicalPage` (with `Issues` and `Statistics`), and
+  `PdfLogicalReadingOptions` (`MaxTextLength`, `MinimumCoverage`, `IncludeArtifacts`)
 - **Structure writing**: `PdfDocument.StructureBuilder`, `PdfStructureBuilder` (`BeginElement` of a standard or a custom
   type, `DefineClass`, `DisplayDocumentTitle`, `TabOrderFollowsStructure`, `UntaggedContent`, `UntaggedContentIssues`,
   `EnablePdfUa`, `IsStarted`, `OpenElementCount`), `PdfStructureElementBuilder` (`BeginChild`, `End`, `Title`,
@@ -344,20 +395,20 @@ The system exposes the following public API to external consumers:
   `PdfPage.AddLinkAnnotation` (a URI or a destination), `PdfUaChecker.Check`, and the enumerations of the types,
   placements, table scopes, list numbering, artifacts, and untagged content handling
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
-  `DisplayRectangle`, `Contents`, `Name`, `RawModificationDate`, `ModificationDate`, `Flags`, `IsMarkup`, `Title`, `Subject`,
-  `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`,
+  `DisplayRectangle`, `Contents`, `Name`, `RawModificationDate`, `ModificationDate`, `Flags`, `IsMarkup`, `Title`,
+  `Subject`, `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`,
   `GetAppearance`), `PdfAppearance` (stream, kind, state, box, matrix, rectangle, `FitMatrix`, `FormToPageMatrix`,
-  `TransformedBox`) with `PdfAppearanceKind`,
-  `PdfLinkAnnotation` (`Action`, `Destination`,
-  `QuadPoints`), `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`),
-  `PdfTextAnnotation` (`IsOpen`, `Icon`, `State`, `StateModel`), `PdfFreeTextAnnotation` (`DefaultAppearance`,
-  `RichText`, `Intent`, `Justification`), `PdfAnnotationReviewState` (from `PdfAnnotation.GetReviewState`),
-  `PdfAnnotationFlags`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
-  `IsMap`), `PdfGoToAction` (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileSpecification`,
-  `FileName`, `NewWindow`; remote `Destination`), `PdfNamedAction` (`Name`), `PdfDestination` (`Name`, `Kind`,
-  `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`, `ExplicitDestination`, `IsResolved`), and
-  `PdfDestinationKind`
-- **Optional content**: `PdfDocument.OptionalContent`, `PdfOptionalContent` (`Groups`, `DefaultConfiguration`,
+  `TransformedBox`) with `PdfAppearanceKind`, `PdfLinkAnnotation` (`Action`, `Destination`, `QuadPoints`),
+  `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`), `PdfTextAnnotation`
+  (`IsOpen`, `Icon`, `State`, `StateModel`), `PdfFreeTextAnnotation` (`DefaultAppearance`, `RichText`, `Intent`,
+  `Justification`), `PdfAnnotationReviewState` (from `PdfAnnotation.GetReviewState`), `PdfAnnotationFlags`, `PdfAction`
+  (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`, `IsMap`), `PdfGoToAction` (`Destination`),
+  `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileSpecification`, `FileName`, `NewWindow`; remote `Destination`),
+  `PdfNamedAction` (`Name`), `PdfDestination` (`Name`, `Kind`, `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`,
+  `Bottom`, `Zoom`, `ExplicitDestination`, `IsResolved`), and `PdfDestinationKind`
+- **Optional content**: `PdfDocument.OptionalContent` (never null; `IsPresent` is false without `/OCProperties`, and
+  then there are no groups or issues and everything is visible), `PdfOptionalContent` (`IsPresent`, `Groups`,
+  `DefaultConfiguration`,
   `AlternateConfigurations`, `Issues`, `FindGroup`, `IsOn`, `IsVisible`), `PdfOptionalContentGroup` (name, intents,
   usage, dictionary, object identifier, `IsOnByDefault`, `HasIntent`), `PdfOptionalContentUsage` (typed and raw),
   `PdfOptionalContentConfiguration` (base state, on, off, and locked lists, order, radio button groups, automatic
@@ -365,7 +416,8 @@ The system exposes the following public API to external consumers:
   records `PdfOptionalContentOrderItem` and `PdfOptionalContentAutoState`, and the enumerations
   `PdfOptionalContentEvent` and `PdfOptionalContentBaseState`; `PdfHiddenReasons` and `PdfHiddenTextHandling` of
   extraction
-- **Forms**: `PdfDocument.Form` (null without `/AcroForm`), `PdfForm` (`Fields`, `RootFields`, `TerminalFields`,
+- **Forms**: `PdfDocument.Form` (never null; `IsPresent` is false without `/AcroForm`, and then there are no fields and
+  no issues), `PdfForm` (`IsPresent`, `Fields`, `RootFields`, `TerminalFields`,
   `NeedAppearances`, `DefaultAppearance`, `Quadding`, `DefaultResources`, `SignatureFlags`, `FilledFieldCount`,
   `SignedFieldCount`, `IsTruncated`, `Issues`, `FindField`, `FindWidget`), `PdfFormField` (full and partial name, type,
   flags, parent, children, raw and text value, selected export and display values, options, checked state, export
@@ -380,14 +432,17 @@ The system exposes the following public API to external consumers:
   `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
   enumeration `PdfEmbeddedFileSources`; `PdfDocument.EmbeddedFileBuilder` with `PdfEmbeddedFileBuilder` (`Count`,
   `Names`, `Contains`, and `Add(fileName, data, options)`), `PdfEmbeddedFileOptions` (`MediaType`, `Description`,
-  `CreationDate`, `ModificationDate`, `Relationship`, and `AssociatedPage`), and the enumeration `PdfAssociatedFileRelationship`; the
-  issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of extraction
+  `CreationDate`, `ModificationDate`, `Relationship`, and `AssociatedPage`), and the enumeration
+  `PdfAssociatedFileRelationship`; the issue kinds `EmbeddedFileDefect`, `MetadataDefect`, and `ImageDefect` of
+  extraction
 - **PDF/A output**: `PdfDocument.EnablePdfA(PdfAConformance)` and `PdfDocument.PdfA`, the enumeration `PdfAConformance`
   (`A3a`, `A3b`, `A3u`), `PdfIccProfiles` (`SRgb`, the generated sRGB ICC profile, and `SRgbName`), and
   `PdfAChecker.Check` with the record `PdfAIssue` and the enumeration `PdfAIssueKind`
-- **Page labels and metadata**: `PdfDocument.PageLabels` (null without labels), `GetPageLabel`, `TryGetPageIndex`, and
+- **Page labels and metadata**: `PdfDocument.PageLabels` (never null; `IsPresent` is false without labels, and then
+  there are no ranges and no issues), `GetPageLabel`, `TryGetPageIndex`, and
   `PdfPage.Label`; `PdfDocument.SetPageLabels(IEnumerable<PdfPageLabelRange>)` and `RemovePageLabels()`; `PdfPageLabels`
-  (a read-only list of `PdfPageLabelRange` records with `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and `Issues`) and
+  (a read-only list of `PdfPageLabelRange` records with `IsPresent`, `GetLabel`, `TryGetPageIndex`, `IsTruncated`, and
+  `Issues`) and
   the enumeration `PdfPageLabelStyle`; `PdfDocument.Outline` (never null) with `PdfOutline` (a read-only list of
   top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`, `IsTruncated`, and `Issues`; an item has
   `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`, `Style`, `IsBold`, `IsItalic`, `PageIndex`,
@@ -524,10 +579,11 @@ not segregated items.
    by `PdfPage.DisplayTransform`, and its text (or the outermost `/ActualText` span's replacement, once) is appended to
    the plain text; each image painted becomes a page image with its parameters and placement, inline color space
    names resolved through the resources of the drawing content
-4. **Output**: `PdfPageText` (letters, text, and the extraction issues with the unmapped glyph count) or the list of
-   `PdfPageImage` (then the undrawn image resources when asked; the issues are read from the image extractor);
-   `PdfPageImage.Decode` undoes the general-purpose filters on request. With a cancellation token the interpreter polls
-   it while it runs, and a cancelled extraction throws `OperationCanceledException` instead of returning a result
+4. **Output**: `PdfPageText` (letters, text, and the extraction issues with the statistics of its unmapped glyphs) or
+   the list of `PdfPageImage` (then the undrawn image resources when asked; the issues are read from the image
+   extractor); `PdfPageImage.Decode` undoes the general-purpose filters on request. With a cancellation token the
+   interpreter polls it while it runs, and a cancelled extraction throws `OperationCanceledException` instead of
+   returning a result
 
 **Structure path:**
 

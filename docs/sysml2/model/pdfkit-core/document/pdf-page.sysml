@@ -22,6 +22,7 @@ package PdfKitCore_PdfPage {
             sourceFiles = (
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs",
+                "src/DemaConsulting.PdfKit.Core/Foundation/PdfPoint.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfRectangle.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfQuadrilateral.cs",
                 "src/DemaConsulting.PdfKit.Core/Foundation/PdfDisplayRectangle.cs",
@@ -30,7 +31,9 @@ package PdfKitCore_PdfPage {
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfPointTests.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfRectangleTests.cs"
             );
             designFiles = ("docs/design/pdfkit-core/document/pdf-page.md");
             verificationFiles = ("docs/verification/pdfkit-core/document/pdf-page.md");

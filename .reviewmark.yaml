@@ -83,6 +83,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs"  # tagged structure system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
       - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation
@@ -136,6 +137,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/ExperimentalIds.cs"      # unit source (diagnostic ids)
       - "src/DemaConsulting.PdfKit.Core/IPdfIssue.cs"                       # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfReadResult.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
@@ -188,6 +190,7 @@ reviews:
       - "docs/design/pdfkit-core/objects/pdf-name.md"                       # unit design
       - "docs/verification/pdfkit-core/objects/pdf-name.md"                 # unit verification
       - "src/DemaConsulting.PdfKit.Core/Objects/PdfName.cs"                 # unit source
+      - "src/DemaConsulting.PdfKit.Core/Objects/PdfNames.cs"                # unit source (predefined names)
       - "test/DemaConsulting.PdfKit.Core.Tests/Objects/PdfNameTests.cs"     # unit tests
 
   # PdfKitCore-Objects-PdfString Review (one per unit)
@@ -698,6 +701,7 @@ reviews:
       - "docs/verification/pdfkit-core/document/pdf-page.md"                  # unit verification
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.cs"                  # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfPage.Links.cs"            # unit source
+      - "src/DemaConsulting.PdfKit.Core/Foundation/PdfPoint.cs"                 # unit source
       - "src/DemaConsulting.PdfKit.Core/Foundation/PdfRectangle.cs"             # unit source
       - "src/DemaConsulting.PdfKit.Core/Foundation/PdfQuadrilateral.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/Foundation/PdfDisplayRectangle.cs"      # unit source
@@ -705,6 +709,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PageContentTarget.cs"        # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageTests.cs"      # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfPageLinkTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfPointTests.cs"   # unit tests (points)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Foundation/PdfRectangleTests.cs"  # unit tests (rectangles)
 
   # PdfKitCore-Document-PageEditor Review (one per unit)
   - id: PdfKitCore-Document-PageEditor
@@ -1689,7 +1695,6 @@ reviews:
       - "docs/design/pdfkit-core/content/pdf-glyph-run.md"                  # unit design
       - "docs/verification/pdfkit-core/content/pdf-glyph-run.md"            # unit verification
       - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphRun.cs"             # unit source
-      - "src/DemaConsulting.PdfKit.Core/Content/PdfGlyphOffset.cs"          # unit source
       - "src/DemaConsulting.PdfKit.Core/Content/GlyphRunSegment.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Content/PdfGlyphRunTests.cs"  # unit tests
 
@@ -1886,6 +1891,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfAnnotationTextSource.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfLetter.cs"            # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageText.cs"          # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextStatistics.cs"    # unit source (glyph counters)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextExtractionOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfTextNormalizer.cs"      # unit source (normalization)
       - "src/DemaConsulting.PdfKit.Core/Extraction/PdfUnicodeNormalization.cs"  # unit source (normalization)
@@ -1905,6 +1911,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextExtractorAnnotationTests.cs"  # unit tests (annot.)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfPageTextRegionTests.cs"  # unit tests (regions)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/IssueLogTests.cs"  # unit tests (issue log)
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfTextStatisticsTests.cs"  # unit tests (statistics)
 
   # PdfKitCore-Extraction-PdfImageExtractor Review (one per unit)
   - id: PdfKitCore-Extraction-PdfImageExtractor
@@ -2625,6 +2632,7 @@ reviews:
       - "docs/verification/introduction.md"                                 # verification introduction
       - "docs/verification/pdfkit-cjk.md"                                   # system verification
       - "test/DemaConsulting.PdfKit.CJK.Tests/PdfKitCjkTests.cs"            # system integration tests
+      - "test/DemaConsulting.PdfKit.CJK.Tests/PdfKitCjkTests.PublicSurface.cs"  # public namespace system tests
       - "test/DemaConsulting.PdfKit.CJK.Tests/CjkTestFile.cs"               # shared test support
       - "src/DemaConsulting.PdfKit.CJK/NamespaceDoc.cs"                     # namespace documentation
 

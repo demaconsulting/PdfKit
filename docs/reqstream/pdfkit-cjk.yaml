@@ -91,3 +91,12 @@ sections:
         tests:
           - PdfKitCjk_ExtractText_PackageReferenced_ReportsNothingUnmapped
           - PdfKitCjk_Data_ServedCMaps_MatchRecordedChecksumsWithLicensesAccompanying
+
+      - id: PdfKitCjk-FlatPublicNamespaces
+        title: >-
+          The package shall keep every public type in the one CJK namespace.
+        tags: [system]
+        justification: |
+          Consumers should not depend on the file layout of the package; one public namespace keeps their code stable.
+        tests:
+          - PdfKitCjk_PublicNamespaces_AllPublicTypes_InTheCjkNamespace

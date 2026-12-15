@@ -143,11 +143,11 @@ its function dictionary; an unknown subtype, a backdrop holding a name, and a ba
 a null backdrop and no transfer function, without issues. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_SubtypeGroupBackdropTransfer`.
 
-**PdfContentInterpreter_Run_SoftMask_NoneClears**: `/SMask /None` inside `q` clears `SoftMask` and `SoftMask`, and
+**PdfContentInterpreter_Run_SoftMask_NoneClears**: `/SMask /None` inside `q` clears `RawSoftMask` and `SoftMask`, and
 `Q` restores both to the very instance that was set. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_NoneClears`.
 
-**PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged**: `SoftMask` is the `/SMask` dictionary of the parameter
+**PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged**: `RawSoftMask` is the `/SMask` dictionary of the parameter
 dictionary and the typed value's `Dictionary` is that same instance. This scenario is tested by
 `PdfContentInterpreter_Run_SoftMask_RawDictionaryUnchanged`.
 

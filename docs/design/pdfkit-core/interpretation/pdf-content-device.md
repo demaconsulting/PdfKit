@@ -23,11 +23,11 @@ missing; shared by `PdfContentScope.GetResource` and the interpreter).
 protected `RequestStop` and cleared by the internal `ClearStopRequest` when a run begins. Its methods `BeginContent`,
 `EndContent`, `ShowGlyph`, `PaintPath`, `Clip`, `PaintImage`, `PaintShading`, `BeginMarkedContent`, `EndMarkedContent`,
 `MarkPoint`, `BeforeOperation`, `AfterOperation`, `SaveState`, and `RestoreState` take their events by `in` reference;
-`ReportIssue` takes a `PdfContentIssue`. Like every method, the two state methods, `BeforeOperation`, and `AfterOperation`
-do nothing by default and are virtual, so a derived class overrides only the events it needs. The interpreter calls `AfterOperation`
-only for a device that overrides it: `ObservesExecutedOperations` (internal) looks the override up once per device
-(`GetType().GetMethod`, compared with the declaring type) and caches the answer, so a device without the override costs
-one flag test per operation and no event is built.
+`ReportIssue` takes a `PdfContentIssue`. Like every method, the two state methods, `BeforeOperation`, and
+`AfterOperation` do nothing by default and are virtual, so a derived class overrides only the events it needs. The
+interpreter calls `AfterOperation` only for a device that overrides it: `ObservesExecutedOperations` (internal) looks
+the override up once per device (`GetType().GetMethod`, compared with the declaring type) and caches the answer, so a
+device without the override costs one flag test per operation and no event is built.
 
 The events are `readonly record struct`s with `init` properties (value equality; required reference members marked
 `required`). Each has `Location` (`PdfContentLocation`), `State` (`PdfGraphicsState`), and `MarkedContent`
@@ -36,8 +36,8 @@ The events are `readonly record struct`s with `init` properties (value equality;
 - `PdfContentScopeEvent`: `Scope`, `Matrix`, `BoundingBox` (`PdfRectangle?`), `Group` (`PdfDictionary?`), and
   `InvokingState` (`PdfGraphicsState?`: the state at the invoking operator before the form or glyph matrix and before
   a transparency group's reset; null for the content a run starts with; the same value in the begin and end events).
-- `PdfGlyphEvent`: `Font`, `Bytes`, `Code`, `CodeLength` (derived), `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
-  `FontSize`, `Width`, `TextRenderingMatrix`, `Origin` and `Advance` (`(double X, double Y)`), `Quad`
+- `PdfGlyphEvent`: `Font`, `Bytes`, `CharacterCode`, `CodeLength` (derived), `Unicode`, `Cid`, `GlyphId`, `GlyphName`,
+  `FontSize`, `Width`, `TextRenderingMatrix`, `Origin` and `Advance` (`PdfPoint`), `Quad`
   (`PdfQuadrilateral`), `Bounds`, `RenderingMode`, `IsInvisible` (derived: mode 3), `IsVertical`, `IsType3`,
   `IndexInOperation`.
 - `PdfPathEvent`: `Path`, `IsFilled`, `FillRule`, `IsStroked`, `IsClosed`.
@@ -52,9 +52,9 @@ The events are `readonly record struct`s with `init` properties (value equality;
 - `PdfOperationEvent`: `Operation`, `IsKnown`, `IsExecuted` (true only in `AfterOperation`, when the operation ran);
   `State` and `MarkedContent` are those before the operation in `BeforeOperation` and after it in `AfterOperation`.
 - `PdfStateEvent`: `State` (the state in effect after the event), `Depth` (the number of stored states after the event),
-  `IsStored` (a save pushed its state), `IsApplied` (a restore popped a stored state), and `Cause` (`PdfStateEventCause`:
-  `Operator` = 0, `FrameEnd` = 1). `IsStored` is false for restores and `IsApplied` is false for saves, so a device mirrors
-  the stack with one rule: push when a save is stored, pop when a restore is applied.
+  `IsStored` (a save pushed its state), `IsApplied` (a restore popped a stored state), and `Cause`
+  (`PdfStateEventCause`: `Operator` = 0, `FrameEnd` = 1). `IsStored` is false for restores and `IsApplied` is false for
+  saves, so a device mirrors the stack with one rule: push when a save is stored, pop when a restore is applied.
 
 `PdfContentScope` (public sealed class, internal constructor): `Kind` (`PdfContentScopeKind`: `Page`, `Form`,
 `Type3Glyph`, `Operations`), `Parent`, `InvokingOperationIndex` (-1 for the root), `Depth` (0 for the root),

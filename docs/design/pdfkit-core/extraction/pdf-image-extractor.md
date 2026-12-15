@@ -39,14 +39,14 @@ it, else null when absent), `RawColorSpace` (resolved; null when absent or an un
 `ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as written), `Filters`,
 `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `IsInterpolated`, `DecodeArray`, `ComponentCount`, `Intent`,
 `EncodedData`, `IsDrawn`, `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived
-`Mcid`; the placement values are null for undrawn images. The typed members are additive to the raw ones:
-`ColorSpace` (the typed model, read from `RawColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and `StencilMaskImage`
-(page images of the mask streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the numbers of
-`/Matte`), and the inputs of the image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0), `JBIG2Globals`
-(the stream named by the `/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null), and
-`GetJbig2GlobalsBytes(long? maxBytes = null)` (the globals decoded through their own filters, default limit 64 MiB). The
-first two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock also
-serializes the decoding of the globals of one image); a read that fails for a disposed document keeps nothing.
+`Mcid`; the placement values are null for undrawn images. The typed members are additive to the raw ones: `ColorSpace`
+(the typed model, read from `RawColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and
+`StencilMaskImage` (page images of the mask streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the
+numbers of `/Matte`), and the inputs of the image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0),
+`JBIG2Globals` (the stream named by the `/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null),
+and `GetJbig2GlobalsBytes(long? maxBytes = null)` (the globals decoded through their own filters, default limit 64 MiB).
+The first two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock
+also serializes the decoding of the globals of one image); a read that fails for a disposed document keeps nothing.
 **FindJbig2Parameters** takes the filters as stored (one resolved object each, so that positions match the parameters)
 and the parameter dictionary at the position of the first `JBIG2Decode` filter: the `/DecodeParms` dictionary for one
 filter, or the array entry at that position (resolved), else null.

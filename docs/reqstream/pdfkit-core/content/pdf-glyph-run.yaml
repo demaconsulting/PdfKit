@@ -72,4 +72,4 @@ sections:
                   - PdfGlyphRun_Layout_AdvancesAndXOffsets_AdjustmentsAndEndAdjustment
                   - PdfGlyphRun_Layout_YOffsets_SplitIntoSegments
                   - PdfGlyphRun_Layout_EmptyRunOrWrongWidthCount_NoSegmentsOrThrows
-                  - PdfGlyphOffset_Values_CoordinatesAndEquality
+                  - PdfPoint_Values_CoordinatesAndEquality
