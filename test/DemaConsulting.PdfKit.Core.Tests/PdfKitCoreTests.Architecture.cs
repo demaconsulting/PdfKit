@@ -202,7 +202,7 @@ public partial class PdfKitCoreTests
         System.Reflection.FieldInfo field => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly,
         System.Reflection.PropertyInfo property => property.GetAccessors(true).Any(IsExposed),
         System.Reflection.EventInfo @event => @event.AddMethod is not null && IsExposed(@event.AddMethod),
-        Type nested => nested.IsNestedPublic || nested.IsNestedFamily || nested.IsNestedFamORAssem,
+        Type nested => nested.IsVisible || nested.IsNestedFamily,
         _ => false,
     };
 

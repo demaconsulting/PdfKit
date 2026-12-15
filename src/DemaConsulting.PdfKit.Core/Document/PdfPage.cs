@@ -261,6 +261,13 @@ public sealed partial class PdfPage
     /// <summary>
     ///     Gets the page dictionary as stored in the document, without inherited entries.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary, for the entries that have no typed member (for example <c>/Annots</c> when an
+    ///     annotation is added by hand, or <c>/Group</c>): a direct edit is saved. The page methods
+    ///     (<c>SetContent</c>, <c>AddLinkAnnotation</c>, and the others) edit the same dictionary, so mixing them with
+    ///     direct edits is safe as long as the caller keeps the entries valid; a <see cref="PdfPage"/> obtained
+    ///     before the list of pages changed is out of date.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

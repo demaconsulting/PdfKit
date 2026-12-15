@@ -28,6 +28,12 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         an incremental update, so edits made through any member are never lost; assigning the value an
 ///         entry already holds changes nothing.
 ///     </para>
+///     <para>
+///         The dictionaries a document returns (<see cref="PdfDocument.Catalog"/>, the <c>Dictionary</c> property of a
+///         page, an annotation, or a form, and anything reached through <see cref="PdfDocument.GetObject"/>) are the
+///         live objects of that document: an edit is saved, and a typed read model that was built before the edit
+///         does not change. A dictionary belongs to one document; do not store it in another.
+///     </para>
 /// </remarks>
 public sealed class PdfDictionary : PdfObject, IDictionary<PdfName, PdfObject>
 {

@@ -40,7 +40,8 @@ package PdfKitCore {
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Extraction.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Annotations.cs",
                 "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Structure.cs",
-                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs",
+                "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"
             );
             designFiles = ("docs/design/pdfkit-core.md");
             verificationFiles = ("docs/verification/pdfkit-core.md");

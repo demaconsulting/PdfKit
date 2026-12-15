@@ -905,6 +905,10 @@ When the cross-reference data is missing or damaged, the document is repaired by
 and `IsRepaired` is `true`. A repaired document has no revisions. An object whose cross-reference entry is wrong is
 also found by scanning when it is loaded, so `IsRepaired` can change from `false` to `true` after `Open`.
 
+`Revisions.EndOffset` cuts a file at the end of a revision: the bytes before it are the document as it was then, which
+for a signature is the document as the signer saw it (see *The Document as It Was Signed* in *Working with the Raw
+Object Graph*).
+
 The scan reads the file token by token between objects, so decoy text such as the name `/3` followed by `0 obj`, a
 commented `% 3 0 obj`, or a string holding a header is never taken for an object, and a header whose parts are separated
 by a comment (`3 0 % note` then `obj`) is found. When the file holds several trailers, `/Encrypt` and `/ID` are taken
@@ -5108,6 +5112,291 @@ document.Catalog["Metadata"] = document.AddObject(metadata);
 document.Save("report-tagged.pdf");
 ```
 
+See *Working with the Raw Object Graph* for the contract of these members, what a typed read model does when you edit
+its dictionary directly, and more examples (replacing a stream, editing the catalog, and editing the operations of a
+form XObject).
+
+## Working with the Raw Object Graph
+
+Most of what a PDF holds has a typed model: pages, annotations, forms, outlines, fonts, images, structure, and
+signatures. The raw object graph is for everything else (the entries PdfKit does not type, such as
+`/ViewerPreferences`, `/OutputIntents`, `/OpenAction`, or the security store `/DSS` of a signed file), for tools that
+rewrite streams, and for code that needs the file layout (revisions and byte positions). It is ordinary public API, not
+an experimental tier: the members below are stable, and this chapter states what the library guarantees and what you
+own when you use them. Prefer a typed model when there is one; use the raw layer when there is none.
+
+### What Each Member Is For
+
+- `PdfDocument.Catalog`: read and edit the document catalog, the live dictionary the trailer's `/Root` leads to
+- `PdfDocument.Trailer`: inspect `/ID`, `/Encrypt`, `/Info`, and `/Root` of the newest revision; read-mostly (see below)
+- `PdfDocument.GetObject(id)`: load an indirect object by number and generation; it is the `IPdfObjectResolver` member
+  of the document
+- `PdfDocument.Resolve` and `Resolve<T>`: follow a reference you hold to the object it leads to
+- `PdfDocument.AddObject(value)`: add a new indirect object (a stream, or a dictionary that several places share) and
+  get its reference
+- `PdfDocument.SetObject(id, value)`: replace the object with a given number, which is how a stream is replaced, or
+  delete it with `PdfNull.Instance`
+- `PdfContentOperation.Serialize`: write an edited list of content operations back to bytes, for the streams that
+  `PdfPage.SetContent` does not cover
+- `PdfSaveOptions.TrackedObjects`: ask a save where specific values were written, so that placeholders of fixed length
+  can be patched afterwards
+- `PdfSaveResult`: read `Length`, `StartOffset`, `CrossReferenceOffset`, `HasNewRevision`, and `GetPositions` after a
+  save
+- `PdfDocument.Revisions` (`PdfRevision`): list the original file and each incremental update, with the offset where
+  each revision ends
+- `PdfByteRange`: a range of bytes in a file, such as a tracked value or a range that a signature covers
+- `IPdfObjectResolver`: the parameter of every typed accessor and decoder; implement it over a table of your own
+  objects
+
+### What the Library Guarantees
+
+1. **Identity.** A document returns its own cached instance for an object number: `GetObject` returns the same object
+   every time. A reference to a free or missing object, or to a stale generation, resolves to `PdfNull.Instance`; a
+   reference cycle throws `PdfFormatException`. An encrypted document returns decrypted objects.
+2. **Edits in place are saved.** Every change to a `PdfArray` or `PdfDictionary` the document returned is noticed, and
+   loading never counts as a change. A full save writes the objects reachable from the catalog and the document
+   information; an incremental save writes every changed or added object under its own number. A dictionary stored
+   directly inside another object is covered too.
+3. **Streams are immutable.** Create one with `PdfStream.Create`, add it with `AddObject`, replace it with `SetObject`.
+   A stream stored directly in a dictionary or an array cannot be written: the save throws
+   `InvalidOperationException`.
+4. **`AddObject` and `SetObject`.** `AddObject` gives the next free object number with generation 0. An object nothing
+   refers to is dropped by a full save and written by an incremental save. `SetObject` replaces by number whatever the
+   generation, and the page list and the document information are built again on their next access.
+5. **Saving never changes the document in memory.** A second incremental save of the same instance writes everything
+   that changed since the file was opened.
+6. **The trailer.** A save persists `/Root`, `/Info`, and the permanent part of `/ID`, and builds `/Size`, `/Prev`, and
+   the other structural entries itself, so other trailer keys and edits to the structural ones are not written back.
+   Change the document through `Catalog`, `Info`, and `SetObject`.
+7. **Reserved values.** A value in `PdfSaveOptions.TrackedObjects` (compared by reference) has the byte ranges it was
+   written at in `PdfSaveResult.GetPositions`, as positions in the output.
+
+### What You Own
+
+1. **Validity.** PdfKit does not check that what you write is valid ISO 32000, beyond refusing a null argument and the
+   save of a stream stored directly. An edited dictionary that a viewer cannot read is your defect.
+2. **Typed read models.** A model such as `PdfForm`, `PdfPageLabels`, `PdfOptionalContent`, or `PdfDocumentInfo`, and
+   the annotations, outline items, and structure elements you read, is a snapshot: a direct edit of its `Dictionary` is
+   saved, but the model does not refresh. The form, page labels, and optional content are read once per document
+   instance, so save and open the result to read them again; read the annotations or the outline items again after an
+   edit. The page list and the document information are the exceptions that `SetObject` refreshes.
+3. **Builders own their area.** The document-feature builders (outline, named destinations, embedded files, structure)
+   complete implicitly before a save. Once you used one, do not edit the catalog entries it owns (`/Outlines`, `/Names`,
+   `/StructTreeRoot`, `/PageLabels`, `/Metadata`, and `/AF`) by hand: the result is undefined.
+4. **One document owns its graph.** Do not put an object of document A into document B; the object model keeps no back
+   pointers. To copy pages between documents use `ImportPages` or `AppendDocument`, which copy everything a page uses.
+5. **Threads.** A document and the objects it returns are not thread-safe, and every member throws
+   `ObjectDisposedException` after `Dispose`.
+6. **Signed files.** Editing an object of a signed revision, then saving, invalidates the signature unless the
+   certification level allows the change; `PdfSignatureVerifier` reports it. Use an incremental save to keep the signed
+   bytes.
+7. **Encryption.** An encrypted document is saved in full only as a decrypted copy (`RemoveEncryption`), never as an
+   incremental update.
+
+### Replacing a Stream
+
+Stream data is immutable, so a change is a replacement under the same object number. Here an image is recompressed: the
+new JPEG data keeps the size and color space of the old image, so every page that draws it is unchanged:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("scan.pdf");
+var images = document.Pages[0].Resources.Get<PdfDictionary>("XObject", document);
+if (images?.Get("Im1") is PdfReference reference && document.Resolve(reference) is PdfStream old)
+{
+    // Keep what describes the image, and name the new encoding
+    var dictionary = new PdfDictionary
+    {
+        ["Type"] = new PdfName("XObject"),
+        ["Subtype"] = new PdfName("Image"),
+        ["Filter"] = new PdfName("DCTDecode"),
+    };
+    foreach (var key in new[] { "Width", "Height", "ColorSpace", "BitsPerComponent" })
+    {
+        if (old.Dictionary.Get(key) is { } value)
+        {
+            dictionary[key] = value;
+        }
+    }
+
+    document.SetObject(reference.Id, new PdfStream(dictionary, File.ReadAllBytes("im1-q60.jpg")));
+}
+
+document.Save("scan-small.pdf"); // a full save leaves the old stream out
+```
+
+For data that PdfKit can encode, `PdfStream.Create(data, [PdfName.Of("FlateDecode")], dictionary)` compresses it. Delete
+an object with `document.SetObject(id, PdfNull.Instance)`.
+
+### Editing the Catalog
+
+`Catalog` is the live dictionary: change it in place, and use `Get<T>` with the document to follow references. This sets
+the default appearance of the form fields and asks viewers to rebuild their appearances, as an incremental update that
+leaves the original bytes (and any signature) intact:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("form.pdf");
+var acroForm = document.Catalog.Get<PdfDictionary>("AcroForm", document);
+if (acroForm is not null)
+{
+    acroForm["NeedAppearances"] = PdfBoolean.True;
+    acroForm["DA"] = PdfString.FromText("/Helv 0 Tf 0 g");
+}
+
+document.Save("form-updated.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+`document.Form` still shows the settings read when it was first used: save and open the result to read the form again.
+
+### Adding an Object
+
+`AddObject` is for objects that must be indirect: streams, and values that several places share. Store the reference
+where the document will find it; an object nothing refers to is not written by a full save. This adds the
+certificates of a signed document to the security store `/DSS` (long-term validation data) as an incremental update,
+which a certified document usually permits as a change to the document security:
+
+```csharp
+using System.Security.Cryptography.X509Certificates;
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("report-signed.pdf");
+var certs = new PdfArray();
+foreach (var certificate in certificates) // the X509Certificate2 values of the chain
+{
+    certs.Add(document.AddObject(PdfStream.Create(certificate.RawData)));
+}
+
+document.Catalog["DSS"] = new PdfDictionary { ["Certs"] = certs };
+document.Save("report-signed-ltv.pdf", new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
+```
+
+### Editing Content Operations in a Stream
+
+`PdfPage.GetContentOperations`, `SetContent`, and `AppendContent` cover the content of a page. A form XObject, a tiling
+pattern, or a Type 3 glyph procedure is a stream of its own: parse it with `PdfContentParser.Parse`, edit the list,
+write it with `PdfContentOperation.Serialize`, and store the new stream with `SetObject`. The resources the operations
+name must still exist in the owner of the stream. Here the text of a form is removed and the rest is kept:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+using var document = PdfDocument.Open("stamped.pdf");
+var forms = document.Pages[0].Resources.Get<PdfDictionary>("XObject", document);
+if (forms?.Get("Fm1") is PdfReference reference && document.Resolve(reference) is PdfStream form)
+{
+    var operations = PdfContentParser.Parse(form, document);
+    var edited = operations.Where(operation => operation.Operator is not ("Tj" or "TJ" or "'" or "\"")).ToList();
+
+    // The new stream keeps the dictionary (/BBox, /Matrix, /Resources); /Filter and /Length are set by Create
+    document.SetObject(
+        reference.Id,
+        PdfStream.Create(PdfContentOperation.Serialize(edited), [PdfName.Of("FlateDecode")], form.Dictionary));
+}
+
+document.Save("stamped-clean.pdf");
+```
+
+### Your Own Resolver
+
+Every typed accessor and decoder takes an `IPdfObjectResolver`, so code that builds objects itself can decode them
+without a document: implement the two members over a table. `GetObject` returns `PdfNull.Instance` for an identity it
+does not know, and `Resolve` follows references until a non-reference object and throws `PdfFormatException` for a loop:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Objects;
+
+sealed class TableResolver : IPdfObjectResolver
+{
+    private readonly Dictionary<PdfObjectId, PdfObject> _objects = [];
+
+    public PdfReference Add(int number, PdfObject value)
+    {
+        var id = new PdfObjectId(number, 0);
+        _objects[id] = value;
+        return new PdfReference(id);
+    }
+
+    public PdfObject GetObject(PdfObjectId id) => _objects.GetValueOrDefault(id) ?? PdfNull.Instance;
+
+    public PdfObject Resolve(PdfObject? value)
+    {
+        for (var steps = 0; steps <= _objects.Count; steps++)
+        {
+            if (value is not PdfReference reference)
+            {
+                return value ?? PdfNull.Instance;
+            }
+
+            value = GetObject(reference.Id);
+        }
+
+        throw new PdfFormatException("Reference cycle.");
+    }
+}
+
+var resolver = new TableResolver();
+var filter = resolver.Add(1, new PdfName("ASCIIHexDecode"));
+var stream = new PdfStream(new PdfDictionary { ["Filter"] = filter }, "48 65 6C 6C 6F>"u8.ToArray());
+Console.WriteLine(System.Text.Encoding.ASCII.GetString(stream.GetDecodedData(resolver))); // Hello
+```
+
+### Full and Incremental Saves of Raw Edits
+
+A full save writes the objects reachable from the catalog and the document information, renumbered, so a replaced or
+unreferenced object disappears. An incremental update keeps the original bytes and appends every changed or added object
+under its own number (see *Incremental Updates*); use it when the original bytes must stay, for example to keep a
+signature valid. `PdfSaveResult` reports `Length`, `StartOffset` (the original length for an update),
+`CrossReferenceOffset`, and `HasNewRevision`; its `GetPositions` gives the byte ranges of tracked values, delimiters
+included.
+
+Use `TrackedObjects` for a value PdfKit does not place for you, such as a stamped fingerprint (see *Incremental
+Updates*). Do not use it to sign: `PdfDocumentSigner` in the `DemaConsulting.PdfKit.Signing` package reserves the
+`/Contents` and `/ByteRange` of the signature with the same mechanism and handles the CMS, the field, and the
+certification rules.
+
+### The Document as It Was Signed
+
+Every revision records where it ends (`PdfRevision.EndOffset`), so the bytes up to that offset are the document as it
+was at the end of that revision. A signature reports the revision it covers (`PdfSignatureInfo.CoveredRevisionIndex`),
+and the revision at that index is the document as the signer saw it: the record that a regulated workflow keeps linked
+to the signature (for example under 21 CFR 11.70, which requires a signature to be linked to its electronic record). The
+slice is a valid PDF file of its own:
+
+```csharp
+using DemaConsulting.PdfKit;
+using DemaConsulting.PdfKit.Signing;
+
+var file = File.ReadAllBytes("record-signed.pdf");
+var verification = PdfSignatureVerifier.Verify(file);
+using var document = PdfDocument.Open(file);
+
+foreach (var signature in verification.Signatures)
+{
+    if (signature.CoveredRevisionIndex is not { } index || document.Revisions[index].EndOffset < 0)
+    {
+        continue; // the revision has no end marker, so it cannot be cut out
+    }
+
+    // What the signer saw: the bytes up to the end of the covered revision
+    var asSigned = file.AsMemory(0, (int)document.Revisions[index].EndOffset);
+    File.WriteAllBytes($"{signature.FieldName}-as-signed.pdf", asSigned.ToArray());
+
+    // The bytes the signature digest covers are the two byte ranges of the signature
+    var covered = signature.ByteRange.Select(range => file.AsMemory((int)range.Offset, (int)range.Length));
+}
+```
+
+A repaired document and a created document have no revisions, and the offsets count from the first byte of the file
+data, including any bytes before the `%PDF-` header.
+
 ## Merging Documents
 
 `AppendDocument` copies every page of another document to the end of this one, and `ImportPages` copies chosen pages, at
@@ -5698,6 +5987,12 @@ signature field is a disallowed change (see the option in Interoperability and L
 already exists is permitted. An edited page after a
 signature leaves the signature itself valid (`IsDigestValid` and `IsSignatureValid` stay true for the revision it
 covers) but makes `AreChangesPermitted` and `IsIntact` false with a `DisallowedChanges` issue.
+
+`ByteRange` is a list of `PdfByteRange` values (`Offset` and `Length`, the two ranges a signature covers: everything
+before and everything after its `/Contents` string); concatenating the bytes of the ranges gives the data the digest was
+computed over. To recover the whole document as the signer saw it, cut the file at the end of the covered revision
+(`document.Revisions[signature.CoveredRevisionIndex.Value].EndOffset`); the recipe, with the 21 CFR 11.70 context, is
+*The Document as It Was Signed* in *Working with the Raw Object Graph*.
 
 ### Trust
 

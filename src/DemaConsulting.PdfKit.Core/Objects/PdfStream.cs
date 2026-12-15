@@ -22,6 +22,13 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         the dictionary itself is mutable and unsynchronized: concurrent reads are safe, modification needs
 ///         exclusive access.
 ///     </para>
+///     <para>
+///         The stream is immutable: its data is fixed when it is created (<see cref="Create"/>), and a change to the
+///         dictionary does not change the data. To replace the data of a stream a document holds, create a new stream
+///         and give it the identity of the old one with <see cref="PdfDocument.SetObject"/>; to add one, use
+///         <see cref="PdfDocument.AddObject"/> and store the reference. A stream stored directly in a dictionary or an
+///         array (not as an indirect object) cannot be saved.
+///     </para>
 /// </remarks>
 public sealed class PdfStream : PdfObject
 {

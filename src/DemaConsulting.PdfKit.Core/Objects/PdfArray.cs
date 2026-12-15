@@ -18,7 +18,8 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         reads are safe, but any modification requires exclusive access. Every change sets an internal
 ///         modification flag, which the library clears after loading an object and reads when saving an
 ///         incremental update, so edits made through any member are never lost; assigning the element already
-///         held at an index changes nothing.
+///         held at an index changes nothing. An array a document returns is the document's live object, like a
+///         dictionary (see <see cref="PdfDictionary"/>).
 ///     </para>
 /// </remarks>
 public sealed class PdfArray : PdfObject, IList<PdfObject>, IReadOnlyList<PdfObject>

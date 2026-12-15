@@ -90,6 +90,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"  # raw object graph contract system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
       - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation

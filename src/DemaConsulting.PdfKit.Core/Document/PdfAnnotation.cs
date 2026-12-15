@@ -177,6 +177,10 @@ public partial class PdfAnnotation
     /// <summary>
     ///     Gets the annotation dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary, for the entries that have no typed member: a direct edit is saved, and the
+    ///     properties of this read model, which was read once, do not change with it (read the annotations again).
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

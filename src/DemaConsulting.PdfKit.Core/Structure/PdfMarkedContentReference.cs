@@ -57,6 +57,10 @@ public sealed class PdfMarkedContentReference : PdfStructureNode
     /// <summary>
     ///     Gets the marked-content reference dictionary, or null when the kid is an integer MCID.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this snapshot, read once, does not change with
+    ///     it. Once a structure builder has been used, the structure entries belong to it.
+    /// </remarks>
     public PdfDictionary? Dictionary { get; }
 
     /// <summary>

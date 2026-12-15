@@ -246,8 +246,8 @@ The `Foundation` folder holds the small types that every layer shares and that h
 `IssueLog`, and the internal `BudgetCounter` (shared by the filter pipeline and the interpreter). The public namespaces
 stay flat, so the folder is not visible to consumers.
 
-Five upward dependencies are accepted: `Document` uses `Extraction` (the text of annotations) and `Structure` (the
-PDF/A checker and the role map); `Foundation` uses `Interpretation` (`PdfIssue.Location` is a `PdfContentLocation`);
+Five upward dependencies are accepted: `Document` uses `Extraction` (the text of annotations) and `Structure` (the PDF/A
+checker and the role map); `Foundation` uses `Interpretation` (`PdfIssue.Location` is a `PdfContentLocation`);
 `Interpretation` uses `Extraction` (`PdfImageEvent.GetImage` returns a `PdfPageImage`); and `StructureWriting` uses
 `Structure` (the PDF/UA checker). Two cycles inside a layer are accepted: the root files, `Filters`, `Foundation`, and
 `Objects`; and `Content`, `Document`, `Interpretation`, and `StructureWriting`. The system tests
@@ -256,7 +256,8 @@ a folder on a higher layer that is not listed above, and every other cycle) and
 `PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle` (which shows that the scan finds a back edge and a cycle)
 enforce the rule. The public namespaces are enforced too: the namespaces of the folders (`DemaConsulting.PdfKit.Parsing`
 and the others) contain only internal types (`PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes`),
-and no public member carries an experimental or obsolete mark (`PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`).
+and no public member carries an experimental or obsolete mark
+(`PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`).
 
 ### Low-Level Object Access
 

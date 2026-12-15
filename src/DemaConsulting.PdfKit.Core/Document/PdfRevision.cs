@@ -23,6 +23,16 @@ namespace DemaConsulting.PdfKit;
 ///         changed, which lets signature verification report what an update made after a signature did. Instances
 ///         are immutable and thread-safe, except that <see cref="Trailer"/> is the document's mutable dictionary.
 ///     </para>
+///     <para>
+///         A document has revisions only when it was opened from a file whose cross-reference sections could be read:
+///         a repaired document and a created document have none (<see cref="PdfDocument.IsRepaired"/>), and saving does
+///         not add revisions to the document in memory. Use <see cref="EndOffset"/> to cut "the document as it was at
+///         the end of that revision" out of the file data (<c>data[..(int)revision.EndOffset]</c>): for a signature,
+///         the revision at <c>CoveredRevisionIndex</c> (when it is not null) of the signing library's
+///         <c>PdfSignatureInfo</c> is the document
+///         as the signer saw it, which is the record a regulated workflow (for example 21 CFR 11.70, signature and
+///         record linking) keeps. A revision whose <see cref="EndOffset"/> is -1 cannot be cut that way.
+///     </para>
 /// </remarks>
 public sealed class PdfRevision
 {

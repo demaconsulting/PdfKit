@@ -2110,6 +2110,28 @@ sections:
         tests:
           - PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes
 
+      - id: PdfKitCore-LowLevelObjectAccess
+        title: >-
+          The library shall give documented, stable access to the object graph, the trailer, the revisions, and the
+          positions of reserved values of a document: the catalog, trailer, and object members of a document, the
+          tracked objects of the save options, the save result, revisions and byte ranges, and the serialization of
+          content operations, with a stated contract of what the library guarantees and what the caller owns.
+        tags: [system]
+        justification: |
+          Signing, renderers, and tools that edit what the library does not type yet depend on this access. It is
+          public API like every other, so its contract (identity of objects, edits saved in place, immutable streams,
+          what a save persists, how revisions are sliced) is written down and verified, not left implicit.
+        tests:
+          - PdfKitCore_RawObjectGraph_SetObject_ReplacedStreamSurvivesFullAndIncrementalSave
+          - PdfKitCore_RawObjectGraph_CatalogEditInPlace_WrittenByIncrementalSave
+          - PdfKitCore_RawObjectGraph_GetObject_SameInstanceEveryCallAndNullForMissing
+          - PdfKitCore_RawObjectGraph_AddObject_ReachabilityDecidesWhatAFullSaveWrites
+          - PdfKitCore_RawObjectGraph_SerializeEditedOperations_ReplaceFormXObjectContent
+          - PdfKitCore_RawObjectGraph_Trailer_CustomEntryIsNotPersisted
+          - PdfKitCore_RawObjectGraph_FormSnapshot_RawEditAppearsAfterSaveAndOpen
+          - PdfKitCore_RawObjectGraph_RevisionEndOffset_SlicesTheDocumentAsItWas
+          - PdfKitCore_RawObjectGraph_CustomResolver_DecodesStreamWithIndirectFilter
+
       - id: PdfKitCore-NoExperimentalTier
         title: >-
           The library shall have no experimental or preview tier: every public and protected type and member is stable

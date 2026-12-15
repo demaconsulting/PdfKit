@@ -277,6 +277,14 @@ public sealed class PdfContentOperation
     ///         after rounding); comments and the original white space are not kept. Pure and thread-safe as long as
     ///         nobody changes the operations' objects meanwhile.
     ///     </para>
+    ///     <para>
+    ///         It pairs with <see cref="PdfContentParser.Parse(PdfStream, IPdfObjectResolver?)"/> for the
+    ///         streams that <see cref="PdfPage.SetContent(IEnumerable{PdfContentOperation})"/> does not cover: parse the
+    ///         data of a form XObject, a tiling pattern, or a Type 3 glyph procedure, edit the operations, and store
+    ///         <c>PdfStream.Create(Serialize(operations))</c> with <see cref="PdfDocument.SetObject"/>. The resources
+    ///         the operations name must still exist in the owner of the stream. The result is the bytes of a content
+    ///         stream; it is not validated as a whole.
+    ///     </para>
     /// </remarks>
     /// <param name="operations">The operations in order; may be empty.</param>
     /// <returns>A new array holding the content-stream bytes.</returns>

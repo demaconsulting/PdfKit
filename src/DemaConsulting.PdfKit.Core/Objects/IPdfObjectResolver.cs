@@ -6,9 +6,13 @@ namespace DemaConsulting.PdfKit.Objects;
 /// <remarks>
 ///     The object model never holds a back-pointer to its document, so code that needs to follow a
 ///     <see cref="PdfReference"/> (for example the typed accessors of <see cref="PdfDictionary"/> and
-///     <see cref="PdfArray"/>) receives a resolver explicitly. A PDF document implements this interface; a
-///     caller can also implement it over an in-memory table. Implementations document their own thread
-///     safety.
+///     <see cref="PdfArray"/>) receives a resolver explicitly. A PDF document implements this interface (its
+///     <see cref="PdfDocument.GetObject"/> and <see cref="PdfDocument.Resolve(PdfObject?)"/>), so pass the document to
+///     <c>Get&lt;T&gt;</c>, <see cref="PdfStream.Decode"/>, and the other typed accessors. A caller can also implement it
+///     over an in-memory table, for example to decode the streams of objects it built itself or to read objects from a
+///     source other than a PDF file: an implementation returns <see cref="PdfNull.Instance"/> for an identity it does
+///     not know, never <see langword="null"/>, and throws <see cref="PdfFormatException"/> from
+///     <see cref="Resolve"/> when a reference chain loops. Implementations document their own thread safety.
 /// </remarks>
 public interface IPdfObjectResolver
 {

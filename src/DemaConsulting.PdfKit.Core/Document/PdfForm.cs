@@ -200,6 +200,10 @@ public sealed partial class PdfForm
     /// <summary>
     ///     Gets the <c>/AcroForm</c> dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this form, a snapshot read once per document
+    ///     instance, does not change with it (save and open the result to read the form again).
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>
