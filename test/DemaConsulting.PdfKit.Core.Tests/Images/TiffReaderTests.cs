@@ -163,4 +163,22 @@ public class TiffReaderTests
         var error = Assert.Throws<PdfFormatException>(() => TiffReader.Read(emptyStrip));
         Assert.Equal(PdfErrorCodes.FormatImageInvalid, error.Code);
     }
+
+    /// <summary>
+    ///     Proves that strips that overlap — a small file declaring many strips over the same bytes, so that their
+    ///     combined size far exceeds the data — are rejected as malformed before any allocation.
+    /// </summary>
+    [Fact]
+    public void TiffReader_Read_OverlappingStrips_ThrowsPdfFormatException()
+    {
+        // Arrange: four strips that all start at the first strip's bytes (each strip is valid on its own)
+        byte[][] strips = [EolStrip, EolStrip, EolStrip, EolStrip];
+        var data = TestTiffBuilder.Ccitt(16, 8, 3, strips, t4Options: 0, rowsPerStrip: 2, overlapStrips: true);
+
+        // Act
+        var error = Assert.Throws<PdfFormatException>(() => TiffReader.Read(data));
+
+        // Assert
+        Assert.Equal(PdfErrorCodes.FormatImageInvalid, error.Code);
+    }
 }

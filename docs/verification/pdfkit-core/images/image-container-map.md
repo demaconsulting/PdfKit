@@ -150,3 +150,8 @@ BigTIFF throw with `image.tiff-unsupported`. This scenario is tested by
 offset, a cut-off directory or strip, missing required tags, a zero size, a strip count that does not match the image,
 zero rows per strip, and an empty strip throw `PdfFormatException`. This scenario is tested by
 `TiffReader_Read_MalformedData_ThrowsPdfFormatException`.
+
+**TiffReader_Read_OverlappingStrips_ThrowsPdfFormatException** (error path): a small file declaring several strips that
+all start at the same bytes, so their combined size would exceed the data, throws `PdfFormatException` with
+`format.image-invalid` before any allocation. This scenario is tested by
+`TiffReader_Read_OverlappingStrips_ThrowsPdfFormatException`.

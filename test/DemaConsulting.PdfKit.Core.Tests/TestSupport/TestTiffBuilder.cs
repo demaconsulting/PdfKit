@@ -26,6 +26,7 @@ internal static class TestTiffBuilder
     /// <param name="extra">Further tags as tag, SHORT value, replacing a tag of the same number.</param>
     /// <param name="removeTags">The numbers of tags to leave out.</param>
     /// <param name="nextDirectory">The offset of the next directory; 0 for none.</param>
+    /// <param name="overlapStrips">Whether every strip offset points at the first strip, so the strips overlap.</param>
     /// <returns>The file.</returns>
     public static byte[] Ccitt(
         int width,
@@ -38,7 +39,8 @@ internal static class TestTiffBuilder
         int? rowsPerStrip = null,
         (int Tag, int Value)[]? extra = null,
         int[]? removeTags = null,
-        int nextDirectory = 0)
+        int nextDirectory = 0,
+        bool overlapStrips = false)
     {
         var tags = new SortedDictionary<int, (int Type, uint[] Values)>
         {
@@ -81,7 +83,7 @@ internal static class TestTiffBuilder
         var position = dataAt;
         for (var i = 0; i < strips.Length; i++)
         {
-            offsets[i] = (uint)position;
+            offsets[i] = (uint)(overlapStrips ? dataAt : position);
             position += strips[i].Length;
         }
 

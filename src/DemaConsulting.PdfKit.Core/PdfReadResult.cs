@@ -19,7 +19,63 @@ namespace DemaConsulting.PdfKit;
 /// </remarks>
 /// <typeparam name="TValue">The type of the value that was read.</typeparam>
 /// <typeparam name="TIssue">The type of issue the read reports.</typeparam>
-/// <param name="Value">The value that could be read; the empty value of its type when nothing could.</param>
-/// <param name="Issues">The issues found while reading, in the order they were found; never null.</param>
-public sealed record PdfReadResult<TValue, TIssue>(TValue Value, IReadOnlyList<TIssue> Issues)
-    where TIssue : IPdfIssue;
+public sealed record PdfReadResult<TValue, TIssue>
+    where TIssue : IPdfIssue
+{
+    /// <summary>
+    ///     The shared snapshot of a read that found no defect.
+    /// </summary>
+    private static readonly IReadOnlyList<TIssue> NoIssues = Array.AsReadOnly(Array.Empty<TIssue>());
+
+    /// <summary>
+    ///     The issues, copied when the result is created.
+    /// </summary>
+    private readonly IReadOnlyList<TIssue> _issues;
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="PdfReadResult{TValue, TIssue}"/> class.
+    /// </summary>
+    /// <param name="value">The value that could be read; the empty value of its type when nothing could.</param>
+    /// <param name="issues">
+    ///     The issues found while reading, in the order they were found. They are copied, so later changes to the
+    ///     caller's list do not affect the result; null is treated as no issues.
+    /// </param>
+    public PdfReadResult(TValue value, IReadOnlyList<TIssue> issues)
+    {
+        Value = value;
+        _issues = Snapshot(issues);
+    }
+
+    /// <summary>
+    ///     Gets the value that could be read; the empty value of its type when nothing could.
+    /// </summary>
+    public TValue Value { get; init; }
+
+    /// <summary>
+    ///     Gets the issues found while reading, in the order they were found: an immutable snapshot, never null.
+    /// </summary>
+    public IReadOnlyList<TIssue> Issues
+    {
+        get => _issues;
+        init => _issues = Snapshot(value);
+    }
+
+    /// <summary>
+    ///     Deconstructs the result into its value and issues.
+    /// </summary>
+    /// <param name="value">The value that could be read.</param>
+    /// <param name="issues">The issues found while reading.</param>
+    public void Deconstruct(out TValue value, out IReadOnlyList<TIssue> issues)
+    {
+        value = Value;
+        issues = _issues;
+    }
+
+    /// <summary>
+    ///     Copies an issue list so that the caller cannot change it afterwards.
+    /// </summary>
+    /// <param name="issues">The issues, or null.</param>
+    /// <returns>A read-only copy; the shared empty list when there are no issues.</returns>
+    private static IReadOnlyList<TIssue> Snapshot(IReadOnlyList<TIssue>? issues) =>
+        issues is null || issues.Count == 0 ? NoIssues : Array.AsReadOnly(issues.ToArray());
+}

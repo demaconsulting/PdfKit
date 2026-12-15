@@ -745,7 +745,8 @@ DemaConsulting.PdfKit.PdfQuadrilateral.TopRight.get -> DemaConsulting.PdfKit.Pdf
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Issues.get -> System.Collections.Generic.IReadOnlyList<TIssue>!
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Issues.init -> void
-DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.PdfReadResult(TValue Value, System.Collections.Generic.IReadOnlyList<TIssue>! Issues) -> void
+DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.PdfReadResult(TValue value, System.Collections.Generic.IReadOnlyList<TIssue>! issues) -> void
+DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Deconstruct(out TValue value, out System.Collections.Generic.IReadOnlyList<TIssue>! issues) -> void
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Value.get -> TValue
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Value.init -> void
 DemaConsulting.PdfKit.PdfRunStatistics

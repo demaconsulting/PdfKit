@@ -41,6 +41,28 @@ public class PdfPageTests
     }
 
     /// <summary>
+    ///     Proves that a read result keeps the issues it was created with: changing the source list afterwards does
+    ///     not change <see cref="PdfReadResult{TValue, TIssue}.Issues"/>, and a null list gives no issues.
+    /// </summary>
+    [Fact]
+    public void PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot()
+    {
+        // Arrange: a mutable issue list with one issue
+        var source = new List<PdfIssue> { new(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, "first") };
+
+        // Act: create the result, then change the source list
+        var result = new PdfReadResult<int, PdfIssue>(1, source);
+        source.Add(new PdfIssue(PdfIssueKind.InvalidPageContents, PdfIssueSeverity.Warning, "second"));
+        source.RemoveAt(0);
+        var empty = new PdfReadResult<int, PdfIssue>(2, null!);
+
+        // Assert: the result still holds the first issue only, and is not backed by the caller's list
+        Assert.Equal("first", Assert.Single(result.Issues).Message);
+        Assert.False(result.Issues is List<PdfIssue>);
+        Assert.Empty(empty.Issues);
+    }
+
+    /// <summary>
     ///     Proves that a single content stream, direct or indirect, is returned.
     /// </summary>
     [Fact]

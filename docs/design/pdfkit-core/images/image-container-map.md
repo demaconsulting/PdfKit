@@ -117,10 +117,11 @@ is a second page and unsupported). Required: width, length, compression, and pho
 must be 3 or 4, photometric 0 or 1, bits per sample 1 and samples per pixel 1 (defaults), fill order 1, and `T4Options`
 or `T6Options` bit 1 (uncompressed mode) clear; anything else is `image.tiff-unsupported` with a message that points to
 `FromPixels`. The strip offsets and byte counts must be equal in number, the strip count must equal ceil(length / rows
-per strip), and each strip must lie within the data. Several strips are joined in strip order unchanged only for
-one-dimensional Group 3 data (`T4Options` bit 0 clear) in which every strip starts with an end-of-line code: every strip
-of a TIFF is coded independently, so a Group 4 strip's first row is coded against a white line and its end is
-byte-padded, which joining would corrupt; the zero fill bits that pad a one-dimensional Group 3 strip are valid fill
+per strip), and each strip must lie within the data. Strips must not overlap, so that the combined size of the strips
+can never exceed the data (checked before anything is allocated). Several strips are joined in strip order unchanged
+only for one-dimensional Group 3 data (`T4Options` bit 0 clear) in which every strip starts with an end-of-line code:
+every strip of a TIFF is coded independently, so a Group 4 strip's first row is coded against a white line and its end
+is byte-padded, which joining would corrupt; the zero fill bits that pad a one-dimensional Group 3 strip are valid fill
 before the next end-of-line code. Other multi-strip files are unsupported.
 
 **TiffWriter.Write**: writes the 8-byte little-endian header, one directory with 13 entries in ascending tag order (256,

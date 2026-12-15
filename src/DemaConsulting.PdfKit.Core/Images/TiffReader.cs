@@ -246,7 +246,15 @@ internal static class TiffReader
                 throw Malformed($"TIFF strip {i} is empty or runs past the end of the data.", (int)Math.Min(offsets[i], int.MaxValue));
             }
 
-            total += counts[i];
+            total = checked(total + counts[i]);
+        }
+
+        // Strips that overlap could declare a combined size far larger than the file, so they are rejected before
+        // anything is allocated; disjoint strips that lie within the data cannot total more than the data
+        CheckStripsDisjoint(offsets, counts);
+        if (total > data.Length)
+        {
+            throw Malformed("The TIFF strips together are larger than the data.", 0);
         }
 
         if (offsets.Length > 1)
@@ -263,6 +271,31 @@ internal static class TiffReader
         }
 
         return joined;
+    }
+
+    /// <summary>
+    ///     Checks that no two strips share bytes of the file.
+    /// </summary>
+    /// <param name="offsets">The strip offsets.</param>
+    /// <param name="counts">The strip byte counts, each already checked to lie within the data.</param>
+    /// <exception cref="PdfFormatException">Thrown when two strips overlap.</exception>
+    private static void CheckStripsDisjoint(uint[] offsets, uint[] counts)
+    {
+        var order = new int[offsets.Length];
+        for (var i = 0; i < order.Length; i++)
+        {
+            order[i] = i;
+        }
+
+        Array.Sort(order, (a, b) => offsets[a].CompareTo(offsets[b]));
+        for (var i = 1; i < order.Length; i++)
+        {
+            var previous = order[i - 1];
+            if ((long)offsets[previous] + counts[previous] > offsets[order[i]])
+            {
+                throw Malformed($"TIFF strip {order[i]} overlaps another strip.", (int)Math.Min(offsets[order[i]], int.MaxValue));
+            }
+        }
     }
 
     /// <summary>

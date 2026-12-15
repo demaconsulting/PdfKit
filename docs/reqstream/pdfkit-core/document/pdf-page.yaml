@@ -82,6 +82,7 @@ sections:
                 tests:
                   - PdfPage_GetContentStreams_WithIssues_ReportsDanglingEntries
                   - PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank
+                  - PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot
                   - PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure
 
               - id: PdfKitCore-PdfPage-ContentData

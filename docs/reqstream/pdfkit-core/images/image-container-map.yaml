@@ -166,3 +166,4 @@ sections:
                   - TiffReader_Read_StripsThatCannotBeJoined_ThrowsPdfUnsupportedFeatureException
                   - TiffReader_Read_PixelProcessingRequired_ThrowsPdfUnsupportedFeatureException
                   - TiffReader_Read_MalformedData_ThrowsPdfFormatException
+                  - TiffReader_Read_OverlappingStrips_ThrowsPdfFormatException

@@ -90,6 +90,10 @@ reference, a dictionary, or a reference that cannot be loaded gives one issue at
 absent `/Contents` give none. This scenario is tested by
 `PdfPage_GetContentStreams_SingleInvalidContents_ReportedUnlessBlank`.
 
+**PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot**: a result built from an issue list that
+is changed afterwards keeps the issues it was created with, and a null list gives no issues. This scenario is tested by
+`PdfPage_ReadContentStreams_IssuesListChangedAfterwards_ResultKeepsSnapshot`.
+
 **PdfPage_GetContentStreams_WithoutIssues_KeepsSilentSkippingAndThrowsOnLoadFailure** (error path): the overload
 without issues returns nothing for an array of a dangling reference and a number, and throws `PdfFormatException` for a
 `/Contents` that cannot be loaded, as before. This scenario is tested by
