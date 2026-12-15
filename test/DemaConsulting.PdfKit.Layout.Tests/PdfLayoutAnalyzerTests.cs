@@ -409,9 +409,9 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal(page.Issues, explicitInclude.Pages[0].Issues);
 
         // Assert: the glyphs are counted on the page and the document with their reason, and the blocks say which is hidden
-        Assert.Equal((19, 19), (page.HiddenGlyphCount, layout.HiddenGlyphCount));
-        Assert.Equal(19, page.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
-        Assert.Single(page.HiddenGlyphReasonCounts);
+        Assert.Equal((19, 19), (page.Statistics.HiddenGlyphCount, layout.Statistics.HiddenGlyphCount));
+        Assert.Equal(19, page.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Single(page.Statistics.HiddenGlyphReasonCounts);
         Assert.Equal([false, true], page.Blocks.Select(block => block.IsHidden));
         Assert.Equal([false, true], page.Blocks.Select(block => block.IsEntirelyHidden));
         Assert.Equal([0, 19], page.Blocks.Select(block => block.HiddenLetterCount));
@@ -450,7 +450,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: Exclude lays out the visible text only, still counts the hidden glyphs, and the issue says they were excluded
         var excludedPage = Assert.Single(excluded.Pages);
         Assert.Equal("Visible words", excludedPage.GetText());
-        Assert.Equal((19, 19), (excludedPage.HiddenGlyphCount, excluded.HiddenGlyphCount));
+        Assert.Equal((19, 19), (excludedPage.Statistics.HiddenGlyphCount, excluded.Statistics.HiddenGlyphCount));
         Assert.All(excludedPage.Blocks, block => Assert.False(block.IsHidden));
         var excludedIssue = Assert.Single(excludedPage.Issues, entry => entry.Kind == PdfIssueKind.HiddenText);
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer); they were excluded", excludedIssue.Message);
@@ -514,18 +514,18 @@ public class PdfLayoutAnalyzerTests
         var excludedSupplied = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude }, Reading = supplied }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: by default both paragraphs are read, counted, and not reported
-        Assert.Equal((PdfLayoutSource.Structure, "Visible words\n\nSecret instructions", 19), (included.Source, included.GetText(), included.HiddenGlyphCount));
+        Assert.Equal((PdfLayoutSource.Structure, "Visible words\n\nSecret instructions", 19), (included.Source, included.GetText(), included.Statistics.HiddenGlyphCount));
         Assert.DoesNotContain(included.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
 
         // Assert: Mark flags the second paragraph's block and reports the issue
         Assert.Equal(PdfLayoutSource.Structure, marked.Source);
         Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
-        Assert.Equal(19, marked.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(19, marked.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
         Assert.Equal("page 1 contains 19 invisible characters (likely an OCR text layer)", Assert.Single(marked.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message);
 
         // Assert: Exclude removes the text, with and without caller-supplied content options
-        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
-        Assert.Equal(("Visible words", 19), (excludedSupplied.GetText(), excludedSupplied.HiddenGlyphCount));
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.Statistics.HiddenGlyphCount));
+        Assert.Equal(("Visible words", 19), (excludedSupplied.GetText(), excludedSupplied.Statistics.HiddenGlyphCount));
         Assert.Contains("they were excluded", Assert.Single(excludedSupplied.Issues, issue => issue.Kind == PdfIssueKind.HiddenText).Message, StringComparison.Ordinal);
     }
 
@@ -551,12 +551,12 @@ public class PdfLayoutAnalyzerTests
         var visibleLayer = PdfLayoutAnalyzer.Analyze(document, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude, OptionalContent = allOn } }, TestContext.Current.CancellationToken).Pages[0];
 
         // Assert: the layer is read by default but counted as hidden with its reason
-        Assert.Equal(("Layer text\n\nNormal text", 10), (included.GetText(), included.HiddenGlyphCount));
-        Assert.Equal(10, included.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
+        Assert.Equal(("Layer text\n\nNormal text", 10), (included.GetText(), included.Statistics.HiddenGlyphCount));
+        Assert.Equal(10, included.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.OptionalContentHidden]);
 
         // Assert: excluded, only the normal text remains; with the layer on, nothing is hidden
-        Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.HiddenGlyphCount));
-        Assert.Equal(("Layer text\n\nNormal text", 0), (visibleLayer.GetText(), visibleLayer.HiddenGlyphCount));
+        Assert.Equal(("Normal text", 10), (excluded.GetText(), excluded.Statistics.HiddenGlyphCount));
+        Assert.Equal(("Layer text\n\nNormal text", 0), (visibleLayer.GetText(), visibleLayer.Statistics.HiddenGlyphCount));
         Assert.DoesNotContain(visibleLayer.Issues, issue => issue.Kind == PdfIssueKind.HiddenText);
     }
 
@@ -605,11 +605,11 @@ public class PdfLayoutAnalyzerTests
         var excluded = PdfLayoutAnalyzer.AnalyzeLetters(page, letters, null, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { HiddenText = PdfHiddenTextHandling.Exclude } }, TestContext.Current.CancellationToken);
 
         // Assert: Include keeps everything, counts the hidden letters, and adds no issue
-        Assert.Equal(("Visible words\n\nSecret instructions", 19), (included.GetText(), included.HiddenGlyphCount));
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (included.GetText(), included.Statistics.HiddenGlyphCount));
         Assert.Empty(included.Issues);
 
         // Assert: Mark keeps everything, flags the hidden block, and reports the issue worded as the extraction's
-        Assert.Equal(("Visible words\n\nSecret instructions", 19), (marked.GetText(), marked.HiddenGlyphCount));
+        Assert.Equal(("Visible words\n\nSecret instructions", 19), (marked.GetText(), marked.Statistics.HiddenGlyphCount));
         Assert.Equal([false, true], marked.Blocks.Select(block => block.IsEntirelyHidden));
         var issue = Assert.Single(marked.Issues);
         Assert.Equal((PdfIssueKind.HiddenText, 19, 0), (issue.Kind, issue.Count, issue.PageIndex));
@@ -617,7 +617,7 @@ public class PdfLayoutAnalyzerTests
         Assert.Equal("Mark", issue.Context["handling"]);
 
         // Assert: Exclude leaves the hidden letters out, still counts them, and says they were excluded
-        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.HiddenGlyphCount));
+        Assert.Equal(("Visible words", 19), (excluded.GetText(), excluded.Statistics.HiddenGlyphCount));
         var excludedIssue = Assert.Single(excluded.Issues);
         Assert.EndsWith("; they were excluded", excludedIssue.Message, StringComparison.Ordinal);
         Assert.Equal("Exclude", excludedIssue.Context["handling"]);
@@ -660,7 +660,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: the text is intact and the page was laid out by geometry
         var page = Assert.Single(layout.Pages);
         Assert.Equal((PdfLayoutSource.Geometry, "Hi", false), (page.Source, page.GetText(), page.IsTruncated));
-        Assert.Equal(0, page.UnmappedGlyphCount);
+        Assert.Equal(0, page.Statistics.UnmappedGlyphCount);
 
         // Assert: the unknown operator is reported once (the image pass does not repeat it), with page and location
         var unknown = Assert.Single(page.Issues, issue => issue.Context.GetValueOrDefault("source") == nameof(PdfContentIssueKind.UnknownOperator));
@@ -673,7 +673,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: the document reports the same issues, and no document-level one
         Assert.Equal(page.Issues, layout.Issues);
         Assert.DoesNotContain(layout.Issues, issue => issue.PageIndex is null);
-        Assert.Equal(0, layout.UnmappedGlyphCount);
+        Assert.Equal(0, layout.Statistics.UnmappedGlyphCount);
     }
 
     /// <summary>
@@ -882,7 +882,7 @@ public class PdfLayoutAnalyzerTests
 
         // Assert: the page and the document count the three glyphs
         var page = Assert.Single(layout.Pages);
-        Assert.Equal((3, 3), (page.UnmappedGlyphCount, layout.UnmappedGlyphCount));
+        Assert.Equal((3, 3), (page.Statistics.UnmappedGlyphCount, layout.Statistics.UnmappedGlyphCount));
 
         // Assert: one issue for the font, with the count, the names, and the reason; the document lists it too
         var issue = Assert.Single(page.Issues);
@@ -913,13 +913,13 @@ public class PdfLayoutAnalyzerTests
         var uncoveredLayout = PdfLayoutAnalyzer.AnalyzeLetters(page, covered, null, new PdfLayoutOptions { Text = new PdfTextExtractionOptions { ApplyActualText = false } }, TestContext.Current.CancellationToken);
 
         // Assert: three letters are unmapped, with one issue for the font and none for the defect
-        Assert.Equal(3, layout.UnmappedGlyphCount);
+        Assert.Equal(3, layout.Statistics.UnmappedGlyphCount);
         var issue = Assert.Single(layout.Issues);
         Assert.Equal((PdfIssueKind.UnmappedGlyphs, 3, "CidFont", 0), (issue.Kind, issue.Count, issue.FontName, issue.PageIndex));
         Assert.Contains("ToUnicode", issue.Message, StringComparison.Ordinal);
 
         // Assert: replacement text covers the letters when it is applied
-        Assert.Equal((0, 3), (coveredLayout.UnmappedGlyphCount, uncoveredLayout.UnmappedGlyphCount));
+        Assert.Equal((0, 3), (coveredLayout.Statistics.UnmappedGlyphCount, uncoveredLayout.Statistics.UnmappedGlyphCount));
         Assert.Empty(coveredLayout.Issues);
     }
 
@@ -945,7 +945,7 @@ public class PdfLayoutAnalyzerTests
 
     /// <summary>
     ///     Proves that the document lists its document-level issues first and then the issues of each page in page
-    ///     order, and sums the pages' unmapped glyph counts.
+    ///     order, and sums the pages' statistics, the hidden glyphs per reason included.
     /// </summary>
     [Fact]
     public void PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder()
@@ -957,8 +957,8 @@ public class PdfLayoutAnalyzerTests
         var third = new PdfIssue(PdfIssueKind.LimitReached, PdfIssueSeverity.Error, "third") { PageIndex = 1 };
         var pages = new[]
         {
-            new PdfLayoutPage([]) { PageIndex = 0, Issues = [first], UnmappedGlyphCount = 2 },
-            new PdfLayoutPage([]) { PageIndex = 1, Issues = [second, third], UnmappedGlyphCount = 5, IsTruncated = true },
+            new PdfLayoutPage([]) { PageIndex = 0, Issues = [first], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 2, HiddenGlyphCount = 1, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 1 } } },
+            new PdfLayoutPage([]) { PageIndex = 1, Issues = [second, third], Statistics = new PdfTextStatistics { UnmappedGlyphCount = 5, PrivateUseCount = 3, HiddenGlyphCount = 4, HiddenGlyphReasonCounts = new Dictionary<PdfHiddenReasons, int> { [PdfHiddenReasons.Transparent] = 2, [PdfHiddenReasons.ZeroSize] = 4 } }, IsTruncated = true },
         };
 
         // Act: build the document with and without document-level issues
@@ -968,7 +968,11 @@ public class PdfLayoutAnalyzerTests
         // Assert: document issues come first, then each page's in page order, and the counts add up
         Assert.Equal([documentIssue, first, second, third], document.Issues);
         Assert.Equal([first, second, third], plain.Issues);
-        Assert.Equal((7, 7), (document.UnmappedGlyphCount, plain.UnmappedGlyphCount));
+        Assert.Equal((7, 7), (document.Statistics.UnmappedGlyphCount, plain.Statistics.UnmappedGlyphCount));
+        Assert.Equal((3, 5), (document.Statistics.PrivateUseCount, document.Statistics.HiddenGlyphCount));
+        Assert.Equal(3, document.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Transparent]);
+        Assert.Equal(4, document.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.ZeroSize]);
+        Assert.Equal(PdfTextStatistics.Empty, new PdfLayoutPage([]).Statistics);
         Assert.Contains(document.Issues, issue => issue.Kind == PdfIssueKind.LimitReached && document.IsTruncated);
     }
 
@@ -1047,8 +1051,8 @@ public class PdfLayoutAnalyzerTests
             Assert.Equal(plain.Decorations.Count, page.Decorations.Count);
             Assert.Equal(plain.Issues, page.Issues);
             Assert.Equal(
-                (plain.IsTruncated, plain.UnmappedGlyphCount, plain.HiddenGlyphCount, plain.Source, plain.BodyFontSize, plain.Coverage),
-                (page.IsTruncated, page.UnmappedGlyphCount, page.HiddenGlyphCount, page.Source, page.BodyFontSize, page.Coverage));
+                (plain.IsTruncated, plain.Statistics.UnmappedGlyphCount, plain.Statistics.HiddenGlyphCount, plain.Source, plain.BodyFontSize, plain.Coverage),
+                (page.IsTruncated, page.Statistics.UnmappedGlyphCount, page.Statistics.HiddenGlyphCount, page.Source, page.BodyFontSize, page.Coverage));
         }
     }
 
@@ -1078,7 +1082,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: the annotation letters are in no block, decoration, or count
         Assert.All(page.Blocks.SelectMany(block => block.Lines).SelectMany(line => line.Words).SelectMany(word => word.Letters), letter => Assert.Null(letter.SourceAnnotation));
         Assert.Empty(page.Decorations);
-        Assert.Equal((0, 0, false), (page.UnmappedGlyphCount, page.HiddenGlyphCount, page.IsTruncated));
+        Assert.Equal((0, 0, false), (page.Statistics.UnmappedGlyphCount, page.Statistics.HiddenGlyphCount, page.IsTruncated));
         Assert.Empty(page.Issues);
     }
 

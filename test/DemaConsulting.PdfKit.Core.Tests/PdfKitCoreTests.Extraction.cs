@@ -913,7 +913,7 @@ public partial class PdfKitCoreTests
         var cut = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxTextLength = 2 }, token);
 
         // Assert: the unknown operator and the font's unmapped glyphs are reported, and the letters tell which glyphs
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal([true, false, false, false], text.Letters.Select(letter => letter.HasUnicode));
         Assert.Contains(text.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.Location!.Value.OperationIndex == 6);
         var unmapped = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
@@ -944,12 +944,12 @@ public partial class PdfKitCoreTests
 
         // Assert: the default is what the font maps; the private use glyph is counted and reported
         Assert.Equal("\uFB01\uF0B7e\u0301", text.Text);
-        Assert.Equal(1, text.PrivateUseCount);
+        Assert.Equal(1, text.Statistics.PrivateUseCount);
         Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters);
 
         // Assert: the normalized text has the letters; the count does not change
         Assert.Equal("fi\uF0B7\u00E9", clean.Text);
-        Assert.Equal(1, clean.PrivateUseCount);
+        Assert.Equal(1, clean.Statistics.PrivateUseCount);
     }
 
     /// <summary>

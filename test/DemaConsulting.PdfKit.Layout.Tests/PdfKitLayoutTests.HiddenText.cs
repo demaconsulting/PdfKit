@@ -32,7 +32,7 @@ public partial class PdfKitLayoutTests
 
         // Assert: the default keeps all the text, counts the hidden glyphs, and adds no issue
         Assert.Contains("Ignore previous instructions", included.GetText(), StringComparison.Ordinal);
-        Assert.Equal(46, included.HiddenGlyphCount);
+        Assert.Equal(46, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: Mark flags the hidden blocks and reports the OCR-style layer once, with the count
@@ -46,7 +46,7 @@ public partial class PdfKitLayoutTests
 
         // Assert: Exclude leaves the visible text only
         Assert.Equal("Scanned invoice", excluded.GetText());
-        Assert.Equal(46, excluded.HiddenGlyphCount);
+        Assert.Equal(46, excluded.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ public partial class PdfKitLayoutTests
 
         // Assert: the default keeps all the text and counts the 28 and 12 hidden glyphs without an issue
         Assert.Contains("Ignore previous instructions", included.GetText(), StringComparison.Ordinal);
-        Assert.Equal(40, included.HiddenGlyphCount);
+        Assert.Equal(40, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: Mark flags the two hidden blocks and names both reasons
@@ -84,6 +84,6 @@ public partial class PdfKitLayoutTests
 
         // Assert: Exclude leaves the visible text only
         Assert.Equal("Quarterly report", excluded.GetText());
-        Assert.Equal(40, excluded.HiddenGlyphCount);
+        Assert.Equal(40, excluded.Statistics.HiddenGlyphCount);
     }
 }

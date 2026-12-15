@@ -103,10 +103,10 @@ internal static class TextCommand
             {
                 var text = PdfTextExtractor.Extract(document.Pages[index], textOptions);
                 WritePage(context, index, text.Text);
-                WriteHiddenWarning(context, hidden, index, text.HiddenGlyphCount, text.HiddenGlyphReasonCounts);
+                WriteHiddenWarning(context, hidden, index, text.Statistics.HiddenGlyphCount, text.Statistics.HiddenGlyphReasonCounts);
                 if (showIssues)
                 {
-                    WriteIssues(context, $"page {index + 1}", text.Issues, text.UnmappedGlyphCount);
+                    WriteIssues(context, $"page {index + 1}", text.Issues, text.Statistics.UnmappedGlyphCount);
                 }
             }
 
@@ -128,10 +128,10 @@ internal static class TextCommand
         {
             var body = includeDecorations ? GetTextWithDecorations(page, mark) : GetText(page, mark);
             WritePage(context, page.PageIndex, AppendAnnotations(body, page.AnnotationTexts));
-            WriteHiddenWarning(context, hidden, page.PageIndex, page.HiddenGlyphCount, page.HiddenGlyphReasonCounts);
+            WriteHiddenWarning(context, hidden, page.PageIndex, page.Statistics.HiddenGlyphCount, page.Statistics.HiddenGlyphReasonCounts);
             if (showIssues)
             {
-                WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.UnmappedGlyphCount);
+                WriteIssues(context, $"page {page.PageIndex + 1}", page.Issues, page.Statistics.UnmappedGlyphCount);
             }
         }
     }

@@ -15,7 +15,7 @@ namespace DemaConsulting.PdfKit;
 ///         Extraction of damaged or hostile files never fails for content defects; it extracts what it can. Without
 ///         a record of what went wrong, a caller cannot tell a clean page from one that lost text. The issues of a
 ///         page are in <see cref="PdfPageText.Issues"/> (and the corresponding members of the layout and structure
-///         results), together with <see cref="PdfPageText.UnmappedGlyphCount"/>.
+///         results), together with <see cref="PdfTextStatistics.UnmappedGlyphCount"/>.
 ///     </para>
 ///     <para>
 ///         <b>Shape.</b> <see cref="Kind"/>, <see cref="Severity"/>, <see cref="Message"/>, and <see cref="Code"/> are

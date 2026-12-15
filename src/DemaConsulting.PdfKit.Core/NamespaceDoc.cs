@@ -34,10 +34,10 @@ namespace DemaConsulting.PdfKit;
 ///                 <see cref="PdfImageExtractor"/> lists the images a page draws (<see cref="PdfPageImage"/>).
 ///                 What extraction skipped, tolerated, or cut short is reported as <see cref="PdfIssue"/>
 ///                 items (<see cref="PdfPageText.Issues"/>), with the number of glyphs without Unicode text
-///                 (<see cref="PdfPageText.UnmappedGlyphCount"/>), and extraction honors a
+///                 (<see cref="PdfTextStatistics.UnmappedGlyphCount"/>), and extraction honors a
 ///                 <see cref="System.Threading.CancellationToken"/>. Text a reader does not see (invisible text,
 ///                 text in layers that are off, clipped or off-page text) is flagged on each letter
-///                 (<see cref="PdfLetter.HiddenReasons"/>), counted (<see cref="PdfPageText.HiddenGlyphCount"/>), and
+///                 (<see cref="PdfLetter.HiddenReasons"/>), counted (<see cref="PdfTextStatistics.HiddenGlyphCount"/>), and
 ///                 kept, marked, or excluded as <see cref="PdfTextExtractionOptions.HiddenText"/> chooses. The text of
 ///                 annotations (filled-in form fields, free text notes, stamps) is drawn by their appearance streams and
 ///                 is extracted only on request (<see cref="PdfTextExtractionOptions.AnnotationAppearances"/>), with

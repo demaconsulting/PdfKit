@@ -46,8 +46,8 @@ public class PdfTextExtractorPaintedHiddenTests
 
         // Assert: only the first glyph is hidden, for the reason SameColorAsBackground
         Assert.Equal([PdfHiddenReasons.SameColorAsBackground, PdfHiddenReasons.None, PdfHiddenReasons.None], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal(1, text.HiddenGlyphCount);
-        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReasons.SameColorAsBackground]);
+        Assert.Equal(1, text.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, text.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.SameColorAsBackground]);
     }
 
     /// <summary>
@@ -152,8 +152,8 @@ public class PdfTextExtractorPaintedHiddenTests
         Assert.Equal(
             [true, false, false, false, false, false, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.Occluded) != 0).ToArray());
-        Assert.Equal(1, text.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
-        Assert.Equal(1, text.HiddenGlyphCount);
+        Assert.Equal(1, text.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
+        Assert.Equal(1, text.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -250,14 +250,14 @@ public class PdfTextExtractorPaintedHiddenTests
         Assert.Equal(7, included.Letters.Count);
         Assert.Equal(["a", "c", "d", "e"], included.Letters.Where(letter => (letter.HiddenReasons & PdfHiddenReasons.Occluded) != 0).Select(letter => letter.Text));
         Assert.Equal(included.Text, marked.Text);
-        Assert.Equal(4, marked.HiddenGlyphCount);
+        Assert.Equal(4, marked.Statistics.HiddenGlyphCount);
 
         // Assert: excluded drops those letters and the replacement of the span whose letters are all gone, but keeps the
         // replacement of the span that still has a letter
         Assert.Equal("b y y z", string.Join(' ', excluded.Text.AsEnumerable()));
         Assert.Equal("bfz", string.Concat(excluded.Letters.Select(letter => letter.Text)));
-        Assert.Equal(4, excluded.HiddenGlyphCount);
-        Assert.Equal(4, excluded.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.Occluded]);
         var issue = Assert.Single(excluded.Issues);
         Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal("page 1 contains 4 hidden characters (covered by later content: 4); they were excluded", issue.Message);
@@ -285,8 +285,8 @@ public class PdfTextExtractorPaintedHiddenTests
         Assert.Empty(before.Letters);
         Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(after.Letters).HiddenReasons);
         Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(again.Letters).HiddenReasons);
-        Assert.Equal(1, after.HiddenGlyphCount);
-        Assert.Equal(1, again.HiddenGlyphCount);
+        Assert.Equal(1, after.Statistics.HiddenGlyphCount);
+        Assert.Equal(1, again.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -331,7 +331,7 @@ public class PdfTextExtractorPaintedHiddenTests
         Assert.Equal(
             [false, true, true, false],
             text.Letters.Select(letter => (letter.HiddenReasons & PdfHiddenReasons.SoftMasked) != 0).ToArray());
-        Assert.Equal(2, text.HiddenGlyphCount);
+        Assert.Equal(2, text.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -441,7 +441,7 @@ public class PdfTextExtractorPaintedHiddenTests
         // Assert: nothing is hidden and the text is whole
         Assert.Equal("title band body", text.Text);
         Assert.All(text.Letters, letter => Assert.Equal(PdfHiddenReasons.None, letter.HiddenReasons));
-        Assert.Equal(0, text.HiddenGlyphCount);
+        Assert.Equal(0, text.Statistics.HiddenGlyphCount);
         Assert.Empty(text.Issues);
     }
 
@@ -507,7 +507,7 @@ public class PdfTextExtractorPaintedHiddenTests
         // Assert: only a is occluded; the cover of b was past the cap and is missed
         Assert.Equal("ab", text.Text);
         Assert.Equal([PdfHiddenReasons.Occluded, PdfHiddenReasons.None], text.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal(1, text.HiddenGlyphCount);
+        Assert.Equal(1, text.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
@@ -529,7 +529,7 @@ public class PdfTextExtractorPaintedHiddenTests
         // Assert: the text stopped at the limit before the cover was seen, so the letters read are kept
         Assert.True(text.IsTruncated);
         Assert.Equal("abc", text.Text);
-        Assert.Equal(0, text.HiddenGlyphCount);
+        Assert.Equal(0, text.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>

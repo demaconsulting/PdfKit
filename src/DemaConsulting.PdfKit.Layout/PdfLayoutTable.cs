@@ -22,7 +22,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     </para>
 ///     <para>
 ///         A table detected by geometry (<see cref="PdfLayoutRegion.Source"/> is
-///         <see cref="PdfLayoutRegionSource.Geometric"/>) has the same shape with no structure elements: its rows and
+///         <see cref="PdfLayoutSource.Geometry"/>) has the same shape with no structure elements: its rows and
 ///         cells have no <c>StructureElement</c> and <see cref="Summary"/> is null, <see cref="CaptionBlocks"/> comes
 ///         from the position and text of the blocks around the table (see there), and
 ///         a first row whose texts are all bold above rows that are not is reported as a header row. A cell that

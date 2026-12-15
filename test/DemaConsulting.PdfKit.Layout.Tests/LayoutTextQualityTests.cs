@@ -29,14 +29,14 @@ public class LayoutTextQualityTests
 
         // Assert: three private use letters, one issue for the font, and the characters stay in the text
         var page = Assert.Single(layout.Pages);
-        Assert.Equal((3, 3), (page.PrivateUseCount, layout.PrivateUseCount));
+        Assert.Equal((3, 3), (page.Statistics.PrivateUseCount, layout.Statistics.PrivateUseCount));
         var issue = Assert.Single(page.Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
         Assert.Equal((3, PdfIssueSeverity.Information), (issue.Count, issue.Severity));
         Assert.Contains("\uF0B7", page.GetText(), StringComparison.Ordinal);
-        Assert.Equal(0, page.UnmappedGlyphCount);
+        Assert.Equal(0, page.Statistics.UnmappedGlyphCount);
 
         // Assert: the clean page reports nothing
-        Assert.Equal((0, 0), (clean.Pages[0].PrivateUseCount, clean.PrivateUseCount));
+        Assert.Equal((0, 0), (clean.Pages[0].Statistics.PrivateUseCount, clean.Statistics.PrivateUseCount));
         Assert.DoesNotContain(clean.Pages[0].Issues, candidate => candidate.Kind == PdfIssueKind.PrivateUseCharacters);
     }
 
@@ -62,8 +62,8 @@ public class LayoutTextQualityTests
             TestContext.Current.CancellationToken);
 
         // Assert: the covered letter counts only when the replacement is not applied, and each count has one issue
-        Assert.Equal(2, applied.PrivateUseCount);
-        Assert.Equal(3, notApplied.PrivateUseCount);
+        Assert.Equal(2, applied.Statistics.PrivateUseCount);
+        Assert.Equal(3, notApplied.Statistics.PrivateUseCount);
         Assert.Equal(2, Assert.Single(applied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
         Assert.Equal(3, Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
     }

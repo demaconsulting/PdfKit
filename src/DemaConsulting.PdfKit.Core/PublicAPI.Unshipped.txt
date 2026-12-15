@@ -206,8 +206,11 @@
 *REMOVED*DemaConsulting.PdfKit.PdfLetter.IsIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfLetter.IsInHiddenOptionalContent.get -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfLetter.Origin.get -> (double X, double Y)
+*REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.HiddenGlyphCount.get -> int
 *REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReason, int>!
 *REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.PrivateUseCount.get -> int
+*REMOVED*DemaConsulting.PdfKit.PdfLogicalPage.UnmappedGlyphCount.get -> int
 *REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Marked.get -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.Marked.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfMarkInfo.PdfMarkInfo(bool IsPresent, bool Marked, bool Suspects, bool UserProperties) -> void
@@ -243,8 +246,11 @@
 *REMOVED*DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.GetLettersIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfLetter!>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.GetTextIn(DemaConsulting.PdfKit.PdfRectangle region, DemaConsulting.PdfKit.PdfOverlapRule rule = DemaConsulting.PdfKit.PdfOverlapRule.Center) -> string!
+*REMOVED*DemaConsulting.PdfKit.PdfPageText.HiddenGlyphCount.get -> int
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReason, int>!
 *REMOVED*DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfPageText.PrivateUseCount.get -> int
+*REMOVED*DemaConsulting.PdfKit.PdfPageText.UnmappedGlyphCount.get -> int
 *REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Close.get -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Close.init -> void
 *REMOVED*DemaConsulting.PdfKit.PdfPathEvent.Fill.get -> bool
@@ -656,8 +662,8 @@ DemaConsulting.PdfKit.PdfLetter.EndPoint.get -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfLetter.HiddenReasons.get -> DemaConsulting.PdfKit.PdfHiddenReasons
 DemaConsulting.PdfKit.PdfLetter.IsOptionalContentHidden.get -> bool
 DemaConsulting.PdfKit.PdfLetter.Origin.get -> DemaConsulting.PdfKit.PdfPoint
-DemaConsulting.PdfKit.PdfLogicalPage.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
 DemaConsulting.PdfKit.PdfLogicalPage.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfLogicalPage.Statistics.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 DemaConsulting.PdfKit.PdfMarkInfo.HasSuspects.get -> bool
 DemaConsulting.PdfKit.PdfMarkInfo.HasSuspects.init -> void
 DemaConsulting.PdfKit.PdfMarkInfo.HasUserProperties.get -> bool
@@ -687,8 +693,8 @@ DemaConsulting.PdfKit.PdfPageImage.IsOptionalContentHidden.get -> bool
 DemaConsulting.PdfKit.PdfPageImage.RawColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
 DemaConsulting.PdfKit.PdfPageLabels.IsPresent.get -> bool
 DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
-DemaConsulting.PdfKit.PdfPageText.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
 DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfPageText.Statistics.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 DemaConsulting.PdfKit.PdfPathEvent.IsClosed.get -> bool
 DemaConsulting.PdfKit.PdfPathEvent.IsClosed.init -> void
 DemaConsulting.PdfKit.PdfPathEvent.IsFilled.get -> bool
@@ -758,6 +764,15 @@ DemaConsulting.PdfKit.PdfStructureElementBuilder.TableScope.set -> void
 DemaConsulting.PdfKit.PdfStructureElementBuilder.TableSummary.get -> string?
 DemaConsulting.PdfKit.PdfStructureElementBuilder.TableSummary.set -> void
 DemaConsulting.PdfKit.PdfStructureTree.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfTextStatistics
+DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphCount.get -> int
+DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphCount.init -> void
+DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphReasonCounts.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.PdfHiddenReasons, int>!
+DemaConsulting.PdfKit.PdfTextStatistics.HiddenGlyphReasonCounts.init -> void
+DemaConsulting.PdfKit.PdfTextStatistics.PrivateUseCount.get -> int
+DemaConsulting.PdfKit.PdfTextStatistics.PrivateUseCount.init -> void
+DemaConsulting.PdfKit.PdfTextStatistics.UnmappedGlyphCount.get -> int
+DemaConsulting.PdfKit.PdfTextStatistics.UnmappedGlyphCount.init -> void
 DemaConsulting.PdfKit.PdfTransparencyGroup.ColorSpace.get -> DemaConsulting.PdfKit.PdfDeviceColorSpace?
 DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.get -> bool
 DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.init -> void
@@ -796,5 +811,6 @@ static DemaConsulting.PdfKit.PdfStructureContent.LinkExtracted(DemaConsulting.Pd
 static DemaConsulting.PdfKit.PdfStructureTree.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfStructureReadOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfStructureTree!
 static DemaConsulting.PdfKit.PdfTextExtractor.Extract(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfPageText!
 static DemaConsulting.PdfKit.PdfTextExtractor.ExtractAnnotationAppearances(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfTextExtractionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfPageText!
+static DemaConsulting.PdfKit.PdfTextStatistics.Empty.get -> DemaConsulting.PdfKit.PdfTextStatistics!
 virtual DemaConsulting.PdfKit.PdfContentDevice.AfterOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 virtual DemaConsulting.PdfKit.PdfContentDevice.BeforeOperation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void

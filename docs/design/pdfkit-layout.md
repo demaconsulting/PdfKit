@@ -94,7 +94,7 @@ The system exposes the following public API to external consumers (namespace `De
   `DisplayBounds`), `PdfLayoutDecoration` (`Kind`, `Block`, `IsArtifact`, `Score`, `Text`), and
   `PdfLayoutDecorationKind` (`Header`, `Footer`, `PageNumber`, `Margin`, `Artifact`), and the regions `PdfLayoutRegion`
   (`Kind`, `Source`, `Confidence`, `StructureElement`, `StructurePath`, `ContentItems`, `FirstItemIndex`),
-  `PdfLayoutTable`, `PdfLayoutList`, `PdfLayoutRegionSource` (`Tagged`, `Geometric`), and `PdfLayoutRegionKind`
+  `PdfLayoutTable`, `PdfLayoutList`, and `PdfLayoutRegionKind`
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |

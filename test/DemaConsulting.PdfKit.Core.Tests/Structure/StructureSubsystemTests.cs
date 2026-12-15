@@ -105,7 +105,7 @@ public class StructureSubsystemTests
         var logical = PdfLogicalStructure.Read(unmappedDocument, null, TestContext.Current.CancellationToken);
 
         // Assert: the unmapped glyphs are counted and reported once for the font
-        Assert.Equal(2, logical.Pages[0].UnmappedGlyphCount);
+        Assert.Equal(2, logical.Pages[0].Statistics.UnmappedGlyphCount);
         Assert.Equal(2, Assert.Single(logical.Pages[0].Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs).Count);
     }
 
@@ -126,9 +126,9 @@ public class StructureSubsystemTests
         var structure = PdfLogicalStructure.Read(document, null, TestContext.Current.CancellationToken);
 
         // Assert: the hidden glyphs of page 1 with their reason, and none on page 2
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
-        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].Statistics.HiddenGlyphCount);
     }
 
     /// <summary>

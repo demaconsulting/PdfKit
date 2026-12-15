@@ -9,7 +9,7 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     <para>
 ///         A list detected by geometry (<see cref="PdfLayoutRegion.Source"/> is
-///         <see cref="PdfLayoutRegionSource.Geometric"/>) has the same shape: each item has the label (the bullet or
+///         <see cref="PdfLayoutSource.Geometry"/>) has the same shape: each item has the label (the bullet or
 ///         enumerator) as one block and the rest of the item (its text and continuation lines) as one body block.
 ///         Nested lists are not detected as such: an indented sub-list ends the list and is a list of its own, and
 ///         a table inside a list item is not detected as nested (geometric regions are flat, see

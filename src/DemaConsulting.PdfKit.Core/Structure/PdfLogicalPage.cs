@@ -21,10 +21,7 @@ public sealed class PdfLogicalPage
         Coverage = content.Coverage;
         IsTruncated = content.Text.IsTruncated;
         Issues = content.Issues;
-        UnmappedGlyphCount = content.Text.UnmappedGlyphCount;
-        PrivateUseCount = content.Text.PrivateUseCount;
-        HiddenGlyphCount = content.Text.HiddenGlyphCount;
-        HiddenGlyphReasonCounts = content.Text.HiddenGlyphReasonCounts;
+        Statistics = content.Text.Statistics;
         IsUsable = treeUsable && !IsTruncated && IsCovered(Coverage, options.MinimumCoverage);
         if (options.IncludeArtifacts)
         {
@@ -72,29 +69,10 @@ public sealed class PdfLogicalPage
     public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
-    ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
-    ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/>).
+    ///     Gets the counts of glyphs without Unicode text, private use characters, and hidden glyphs that the page's text
+    ///     extraction saw (see <see cref="PdfPageText.Statistics"/>).
     /// </summary>
-    public int UnmappedGlyphCount { get; }
-
-    /// <summary>
-    ///     Gets the number of the page's letters whose text is a private use character and that no applied
-    ///     replacement text covers (see <see cref="PdfPageText.PrivateUseCount"/>).
-    /// </summary>
-    public int PrivateUseCount { get; }
-
-    /// <summary>
-    ///     Gets the number of hidden glyphs the page's text extraction saw (see <see cref="PdfPageText.HiddenGlyphCount"/>);
-    ///     0 unless the page has text a reader cannot see. A nonzero count marks the page's text as untrusted for
-    ///     consumers that must not be misled by hidden text.
-    /// </summary>
-    public int HiddenGlyphCount { get; }
-
-    /// <summary>
-    ///     Gets the number of hidden glyphs per single reason (see <see cref="PdfPageText.HiddenGlyphReasonCounts"/>);
-    ///     empty when no glyph is hidden. Never null.
-    /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts { get; }
+    public PdfTextStatistics Statistics { get; }
 
     /// <summary>
     ///     Gets the page's artifacts; empty unless <see cref="PdfLogicalReadingOptions.IncludeArtifacts"/>.

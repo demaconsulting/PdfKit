@@ -28,7 +28,7 @@ public partial class PdfKitLayoutTests
         // Assert: the readable text is laid out, three glyphs are unmapped, and nothing is truncated
         var page = Assert.Single(layout.Pages);
         Assert.StartsWith("Readable text", page.GetText(), StringComparison.Ordinal);
-        Assert.Equal((3, 3, false), (page.UnmappedGlyphCount, layout.UnmappedGlyphCount, layout.IsTruncated));
+        Assert.Equal((3, 3, false), (page.Statistics.UnmappedGlyphCount, layout.Statistics.UnmappedGlyphCount, layout.IsTruncated));
 
         // Assert: the defect and the unmapped font are issues of the page, and the document lists the same issues
         Assert.Contains(page.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.Severity == PdfIssueSeverity.Warning);

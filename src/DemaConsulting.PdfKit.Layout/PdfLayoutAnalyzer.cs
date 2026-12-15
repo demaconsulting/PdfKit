@@ -35,7 +35,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     </para>
 ///     <para>
 ///         <b>Diagnostics.</b> Each result page reports what went wrong or was left out in
-///         <see cref="PdfLayoutPage.Issues"/> and <see cref="PdfLayoutPage.UnmappedGlyphCount"/> (the glyphs whose
+///         <see cref="PdfLayoutPage.Issues"/> and <see cref="PdfTextStatistics.UnmappedGlyphCount"/> (the glyphs whose
 ///         text is unknown, which the text lacks), and the document in <see cref="PdfLayoutDocument.Issues"/>:
 ///         document-level issues first, then the pages' in page order. They carry PdfKitCore's extraction issues, the
 ///         defects of the structure tree attributed to the pages they concern, and the layout's own limits, so that
@@ -187,9 +187,9 @@ public static class PdfLayoutAnalyzer
                     text.Letters,
                     text.IsTruncated,
                     LayoutIssues.CombineImageIssues(text.Issues, imageIssues),
-                    text.UnmappedGlyphCount,
-                    (text.HiddenGlyphCount, text.HiddenGlyphReasonCounts),
-                    text.PrivateUseCount,
+                    text.Statistics.UnmappedGlyphCount,
+                    (text.Statistics.HiddenGlyphCount, text.Statistics.HiddenGlyphReasonCounts),
+                    text.Statistics.PrivateUseCount,
                     ReadRulings(page, options, settings, cancellationToken)),
                 images,
                 settings,
@@ -262,11 +262,11 @@ public static class PdfLayoutAnalyzer
     ///     <see cref="PdfLayoutOptions.PageIndexes"/> are ignored. As nothing is extracted, the page's
     ///     <see cref="PdfLayoutPage.Issues"/> hold only what the letters show: one unmapped-glyph issue per font and
     ///     the letter limit; the content and font defects belong to the extraction the caller ran. A letter counts as
-    ///     unmapped (<see cref="PdfLayoutPage.UnmappedGlyphCount"/>) when it has no Unicode text
+    ///     unmapped (<see cref="PdfTextStatistics.UnmappedGlyphCount"/>) when it has no Unicode text
     ///     (<see cref="PdfLetter.HasUnicode"/>) and no replacement text that
     ///     <see cref="PdfTextExtractionOptions.ApplyActualText"/> of <see cref="PdfLayoutOptions.Text"/> (the default
     ///     applies it) supplies. Hidden letters (see <see cref="PdfTextExtractionOptions.HiddenText"/>) are counted from the
-    ///     letters given in <see cref="PdfLayoutPage.HiddenGlyphCount"/>; with
+    ///     letters given in <see cref="PdfTextStatistics.HiddenGlyphCount"/>; with
     ///     <see cref="PdfHiddenTextHandling.Exclude"/> they are left out of the layout, and with
     ///     <see cref="PdfHiddenTextHandling.Mark"/> or <see cref="PdfHiddenTextHandling.Exclude"/> the page gets a
     ///     <see cref="PdfIssueKind.HiddenText"/> issue when it has any. Letters that have a
@@ -575,8 +575,8 @@ public static class PdfLayoutAnalyzer
             ContentKind = PageContentClassifier.Classify(
                 result.Items,
                 result.Decorations,
-                logical.HiddenGlyphCount,
-                logical.HiddenGlyphReasonCounts,
+                logical.Statistics.HiddenGlyphCount,
+                logical.Statistics.HiddenGlyphReasonCounts,
                 PageContentClassifier.Coverage(StructuredImages(result.Items, logical), page.DisplayWidth, page.DisplayHeight)),
             Columns = BlockSegmenter.DetectColumns(blocks, settings.Blocks, cancellationToken),
             Coverage = logical.Coverage,
@@ -587,10 +587,7 @@ public static class PdfLayoutAnalyzer
             AnnotationTexts = annotations.Texts,
             Regions = result.Regions ?? [],
             DisplayTransform = page.DisplayTransform,
-            UnmappedGlyphCount = logical.UnmappedGlyphCount,
-            PrivateUseCount = logical.PrivateUseCount,
-            HiddenGlyphCount = logical.HiddenGlyphCount,
-            HiddenGlyphReasonCounts = logical.HiddenGlyphReasonCounts,
+            Statistics = logical.Statistics,
         };
     }
 
@@ -727,10 +724,13 @@ public static class PdfLayoutAnalyzer
             IsTruncated = prepared.IsTruncated,
             IsReadingOrderApproximate = isApproximate,
             Issues = isApproximate ? [.. prepared.Issues, LayoutIssues.GraphLimit(settings.ReadingOrder.MaxGraphItems, page.Index)] : prepared.Issues,
-            UnmappedGlyphCount = prepared.UnmappedGlyphCount,
-            PrivateUseCount = prepared.PrivateUseCount,
-            HiddenGlyphCount = prepared.HiddenGlyphCount,
-            HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
+            Statistics = new PdfTextStatistics
+            {
+                UnmappedGlyphCount = prepared.UnmappedGlyphCount,
+                PrivateUseCount = prepared.PrivateUseCount,
+                HiddenGlyphCount = prepared.HiddenGlyphCount,
+                HiddenGlyphReasonCounts = prepared.HiddenGlyphReasonCounts,
+            },
             AnnotationTexts = prepared.AnnotationTexts,
             Regions = regions,
             DisplayTransform = page.DisplayTransform,

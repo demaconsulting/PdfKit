@@ -466,7 +466,7 @@ public class PdfTextExtractorTests
         // Assert: the text is intact, the page is not truncated, and every issue names page 0
         Assert.Equal("Hi", text.Text);
         Assert.False(text.IsTruncated);
-        Assert.Equal(0, text.UnmappedGlyphCount);
+        Assert.Equal(0, text.Statistics.UnmappedGlyphCount);
         Assert.All(text.Issues, issue => Assert.Equal(0, issue.PageIndex));
 
         // Assert: the unknown operator is an operation defect at operation 4, with its original kind as context
@@ -603,7 +603,7 @@ public class PdfTextExtractorTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: three unmapped glyphs, flagged on their letters only; the plain text holds placeholders
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal([true, false, false, false, true], text.Letters.Select(letter => letter.HasUnicode));
         Assert.Equal("a\uFFFD\uFFFD\uFFFDb", text.Text);
 
@@ -631,7 +631,7 @@ public class PdfTextExtractorTests
         var text = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one unmapped glyph without CID; the reason names the CMap and the character collection
-        Assert.Equal(1, text.UnmappedGlyphCount);
+        Assert.Equal(1, text.Statistics.UnmappedGlyphCount);
         Assert.Null(text.Letters[0].Cid);
         var issue = Assert.Single(text.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal(1, issue.Count);
@@ -656,12 +656,12 @@ public class PdfTextExtractorTests
 
         // Assert: applied, the plain text holds A, nothing is unmapped, and the letter still has no Unicode of its own
         Assert.Equal("A", applied.Text);
-        Assert.Equal(0, applied.UnmappedGlyphCount);
+        Assert.Equal(0, applied.Statistics.UnmappedGlyphCount);
         Assert.Empty(applied.Issues);
         Assert.False(applied.Letters[0].HasUnicode);
 
         // Assert: not applied, the plain text holds the placeholder and the glyph counts as unmapped
-        Assert.Equal(1, notApplied.UnmappedGlyphCount);
+        Assert.Equal(1, notApplied.Statistics.UnmappedGlyphCount);
         Assert.Single(notApplied.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
     }
 

@@ -34,7 +34,7 @@ public class ExtractionSubsystemTests
             page, new PdfTextExtractionOptions { ExpandLigatures = true, UnicodeNormalization = PdfUnicodeNormalization.NFC }, TestContext.Current.CancellationToken);
 
         // Assert: both glyph runs count, in one issue for the font; the letters are the same either way
-        Assert.Equal(2, raw.PrivateUseCount);
+        Assert.Equal(2, raw.Statistics.PrivateUseCount);
         Assert.Equal(2, Assert.Single(raw.Issues, issue => issue.Kind == PdfIssueKind.PrivateUseCharacters).Count);
         Assert.Equal(raw.Letters.Select(letter => letter.Text), composed.Letters.Select(letter => letter.Text));
 
@@ -130,8 +130,8 @@ public class ExtractionSubsystemTests
                 PdfHiddenReasons.None,
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
-        Assert.Equal(4, included.HiddenGlyphCount);
-        Assert.Equal(4, included.HiddenGlyphReasonCounts.Count);
+        Assert.Equal(4, included.Statistics.HiddenGlyphCount);
+        Assert.Equal(4, included.Statistics.HiddenGlyphReasonCounts.Count);
         Assert.Empty(included.Issues);
 
         // Assert: marking keeps the text and adds one warning with the count; excluding keeps only the visible text
@@ -140,7 +140,7 @@ public class ExtractionSubsystemTests
         Assert.Equal(PdfIssueKind.HiddenText, issue.Kind);
         Assert.Equal(4, issue.Count);
         Assert.Equal("AF", excluded.Text);
-        Assert.Equal(4, excluded.HiddenGlyphCount);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
         Assert.Equal(PdfIssueKind.HiddenText, Assert.Single(excluded.Issues).Kind);
     }
 
@@ -219,7 +219,7 @@ public class ExtractionSubsystemTests
             ],
             included.Letters.Select(letter => letter.HiddenReasons).ToArray());
         Assert.Equal(0.4, included.Letters[5].VisibleFraction, 6);
-        Assert.Equal(4, included.HiddenGlyphCount);
+        Assert.Equal(4, included.Statistics.HiddenGlyphCount);
         Assert.Empty(included.Issues);
 
         // Assert: marking adds the warning that names the reasons; excluding keeps the visible text only
@@ -228,7 +228,7 @@ public class ExtractionSubsystemTests
             "page 1 contains 4 hidden characters (same color as the background: 1, covered by later content: 1, soft masked: 1, below the minimum size: 1)",
             Assert.Single(marked.Issues).Message);
         Assert.Equal("ApB", excluded.Text);
-        Assert.Equal(4, excluded.HiddenGlyphCount);
+        Assert.Equal(4, excluded.Statistics.HiddenGlyphCount);
 
         // Assert: the image under the later rectangle is occluded
         Assert.Equal(PdfHiddenReasons.Occluded, Assert.Single(images).HiddenReasons);
@@ -258,7 +258,7 @@ public class ExtractionSubsystemTests
         new PdfContentInterpreter(images).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
 
         // Assert: the text pass reports the unmapped glyphs of the font, the unknown operator, and the missing resource
-        Assert.Equal(3, text.UnmappedGlyphCount);
+        Assert.Equal(3, text.Statistics.UnmappedGlyphCount);
         Assert.Equal(
             [PdfIssueKind.ContentOperation, PdfIssueKind.MissingResource, PdfIssueKind.UnmappedGlyphs],
             text.Issues.Select(issue => issue.Kind));

@@ -43,7 +43,7 @@ public class WhitespaceTableDetectorTests
 
         // Assert: one table of four rows of three cells, the paragraph is not in it
         var table = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
-        Assert.Equal(PdfLayoutRegionSource.Geometric, table.Source);
+        Assert.Equal(PdfLayoutSource.Geometry, table.Source);
         Assert.InRange(table.Confidence, 0.3, WhitespaceTableDetector.MaxConfidence);
         Assert.Equal((4, 4, 3), (table.Rows.Count, table.RowCount, table.ColumnCount));
         Assert.Equal(

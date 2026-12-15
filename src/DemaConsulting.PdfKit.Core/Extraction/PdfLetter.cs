@@ -58,7 +58,7 @@ public sealed record PdfLetter
     ///     code, so the text cannot be read from the file (the page's plain text holds
     ///     <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> for it). It exists so that consumers can find
     ///     unmapped glyphs without comparing against null; they are counted in
-    ///     <see cref="PdfPageText.UnmappedGlyphCount"/>.
+    ///     <see cref="PdfTextStatistics.UnmappedGlyphCount"/>.
     /// </remarks>
     public bool HasUnicode => Text is not null;
 
@@ -69,7 +69,7 @@ public sealed record PdfLetter
     ///     symbol font such as a bullet).
     /// </summary>
     /// <remarks>
-    ///     Such letters are counted in <see cref="PdfPageText.PrivateUseCount"/> and summarized by an issue of kind
+    ///     Such letters are counted in <see cref="PdfTextStatistics.PrivateUseCount"/> and summarized by an issue of kind
     ///     <see cref="PdfIssueKind.PrivateUseCharacters"/>. A letter whose text is null is unmapped, not
     ///     private use. Costs the length of <see cref="Text"/>.
     /// </remarks>

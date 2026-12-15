@@ -21,9 +21,7 @@ public sealed class PdfLayoutDocument
         Pages = pages;
         IsTruncated = pages.Any(page => page.IsTruncated);
         UsedStructure = pages.Any(page => page.Source == PdfLayoutSource.Structure);
-        UnmappedGlyphCount = pages.Sum(page => page.UnmappedGlyphCount);
-        PrivateUseCount = pages.Sum(page => page.PrivateUseCount);
-        HiddenGlyphCount = pages.Sum(page => page.HiddenGlyphCount);
+        Statistics = SumStatistics(pages);
         // The issues follow the page index, whatever order the pages were requested in (the sort is stable)
         Issues = [.. documentIssues ?? [], .. pages.OrderBy(page => page.PageIndex).SelectMany(page => page.Issues)];
 
@@ -36,6 +34,7 @@ public sealed class PdfLayoutDocument
     ///     Gets the analyzed pages, in the order they were requested.
     /// </summary>
     public IReadOnlyList<PdfLayoutPage> Pages { get; }
+
 
     /// <summary>
     ///     Gets a value indicating whether the document claims to be tagged (<see cref="PdfStructureTree.IsTagged"/>),
@@ -76,24 +75,33 @@ public sealed class PdfLayoutDocument
     public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
-    ///     Gets the number of letters of all pages that have no Unicode text and that no applied replacement text
-    ///     supplies: the sum of <see cref="PdfLayoutPage.UnmappedGlyphCount"/>.
+    ///     Gets the counts of the glyphs without Unicode text, private use characters, and hidden glyphs of the analyzed
+    ///     pages, summed over the pages (see <see cref="PdfLayoutPage.Statistics"/>); a hidden glyph above zero means the
+    ///     document has text a person does not see. Never null.
     /// </summary>
-    public int UnmappedGlyphCount { get; }
+    public PdfTextStatistics Statistics { get; }
 
     /// <summary>
-    ///     Gets the number of letters of all pages whose text is a private use character: the sum of
-    ///     <see cref="PdfLayoutPage.PrivateUseCount"/>.
+    ///     Sums the statistics of pages, including the hidden glyphs per reason.
     /// </summary>
-    public int PrivateUseCount { get; }
+    /// <param name="pages">The pages.</param>
+    /// <returns>The sums.</returns>
+    private static PdfTextStatistics SumStatistics(IReadOnlyList<PdfLayoutPage> pages)
+    {
+        var reasons = new Dictionary<PdfHiddenReasons, int>();
+        foreach (var (reason, count) in pages.SelectMany(page => page.Statistics.HiddenGlyphReasonCounts))
+        {
+            reasons[reason] = reasons.GetValueOrDefault(reason) + count;
+        }
 
-    /// <summary>
-    ///     Gets the number of letters of all pages that a reader cannot see: the sum of
-    ///     <see cref="PdfLayoutPage.HiddenGlyphCount"/>. A value above zero means the document has text a person does
-    ///     not read (for example the text layer of a scan), which a consumer that feeds the text to a language model
-    ///     should treat as untrusted; see <see cref="PdfTextExtractionOptions.HiddenText"/>.
-    /// </summary>
-    public int HiddenGlyphCount { get; }
+        return new PdfTextStatistics
+        {
+            UnmappedGlyphCount = pages.Sum(page => page.Statistics.UnmappedGlyphCount),
+            PrivateUseCount = pages.Sum(page => page.Statistics.PrivateUseCount),
+            HiddenGlyphCount = pages.Sum(page => page.Statistics.HiddenGlyphCount),
+            HiddenGlyphReasonCounts = reasons,
+        };
+    }
 
     /// <summary>
     ///     Returns the text of the document: the texts of its pages (see <see cref="PdfLayoutPage.GetText"/>),

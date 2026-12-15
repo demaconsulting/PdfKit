@@ -2270,7 +2270,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Layout/RegionPlans.cs"                   # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfGeometricRegionOptions.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionDetection.cs"      # unit source
-      - "src/DemaConsulting.PdfKit.Layout/PdfLayoutRegionSource.cs"         # unit source
       - "test/DemaConsulting.PdfKit.Layout.Tests/RuledTableDetectorTests.cs"  # unit tests (rulings, ruled tables)
       - "test/DemaConsulting.PdfKit.Layout.Tests/WhitespaceTableDetectorTests.cs"  # unit tests (whitespace tables)
       - "test/DemaConsulting.PdfKit.Layout.Tests/ListDetectorTests.cs"      # unit tests (lists)

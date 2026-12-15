@@ -200,7 +200,7 @@ public enum PdfIssueKind
     ///     Glyphs whose Unicode text is a private use character (see <see cref="PdfLetter.IsPrivateUse"/>): the text has
     ///     no standard meaning, so a reader without the font cannot tell what it stands for. One issue of severity
     ///     information is reported per affected font, with the number of its glyphs in
-    ///     <see cref="PdfIssue.Count"/>; the total is <see cref="PdfPageText.PrivateUseCount"/>. Glyphs whose
+    ///     <see cref="PdfIssue.Count"/>; the total is <see cref="PdfTextStatistics.PrivateUseCount"/>. Glyphs whose
     ///     text an applied replacement text supplies are not counted.
     /// </summary>
     PrivateUseCharacters = 24,

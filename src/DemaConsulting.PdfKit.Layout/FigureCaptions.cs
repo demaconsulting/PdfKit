@@ -102,7 +102,7 @@ internal static partial class FigureCaptions
     {
         var figures = items.OfType<PdfLayoutFigure>().ToList();
         var tables = regions.OfType<PdfLayoutTable>()
-            .Where(table => table.Source == PdfLayoutRegionSource.Geometric && table.CaptionBlocks.Count == 0)
+            .Where(table => table.Source == PdfLayoutSource.Geometry && table.CaptionBlocks.Count == 0)
             .ToList();
         if (figures.Count == 0 && tables.Count == 0)
         {

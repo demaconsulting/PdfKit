@@ -58,7 +58,7 @@ namespace DemaConsulting.PdfKit;
 ///         hiding it: the content defects the interpreter reports (each with its location), one issue per warning of
 ///         each font the page shows (once per font and page, also when a shared interpreter loaded the font on an
 ///         earlier page), the limits that were reached, and, per font, a summary of the glyphs that have no Unicode
-///         text (<see cref="PdfPageText.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
+///         text (<see cref="PdfTextStatistics.UnmappedGlyphCount"/>, <see cref="PdfLetter.HasUnicode"/>). The number of
 ///         issues is bounded by <see cref="PdfTextExtractionOptions.MaxIssues"/>.
 ///     </para>
 ///     <para>
@@ -67,7 +67,7 @@ namespace DemaConsulting.PdfKit;
 ///         box, in optional content that is off, zero size, and the documented heuristics: the color of the background,
 ///         covered by a later opaque rectangle or image, soft masked, below the minimum size), and the page counts its
 ///         hidden glyphs
-///         (<see cref="PdfPageText.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
+///         (<see cref="PdfTextStatistics.HiddenGlyphCount"/>). <see cref="PdfTextExtractionOptions.HiddenText"/> chooses
 ///         whether hidden letters are kept, marked with an issue, or excluded; the default keeps them. Detection is
 ///         conservative and from the content alone, without rendering: text over images, shadings, patterns, or curved
 ///         or translucent shapes, and text of low contrast, are not detected. Whether a glyph is covered by later

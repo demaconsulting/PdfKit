@@ -3536,7 +3536,7 @@ var layout = PdfLayoutAnalyzer.Analyze(document, options);
 foreach (var region in layout.Pages.SelectMany(page => page.Regions))
 {
     // Source says where the region comes from; Confidence says how sure the detection is (1 for tagged regions)
-    if (region.Source == PdfLayoutRegionSource.Geometric && region.Confidence >= 0.6)
+    if (region.Source == PdfLayoutSource.Geometry && region.Confidence >= 0.6)
     {
         Console.WriteLine($"{region.Kind} on page {region.FirstPageIndex}, confidence {region.Confidence:0.00}");
     }
@@ -6868,7 +6868,6 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public enum PdfLayoutMode`: `Automatic` and `Geometry`. `public enum PdfLayoutSource`: `Structure` and `Geometry`.
 `public enum PdfLayoutRegionDetection`: `Tagged` (0), `TaggedThenGeometric` (1), and `Geometric` (2).
-`public enum PdfLayoutRegionSource`: `Tagged` (0) and `Geometric` (1).
 `public enum PdfLayoutContentKind`: `Empty` (0), `Text` (1), `ImageOnly` (2), and `OcrLayer` (3).
 
 ### PdfLayoutDocument and PdfLayoutPage
@@ -6895,7 +6894,7 @@ PdfLayoutPage, PdfOverlapRule rule = Center)` and `GetLinkWords`/`GetLinkText(th
 rule)`.
 
 `public abstract class PdfLayoutRegion` (`Kind` of `PdfLayoutRegionKind` `Table` or `List`,
-`PdfLayoutRegionSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
+`PdfLayoutSource Source`, `double Confidence`, `PdfLogicalElement? StructureElement` (null for a geometric region,
 row, cell, or item), `PdfObjectId? StructureElementId`, `string StructurePath`, `DisplayBounds`, `FirstItemIndex`,
 `FirstPageIndex`, `LastPageIndex`, `ContentItems`) with `PdfLayoutTable` (`Rows`, `RowCount`, `ColumnCount`,
 `CaptionBlocks`, `CaptionText`, `CaptionSource`, `Summary`, `FindCellById`), `PdfLayoutTableRow` (`Index`, `Section`,

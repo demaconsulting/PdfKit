@@ -480,8 +480,7 @@ src/
 │   │                               LayoutSettings.cs)
 │   ├── GeometricRegions.cs       — GeometricRegions unit (also RulingCollector.cs, RuledTableDetector.cs,
 │   │                               WhitespaceTableDetector.cs, ListDetector.cs, RegionAssembly.cs, RegionPlans.cs,
-│   │                               PdfGeometricRegionOptions.cs, PdfLayoutRegionDetection.cs,
-│   │                               PdfLayoutRegionSource.cs)
+│   │                               PdfGeometricRegionOptions.cs, PdfLayoutRegionDetection.cs)
 │   └── PdfLayoutAnalyzer.cs      — PdfLayoutAnalyzer unit (also AnnotationLayout.cs, PdfLayoutAnnotationText.cs,
 │                                   PdfLayoutAnnotationExtensions.cs, PdfLayoutOptions.cs, PdfLayoutMode.cs,
 │                                   PdfLayoutSource.cs, PdfLayoutDocument.cs, PdfLayoutPage.cs, PdfLayoutPage.Text.cs)

@@ -212,7 +212,7 @@ public sealed partial class PdfLayoutPage
     ///         without them; to read them with the body, merge them by <see cref="PdfLayoutAnnotationText.DisplayRectangle"/>
     ///         and <see cref="PdfLayoutItem.DisplayBounds"/>. Their issues are in <see cref="Issues"/>, and a limit
     ///         that cut them short sets <see cref="IsTruncated"/>; their glyphs are not in
-    ///         <see cref="UnmappedGlyphCount"/> or <see cref="HiddenGlyphCount"/>.
+    ///         <see cref="Statistics"/>.
     ///     </para>
     ///     <para>
     ///         For <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>,
@@ -274,50 +274,14 @@ public sealed partial class PdfLayoutPage
     public IReadOnlyList<PdfIssue> Issues { get; internal init; } = [];
 
     /// <summary>
-    ///     Gets the number of the page's letters that have no Unicode text and that no applied replacement text
-    ///     supplies (see <see cref="PdfPageText.UnmappedGlyphCount"/> and <see cref="PdfLetter.HasUnicode"/>).
+    ///     Gets the counts of the page's glyphs without Unicode text, private use characters, and hidden glyphs, as the
+    ///     text extraction of the page counted them (see <see cref="PdfPageText.Statistics"/>). Never null.
     /// </summary>
     /// <remarks>
-    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
-    ///     it is counted from the letters given.
+    ///     A letter without Unicode text that no replacement text supplies is a placeholder in the text, and a hidden
+    ///     letter is one the page paints invisibly (see <see cref="PdfLetter.HiddenReasons"/>), whether or not it was kept.
     /// </remarks>
-    public int UnmappedGlyphCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets the number of the page's letters whose text is a private use character (see
-    ///     <see cref="PdfLetter.IsPrivateUse"/> and <see cref="PdfPageText.PrivateUseCount"/>) and that no applied
-    ///     replacement text covers. Default 0.
-    /// </summary>
-    /// <remarks>
-    ///     Private use characters have no standard meaning (symbol and icon fonts map bullets and pictograms to them),
-    ///     so their text is as little readable as an unmapped glyph's. Counted by the extraction, so it is not limited by
-    ///     <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
-    ///     it is counted from the letters given. The affected fonts are named by issues of kind
-    ///     <see cref="PdfIssueKind.PrivateUseCharacters"/> in <see cref="Issues"/>. The text of the layout is
-    ///     not changed (the characters stay in the words and blocks).
-    /// </remarks>
-    public int PrivateUseCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets the number of the page's letters that a reader cannot see for any reason (see
-    ///     <see cref="PdfLetter.HiddenReasons"/> and <see cref="PdfPageText.HiddenGlyphCount"/>), whether they were
-    ///     kept or left out by <see cref="PdfTextExtractionOptions.HiddenText"/>. Default 0.
-    /// </summary>
-    /// <remarks>
-    ///     Counted by the extraction, so it is not limited by <see cref="PdfLayoutOptions.MaxLettersPerPage"/>; for
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
-    ///     it is counted from the letters given. Letters dropped by
-    ///     <see cref="PdfTextExtractionOptions.IncludeInvisibleText"/> being false are not counted.
-    /// </remarks>
-    public int HiddenGlyphCount { get; internal init; }
-
-    /// <summary>
-    ///     Gets how many of the page's hidden letters have each single <see cref="PdfHiddenReasons"/>; a letter with
-    ///     several reasons counts once for each, and reasons nobody has are absent. Never null.
-    /// </summary>
-    public IReadOnlyDictionary<PdfHiddenReasons, int> HiddenGlyphReasonCounts { get; internal init; } = new Dictionary<PdfHiddenReasons, int>();
+    public PdfTextStatistics Statistics { get; internal init; } = PdfTextStatistics.Empty;
 
     /// <summary>
     ///     Gets a value indicating whether the reading order is approximate because the page has more items than the

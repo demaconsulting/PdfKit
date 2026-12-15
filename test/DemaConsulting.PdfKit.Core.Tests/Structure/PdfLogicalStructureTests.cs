@@ -95,13 +95,13 @@ public class PdfLogicalStructureTests
         var (first, second) = (structure.Pages[0], structure.Pages[1]);
 
         // Assert: page 1 reports the unknown operator and the font's unmapped glyphs with their count
-        Assert.Equal(2, first.UnmappedGlyphCount);
+        Assert.Equal(2, first.Statistics.UnmappedGlyphCount);
         Assert.Contains(first.Issues, issue => issue.Kind == PdfIssueKind.ContentOperation && issue.PageIndex == 0);
         var unmapped = Assert.Single(first.Issues, issue => issue.Kind == PdfIssueKind.UnmappedGlyphs);
         Assert.Equal((2, "CidFont", PdfContentScopeKind.Form), (unmapped.Count, unmapped.FontName, unmapped.Location!.Value.Scope.Kind));
 
         // Assert: page 2 is clean
-        Assert.Equal(0, second.UnmappedGlyphCount);
+        Assert.Equal(0, second.Statistics.UnmappedGlyphCount);
         Assert.Empty(second.Issues);
     }
 
@@ -121,10 +121,10 @@ public class PdfLogicalStructureTests
         var structure = PdfLogicalStructure.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: page 1 counts two glyphs hidden by render mode; page 2 has none
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphCount);
-        Assert.Equal(2, structure.Pages[0].HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
-        Assert.Equal(0, structure.Pages[1].HiddenGlyphCount);
-        Assert.Empty(structure.Pages[1].HiddenGlyphReasonCounts);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphCount);
+        Assert.Equal(2, structure.Pages[0].Statistics.HiddenGlyphReasonCounts[PdfHiddenReasons.InvisibleRenderMode]);
+        Assert.Equal(0, structure.Pages[1].Statistics.HiddenGlyphCount);
+        Assert.Empty(structure.Pages[1].Statistics.HiddenGlyphReasonCounts);
     }
 
     /// <summary>

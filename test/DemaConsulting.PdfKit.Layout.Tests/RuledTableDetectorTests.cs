@@ -49,7 +49,7 @@ public class RuledTableDetectorTests
 
         // Assert: one geometric table with three rows of three cells
         var table = Assert.IsType<PdfLayoutTable>(Assert.Single(page.Regions));
-        Assert.Equal(PdfLayoutRegionSource.Geometric, table.Source);
+        Assert.Equal(PdfLayoutSource.Geometry, table.Source);
         Assert.InRange(table.Confidence, 0.5, 0.95);
         Assert.Null(table.StructureElement);
         Assert.Null(table.StructureElementId);

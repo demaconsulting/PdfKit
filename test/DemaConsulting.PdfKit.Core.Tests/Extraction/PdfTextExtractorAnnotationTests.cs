@@ -382,7 +382,7 @@ public class PdfTextExtractorAnnotationTests
         Assert.Equal(4, withHidden.Letters.Count(letter => letter.IsHidden));
         Assert.Equal("new", withoutHidden.Text);
         Assert.Equal("new", Assert.Single(withoutHidden.AnnotationTexts).Text);
-        Assert.Equal(4, withoutHidden.HiddenGlyphCount);
+        Assert.Equal(4, withoutHidden.Statistics.HiddenGlyphCount);
     }
 
     /// <summary>
