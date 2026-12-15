@@ -40,12 +40,10 @@ public class PdfPointTests
         // Act
         (double X, double Y) toTuple = fromTuple;
 
-        // Assert: implicit and named conversions agree
+        // Assert: the implicit conversions keep the coordinates
         Assert.Equal(new PdfPoint(1.25, 2.5), fromTuple);
         Assert.Equal(1.25, toTuple.X);
         Assert.Equal(2.5, toTuple.Y);
-        Assert.Equal(fromTuple, PdfPoint.FromTuple((1.25, 2.5)));
-        Assert.Equal((1.25, 2.5), fromTuple.ToTuple());
     }
 
     /// <summary>

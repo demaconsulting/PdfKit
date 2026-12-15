@@ -5617,9 +5617,6 @@ an incremental update to an empty stream or a file they are positions in the com
 - `Length`: the bytes written, including the original bytes of an update.
 - `StartOffset`: the first new byte, which is the original file length for an update and 0 for a full save.
 - `CrossReferenceOffset`: the new cross-reference section, or 0 when no revision was written.
-- `ObjectOffsets`: the offset of every object written directly, by its written identity.
-- `ObjectIds`: the written identity of every written object, by its identity in memory; for an update the two are
-  equal.
 - `GetPositions(value)`: the byte ranges at which a value listed in `PdfSaveOptions.TrackedObjects` was written.
 
 Tracked positions let a caller reserve a placeholder of fixed length, save, and then overwrite it with a value of the
@@ -6567,8 +6564,6 @@ Instances are immutable.
 - `long Length`, `long StartOffset`, and `long CrossReferenceOffset`: the size of the output, its first new byte, and
   its new cross-reference section.
 - `bool HasNewRevision`: whether a revision was written; `false` for an incremental save without changes.
-- `IReadOnlyDictionary<PdfObjectId, long> ObjectOffsets`: the offset of each object written directly.
-- `IReadOnlyDictionary<PdfObjectId, PdfObjectId> ObjectIds`: the written identity of each in-memory object.
 - `IReadOnlyList<PdfByteRange> GetPositions(PdfObject trackedObject)`: where a tracked value was written.
 
 `public readonly record struct PdfByteRange(long Offset, long Length)`: a range of bytes in the output.

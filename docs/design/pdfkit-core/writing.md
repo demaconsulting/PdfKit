@@ -93,7 +93,7 @@ The subsystem does not encrypt: writing encryption is out of scope.
 - *Role*: Provider, used by applications through `PdfDocument`.
 - *Contract*: `PdfSaveOptions` selects `Mode` (full or incremental), `CrossReferenceFormat`, `UseObjectStreams`,
   `CompressStreams`, `RemoveEncryption`, and `TrackedObjects`. `PdfSaveResult` reports `Length`, `StartOffset`,
-  `CrossReferenceOffset`, `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, and `GetPositions(trackedObject)` as
+  `CrossReferenceOffset`, `HasNewRevision`, and `GetPositions(trackedObject)` as
   `PdfByteRange` values.
 - *Constraints*: Immutable once created and thread-safe. `PdfSaveResult`, `PdfByteRange`, and
   `PdfSaveOptions.TrackedObjects` are public API for signing and other tools that patch the saved bytes.

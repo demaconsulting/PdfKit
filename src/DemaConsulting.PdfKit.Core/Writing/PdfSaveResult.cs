@@ -4,8 +4,7 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     What a save wrote: the size and layout of the output, the identities and offsets of the written objects,
-///     and the positions of tracked values.
+///     What a save wrote: the size and layout of the output and the positions of tracked values.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -17,8 +16,10 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The result lets a caller patch values of fixed length after saving, which is how digital signatures
 ///         are applied: reserve a zero-filled hexadecimal <c>/Contents</c> string and a <c>/ByteRange</c> array of
-///         fixed-width integers, track both, save, then overwrite the bytes at their reported ranges. Instances
-///         are immutable and thread-safe.
+///         fixed-width integers, track both with <see cref="PdfSaveOptions.TrackedObjects"/>, save, then overwrite the
+///         bytes at their reported ranges (the signing library does this for signatures; use it directly for values it
+///         does not cover). To learn what object a written value has in the file, open the output. Instances are
+///         immutable and thread-safe.
 ///     </para>
 /// </remarks>
 public sealed class PdfSaveResult
@@ -97,14 +98,14 @@ public sealed class PdfSaveResult
     ///     Gets the offset of the <c>n g obj</c> header of every object written directly to the file, keyed by
     ///     the identity it was written with; objects stored inside object streams have no entry.
     /// </summary>
-    public IReadOnlyDictionary<PdfObjectId, long> ObjectOffsets { get; }
+    internal IReadOnlyDictionary<PdfObjectId, long> ObjectOffsets { get; }
 
     /// <summary>
     ///     Gets the identity each in-memory object was written with, keyed by its in-memory identity: the new,
     ///     dense numbering of a full save, or the unchanged identity in an incremental update. Objects that were
     ///     not written (unreachable, or unchanged in an update) have no entry.
     /// </summary>
-    public IReadOnlyDictionary<PdfObjectId, PdfObjectId> ObjectIds { get; }
+    internal IReadOnlyDictionary<PdfObjectId, PdfObjectId> ObjectIds { get; }
 
     /// <summary>
     ///     Returns every place a tracked value was written, delimiters included.

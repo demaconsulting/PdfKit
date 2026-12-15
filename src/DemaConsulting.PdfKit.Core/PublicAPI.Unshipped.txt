@@ -1,4 +1,6 @@
 #nullable enable
+*REMOVED*DemaConsulting.PdfKit.PdfSaveResult.ObjectIds.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.Objects.PdfObjectId, DemaConsulting.PdfKit.Objects.PdfObjectId>!
+*REMOVED*DemaConsulting.PdfKit.PdfSaveResult.ObjectOffsets.get -> System.Collections.Generic.IReadOnlyDictionary<DemaConsulting.PdfKit.Objects.PdfObjectId, long>!
 *REMOVED*DemaConsulting.PdfKit.Objects.PdfStream.GetDecodedData(DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver = null) -> byte[]!
 *REMOVED*DemaConsulting.PdfKit.Objects.PdfStream.GetDecodedData(DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver, long maxBytes) -> byte[]!
 *REMOVED*DemaConsulting.PdfKit.PdfAnnotation.CreationDateText.get -> string?
@@ -732,7 +734,6 @@ DemaConsulting.PdfKit.PdfPathSegment.Point4.get -> DemaConsulting.PdfKit.PdfPoin
 DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfPoint.PdfPoint() -> void
 DemaConsulting.PdfKit.PdfPoint.PdfPoint(double X, double Y) -> void
-DemaConsulting.PdfKit.PdfPoint.ToTuple() -> (double X, double Y)
 DemaConsulting.PdfKit.PdfPoint.X.get -> double
 DemaConsulting.PdfKit.PdfPoint.X.init -> void
 DemaConsulting.PdfKit.PdfPoint.Y.get -> double
@@ -828,7 +829,6 @@ static DemaConsulting.PdfKit.PdfImageExtractor.Extract(DemaConsulting.PdfKit.Pdf
 static DemaConsulting.PdfKit.PdfLogicalStructure.Read(DemaConsulting.PdfKit.PdfDocument! document, DemaConsulting.PdfKit.PdfLogicalReadingOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfLogicalStructure!
 static DemaConsulting.PdfKit.PdfLogicalStructure.ReadPage(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfLogicalReadingOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfLogicalStructure!
 static DemaConsulting.PdfKit.PdfOpenOptions.Default.get -> DemaConsulting.PdfKit.PdfOpenOptions!
-static DemaConsulting.PdfKit.PdfPoint.FromTuple((double X, double Y) point) -> DemaConsulting.PdfKit.PdfPoint
 static DemaConsulting.PdfKit.PdfPoint.implicit operator (double X, double Y)(DemaConsulting.PdfKit.PdfPoint point) -> (double X, double Y)
 static DemaConsulting.PdfKit.PdfPoint.implicit operator DemaConsulting.PdfKit.PdfPoint((double X, double Y) point) -> DemaConsulting.PdfKit.PdfPoint
 static DemaConsulting.PdfKit.PdfQuadrilateral.implicit operator DemaConsulting.PdfKit.PdfQuadrilateral(DemaConsulting.PdfKit.PdfRectangle rectangle) -> DemaConsulting.PdfKit.PdfQuadrilateral
