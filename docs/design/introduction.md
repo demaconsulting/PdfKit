@@ -346,7 +346,8 @@ and descriptions as follows:
 src/
 ├── DemaConsulting.PdfKit.Core/   — PdfKitCore library
 │   ├── PdfException.cs           — PdfException unit (also PdfFormatException.cs, PdfPasswordException.cs,
-│   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs)
+│   │                               PdfUnsupportedFeatureException.cs, PdfFontLicenseException.cs, PdfErrorCodes.cs, IPdfIssue.cs,
+│   │                               PdfReadResult.cs)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,
 │   │                               PdfDocument.Structure.cs, PdfDocument.Issues.cs, PdfOpenOptions.cs,
@@ -360,7 +361,7 @@ src/
 │   │                               PdfDate.cs, PdfAnnotation.cs, PdfLinkAnnotation.cs, PdfTextMarkupAnnotation.cs,
 │   │                               PdfPopupAnnotation.cs, PdfTextAnnotation.cs, PdfFreeTextAnnotation.cs, PdfTextJustification.cs,
 │   │                               PdfAnnotation.Review.cs, PdfAnnotationReviewState.cs,
-│   │                               PdfAnnotationFlag.cs, PdfAnnotationIssue.cs,
+│   │                               PdfAnnotationFlag.cs,
 │   │                               PdfOptionalContent.cs, PdfOptionalContent.Reader.cs, PdfOptionalContentGroup.cs,
 │   │                               PdfOptionalContentUsage.cs, PdfOptionalContentConfiguration.cs,
 │   │                               PdfOptionalContentContext.cs, PdfOptionalContentOrderItem.cs,
@@ -447,7 +448,7 @@ src/
 │   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
-│   │                               PdfStructureIssue.cs, PdfStructureIssueKind.cs, PdfStructureNode.cs,
+│   │                               StructureIssueKind.cs, PdfStructureNode.cs,
 │   │                               PdfStructureElement.cs, PdfMarkedContentReference.cs, PdfObjectReference.cs,
 │   │                               PdfStructureAttribute.cs, StructureAttributeReader.cs, StructureRoleMap.cs,
 │   │                               PdfStructureNamespace.cs, PdfStructureContent.cs, PdfStructureContentOptions.cs,

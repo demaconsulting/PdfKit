@@ -11,13 +11,14 @@ namespace DemaConsulting.PdfKit;
 ///         are explicit and are never renumbered or reused.
 ///     </para>
 ///     <para>
-///         The kinds group the finer <see cref="PdfContentIssueKind"/> and <see cref="PdfStructureIssueKind"/> values
+///         The kinds group the finer <see cref="PdfContentIssueKind"/> values and the defects of the structure tree
 ///         by what a consumer does about them: which part of the content is affected and whether information was
 ///         lost. The original kind is not lost: <see cref="PdfIssue.Context"/> carries it under the key
-///         <c>source</c> for issues derived from a content or structure issue. The kinds from
+///         <c>source</c> for issues derived from a content issue or a structure defect, and
+///         <see cref="PdfIssue.Code"/> is the finer, stable identifier. Each kind has one general code (see
+///         <see cref="PdfErrorCodes"/>); an issue may carry a finer one. The kinds from
 ///         <see cref="PageTreeCycle"/> on are document-level: <see cref="PdfDocument.Issues"/> reports them (and
-///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfIssue})"/> reports a page's
-///         <see cref="InvalidPageContents"/>).
+///         <see cref="PdfPage.ReadContentStreams"/> reports a page's <see cref="InvalidPageContents"/>).
 ///     </para>
 /// </remarks>
 public enum PdfIssueKind
@@ -47,7 +48,7 @@ public enum PdfIssueKind
     MissingResource = 3,
 
     /// <summary>
-    ///     A defect of a font (one of <see cref="PdfDocumentFont.Warnings"/>): the text or the widths of the glyphs it
+    ///     A defect of a font (one of <see cref="PdfDocumentFont.Issues"/>): the text or the widths of the glyphs it
     ///     shows may be wrong. One issue is reported per warning, once per font and page.
     /// </summary>
     FontDefect = 4,
@@ -107,7 +108,7 @@ public enum PdfIssueKind
     ///     An entry of a page's <c>/Contents</c> that is not a readable stream: a reference to a missing object, a
     ///     value of another type, or an object that cannot be loaded. The entry is skipped and the rest of the content
     ///     is used. Reported by <see cref="PdfDocument.ValidatePages"/> and
-    ///     <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfIssue})"/>.
+    ///     <see cref="PdfPage.ReadContentStreams"/>.
     /// </summary>
     InvalidPageContents = 13,
 
@@ -203,4 +204,14 @@ public enum PdfIssueKind
     ///     text an applied replacement text supplies are not counted.
     /// </summary>
     PrivateUseCharacters = 24,
+
+    /// <summary>
+    ///     A defect of the annotations of a page as a list: the page's <c>/Annots</c> entry is not an array or cannot be
+    ///     loaded, or an entry of it is not an annotation dictionary or cannot be loaded. The damaged part is skipped.
+    ///     <see cref="PdfIssue.PageIndex"/> names the page, <see cref="PdfIssue.ObjectId"/> the entry when it is an
+    ///     indirect object, and <see cref="PdfIssue.Context"/> has the key <c>annotationIndex</c> (the position of the
+    ///     entry in the array) for an issue about one entry. Reported by <see cref="PdfPage.ReadAnnotations"/>. A defect
+    ///     of one annotation's appearance is an <see cref="AnnotationAppearance"/> issue instead.
+    /// </summary>
+    AnnotationDefect = 25,
 }

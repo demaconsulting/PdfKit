@@ -1,9 +1,11 @@
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     The kinds of defects reported by <see cref="PdfStructureIssue"/>.
+///     The kinds of defects the structure tree reader finds. They are reported as <see cref="PdfIssue"/> values (the
+///     coarse kind is <see cref="PdfIssueKind.StructureDefect"/> or <see cref="PdfIssueKind.LimitReached"/>); the
+///     name of the kind is the <c>source</c> context entry and each kind has its own <see cref="PdfIssue.Code"/>.
 /// </summary>
-public enum PdfStructureIssueKind
+internal enum StructureIssueKind
 {
     /// <summary>
     ///     An element lists one of its own ancestors as a kid; the kid is skipped so the walk ends.

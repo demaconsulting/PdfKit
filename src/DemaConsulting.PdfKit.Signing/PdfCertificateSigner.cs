@@ -133,7 +133,10 @@ public sealed class PdfCertificateSigner : IPdfSigner
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="digestAlgorithm"/> is not defined.</exception>
     /// <exception cref="ArgumentException">Thrown when the digest length does not match the algorithm.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
-    /// <exception cref="CryptographicException">Thrown when the platform cannot use the private key.</exception>
+    /// <exception cref="PdfSigningException">
+    ///     Thrown (with the code <see cref="PdfErrorCodes.SigningFailed"/> and the platform's
+    ///     <see cref="CryptographicException"/> as the cause) when the platform cannot use the private key.
+    /// </exception>
     public Task<byte[]> SignHashAsync(
         ReadOnlyMemory<byte> hash,
         PdfDigestAlgorithm digestAlgorithm,
@@ -148,23 +151,31 @@ public sealed class PdfCertificateSigner : IPdfSigner
         cancellationToken.ThrowIfCancellationRequested();
 
         // A separate key object is shared, so its use is serialized; a certificate key is obtained per call
-        if (_privateKey is not null)
+        try
         {
-            lock (_keyLock)
+            if (_privateKey is not null)
             {
-                return Task.FromResult(Sign(_privateKey, hash.Span, digestAlgorithm));
+                lock (_keyLock)
+                {
+                    return Task.FromResult(Sign(_privateKey, hash.Span, digestAlgorithm));
+                }
             }
-        }
 
-        using var key = SignatureAlgorithm == PdfSignatureAlgorithm.Ecdsa
-            ? (AsymmetricAlgorithm?)Certificate.GetECDsaPrivateKey()
-            : Certificate.GetRSAPrivateKey();
-        if (key is null)
+            using var key = SignatureAlgorithm == PdfSignatureAlgorithm.Ecdsa
+                ? (AsymmetricAlgorithm?)Certificate.GetECDsaPrivateKey()
+                : Certificate.GetRSAPrivateKey();
+            if (key is null)
+            {
+                throw new CryptographicException("The certificate's private key cannot be used for this algorithm.");
+            }
+
+            return Task.FromResult(Sign(key, hash.Span, digestAlgorithm));
+        }
+        catch (CryptographicException ex)
         {
-            throw new CryptographicException("The certificate's private key cannot be used for this algorithm.");
+            // A key the platform cannot use is a signing failure of the library, with the platform's exception as the cause
+            throw new PdfSigningException("The private key could not be used to sign: " + ex.Message, ex);
         }
-
-        return Task.FromResult(Sign(key, hash.Span, digestAlgorithm));
     }
 
     /// <summary>

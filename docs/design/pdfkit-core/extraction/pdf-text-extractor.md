@@ -82,25 +82,24 @@ places a private use code point can be), and otherwise enumerates the runes and 
 constructor): `Annotation`, `AnnotationIndex`, `FieldName`, `Field` (`PdfFormField?`), `Text` (never empty), `Source`
 (`PdfAnnotationTextSource`: `Appearance` or `FormValue`), and the derived `Rectangle` and `DisplayRectangle`.
 
-`PdfIssue` (public sealed record, in this unit because the extractors create it): the required `Kind`
-(`PdfIssueKind`), `Severity` (`PdfIssueSeverity`), and `Message`, and the optional `init` members
-`PageIndex`, `Location` (`PdfContentLocation`), `FontResourceName`, `FontName` (`/BaseFont`, subset tag kept),
-`ObjectId`, `LimitName`, `LimitValue`, `Count`, `Code` (the stable machine-readable code, a `PdfErrorCodes` constant:
-the one set, else the general code of the kind from a private `GetDefaultCode` switch, `issue.other` for a kind this
-version does not know), and `Context` (an open-ended read-only string dictionary, empty by
-default; the key `source` carries the name of the original `PdfContentIssueKind` or `PdfStructureIssueKind`).
-`PdfIssueKind` is a non-exhaustive enumeration with explicit values that are never renumbered: `Other` (0),
-`ContentSyntax` (1), `ContentOperation` (2), `MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5),
-`RecursiveContent` (6), `LimitReached` (7), `IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and
-the document-level kinds `PageTreeCycle` (11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject`
-(14), and `PageAccessFailure` (15), which `PdfDocument.Issues`, `PdfDocument.ValidatePages`, and
-`PdfPage.GetContentStreams(out issues)` report (see the *Document* subsystem); then `HiddenText` (16), `OptionalContent`
-(17), `FormDefect` (18), `AnnotationAppearance` (19, the summary or a defect of annotation text extraction),
-`EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect` (21, a defect of page labels, the
-language, or XMP), and `ImageDefect` (22, a defect of an image's description), each created as a warning by a
-`CreateXxxDefect` factory of `ExtractionIssueMapper`; and `ConflictingTrailers` (23, trailers of a repaired file that
-disagree on `/Encrypt`, reported by `PdfDocument.Issues`);
-consumers must tolerate values they do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
+`PdfIssue` (public sealed record, in this unit because the extractors create it): the required `Kind` (`PdfIssueKind`),
+`Severity` (`PdfIssueSeverity`), and `Message`, and the optional `init` members `PageIndex`, `Location`
+(`PdfContentLocation`), `FontResourceName`, `FontName` (`/BaseFont`, subset tag kept), `ObjectId`, `LimitName`,
+`LimitValue`, `Count`, `Code` (the stable machine-readable code, a `PdfErrorCodes` constant: the one set, else the
+general code of the kind from a private `GetDefaultCode` switch, `issue.other` for a kind this version does not know),
+and `Context` (an open-ended read-only string dictionary, empty by default; the key `source` carries the name of the
+original `PdfContentIssueKind` or of the structure tree's own defect kind). `PdfIssueKind` is a non-exhaustive
+enumeration with explicit values that are never renumbered: `Other` (0), `ContentSyntax` (1), `ContentOperation` (2),
+`MissingResource` (3), `FontDefect` (4), `UnreadableStream` (5), `RecursiveContent` (6), `LimitReached` (7),
+`IssueLimitReached` (8), `UnmappedGlyphs` (9), `StructureDefect` (10), and the document-level kinds `PageTreeCycle`
+(11), `SkippedPageTreeNode` (12), `InvalidPageContents` (13), `ReplacedObject` (14), and `PageAccessFailure` (15), which
+`PdfDocument.Issues`, `PdfDocument.ValidatePages`, and `PdfPage.ReadContentStreams` report (see the *Document*
+subsystem); then `HiddenText` (16), `OptionalContent` (17), `FormDefect` (18), `AnnotationAppearance` (19, the summary
+or a defect of annotation text extraction), `EmbeddedFileDefect` (20, a defect of the embedded files), `MetadataDefect`
+(21, a defect of page labels, the language, or XMP), and `ImageDefect` (22, a defect of an image's description), each
+created as a warning by a `CreateXxxDefect` factory of `ExtractionIssueMapper`; and `ConflictingTrailers` (23, trailers
+of a repaired file that disagree on `/Encrypt`, reported by `PdfDocument.Issues`); consumers must tolerate values they
+do not know. `PdfIssueSeverity` has `Information`, `Warning`, and `Error`.
 
 **ExtractionIssueLog** (internal sealed class, thread-safe, added after `0.1.0-beta.1`): the issue list of the
 snapshots of document data (`PdfEmbeddedFiles`, and the later page labels and metadata), constructed with the factory
@@ -163,7 +162,7 @@ examined annotation:
 1. A `Hidden` or `NoView` flag counts it in `_skippedHidden` (the `Print` flag does not make it visible); an `/OC` that
    is off in the options' context (`IsOptionalContentVisible`) counts it in `_skippedOptionalContent`.
 2. A widget's field is found with `PdfForm.FindWidgetByDictionary` (the form is read once and cached by the document).
-3. `GetAppearance(Normal, out problem)` selects the appearance; a problem is reported as an `AnnotationAppearance`
+3. `ReadAppearance(Normal)` selects the appearance; its issue is reported as an `AnnotationAppearance`
    warning (`CreateAnnotationDefect`: the annotation's subtype and index, its object identifier, `annotationIndex` in
    the context), subject to the issue budget.
 4. A widget whose field has text (`Text` type, `Value`) or choice (`ComboBox`/`ListBox` with a selection, the display

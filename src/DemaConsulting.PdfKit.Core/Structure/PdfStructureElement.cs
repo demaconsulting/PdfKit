@@ -105,8 +105,8 @@ public sealed class PdfStructureElement : PdfStructureNode
 
     /// <summary>
     ///     Gets the structure type as written (<c>/S</c>), such as <c>/H1</c> or a producer's own <c>/Heading1</c>;
-    ///     <c>/NonStruct</c> when the element has no valid type (reported as
-    ///     <see cref="PdfStructureIssueKind.MissingType"/>).
+    ///     <c>/NonStruct</c> when the element has no valid type (reported with the code
+    ///     <see cref="PdfErrorCodes.StructureMissingType"/>).
     /// </summary>
     public PdfName Type { get; }
 

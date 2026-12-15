@@ -10,8 +10,8 @@ reader, and answers the questions consumers ask of it: which elements in which o
 which element owns a piece of content, which element has an identifier, and whether the tree is worth using.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Structure/PdfStructureTree.cs`, `StructureTreeReader.cs`,
-`ContentOwnerKey.cs`, `PdfMarkInfo.cs`, `PdfStructureReadOptions.cs`, `PdfStructureIssue.cs`, and
-`PdfStructureIssueKind.cs`.
+`ContentOwnerKey.cs`, `PdfMarkInfo.cs`, `PdfStructureReadOptions.cs`, and
+`StructureIssueKind.cs`.
 
 #### Data Model
 
@@ -27,9 +27,16 @@ Invariants: `IsPresent` equals `Dictionary is not null`; `IsTagged` implies `IsP
 `PdfStructureReadOptions` (public sealed record): `MaxDepth` (256) and `MaxNodes` (1,048,576), both at least 1;
 `Default`.
 
-`PdfStructureIssue` (public sealed record): `Kind` (`PdfStructureIssueKind`: `CyclicElement`, `SharedElement`,
-`DepthExceeded`, `NodeLimitReached`, `InvalidKid`, `MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`,
-`UnresolvedObject`), `ObjectId`, and `Message`.
+The defects of the tree are `PdfIssue` values (there is no type of their own). The reader's internal
+`StructureIssueKind` (`CyclicElement`, `SharedElement`, `DepthExceeded`, `NodeLimitReached`, `InvalidKid`,
+`MissingType`, `RoleMapCycle`, `MissingPage`, `InvalidAttribute`, `UnresolvedObject`) is mapped by
+`ExtractionIssueMapper.FromStructure`: `NodeLimitReached` and `DepthExceeded` become `LimitReached` warnings with the
+code `limit.exceeded` that name `MaxNodes` or `MaxDepth` and carry the value of the options; `SharedElement` and
+`CyclicElement` become `StructureDefect` information; every other kind becomes a `StructureDefect` warning. Each kind
+has its own code (`structure.cyclic-element`, `structure.shared-element`, `structure.invalid-kid`,
+`structure.missing-type`, `structure.role-map-cycle`, `structure.missing-page`, `structure.invalid-attribute`,
+`structure.unresolved-object`); the context entry `source` holds the kind name, and `ObjectId` and `Message` are set.
+The page index is null; the layout analysis attributes an issue to the pages that show its element.
 
 `StructureTreeReader` (internal sealed class): the document, root, options, catalog language, page list, class map; the
 issues (at most `MaxIssues` = 1,024), the root's elements, the element of each element dictionary (by identity), the

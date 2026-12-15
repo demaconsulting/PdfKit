@@ -16,8 +16,8 @@ The subsystem lives in the `Structure/` source folder. Its public types are in t
 - **PdfStructureTree** — the public entry point (`PdfStructureTree.Read`): the mark information (`PdfMarkInfo`), the
   bounded walk of the tree (the internal `StructureTreeReader`), the role map, namespaces, and parent tree key, the
   enumeration of elements, the ID tree and parent tree lookups, the usability verdict, the read's options
-  (`PdfStructureReadOptions`) and issues (`PdfStructureIssue`, `PdfStructureIssueKind`), and the classification of
-  extracted content by its marked content (the internal `ContentOwnerKey`).
+  (`PdfStructureReadOptions`) and issues (shared `PdfIssue` values created by the internal `StructureIssueKind`
+  mapping), and the classification of extracted content by its marked content (the internal `ContentOwnerKey`).
 - **PdfStructureElement** — the nodes of the tree: the element (`PdfStructureElement`) with its kids, types,
   properties, inherited values, and attributes, and its content kids (`PdfStructureNode`,
   `PdfMarkedContentReference`, `PdfObjectReference`).

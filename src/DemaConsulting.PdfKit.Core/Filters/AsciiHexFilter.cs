@@ -180,7 +180,7 @@ internal static class AsciiHexFilter
             throw new PdfFormatException(
                 $"The ASCIIHexDecode data expands beyond the limit of {maxOutputBytes} bytes.")
             {
-                Code = PdfErrorCodes.LimitExceeded,
+                Code = PdfErrorCodes.LimitDecodedSize,
             };
         }
     }

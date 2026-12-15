@@ -148,6 +148,135 @@ public class PdfExceptionTests
     }
 
     /// <summary>
+    ///     Proves that <c>limit.*</c> only ever means that a budget was exhausted: the family has exactly the budget
+    ///     codes, and the bounds on the shape of one input (the predictor row size) are <c>format.*</c> codes
+    ///     (GitHub issue 45, item 2). A new <c>limit.*</c> code must be added here deliberately.
+    /// </summary>
+    [Fact]
+    public void PdfErrorCodes_LimitFamily_OnlyBudgetCodes()
+    {
+        // Arrange: the codes of the limit family
+        var limits = GetCodes().Where(code => code.StartsWith("limit.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray();
+
+        // Assert: the budget codes, and the predictor row size outside the family
+        Assert.Equal(["limit.decoded-size", "limit.exceeded", "limit.issues-exceeded", "limit.nesting-depth"], limits);
+        Assert.Equal("format.predictor-row-size", PdfErrorCodes.FormatPredictorRowSize);
+        Assert.Equal("limit.decoded-size", PdfErrorCodes.LimitDecodedSize);
+    }
+
+    /// <summary>
+    ///     Proves that the error code catalog of the user guide lists every constant of <see cref="PdfErrorCodes"/> and
+    ///     nothing else.
+    /// </summary>
+    [Fact]
+    public void PdfErrorCodes_Constants_ListedInUserGuideCatalog()
+    {
+        // Arrange: the codes in the table of the "Error Codes" section of the user guide
+        var guide = File.ReadAllLines(Path.Combine(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
+        var start = Array.FindIndex(guide, line => line.StartsWith("### Error Codes", StringComparison.Ordinal));
+        Assert.True(start >= 0);
+        var documented = new List<string>();
+        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("## ", StringComparison.Ordinal) && !guide[index].StartsWith("### ", StringComparison.Ordinal); index++)
+        {
+            if (guide[index].StartsWith("| `", StringComparison.Ordinal))
+            {
+                documented.Add(guide[index].Split('`')[1]);
+            }
+        }
+
+        // Assert: the same set, each code once
+        Assert.Equal(documented.Count, documented.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(GetCodes().Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that every kind of every issue family maps to one defined code of the catalog, and that no defined kind
+    ///     falls to <see cref="PdfErrorCodes.IssueOther"/> (which is the code of a kind a version does not know).
+    /// </summary>
+    [Fact]
+    public void PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode()
+    {
+        // Arrange: the catalog, and the code of every defined kind of each family
+        var catalog = GetCodes().ToHashSet(StringComparer.Ordinal);
+        var extraction = Enum.GetValues<PdfIssueKind>().Where(kind => kind != PdfIssueKind.Other)
+            .Select(kind => new PdfIssue(kind, PdfIssueSeverity.Warning, "m").Code).ToList();
+        var content = Enum.GetValues<PdfContentIssueKind>().Select(kind => new PdfContentIssue(kind, "m", 0, 0).Code).ToList();
+        var ua = Enum.GetValues<PdfUaIssueKind>().Select(kind => new PdfUaIssue(kind, "m").Code).ToList();
+        var pdfA = Enum.GetValues<PdfAIssueKind>().Select(kind => new PdfAIssue(kind, "m").Code).ToList();
+
+        // Assert: every code is in the catalog and is not the catch-all; the kinds of the extraction, UA, and PDF/A
+        // families have codes of their own
+        foreach (var code in extraction.Concat(content).Concat(ua).Concat(pdfA))
+        {
+            Assert.Contains(code, catalog);
+            Assert.NotEqual(PdfErrorCodes.IssueOther, code);
+        }
+
+        Assert.Equal(extraction.Count, extraction.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(ua.Count, ua.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(pdfA.Count, pdfA.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(PdfErrorCodes.IssueOther, new PdfIssue(PdfIssueKind.Other, PdfIssueSeverity.Warning, "m").Code);
+        Assert.Equal(PdfErrorCodes.IssueOther, new PdfIssue((PdfIssueKind)9999, PdfIssueSeverity.Warning, "m").Code);
+    }
+
+    /// <summary>
+    ///     Proves that every issue family implements <see cref="IPdfIssue"/> with a code, a severity, and a message,
+    ///     and reports the location it has.
+    /// </summary>
+    [Fact]
+    public void IPdfIssue_EveryFamily_ReportsCodeSeverityMessageAndLocation()
+    {
+        // Arrange: one issue of each family in the core library
+        var id = new PdfObjectId(7, 0);
+        IPdfIssue[] issues =
+        [
+            new PdfIssue(PdfIssueKind.FontDefect, PdfIssueSeverity.Warning, "font") { PageIndex = 2, ObjectId = id },
+            new PdfContentIssue(PdfContentIssueKind.UnreadableContent, "content", -1, -1),
+            new PdfUaIssue(PdfUaIssueKind.MissingTitle, "ua", 3),
+            new PdfAIssue(PdfAIssueKind.Encrypted, "pdfa"),
+        ];
+
+        // Assert: the contract of the interface
+        Assert.All(issues, issue =>
+        {
+            Assert.False(string.IsNullOrEmpty(issue.Code));
+            Assert.False(string.IsNullOrEmpty(issue.Message));
+            Assert.True(Enum.IsDefined(issue.Severity));
+        });
+        Assert.Equal((2, id), (issues[0].PageIndex, issues[0].ObjectId));
+        Assert.Equal(PdfIssueSeverity.Error, issues[1].Severity);
+        Assert.Null(issues[1].PageIndex);
+        Assert.Equal(3, issues[2].PageIndex);
+        Assert.Equal((PdfErrorCodes.PdfAEncrypted, PdfIssueSeverity.Error, (int?)null), (issues[3].Code, issues[3].Severity, issues[3].PageIndex));
+    }
+
+    /// <summary>
+    ///     Gets every constant of <see cref="PdfErrorCodes"/>.
+    /// </summary>
+    /// <returns>The code strings.</returns>
+    private static IEnumerable<string> GetCodes() =>
+        typeof(PdfErrorCodes).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .Select(field => (string)field.GetRawConstantValue()!);
+
+    /// <summary>
+    ///     Finds the root of the repository by looking for the user guide directory above the test assembly.
+    /// </summary>
+    /// <returns>The path of the root directory.</returns>
+    private static string FindRepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "docs", "user_guide", "introduction.md")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("The repository root was not found above the test assembly.");
+    }
+
+    /// <summary>
     ///     Proves that representative throw sites of the library report the specific code of their failure and, for an
     ///     unsupported feature, the feature.
     /// </summary>

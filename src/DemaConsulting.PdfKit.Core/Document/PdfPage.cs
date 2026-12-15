@@ -505,8 +505,8 @@ public sealed partial class PdfPage
     /// <remarks>
     ///     <c>/Contents</c> may be a single stream or an array of streams (ISO 32000-2 §7.7.3.3), written directly
     ///     or through references. A page without <c>/Contents</c> is blank and has no streams; entries that are not
-    ///     streams are skipped silently (use <see cref="GetContentStreams(out IReadOnlyList{PdfIssue})"/>
-    ///     to learn about them). Each call builds a new list.
+    ///     streams are skipped silently (use <see cref="ReadContentStreams"/> to learn about them). Each call builds
+    ///     a new list.
     /// </remarks>
     /// <returns>The content streams; empty for a blank page.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
@@ -514,7 +514,7 @@ public sealed partial class PdfPage
     public IReadOnlyList<PdfStream> GetContentStreams() => ReadContentParts(null, tolerateLoadFailures: false).AsReadOnly();
 
     /// <summary>
-    ///     Gets the page's content streams in order, and reports the <c>/Contents</c> entries that are not usable
+    ///     Reads the page's content streams in order, and reports the <c>/Contents</c> entries that are not usable
     ///     streams.
     /// </summary>
     /// <remarks>
@@ -530,19 +530,20 @@ public sealed partial class PdfPage
     ///         here: decoding happens when the content is read.
     ///     </para>
     ///     <para>
-    ///         Unlike <see cref="GetContentStreams()"/>, this method does not throw for an entry that cannot be loaded;
+    ///         Unlike <see cref="GetContentStreams"/>, this method does not throw for an entry that cannot be loaded;
     ///         the entry is reported and skipped.
     ///     </para>
     /// </remarks>
-    /// <param name="issues">Receives the issues in entry order; empty when every entry is a stream.</param>
-    /// <returns>The content streams that could be read; empty for a blank page.</returns>
+    /// <returns>
+    ///     The content streams that could be read (empty for a blank page) and the issues in entry order (empty when
+    ///     every entry is a stream).
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfStream> GetContentStreams(out IReadOnlyList<PdfIssue> issues)
+    public PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue> ReadContentStreams()
     {
         var found = new List<PdfIssue>();
         var streams = ReadContentParts(found, tolerateLoadFailures: true);
-        issues = found.AsReadOnly();
-        return streams.AsReadOnly();
+        return new PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue>(streams.AsReadOnly(), found.AsReadOnly());
     }
 
     /// <summary>
@@ -871,7 +872,7 @@ public sealed partial class PdfPage
     ///     </para>
     ///     <para>
     ///         Malformed content does not throw: defects are skipped as <see cref="PdfContentParser"/> describes (use
-    ///         <see cref="GetContentOperations(out IReadOnlyList{PdfContentIssue})"/> to see them). Every call parses
+    ///         <see cref="ReadContentOperations"/> to see them). Every call parses
     ///         afresh and returns a new list.
     ///     </para>
     /// </remarks>
@@ -882,25 +883,7 @@ public sealed partial class PdfPage
     ///     operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations() => GetContentOperations(out _);
-
-    /// <summary>
-    ///     Parses the page's content into an editable list of content operations and reports the defects found.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="GetContentOperations()"/>; the issues tell the caller what the parser skipped or repaired.
-    ///     Their offsets are positions in <see cref="GetContentData()"/>.
-    /// </remarks>
-    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
-    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when a content stream cannot be loaded or decoded, the joined content exceeds 64 MiB, or the
-    ///     operations exceed the parser's value budget.
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(out IReadOnlyList<PdfContentIssue> issues) =>
-        GetContentOperations(MaxContentBytes, out issues);
+    public List<PdfContentOperation> GetContentOperations() => GetContentOperations(MaxContentBytes);
 
     /// <summary>
     ///     Parses the page's content into an editable list of content operations, with a given limit on the joined
@@ -923,21 +906,23 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(long maxBytes) => GetContentOperations(maxBytes, out _);
+    public List<PdfContentOperation> GetContentOperations(long maxBytes) => PdfContentParser.Parse(GetContentData(maxBytes));
 
     /// <summary>
-    ///     Parses the page's content into an editable list of content operations with a given limit on the joined
-    ///     content, and reports the defects found.
+    ///     Reads the page's content into an editable list of content operations, and reports the defects found.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="GetContentOperations(long)"/>; the issues tell the caller what the parser skipped or
-    ///     repaired. Their offsets are positions in <see cref="GetContentData(long)"/> for the same limit.
+    ///     See <see cref="GetContentOperations()"/>; the issues tell the caller what the parser skipped or repaired.
+    ///     Their offsets are positions in <see cref="GetContentData(long)"/> for the same limit.
     /// </remarks>
     /// <param name="maxBytes">
-    ///     The largest joined content accepted, separators included; between zero and <see cref="Array.MaxLength"/>.
+    ///     The largest joined content accepted, separators included, between zero and <see cref="Array.MaxLength"/>; null
+    ///     for the default of 64 MiB.
     /// </param>
-    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
-    /// <returns>A new list holding the operations in content order; empty for a blank page.</returns>
+    /// <returns>
+    ///     A new list holding the operations in content order (empty for a blank page), and the issues found in order
+    ///     (empty for well-formed content).
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.
     /// </exception>
@@ -947,8 +932,8 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(long maxBytes, out IReadOnlyList<PdfContentIssue> issues) =>
-        PdfContentParser.Parse(GetContentData(maxBytes), out issues);
+    public PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null) =>
+        PdfContentParser.ParseWithIssues(GetContentData(maxBytes ?? MaxContentBytes));
 
     /// <summary>
     ///     Replaces the page's content with the given content-stream bytes.
@@ -1184,8 +1169,7 @@ public sealed partial class PdfPage
     ///     Gets the page's annotations: links, notes, highlights, and the other objects of its <c>/Annots</c> array.
     /// </summary>
     /// <remarks>
-    ///     See <see cref="GetAnnotations(out IReadOnlyList{PdfAnnotationIssue})"/>, which also reports the entries that
-    ///     were skipped. The list is typed as the base class <see cref="PdfAnnotation"/>; to read the target of a link,
+    ///     See <see cref="ReadAnnotations"/>, which also reports the entries that were skipped. The list is typed as the base class <see cref="PdfAnnotation"/>; to read the target of a link,
     ///     cast each entry to <see cref="PdfLinkAnnotation"/> with <c>OfType&lt;PdfLinkAnnotation&gt;()</c> or a
     ///     pattern variable (<c>if (annotation is PdfLinkAnnotation link)</c>), since a bare type test such as
     ///     <c>is not PdfLinkAnnotation</c> does not change the variable's type, so <c>Action</c> and
@@ -1193,10 +1177,10 @@ public sealed partial class PdfPage
     /// </remarks>
     /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations() => GetAnnotations(out _);
+    public IReadOnlyList<PdfAnnotation> GetAnnotations() => PdfAnnotation.ReadPage(this).Value;
 
     /// <summary>
-    ///     Gets the page's annotations and the defects found while reading them.
+    ///     Reads the page's annotations and the defects found while reading them.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -1208,15 +1192,17 @@ public sealed partial class PdfPage
     ///     </para>
     ///     <para>
     ///         Reading never throws for malformed data: an entry that is not a dictionary, has no valid <c>/Rect</c>, or
-    ///         cannot be loaded is skipped and reported in <paramref name="issues"/>, as is an <c>/Annots</c> value that is
-    ///         not an array. Each call reads afresh and returns new lists; reading never changes the document.
+    ///         cannot be loaded is skipped and reported as a <see cref="PdfIssueKind.AnnotationDefect"/> issue, as is an
+    ///         <c>/Annots</c> value that is not an array. Each call reads afresh and returns new lists; reading never
+    ///         changes the document.
     ///     </para>
     /// </remarks>
-    /// <param name="issues">Receives the skipped entries and other defects, in order; empty when there were none.</param>
-    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <returns>
+    ///     The annotations in <c>/Annots</c> order (empty when the page has none), and the skipped entries and other
+    ///     defects in order (empty when there were none).
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public IReadOnlyList<PdfAnnotation> GetAnnotations(out IReadOnlyList<PdfAnnotationIssue> issues) =>
-        PdfAnnotation.ReadPage(this, out issues);
+    public PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadAnnotations() => PdfAnnotation.ReadPage(this);
 
     /// <summary>
     ///     Returns a short description of the page, for diagnostics.
@@ -1230,7 +1216,7 @@ public sealed partial class PdfPage
     /// <param name="maxBytes">The limit.</param>
     /// <returns>The exception.</returns>
     private static PdfFormatException ContentTooLarge(long maxBytes) =>
-        new($"The page content is larger than the limit of {maxBytes} bytes.") { Code = PdfErrorCodes.LimitExceeded };
+        new($"The page content is larger than the limit of {maxBytes} bytes.") { Code = PdfErrorCodes.LimitDecodedSize };
 
     /// <summary>
     ///     Inserts a content part at the start or the end of a <c>/Contents</c> array.

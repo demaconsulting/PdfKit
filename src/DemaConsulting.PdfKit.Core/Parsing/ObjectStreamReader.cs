@@ -127,7 +127,7 @@ internal sealed class ObjectStreamReader
         // the data for its whole life, so it must never hold more than the caller allowed
         if (decoded.Data.Length > maxDecodedBytes)
         {
-            throw new PdfFormatException($"Object stream {id} decodes to more than {maxDecodedBytes} bytes.") { Code = PdfErrorCodes.LimitExceeded };
+            throw new PdfFormatException($"Object stream {id} decodes to more than {maxDecodedBytes} bytes.") { Code = PdfErrorCodes.LimitDecodedSize };
         }
 
         if (!decoded.IsComplete || _first > decoded.Data.Length)

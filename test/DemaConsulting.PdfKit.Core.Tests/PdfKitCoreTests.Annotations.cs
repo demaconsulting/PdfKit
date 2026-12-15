@@ -115,12 +115,12 @@ public partial class PdfKitCoreTests
 
         // Act: save, reopen, and read the annotations and letters
         using var document = PdfDocument.Open(built.ToArray());
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
         var reopenedLetters = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken).Letters;
 
         // Assert: four annotations by type and the junk entry reported
         Assert.Equal(4, annotations.Count);
-        Assert.Equal(4, Assert.Single(issues).Index);
+        Assert.Equal("4", Assert.Single(issues).Context["annotationIndex"]);
         var readHighlight = Assert.IsType<PdfTextMarkupAnnotation>(annotations[0]);
         var readPopup = Assert.IsType<PdfPopupAnnotation>(annotations[1]);
         Assert.Equal(new PdfName("VendorMark"), annotations[3].Subtype);

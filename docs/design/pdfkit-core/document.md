@@ -48,9 +48,9 @@ consumer needs a single `using` directive for the common types. It contains twen
   write them.
 - **PdfDate** — the parser and formatter of PDF date strings.
 - **PdfAnnotation** — the typed, read-only annotations of a page (`PdfAnnotation`, `PdfLinkAnnotation`,
-  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of
-  an annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlag`), the defects found reading
-  them (`PdfAnnotationIssue`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
+  `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`), the review state of an
+  annotation (`PdfAnnotationReviewState`), their flags (`PdfAnnotationFlag`), the defects found reading them (`PdfIssue`
+  of kind `AnnotationDefect`), and the appearance an annotation shows (`PdfAppearance`, `PdfAppearanceKind`): the
   selected appearance stream mapped into the annotation's rectangle.
 - **PdfOptionalContent** — the optional content (layers) of a document (`PdfOptionalContent`,
   `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
@@ -178,7 +178,7 @@ instances, and the positions reported by saves are already shaped for them.
 **Document-level issues**: what the document tolerated.
 
 - *Type*: Public members `PdfDocument.Issues` and `PdfDocument.ValidatePages()` (both of type
-  `IReadOnlyList<PdfIssue>`), `PdfPage.GetContentStreams(out IReadOnlyList<PdfIssue>)`, and the
+  `IReadOnlyList<PdfIssue>`), `PdfPage.ReadContentStreams()` (a `PdfReadResult` of the streams and the issues), and the
   record `PdfOpenOptions` with `ValidatePages`; the issue kinds `PageTreeCycle`, `SkippedPageTreeNode`,
   `InvalidPageContents`, `ReplacedObject`, `ConflictingTrailers`, and `PageAccessFailure`, and `LimitReached` with the
   limit names `PageTreeDepth` (the extraction subsystem owns the type and its kinds).
@@ -197,18 +197,17 @@ the document reports.
   `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()` and `GetContentData(long maxBytes)` (64 MiB limit
-  by default), `GetContentOperations()` (also with `out IReadOnlyList<PdfContentIssue>`, and with a `long maxBytes`
-  limit, with or without the `out`), `SetContent(ReadOnlySpan<byte>)`,
+  settable), `Resources`, `GetContentStreams()`, `GetContentData()` and `GetContentData(long maxBytes)` (64 MiB limit by
+  default), `GetContentOperations()` (also with a `long maxBytes` limit), `ReadContentOperations(long? maxBytes)` (the
+  operations with the `PdfContentIssue` values), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
   `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
-  `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (also with `out IReadOnlyList<PdfAnnotationIssue>`), and
-  `AddLinkAnnotation` (to a URI, or to a page of the document, with optional description and quadrilateral areas);
-  `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and
-  `Bottom`; `PdfPageSize` provides `Letter`,
-  `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and `GetBounds`;
-  `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the
-  dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
+  `PdfRectangle`, or a `PdfQuadrilateral`), `GetAnnotations()` (and `ReadAnnotations()`, with the `PdfIssue` values of
+  the skipped entries), and `AddLinkAnnotation` (to a URI, or to a page of the document, with optional description and
+  quadrilateral areas); `PdfDisplayRectangle` exposes `X`, `Y`, `Width`, `Height`, `Right`, and `Bottom`; `PdfPageSize`
+  provides `Letter`, `Legal`, `A3`, `A4`, and `A5`; `PdfQuadrilateral` exposes its four corners, `FromRectangle`, and
+  `GetBounds`; `PdfDocumentInfo` exposes the six text entries and the two dates, settable, and the dictionary;
+  `PdfDate.TryParse` parses and `PdfDate.Format` writes a date string; `PdfRevision` exposes `Index`,
   `CrossReferenceOffset`, `IsCrossReferenceStream`, `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
   content operators are reported as issues, never thrown. `AddLinkAnnotation` refuses a null or non-ASCII URI, a
@@ -219,16 +218,17 @@ the document reports.
 - *Type*: Public classes with internal constructors (`PdfAnnotation` and its subclasses `PdfLinkAnnotation`,
   `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`, `PdfTextAnnotation`, `PdfFreeTextAnnotation`; `PdfAction` and its
   subclasses `PdfUriAction`, `PdfGoToAction`, `PdfRemoteGoToAction`, `PdfLaunchAction`, `PdfNamedAction`; the sealed
-  `PdfDestination`), the enumerations `PdfAnnotationFlag` and `PdfDestinationKind`, and the record `PdfAnnotationIssue`.
+  `PdfDestination`), the enumerations `PdfAnnotationFlag` and `PdfDestinationKind`, and the issues that
+  `PdfPage.ReadAnnotations` reports as `PdfIssue` values.
 - *Role*: Provider, consumed by applications.
 - *Contract*: Immutable snapshots taken when `GetAnnotations` runs: common, markup, and type-specific entries;
   rectangles in page and display space; QuadPoints oriented along the text; popup and reply relationships among the
   page's annotations; link actions by type and destinations resolved to page indexes, named destinations included;
-  remote and launch targets as written. `Dictionary` members are the document's live objects.
-  `GetAppearance(kind)` (and the overload with an out `problem`) selects the normal, rollover, or down appearance stream
-  (a stream, or the state `/AS` names, the form field's value, or `Off`) and maps it into the rectangle as ISO 32000-2
-  §12.5.5 specifies: the `PdfAppearance` gives the stream, the state, the `FitMatrix` to run it with
-  (`PdfContentInterpreter.RunForm`), and the `FormToPageMatrix`.
+  remote and launch targets as written. `Dictionary` members are the document's live objects. `GetAppearance(kind)` (and
+  `ReadAppearance(kind)`, which also returns why a damaged appearance is unusable) selects the normal, rollover, or down
+  appearance stream (a stream, or the state `/AS` names, the form field's value, or `Off`) and maps it into the
+  rectangle as ISO 32000-2 §12.5.5 specifies: the `PdfAppearance` gives the stream, the state, the `FitMatrix` to run it
+  with (`PdfContentInterpreter.RunForm`), and the `FormToPageMatrix`.
 - *Constraints*: Never throw for malformed data (skipped entries are reported, other defects read as absent; an
   appearance that cannot be used is null with a reason); `ArgumentOutOfRangeException` for an undefined appearance kind;
   `ObjectDisposedException` once the document is disposed.
@@ -489,10 +489,10 @@ Metadata and annotations work as follows:
    the catalog entry.
 2. **Annotations.** `PdfDocument` gives each page of its page list the document itself. `PdfPage.GetAnnotations` lets
    `PdfAnnotation` read `/Annots`: each entry must be a dictionary with a valid `/Rect` whose display image (through the
-   page's `DisplayTransform`) is finite, or it is skipped with a `PdfAnnotationIssue`; the subtype selects the class;
-   every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged. Popup,
-   parent, and reply references are then linked among the page's annotations by object identifier. The appearance of an
-   annotation (`PdfAnnotation.GetAppearance`) is selected and mapped on demand, not when the page is read: the
+   page's `DisplayTransform`) is finite, or it is skipped with an `AnnotationDefect` issue; the subtype selects the
+   class; every other entry is resolved tolerantly (`NameTreeReader.TryResolve`) and reads as absent when damaged.
+   Popup, parent, and reply references are then linked among the page's annotations by object identifier. The appearance
+   of an annotation (`PdfAnnotation.GetAppearance`) is selected and mapped on demand, not when the page is read: the
    `/AP` entry for the kind, the state, and the geometry of the standard's algorithm are described in the design of
    `PdfAnnotation`; a widget without `/AS` finds its field through `PdfForm`.
 3. **Links.** `PdfLinkAnnotation` reads `/A` with `PdfAction` and `/Dest` with `PdfDestination`. A destination page is

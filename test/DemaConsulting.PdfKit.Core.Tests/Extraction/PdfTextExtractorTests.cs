@@ -511,9 +511,9 @@ public class PdfTextExtractorTests
 
         // Assert: one font issue per warning of the font, in order, each once, with the font's names
         var font = text.Letters[0].Font;
-        Assert.NotEmpty(font.Warnings);
+        Assert.NotEmpty(font.Issues);
         var fontIssues = text.Issues.Where(issue => issue.Kind == PdfIssueKind.FontDefect).ToList();
-        Assert.Equal(font.Warnings.Select(warning => $"font F1 (ABCDEF+Broken): {warning}"), fontIssues.Select(issue => issue.Message));
+        Assert.Equal(font.Issues.Select(issue => $"font F1 (ABCDEF+Broken): {issue.Message}"), fontIssues.Select(issue => issue.Message));
         Assert.All(fontIssues, issue =>
         {
             Assert.Equal(PdfIssueSeverity.Warning, issue.Severity);

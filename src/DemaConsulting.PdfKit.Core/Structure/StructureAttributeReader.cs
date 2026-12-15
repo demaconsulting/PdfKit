@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         when the class is first used, shared by every element that names it (once however often it is named), and
 ///         their standard attributes indexed by (owner, key), so a hostile class map cannot multiply the work by the
 ///         number of elements or classes. Entries that are not attribute objects, class names, or revision numbers
-///         are reported as <see cref="PdfStructureIssueKind.InvalidAttribute"/> and skipped.
+///         are reported as <see cref="StructureIssueKind.InvalidAttribute"/> and skipped.
 ///     </para>
 ///     <para>
 ///         Part of the <see cref="PdfStructureAttribute"/> unit; stateless (the state of a read is in the
@@ -216,7 +216,7 @@ internal static class StructureAttributeReader
         }
         else if (value is not null and not PdfNull)
         {
-            reader.Report(PdfStructureIssueKind.InvalidAttribute, elementId, "An attribute entry is not an attribute object; it is ignored.");
+            reader.Report(StructureIssueKind.InvalidAttribute, elementId, "An attribute entry is not an attribute object; it is ignored.");
         }
 
         return true;
@@ -253,7 +253,7 @@ internal static class StructureAttributeReader
             var entry = reader.Resolve(array[index], elementId);
             if (AttributeDictionary(entry) is not { } dictionary)
             {
-                reader.Report(PdfStructureIssueKind.InvalidAttribute, elementId, $"Attribute entry {index} is not an attribute object; it is ignored.");
+                reader.Report(StructureIssueKind.InvalidAttribute, elementId, $"Attribute entry {index} is not an attribute object; it is ignored.");
                 index++;
                 continue;
             }
@@ -335,7 +335,7 @@ internal static class StructureAttributeReader
                     break;
 
                 default:
-                    reader.Report(PdfStructureIssueKind.InvalidAttribute, element.ObjectId, "A class entry is not a class name; it is ignored.");
+                    reader.Report(StructureIssueKind.InvalidAttribute, element.ObjectId, "A class entry is not a class name; it is ignored.");
                     break;
             }
         }
@@ -437,7 +437,7 @@ internal static class StructureAttributeReader
         if (invalid.Count > 0)
         {
             reader.Report(
-                PdfStructureIssueKind.InvalidAttribute,
+                StructureIssueKind.InvalidAttribute,
                 element.ObjectId,
                 $"Malformed standard attributes ({string.Join(", ", invalid.Distinct(StringComparer.Ordinal))}) of {element.Type}; their defaults are used.");
         }

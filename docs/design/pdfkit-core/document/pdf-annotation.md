@@ -21,7 +21,7 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 `PdfAnnotation.Review.cs` (the replies and the review state), `PdfAnnotationReviewState.cs`,
 `PdfAppearance.cs`, `PdfAppearanceKind.cs`, `PdfLinkAnnotation.cs`, `PdfTextMarkupAnnotation.cs`,
 `PdfPopupAnnotation.cs`, `PdfTextAnnotation.cs`, `PdfFreeTextAnnotation.cs`, `PdfTextJustification.cs`,
-`PdfAnnotationFlag.cs`, and `PdfAnnotationIssue.cs`.
+and `PdfAnnotationFlag.cs`. The defects found while reading are `PdfIssue` values created by `ExtractionIssueMapper`.
 
 #### Data Model
 
@@ -50,7 +50,10 @@ reader, and the internal `AnnotationSource`), `PdfAnnotation.Appearance.cs` (the
 - **PdfAnnotationFlag** (`[Flags]` enum): `None`, `Invisible`, `Hidden`, `Print`, `NoZoom`, `NoRotate`, `NoView`,
   `ReadOnly`, `Locked`, `ToggleNoView`, `LockedContents` (bits 1 to 10 of ISO 32000-2 Table 167); undefined bits are
   kept.
-- **PdfAnnotationIssue** (record): `Index` (position in `/Annots`, -1 for the array itself), `ObjectId`, `Message`.
+- **Annotation issues** are `PdfIssue` values (no type of their own): kind `AnnotationDefect`, code `annotation.defect`,
+  severity warning, `PageIndex` the page, `ObjectId` the entry when it is a reference, and the context entry
+  `annotationIndex` (the position in `/Annots`; absent for the array itself). An appearance defect is an
+  `AnnotationAppearance` issue with the annotation's `ObjectId` and `annotationIndex`, and no page index.
 - **PdfAppearance** (public sealed class, internal constructor): `Stream` and `StreamId` (the appearance form XObject),
   `Kind` and `IsFallback` (the kind the stream was taken from, and whether it stands in for a missing rollover or
   down), `State` (the state name, null for a single stream), `BBox`, `Matrix`, `Rectangle`, `FitMatrix` (the matrix `A`
@@ -65,10 +68,11 @@ increase in list order; `Popup`, `InReplyTo`, and `Parent` are never the annotat
 
 #### Key Methods
 
-**ReadPage(page, out issues)** (internal, called by `PdfPage.GetAnnotations`):
+**ReadPage(page)** (internal, called by `PdfPage.GetAnnotations` and `PdfPage.ReadAnnotations`; returns a
+`PdfReadResult` of the annotations and the issues):
 
 1. Resolve `/Annots` tolerantly. A value that cannot be loaded, or that is neither an array nor null, gives no
-   annotations and one issue at index -1; an absent value gives none and no issue.
+   annotations and one issue without an `annotationIndex`; an absent value gives none and no issue.
 2. For each entry, in order: resolve it (a reference keeps its identifier); require a dictionary; read `/Rect` with
    `PdfRectangle.TryRead`; map it with the page's `DisplayTransform` through `PdfQuadrilateral.TryCreate` and
    `PdfDisplayRectangle.TryCreate`. A failed step, or a `PdfException` while loading, skips the entry with an issue
@@ -107,8 +111,9 @@ dictionary) and its owning document (the source's document, else its resolver wh
 without an entry, without a document, or in a document without optional content is visible. Only the annotation's own
 entry is considered: optional content inside its appearance stream is not evaluated.
 
-**GetAppearance(kind, out problem)** (public, `PdfAnnotation.Appearance.cs`; `GetAppearance(kind)` discards the
-problem):
+**ReadAppearance(kind)** (public, `PdfAnnotation.Appearance.cs`; returns a `PdfReadResult` of the appearance and the
+issue that tells why an existing appearance is unusable; `GetAppearance(kind)` discards the issue; both share a private
+`SelectAppearance(kind, out problem)`):
 
 1. Refuse a kind that is not defined. Resolve `/AP` tolerantly; no dictionary means no appearance and no problem.
 2. Select the stream of the requested kind (`/N`, `/R`, `/D`): an entry that is a stream is the appearance; an entry
@@ -145,7 +150,7 @@ text or an undefined rule throws.
 
 #### Error Handling
 
-Malformed data never throws: entries that cannot be used are skipped and reported as `PdfAnnotationIssue`, other
+Malformed data never throws: entries that cannot be used are skipped and reported as `AnnotationDefect` issues, other
 defects read as absent values. Tolerant resolution (`NameTreeReader.TryResolve`) turns `PdfException` into absence;
 `ObjectDisposedException` from the document propagates, so reading the annotations of a disposed document throws it.
 The snapshots are immutable after the page reader sets the relationships and are thread-safe; reading is not

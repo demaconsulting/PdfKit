@@ -486,7 +486,7 @@ public class ContentSubsystemTests
         var built = Assert.Single(target.Writes);
 
         // Act: parse the content and write the operations again
-        var operations = PdfContentParser.Parse(built, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(built);
         var written = PdfContentOperation.Serialize(operations);
 
         // Assert: the operators in order, typed operands, no issues, and the same bytes
@@ -519,7 +519,7 @@ public class ContentSubsystemTests
             "BI /W 1 /H 1 /F /AHx ID 4F>EI (\\(\\)\\\\\\n) Tj");
 
         // Act: parse, write, and parse again
-        var first = PdfContentParser.Parse(content, out var issues);
+        var (first, issues) = PdfContentParser.ParseWithIssues(content);
         var second = PdfContentParser.Parse(PdfContentOperation.Serialize(first));
 
         // Assert: the same operations, operand by operand, and no issues
@@ -547,9 +547,8 @@ public class ContentSubsystemTests
             new byte[] { 0xFF, 0xD8, 0x0A, 0x45, 0x49, 0x20, 0xFF, 0xD9 });
 
         // Act: write them between other operations and read them back
-        var operations = PdfContentParser.Parse(
-            PdfContentOperation.Serialize([new PdfContentOperation("q"), binary, ascii, jpeg, new PdfContentOperation("Q")]),
-            out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(
+            PdfContentOperation.Serialize([new PdfContentOperation("q"), binary, ascii, jpeg, new PdfContentOperation("Q")]));
 
         // Assert: the same images, parameters as written, the expanded filter name, and no issues
         Assert.Equal(
@@ -572,7 +571,7 @@ public class ContentSubsystemTests
             "q 1 ) w ] [(a) Tj] TJ " + new string('z', 70) + " BI /W 1 /H 1 /F /Fl ID \u0001\u0002");
 
         // Act: parse it
-        var operations = PdfContentParser.Parse(content, out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(content);
 
         // Assert: the valid operations and one issue per defect
         Assert.Equal(["q", "w", "Tj", "TJ", "BI"], operations.Select(operation => operation.Operator));

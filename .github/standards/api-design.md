@@ -96,9 +96,18 @@ same value on repeated calls. Anything that parses, allocates a fresh snapshot, 
   `ObjectId`) where one exists. The shared concrete type is `PdfIssue` with a `Kind` and a `Code`.
 - `Kind` is the coarse category a caller switches on; `Code` is the stable fine-grained identifier. Every kind maps to
   exactly one `PdfErrorCodes` constant, the map is covered by a test, and every code is documented as stable.
+- **`limit.*` means a budget was exhausted.** A code of the `limit` family is used only when a configured budget or a
+  resource limit was spent by real work (`limit.exceeded`, `limit.decoded-size`, `limit.nesting-depth`,
+  `limit.issues-exceeded`). A bound on the shape of one input that costs nothing to refuse (a predictor row size, a
+  declared entry count) is malformed data and has a `format.*` code. A spent decoded-size limit has the same code
+  (`limit.decoded-size`) as an exception and as an issue, and an issue that reports a spent limit sets `LimitName`
+  (and `ResourceCategory` where the limit is about a resource). Consumers never match message text.
 - A checker or reader family may add its own location data; `PdfContentIssue` stays separate because its location is
   a byte or operation position.
-- Results expose `IReadOnlyList<...> Issues`; never `out issues` parameters and never `string` warnings.
+- Results expose `IReadOnlyList<...> Issues`; never `out issues` parameters and never `string` warnings. A method that
+  returns a value together with the issues found while reading it returns `PdfReadResult<TValue, TIssue>` (a record
+  that deconstructs) and is named `Read...` (`ParseWithIssues` for a parser); the matching `Get...` method returns the
+  value alone.
   A truncated result sets `IsTruncated` and records a `LimitReached` issue whose `LimitName` equals the option property
   name.
 

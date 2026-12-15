@@ -29,7 +29,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         Reading never throws for malformed data. An entry of <c>/Annots</c> that is not a dictionary, has no valid
 ///         <c>/Rect</c> (four finite numbers), or cannot be loaded is skipped and reported as a
-///         <see cref="PdfAnnotationIssue"/>; other entries that are missing, of the wrong type, or cannot be loaded
+///         <see cref="PdfIssueKind.AnnotationDefect"/> issue (see <see cref="PdfPage.ReadAnnotations"/>); other entries that are missing, of the wrong type, or cannot be loaded
 ///         read as <see langword="null"/> (or <see cref="PdfAnnotationFlag.None"/>, or an empty list). An instance is
 ///         an immutable snapshot of the annotation when it was read and is thread-safe; <see cref="Dictionary"/> is the
 ///         document's own mutable dictionary. Instances are created only by the library.
@@ -317,13 +317,14 @@ public partial class PdfAnnotation
     ///     Reads the annotations of a page.
     /// </summary>
     /// <param name="page">The page; must not be null.</param>
-    /// <param name="issues">The entries skipped and the defects found, in order.</param>
-    /// <returns>The annotations in <c>/Annots</c> order; empty when the page has none.</returns>
+    /// <returns>
+    ///     The annotations in <c>/Annots</c> order (empty when the page has none), and the entries skipped and the
+    ///     defects found, in order.
+    /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    internal static IReadOnlyList<PdfAnnotation> ReadPage(PdfPage page, out IReadOnlyList<PdfAnnotationIssue> issues)
+    internal static PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadPage(PdfPage page)
     {
-        var found = new List<PdfAnnotationIssue>();
-        issues = found.AsReadOnly();
+        var found = new List<PdfIssue>();
         var resolver = page.Resolver;
 
         // /Annots is an array (or a reference to one); anything else means no annotations
@@ -331,18 +332,18 @@ public partial class PdfAnnotation
         var annots = NameTreeReader.TryResolve(entry, resolver);
         if (annots is null && entry is not null)
         {
-            found.Add(new PdfAnnotationIssue(-1, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
-            return [];
+            found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "The /Annots array cannot be loaded; no annotations are read."));
+            return Result([], found);
         }
 
         if (annots is not PdfArray array)
         {
             if (annots is not null and not PdfNull)
             {
-                found.Add(new PdfAnnotationIssue(-1, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
+                found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, null, (entry as PdfReference)?.Id, "/Annots is not an array; no annotations are read."));
             }
 
-            return [];
+            return Result([], found);
         }
 
         // Each entry on its own: a damaged one is skipped and reported
@@ -356,13 +357,22 @@ public partial class PdfAnnotation
             }
             else
             {
-                found.Add(new PdfAnnotationIssue(index, (array[index] as PdfReference)?.Id, problem));
+                found.Add(ExtractionIssueMapper.CreateAnnotationEntryDefect(page.Index, index, (array[index] as PdfReference)?.Id, problem));
             }
         }
 
         LinkRelationships(annotations);
-        return annotations.AsReadOnly();
+        return Result(annotations.AsReadOnly(), found);
     }
+
+    /// <summary>
+    ///     Packs the annotations and the issues of a page read.
+    /// </summary>
+    /// <param name="annotations">The annotations.</param>
+    /// <param name="issues">The issues, which the result takes over.</param>
+    /// <returns>The result.</returns>
+    private static PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> Result(IReadOnlyList<PdfAnnotation> annotations, List<PdfIssue> issues) =>
+        new(annotations, issues.AsReadOnly());
 
     /// <summary>
     ///     Reads the quadrilaterals of <c>/QuadPoints</c>, eight numbers each.

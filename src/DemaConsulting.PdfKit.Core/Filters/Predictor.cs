@@ -110,7 +110,7 @@ internal static class Predictor
             throw new PdfFormatException(
                 $"The predictor row size of {(rowBits + 7) / 8} bytes exceeds the supported maximum of {MaxRowBytes} bytes.")
             {
-                Code = PdfErrorCodes.LimitExceeded,
+                Code = PdfErrorCodes.FormatPredictorRowSize,
             };
         }
 

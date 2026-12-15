@@ -141,24 +141,23 @@ PdfKitCore's issue, which reaches the structure path through `PdfStructureConten
 
 `LayoutIssues` (internal static class, stateless): builds the issues the layout reports itself and combines the issues
 of the passes. `LetterLimit(limit, page)` is a `LimitReached` error (`LimitName` `MaxLetters`, `LimitValue` the limit);
-`GraphLimit(limit, page)` is a `LimitReached` issue of severity information (`MaxGraphItems`);
-`FromStructure(issue, options, page)` maps a `PdfStructureIssue`: `NodeLimitReached` and `DepthExceeded` become
-`LimitReached` warnings that name `MaxNodes` or `MaxDepth` and the value of the tree options, `SharedElement` and
-`CyclicElement` become `StructureDefect` information, every other kind a `StructureDefect` warning; the `source` context
-entry holds the structure issue kind, the object id is copied. `CombineImageIssues(text, image)` returns the text pass's
-issues followed by the image pass's issues the text pass did not report (a limit is the same issue by its name, any
-other by its kind, message, location, font, and object; the text pass can stop early at its text limit while the image
-pass runs on, so a later defect is found by the image pass alone). `Unmapped(letters, applyActualText, page)` counts the
-letters that are not `HasUnicode` and are not covered by an applied `/ActualText` span (the rule of PdfKitCore's text
-extractor) and creates one `UnmappedGlyphs` warning per distinct font, in order of first occurrence, with the count, the
-font name, the first letter's location, and `PdfDocumentFont.GetUnmappedReason()`.
-`PrivateUse(letters, applyActualText, page)` does the same for the letters whose `PdfLetter.IsPrivateUse` is true and
-that no applied span covers: one `PrivateUseCharacters` information issue per font with the count, the font name, and
-the location of the first letter (the unmapped and private use counting share one private `TallyByFont`). The counts on
-the extraction paths come from PdfKitCore (`PdfPageText.PrivateUseCount`, `PdfLogicalPage.PrivateUseCount`), whose
-issues are already in the page's issues; only `AnalyzeLetters` creates the issues itself, after the unmapped ones and
-before the hidden text issue. `PdfLayoutDocument.PrivateUseCount` is the sum over the pages. The text of the layout is
-not changed by private use letters.
+`GraphLimit(limit, page)` is a `LimitReached` issue of severity information (`MaxGraphItems`); the tree's own issues
+(`PdfStructureTree.Issues`, already `PdfIssue` values with a code, severity, `source` context entry, and object id) are
+attributed to pages by `AttributeTreeIssues`, which copies an issue with `PageIndex` set for each page that shows its
+element and keeps the others as document issues. `CombineImageIssues(text, image)` returns the text pass's issues
+followed by the image pass's issues the text pass did not report (a limit is the same issue by its name, any other by
+its kind, message, location, font, and object; the text pass can stop early at its text limit while the image pass runs
+on, so a later defect is found by the image pass alone). `Unmapped(letters, applyActualText, page)` counts the letters
+that are not `HasUnicode` and are not covered by an applied `/ActualText` span (the rule of PdfKitCore's text extractor)
+and creates one `UnmappedGlyphs` warning per distinct font, in order of first occurrence, with the count, the font name,
+the first letter's location, and `PdfDocumentFont.GetUnmappedReason()`. `PrivateUse(letters, applyActualText, page)`
+does the same for the letters whose `PdfLetter.IsPrivateUse` is true and that no applied span covers: one
+`PrivateUseCharacters` information issue per font with the count, the font name, and the location of the first letter
+(the unmapped and private use counting share one private `TallyByFont`). The counts on the extraction paths come from
+PdfKitCore (`PdfPageText.PrivateUseCount`, `PdfLogicalPage.PrivateUseCount`), whose issues are already in the page's
+issues; only `AnalyzeLetters` creates the issues itself, after the unmapped ones and before the hidden text issue.
+`PdfLayoutDocument.PrivateUseCount` is the sum over the pages. The text of the layout is not changed by private use
+letters.
 
 **Content kind (scanned pages).** `PdfLayoutPage.ContentKind` (`internal init`; `PdfLayoutContentKind`: `Empty` 0,
 `Text` 1, `ImageOnly` 2, `OcrLayer` 3, explicit values) and the derived `IsLikelyScanned` (`OcrLayer` or `ImageOnly`)

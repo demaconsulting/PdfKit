@@ -193,10 +193,13 @@ public sealed class PdfStructureTree
     public bool IsTruncated { get; }
 
     /// <summary>
-    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped). A node limit cut of the parent
-    ///     tree is added when a reverse lookup first reads it.
+    ///     Gets the defects found while reading, at most 1,024 (later ones are dropped). Each is a
+    ///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.StructureDefect"/> (the finer reason is its
+    ///     <see cref="PdfIssue.Code"/>, one of the <c>PdfErrorCodes.Structure*</c> constants, and the context entry
+    ///     <c>source</c>) or, for a depth or node limit, of kind <see cref="PdfIssueKind.LimitReached"/> that names the
+    ///     option. A node limit cut of the parent tree is added when a reverse lookup first reads it.
     /// </summary>
-    public IReadOnlyList<PdfStructureIssue> Issues { get; }
+    public IReadOnlyList<PdfIssue> Issues { get; }
 
     /// <summary>
     ///     Gets a value indicating whether the tree looks worth using for the document's logical structure.
@@ -550,7 +553,7 @@ public sealed class PdfStructureTree
             if (truncated)
             {
                 _reader?.Report(
-                    PdfStructureIssueKind.NodeLimitReached,
+                    StructureIssueKind.NodeLimitReached,
                     null,
                     $"The parent tree has more than {_options.MaxNodes} entries (kid entries and pairs); the rest is not read, so reverse lookups beyond it find nothing.");
             }

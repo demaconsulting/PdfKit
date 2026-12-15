@@ -56,9 +56,9 @@ N/A - standard test environment.
   and read back as the same areas, and an existing annotations array, direct or indirect, gains the link.
 - A go-to link names the target page with a position or the whole page, reads back with its page index and view, and
   a target of another document, a null target, a non-finite position, and an empty, null, or non-ASCII URI are refused.
-- The overload of the content streams with issues reports each skipped entry (dangling reference, non-stream value,
-  entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves the
-  overload without issues skipping silently and throwing for an entry that cannot be loaded.
+- `ReadContentStreams` (the content streams with issues) reports each skipped entry (dangling reference, non-stream
+  value, entry that cannot be loaded) with page, object, and position, reports nothing for a blank page, and leaves
+  `GetContentStreams` skipping silently and throwing for an entry that cannot be loaded.
 - The user unit is the page's positive number or 1.0, is not inherited, and stays readable after disposal; the
   display transformation stays in default units and the scaled variant multiplies every display coordinate by it.
 
@@ -110,9 +110,9 @@ thread, and a stream of 2 MiB is still returned. This scenario is tested by
 
 **PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException** (error path): a Flate stream that
 inflates to 8 MiB of spaces ending in `q` and `Q` is refused with a 1 MiB limit by `GetContentData(long)`,
-`GetContentOperations(long)`, and `GetContentOperations(long, out issues)`, each message naming the limit, and is read
-as the two operations with a 16 MiB limit; a negative limit is refused. This scenario is tested by
-`PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException`.
+`GetContentOperations(long)`, and `ReadContentOperations(long)`, each message naming the limit and the code
+`limit.decoded-size`, and is read as the two operations with a 16 MiB limit; a negative limit is refused. This scenario
+is tested by `PdfPage_GetContentOperations_BombBeyondExplicitLimit_ThrowsPdfFormatException`.
 
 **PdfPage_GetContentData_DefaultLimit_Is64MiBLikeTheInterpreter** (boundary): a Flate stream of exactly 64 MiB of
 spaces is returned by `GetContentData()` and equals `PdfInterpreterOptions.Default.MaxContentBytes`, while one of 64 MiB

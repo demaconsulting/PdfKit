@@ -205,7 +205,7 @@ interpretation types `PdfContentInterpreter`, `PdfInterpreterOptions`, `PdfConte
 `PdfTextExtractor`, `PdfLetter`, `PdfPageText`, `PdfTextExtractionOptions`, `PdfIssue`,
 `PdfIssueKind`, `PdfIssueSeverity`, `PdfImageExtractor`, `PdfPageImage`, `PdfPageImageSource`, and
 `PdfImageExtractionOptions`, the structure types `PdfStructureTree`, `PdfMarkInfo`, `PdfStructureReadOptions`,
-`PdfStructureIssue`, `PdfStructureIssueKind`, `PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
+`PdfStructureNode`, `PdfStructureElement`, `PdfMarkedContentReference`,
 `PdfObjectReference`, `PdfStructureAttribute`, `PdfStructureNamespace`, `PdfStructureContent`,
 `PdfStructureContentOptions`, `PdfArtifact`, `PdfStructureCoverage`, `PdfLogicalStructure`, `PdfLogicalElement`,
 `PdfLogicalContent`, `PdfLogicalContentKind`, `PdfLogicalPage`, and `PdfLogicalReadingOptions`, the structure writing
@@ -214,7 +214,7 @@ types `PdfStructureBuilder`, `PdfStructureElementBuilder`, `PdfStandardStructure
 `PdfArtifactType`, `PdfArtifactSubtype`, `PdfArtifactEdges`, `PdfUaChecker`, `PdfUaIssue`, and `PdfUaIssueKind`, the
 annotation types `PdfAnnotation`, `PdfLinkAnnotation`, `PdfTextMarkupAnnotation`, `PdfPopupAnnotation`,
 `PdfTextAnnotation`, `PdfFreeTextAnnotation`, `PdfTextJustification`, `PdfAnnotationReviewState`, `PdfAnnotationFlag`,
-`PdfAnnotationIssue`, the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types
+the appearance types `PdfAppearance` and `PdfAppearanceKind`, the annotation text types
 `PdfAnnotationAppearanceKinds`, `PdfAnnotationText`, and `PdfAnnotationTextSource`, the optional content types
 `PdfOptionalContent`, `PdfOptionalContentGroup`, `PdfOptionalContentUsage`, `PdfOptionalContentConfiguration`,
 `PdfOptionalContentContext`, `PdfOptionalContentOrderItem`, `PdfOptionalContentAutoState`, `PdfOptionalContentEvent`,
@@ -316,8 +316,9 @@ The system exposes the following public API to external consumers:
   `PdfColorSpaceFamily`, `SoftMaskImage`, `StencilMaskImage`, `ColorKeyMask`, and `Matte`; `PdfSeparationColorSpace`
   also gives its `TintTransformFunction` and `PdfColorSpaceInfo` its `AlternateComponentCount` and `TryToAlternate`),
   and `PdfPageImageSource`
-- **Functions**: `PdfFunction` (`Load`, `LoadAll`, `FunctionType`, `Domain`, `Range`, `InputCount`, `OutputCount`, and
-  `Evaluate`; the sampled, exponential, stitching, and PostScript calculator functions are internal)
+- **Functions**: `PdfFunction` (`Load`, `LoadAll`, `TryLoad`, `TryLoadAll`, `FunctionType`, `Domain`, `Range`,
+  `InputCount`, `OutputCount`, and `Evaluate`; the sampled, exponential, stitching, and PostScript calculator functions
+  are internal)
 - **Structure**: `PdfStructureTree` (`Read`, also with a `CancellationToken`, `MarkInfo`, `IsPresent`, `IsTagged`,
   `Children`, `RoleMap`, `Namespaces`,
   counts, `IsTruncated`, `Issues`, `IsUsable`, `EnumerateElements`, `GetStandardType`, `GetClassAttributes`,
@@ -350,7 +351,7 @@ The system exposes the following public API to external consumers:
   `QuadPoints`), `PdfTextMarkupAnnotation` (`QuadPoints`), `PdfPopupAnnotation` (`ParentId`, `Parent`, `IsOpen`),
   `PdfTextAnnotation` (`IsOpen`, `Icon`, `State`, `StateModel`), `PdfFreeTextAnnotation` (`DefaultAppearance`,
   `RichText`, `Intent`, `Justification`), `PdfAnnotationReviewState` (from `PdfAnnotation.GetReviewState`),
-  `PdfAnnotationFlag`, `PdfAnnotationIssue`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
+  `PdfAnnotationFlag`, `PdfAction` (`Type`, `Dictionary`, `ObjectId`), `PdfUriAction` (`Uri`,
   `IsMap`), `PdfGoToAction` (`Destination`), `PdfRemoteGoToAction` and `PdfLaunchAction` (`FileSpecification`,
   `FileName`, `NewWindow`; remote `Destination`), `PdfNamedAction` (`Name`), `PdfDestination` (`Name`, `Kind`,
   `PageIndex`, `PageObjectId`, `Left`, `Top`, `Right`, `Bottom`, `Zoom`, `ExplicitDestination`, `IsResolved`), and

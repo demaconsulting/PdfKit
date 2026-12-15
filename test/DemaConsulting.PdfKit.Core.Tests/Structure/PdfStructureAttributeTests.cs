@@ -183,7 +183,7 @@ public class PdfStructureAttributeTests
         Assert.Null(cell.BoundingBox);
 
         // Assert: the junk entry, the bad class entry, and one issue naming every malformed standard attribute
-        var issues = tree.Issues.Where(issue => issue.Kind == PdfStructureIssueKind.InvalidAttribute).ToList();
+        var issues = tree.Issues.Where(issue => issue.Context["source"] == "InvalidAttribute").ToList();
         Assert.Equal(3, issues.Count);
         Assert.Contains(issues, issue => issue.Message.Contains("RowSpan, ColSpan, Headers, Scope, Summary, ListNumbering, Placement, BBox", StringComparison.Ordinal));
     }
@@ -223,7 +223,7 @@ public class PdfStructureAttributeTests
         // Assert: the node limit cut the shared classes short and was reported; the first class still applies
         var cell = sharedTree.Children[0];
         Assert.True(sharedTree.IsTruncated);
-        Assert.Contains(sharedTree.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        Assert.Contains(sharedTree.Issues, issue => issue.Context["source"] == "NodeLimitReached");
         Assert.Single(sharedTree.Children);
         Assert.Equal(2L, Assert.IsType<PdfInteger>(cell.GetAttribute(new PdfName("Table"), new PdfName("RowSpan"))).Value);
         Assert.InRange(cell.Attributes.Count, Entries, PdfStructureReadOptions.Default.MaxNodes);
@@ -258,7 +258,7 @@ public class PdfStructureAttributeTests
 
         // Assert: the limit cut the identifiers short, ended the read before the P, and was reported once
         Assert.True(limited.IsTruncated);
-        Assert.Single(limited.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        Assert.Single(limited.Issues, issue => issue.Context["source"] == "NodeLimitReached");
         var cell = Assert.Single(limited.Children);
         Assert.Equal(Enumerable.Range(0, 8).Select(index => $"h{index}"), cell.TableHeaders.Select(id => id.ToText()));
 

@@ -187,6 +187,29 @@ public class PdfStreamTests
     }
 
     /// <summary>
+    ///     Proves that a decoded size beyond the limit is reported with the dedicated decoded-size code on every path
+    ///     (a filter that expands past it, and unfiltered data larger than it), so that a caller tells it from another
+    ///     failure by code (GitHub issue 45, item 2a).
+    /// </summary>
+    [Fact]
+    public void PdfStream_GetDecodedData_BeyondLimit_ThrowsLimitDecodedSize()
+    {
+        // Arrange: a Flate stream that expands to 10,000 bytes, and unfiltered data of 100 bytes
+        var flate = new PdfStream(
+            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } },
+            TestEncoders.ZlibCompress(new byte[10_000]));
+        var plain = new PdfStream(new PdfDictionary(), new byte[100]);
+
+        // Act
+        var expanded = Assert.Throws<PdfFormatException>(() => flate.GetDecodedData(null, 1_000));
+        var unfiltered = Assert.Throws<PdfFormatException>(() => plain.GetDecodedData(null, 10));
+
+        // Assert: one code for both, in the limit family because a budget was spent
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, expanded.Code);
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, unfiltered.Code);
+    }
+
+    /// <summary>
     ///     Proves that the fully decoded data of a compressed stream is returned as a new array.
     /// </summary>
     [Fact]

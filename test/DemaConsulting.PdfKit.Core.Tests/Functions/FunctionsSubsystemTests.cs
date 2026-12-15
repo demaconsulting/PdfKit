@@ -41,10 +41,10 @@ public class FunctionsSubsystemTests
         var beyond = new double[2];
         var inverted = new double[1];
         var results = (
-            stitching!.Evaluate([0.25], low),
+            stitching.Evaluate([0.25], low),
             stitching.Evaluate([0.75], high),
             stitching.Evaluate([4.0], beyond),
-            calculator!.Evaluate([0.25], inverted));
+            calculator.Evaluate([0.25], inverted));
 
         // Assert: the first piece blends to its end, the second reads the samples (255, 0) to (0, 255) halfway
         Assert.Equal((true, true, true, true), results);
@@ -77,17 +77,17 @@ public class FunctionsSubsystemTests
 
         // Act: load them all
         var array = PdfFunction.LoadAll(document, new PdfReference(new PdfObjectId(10, 0)));
-        var cyclic = PdfFunction.Load(document, new PdfReference(new PdfObjectId(12, 0)));
-        var truncated = PdfFunction.Load(document, new PdfReference(new PdfObjectId(13, 0)));
+        var isCyclicLoaded = PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(12, 0)), out _, out _);
+        var isTruncatedLoaded = PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(13, 0)), out _, out _);
         var dividing = PdfFunction.Load(document, new PdfReference(new PdfObjectId(14, 0)));
-        var unclosed = PdfFunction.Load(document, new PdfReference(new PdfObjectId(15, 0)));
+        var isUnclosedLoaded = PdfFunction.TryLoad(document, new PdfReference(new PdfObjectId(15, 0)), out _, out _);
         var output = new double[1];
 
         // Assert: the array loads, the damaged ones do not, and the run-time failure is a result
-        Assert.Equal(3, array!.Count);
-        Assert.Null(cyclic);
-        Assert.Null(truncated);
-        Assert.Null(unclosed);
+        Assert.Equal(3, array.Count);
+        Assert.False(isCyclicLoaded);
+        Assert.False(isTruncatedLoaded);
+        Assert.False(isUnclosedLoaded);
         Assert.NotNull(dividing);
         Assert.False(dividing.Evaluate([0.5], output));
         Assert.Equal([0.0], output);

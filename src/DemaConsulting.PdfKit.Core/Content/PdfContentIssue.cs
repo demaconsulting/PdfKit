@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///     The index of the related operation in the sequence the parser returns (the operation that received or is
 ///     missing data), or -1 when no operation results from the defective bytes.
 /// </param>
-public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex)
+public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, int Offset, int OperationIndex) : IPdfIssue
 {
     /// <summary>
     ///     The code set when the issue was created, or null for the default of its kind.
@@ -52,6 +52,28 @@ public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, i
     }
 
     /// <summary>
+    ///     Gets how much the issue matters: <see cref="PdfIssueSeverity.Error"/> when content is known to be lost
+    ///     (<see cref="PdfContentIssueKind.UnreadableContent"/>) or a limit cut the work short
+    ///     (<see cref="PdfContentIssueKind.OperationLimitReached"/>), otherwise <see cref="PdfIssueSeverity.Warning"/>
+    ///     because the defect was tolerated.
+    /// </summary>
+    public PdfIssueSeverity Severity => Kind is PdfContentIssueKind.UnreadableContent or PdfContentIssueKind.OperationLimitReached
+        ? PdfIssueSeverity.Error
+        : PdfIssueSeverity.Warning;
+
+    /// <summary>
+    ///     Gets the zero-based index of the page whose content holds the issue, or null for an issue of the parser alone
+    ///     and for content that does not belong to a page.
+    /// </summary>
+    public int? PageIndex => Location?.Scope.Page?.Index;
+
+    /// <summary>
+    ///     Gets the indirect object that holds the content (the form XObject, or the page), or null when the issue has
+    ///     no <see cref="Location"/> or the content is direct.
+    /// </summary>
+    public PdfObjectId? ObjectId => Location?.Scope.ObjectId;
+
+    /// <summary>
     ///     Gets the category of the resource a missing-resource issue is about (<c>Font</c>, <c>XObject</c>,
     ///     <c>ExtGState</c>, <c>ColorSpace</c>, <c>Pattern</c>, <c>Shading</c>, or <c>Properties</c>: the key of the
     ///     resource dictionary), or null when the issue is not about a named resource.
@@ -78,7 +100,7 @@ public sealed record PdfContentIssue(PdfContentIssueKind Kind, string Message, i
     ///     loaded with defects (kind <see cref="PdfContentIssueKind.FontError"/>); null otherwise.
     /// </summary>
     /// <remarks>
-    ///     The message of such an issue names only the first defect: <see cref="PdfDocumentFont.Warnings"/> of this
+    ///     The message of such an issue names only the first defect: <see cref="PdfDocumentFont.Issues"/> of this
     ///     font lists every one.
     /// </remarks>
     public PdfDocumentFont? Font { get; init; }

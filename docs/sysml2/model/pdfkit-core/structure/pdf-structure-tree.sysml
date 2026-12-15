@@ -29,8 +29,7 @@ package PdfKitCore_PdfStructureTree {
                 "src/DemaConsulting.PdfKit.Core/Structure/ContentOwnerKey.cs",
                 "src/DemaConsulting.PdfKit.Core/Structure/PdfMarkInfo.cs",
                 "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureReadOptions.cs",
-                "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssue.cs",
-                "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssueKind.cs"
+                "src/DemaConsulting.PdfKit.Core/Structure/StructureIssueKind.cs"
             );
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureTreeTests.cs");
             designFiles = ("docs/design/pdfkit-core/structure/pdf-structure-tree.md");

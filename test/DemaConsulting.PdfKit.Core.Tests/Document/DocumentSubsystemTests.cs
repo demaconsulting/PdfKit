@@ -831,7 +831,7 @@ public class DocumentSubsystemTests
         // Arrange: the fixture whose page has two content streams, and its operations
         using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
         var page = document.Pages[0];
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
         var original = ContentOperationText.Describe(operations);
 
         // Act: wrap the content in q and Q, store it, and save incrementally
@@ -1190,11 +1190,11 @@ public class DocumentSubsystemTests
         var page = document.Pages[0];
 
         // Act: read the annotations of the first page
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
 
         // Assert: nine annotations by type and one skipped entry
         Assert.Equal(9, annotations.Count);
-        Assert.Equal(9, Assert.Single(issues).Index);
+        Assert.Equal("9", Assert.Single(issues).Context["annotationIndex"]);
         Assert.All(annotations.Take(6), annotation => Assert.IsType<PdfLinkAnnotation>(annotation));
         var highlight = Assert.IsType<PdfTextMarkupAnnotation>(annotations[6]);
         var popup = Assert.IsType<PdfPopupAnnotation>(annotations[7]);

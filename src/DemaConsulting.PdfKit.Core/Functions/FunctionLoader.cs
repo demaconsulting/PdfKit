@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///         more than <see cref="MaxFunctions"/> functions in one load, also give null.
 ///     </para>
 ///     <para>
-///         A loader serves one load at a time and is not thread-safe; <see cref="PdfFunction.Load"/> makes a new one
+///         A loader serves one load at a time and is not thread-safe; <see cref="PdfFunction.TryLoad"/> makes a new one
 ///         for each call.
 ///     </para>
 /// </remarks>
@@ -450,7 +450,7 @@ internal sealed class FunctionLoader
             // A function whose data cannot be read is not usable: over the limit, in a filter PdfKit does not know, or damaged
             return Fail<byte[]>(exception.Code switch
             {
-                PdfErrorCodes.LimitExceeded => PdfFunctionFailure.LimitExceeded,
+                PdfErrorCodes.LimitExceeded or PdfErrorCodes.LimitDecodedSize => PdfFunctionFailure.LimitExceeded,
                 PdfErrorCodes.FilterUnsupported or PdfErrorCodes.FeatureUnsupported => PdfFunctionFailure.Unsupported,
                 _ => PdfFunctionFailure.Malformed,
             });

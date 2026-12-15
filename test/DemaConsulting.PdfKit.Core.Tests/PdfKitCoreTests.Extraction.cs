@@ -34,7 +34,7 @@ public partial class PdfKitCoreTests
         var page = document.Pages[0];
 
         // Act: read the page's operations and those of the form it draws
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
         var formName = Assert.IsType<PdfName>(operations.Single(operation => operation.Operator == "Do").Operands[0]);
         var formResources = Assert.IsType<PdfDictionary>(document.Resolve(page.Resources["XObject"]));
         var formOperations = PdfContentParser.Parse(Assert.IsType<PdfStream>(document.Resolve(formResources[formName])), document);
@@ -68,7 +68,7 @@ public partial class PdfKitCoreTests
             .Build());
 
         // Act: read the operations
-        var operations = document.Pages[0].GetContentOperations(out var issues);
+        var (operations, issues) = document.Pages[0].ReadContentOperations();
 
         // Assert: every valid operation, the unknown operator passed through, the image data, and the defects
         Assert.Equal(["q", "cm", "w", "xyz", "BI", "Q"], operations.Select(operation => operation.Operator));
@@ -151,8 +151,8 @@ public partial class PdfKitCoreTests
         Assert.Equal("VH\uFFFD", text);
         Assert.Equal(SyntheticFontBuilder.VGlyph, symbolic.GetGlyphId(0x41));
         Assert.Equal((2, 0), (composite.GetGlyphId(0x65), composite.GetGlyphId(5)));
-        Assert.Empty(symbolic.Warnings);
-        Assert.Empty(composite.Warnings);
+        Assert.Empty(symbolic.Issues);
+        Assert.Empty(composite.Issues);
     }
 
     /// <summary>
@@ -297,8 +297,8 @@ public partial class PdfKitCoreTests
         // Assert: Courier's fixed AFM width, its name, and no program
         Assert.Equal((PdfStandardFontName.Courier, 0.6), (courier.StandardFont!.Value, courier.GetWidth('H')));
         Assert.Null(courier.Program);
-        Assert.Empty(embedded.Warnings);
-        Assert.Empty(courier.Warnings);
+        Assert.Empty(embedded.Issues);
+        Assert.Empty(courier.Issues);
     }
 
     /// <summary>
@@ -1078,6 +1078,6 @@ public partial class PdfKitCoreTests
         Assert.True(noneConverted);
         Assert.Equal([0.0, 0.0, 0.0, 1.0], full);
         Assert.Equal([0.0, 0.0, 0.0, 0.0], none);
-        Assert.Equal(2, array!.Count);
+        Assert.Equal(2, array.Count);
     }
 }

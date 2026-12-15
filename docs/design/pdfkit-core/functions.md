@@ -22,13 +22,16 @@ type, `PdfFunction`, the rest internal). It contains two units:
 
 **PdfFunction.Load** and **PdfFunction.LoadAll**: read functions from document objects.
 
-- *Type*: Public static methods, `Load(IPdfObjectResolver resolver, PdfObject? function)` returning `PdfFunction?` and
-  `LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` returning `IReadOnlyList<PdfFunction>?`.
+- *Type*: Public static methods, `Load(IPdfObjectResolver resolver, PdfObject? function)` returning `PdfFunction` and
+  `LoadAll(IPdfObjectResolver resolver, PdfObject? functions)` returning `IReadOnlyList<PdfFunction>`; and the
+  non-throwing `TryLoad` and `TryLoadAll`, which return `bool` with the function and a `PdfFunctionFailure`.
 - *Role*: Provider, consumed by applications (shadings, transfer functions) and by `PdfSeparationColorSpace` of the
   `Extraction` subsystem for tint transforms.
 - *Contract*: A function dictionary or stream, direct or by reference, gives the function of its `/FunctionType`;
   `LoadAll` also accepts an array of functions (a shading's `/Function` entry) and gives them as a list. A missing,
-  unsupported, or damaged function, and any function beyond a limit, gives null.
+  unsupported, or damaged function, and any function beyond a limit, throws a `PdfException`: a `PdfFormatException`
+  with `format.malformed` or `limit.exceeded`, or a `PdfUnsupportedFeatureException` with `feature.unsupported`, by the
+  `PdfFunctionFailure` that `TryLoad` reports. `TryLoad` and `TryLoadAll` never throw for damage.
 - *Constraints*: Throws `ArgumentNullException` for a null resolver and passes on `ObjectDisposedException` when the
   document is disposed; never throws for damage.
 
@@ -84,7 +87,8 @@ flowchart LR
 
 ### Error Handling
 
-Damage never throws: `Load` and `LoadAll` give null, and `Evaluate` returns false. Only caller defects throw
+`Load` and `LoadAll` throw a `PdfException` for damage, `TryLoad` and `TryLoadAll` return false with a reason, and
+`Evaluate` returns false. Caller defects throw
 (`ArgumentNullException`, `ArgumentException` for short buffers), and `ObjectDisposedException` passes on from a
 disposed document. The limits are listed in the design of the units and in the user guide; they are fixed, not options.
 

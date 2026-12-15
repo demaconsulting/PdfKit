@@ -230,7 +230,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="content">What to run and how.</param>
     private void RunNested(NestedContent content)
     {
-        if (!TryGetContent(content.Stream, out var parsed))
+        if (!TryGetContent(content.Stream, content.Scope.Kind == PdfContentScopeKind.Form ? "XObject" : null, out var parsed))
         {
             return;
         }

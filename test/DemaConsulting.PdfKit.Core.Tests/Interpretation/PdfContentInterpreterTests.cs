@@ -1389,6 +1389,39 @@ public class PdfContentInterpreterTests
         Assert.Equal(PdfContentIssueKind.UnreadableContent, issue.Kind);
         Assert.Contains("MaxContentBytes", issue.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(result.ContentBegun, begun => begun.Scope.ResourceName?.Value == "Bomb");
+
+        // Assert: the issue has the distinct decoded-size code and names the limit and the resource category, so a
+        // caller never matches the message (GitHub issue 45, item 2a)
+        Assert.Equal(PdfErrorCodes.LimitDecodedSize, issue.Code);
+        Assert.Equal(nameof(PdfInterpreterOptions.MaxContentBytes), issue.LimitName);
+        Assert.Equal(PdfInterpreterOptions.Default.MaxContentBytes, issue.LimitValue);
+        Assert.Equal("XObject", issue.ResourceCategory);
+        Assert.Equal(PdfIssueSeverity.Error, issue.Severity);
+    }
+
+    /// <summary>
+    ///     Proves that content that is unreadable for a reason other than a spent limit keeps the generic unreadable
+    ///     code with no limit name, and that a spent parsed-value budget has its own budget code and limit name.
+    /// </summary>
+    [Fact]
+    public void PdfContentInterpreter_Run_UnreadableContent_CodeSaysWhetherALimitWasSpent()
+    {
+        // Arrange: a form with a filter PdfKit does not know, and a form whose parsed values exceed a small budget
+        var world = new ContentTestWorld();
+        world.AddResource("XObject", "Unknown", new PdfStream(ContentTestWorld.Dictionary("<< /Subtype /Form /Filter /NoSuchDecode >>"), "abc"u8.ToArray()));
+        world.AddResource("XObject", "Many", ContentTestWorld.Stream("<< /Subtype /Form >>", string.Concat(Enumerable.Repeat("0 0 m ", 100))));
+
+        // Act
+        var unknown = world.Run("/Unknown Do");
+        var many = world.Run("/Many Do", new PdfInterpreterOptions { MaxContentValues = 100 });
+
+        // Assert: no limit for the unknown filter; the value budget for the other
+        var unknownIssue = Assert.Single(unknown.Issues);
+        Assert.Equal(PdfErrorCodes.ContentUnreadable, unknownIssue.Code);
+        Assert.Null(unknownIssue.LimitName);
+        var manyIssue = Assert.Single(many.Issues);
+        Assert.Equal(PdfErrorCodes.LimitExceeded, manyIssue.Code);
+        Assert.Equal(nameof(PdfInterpreterOptions.MaxContentValues), manyIssue.LimitName);
     }
 
     /// <summary>
@@ -2194,7 +2227,7 @@ public class PdfContentInterpreterTests
         Assert.Same(device.Glyphs[0].Font, defects.Font);
         Assert.Equal(new PdfName("Bad"), defects.FontResourceName);
         Assert.Null(defects.LimitName);
-        Assert.NotEmpty(defects.Font!.Warnings);
+        Assert.NotEmpty(defects.Font!.Issues);
 
         // Assert: the font limit issue carries the resource and the limit, not the font
         var refused = device.Issues.Single(issue => issue.LimitName == "MaxFontBytes");

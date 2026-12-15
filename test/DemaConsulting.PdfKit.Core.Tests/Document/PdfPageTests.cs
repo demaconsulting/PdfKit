@@ -104,7 +104,7 @@ public class PdfPageTests
         var page = CreatePage(resolver, resolver.Add(6, array));
 
         // Act: get the content streams and the issues
-        var streams = page.GetContentStreams(out var issues);
+        var (streams, issues) = page.ReadContentStreams();
 
         // Assert: the two streams, and one warning per skipped entry with its position and, for references, its object
         Assert.Equal([first, second], streams);
@@ -141,11 +141,11 @@ public class PdfPageTests
         var absent = CreatePage(resolver, null);
 
         // Act: get the issues of each
-        dangling.GetContentStreams(out var danglingIssues);
-        dictionary.GetContentStreams(out var dictionaryIssues);
-        failing.GetContentStreams(out var failingIssues);
-        directNull.GetContentStreams(out var nullIssues);
-        absent.GetContentStreams(out var absentIssues);
+        var danglingIssues = dangling.ReadContentStreams().Issues;
+        var dictionaryIssues = dictionary.ReadContentStreams().Issues;
+        var failingIssues = failing.ReadContentStreams().Issues;
+        var nullIssues = directNull.ReadContentStreams().Issues;
+        var absentIssues = absent.ReadContentStreams().Issues;
 
         // Assert: one issue each for the first three, entry 0; none for a blank page
         Assert.Contains("missing object", Assert.Single(danglingIssues).Message, StringComparison.Ordinal);
@@ -293,8 +293,8 @@ public class PdfPageTests
         // Act: read the content with a limit below its size, and with a limit above it
         var tooLarge = Assert.Throws<PdfFormatException>(() => page.GetContentData(1024 * 1024));
         var tooLargeOperations = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
-        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024, out _));
-        var operations = page.GetContentOperations(16 * 1024 * 1024, out var issues);
+        var tooLargeWithIssues = Assert.Throws<PdfFormatException>(() => page.GetContentOperations(1024 * 1024));
+        var (operations, issues) = page.ReadContentOperations(16 * 1024 * 1024);
 
         // Assert: the low limit is named in the error, and the larger one reads the two operators
         Assert.Contains("1048576", tooLarge.Message, StringComparison.Ordinal);
@@ -303,7 +303,7 @@ public class PdfPageTests
         Assert.Equal(["q", "Q"], operations.Select(operation => operation.Operator));
         Assert.Empty(issues);
         Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.GetContentOperations(-1));
     }
 
     /// <summary>
@@ -580,7 +580,7 @@ public class PdfPageTests
         var page = CreatePage(resolver, new PdfArray([Stream("q 1 0 0 1 5 5"), resolver.Add(4, Stream("cm 0 0 m Q"))]));
 
         // Act: get the operations
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
 
         // Assert: four operations in content order, cm with its six operands, and no issues
         Assert.Equal(["q", "cm", "m", "Q"], operations.Select(operation => operation.Operator));
@@ -601,7 +601,7 @@ public class PdfPageTests
         var page = CreatePage(resolver, new PdfArray([Stream("q"), Stream("1 ) w Q")]));
 
         // Act: get the operations with and without the issues
-        var operations = page.GetContentOperations(out var issues);
+        var (operations, issues) = page.ReadContentOperations();
         var plain = page.GetContentOperations();
 
         // Assert: every operation is read, and the issue is at offset 4 of "q\n1 ) w Q"
@@ -1296,7 +1296,7 @@ public class PdfPageTests
         var page = new PdfPage(resolver, 0, null, dictionary, box, box, 90, []);
 
         // Act: read the annotations, with and without the issues
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
         var again = page.GetAnnotations();
 
         // Assert: the two annotations by type and position, rotated into display space; the number is reported
@@ -1305,7 +1305,7 @@ public class PdfPageTests
         Assert.Equal(new PdfObjectId(4, 0), annotations[0].ObjectId);
         Assert.Equal(new PdfDisplayRectangle(20, 10, 20, 20), annotations[0].DisplayRectangle);
         Assert.Equal(1, annotations[1].Index);
-        Assert.Equal(2, Assert.Single(issues).Index);
+        Assert.Equal("2", Assert.Single(issues).Context["annotationIndex"]);
         Assert.Equal(2, again.Count);
         Assert.NotSame(annotations, again);
     }
@@ -1321,7 +1321,7 @@ public class PdfPageTests
         var page = new PdfPage(new TestObjectResolver(), 0, null, [], box, box, 0, []);
 
         // Act: read the annotations
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
 
         // Assert: none
         Assert.Empty(annotations);

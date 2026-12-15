@@ -8,7 +8,7 @@ The `PdfException` unit is the family of exception types through which PdfKitCor
 or its use. Its single responsibility is to classify a failure so that consumers can react to it: one common base
 type for "any PDF failure", and one derived type for each failure a consumer can act on differently.
 
-The unit consists of six public types in the root `DemaConsulting.PdfKit` namespace (the signing library adds
+The unit consists of eight public types in the root `DemaConsulting.PdfKit` namespace (the signing library adds
 `PdfSigningException`, derived from `PdfException`):
 
 - `PdfException` — the base of every PDF-specific exception.
@@ -18,6 +18,11 @@ The unit consists of six public types in the root `DemaConsulting.PdfKit` namesp
 - `PdfFontLicenseException` — a font whose embedding permissions do not allow the library to embed it.
 - `PdfErrorCodes` — the static catalog of the stable, machine-readable codes (`const string`) that say why an exception
   was thrown or an issue was recorded.
+- `IPdfIssue` — the common shape of every diagnostic of the libraries (`Code`, `Severity`, `Message`, `PageIndex`,
+  `ObjectId`), implemented by `PdfIssue`, `PdfContentIssue`, `PdfUaIssue`, `PdfAIssue`, and the signing library's
+  `PdfSignatureIssue`.
+- `PdfReadResult<TValue, TIssue>` — the record (`Value`, `Issues`) that a tolerant `Read...` method returns instead of
+  an `out` issues parameter.
 
 Programming errors such as a null argument are not part of this family; they keep the standard .NET argument
 exceptions so that they are never mistaken for a problem with the file.
@@ -60,6 +65,23 @@ it.
 
 All instances are immutable once constructed and safe to share between threads.
 
+### Issue Model
+
+`IPdfIssue` is the one contract of the diagnostics that PdfKit records instead of throwing (the user guide describes it
+as *The Issue Model*). `Code` is a constant of `PdfErrorCodes` and never null; `Severity` is a `PdfIssueSeverity`;
+`Message` is English text; `PageIndex` and `ObjectId` are null when the family has no such location. Each family keeps
+its own `Kind` enumeration as the coarse category, and **each kind maps to exactly one code** through a `Code` switch of
+the family (`PdfIssue.Code` and `PdfContentIssue.Code` allow a finer code to be set by the creator, the others derive it
+from the kind alone); a kind the version does not know maps to `issue.other`. The severity of the families that derive
+it is fixed by the kind: `PdfContentIssue` is an error for unreadable content and a spent operation limit and a warning
+otherwise, `PdfUaIssue` a warning for `UnreliableStructure` and `NotdefGlyph` and an error otherwise, `PdfAIssue` always
+an error, and `PdfSignatureIssue` a warning for `Unsupported`, `WeakAlgorithm`, `UntrustedCertificate`, and
+`ChangeAnalysisIncomplete` and an error otherwise. The families that have no page or object location implement
+`PageIndex` and `ObjectId` explicitly as null.
+
+`PdfReadResult<TValue, TIssue>` constrains `TIssue` to `IPdfIssue`, is immutable, and deconstructs into
+`(Value, Issues)`.
+
 ### Code Catalog
 
 `PdfErrorCodes` holds one `public const string` per code. A code is lowercase and dot-separated (a family and a reason
@@ -68,12 +90,15 @@ they come from (the user guide lists every code with its meaning):
 
 - **pdf**: `pdf.failure`, the default of `PdfException`.
 - **format**: `format.malformed` (the default of `PdfFormatException`), `format.syntax`, `format.xref-invalid`,
-  `format.object-stream-invalid`, `format.stream-invalid`, `format.image-invalid`, `format.page-tree-invalid`,
-  `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object parser, the cross-reference
-  reader and repair, the object stream reader, the filters, the JPEG and PNG readers, and the page tree; the last two
-  are document issues.
-- **limit**: `limit.exceeded`, `limit.nesting-depth`, and `limit.issues-exceeded`; size and count limits, nesting limits
-  and refusals, and the issue limit.
+  `format.object-stream-invalid`, `format.stream-invalid`, `format.predictor-row-size`, `format.image-invalid`,
+  `format.page-tree-invalid`, `format.conflicting-trailers`, and `format.replaced-object`; set by the lexer, the object
+  parser, the cross-reference reader and repair, the object stream reader, the filters, the JPEG and PNG readers, and
+  the page tree; the last two are document issues.
+- **limit**: `limit.exceeded` (a count or work budget), `limit.decoded-size` (the decoded size of a stream or the
+  decoding budget; the same code as an exception and as an issue), `limit.nesting-depth`, and `limit.issues-exceeded`.
+  **Rule: a `limit.*` code means a budget was exhausted.** A bound on the shape of one input that costs nothing to
+  refuse is a malformed input with a `format.*` code (`format.predictor-row-size`, and `format.xref-invalid` and
+  `format.stream-invalid` for too many declared entries and filters).
 - **encryption**: `encryption.password-required` (the default of `PdfPasswordException`),
   `encryption.password-incorrect`, `encryption.invalid`, `encryption.unsupported-handler`,
   `encryption.unsupported-version`, `encryption.unsupported-method`, and `encryption.unsupported-write`; set by the
@@ -85,7 +110,14 @@ they come from (the user guide lists every code with its meaning):
 - **font**: `font.program-invalid`, `font.invalid`, `font.defect`, `font.license-restricted` (the default of
   `PdfFontLicenseException`), and `font.license-bitmap-only`; set by the CFF, sfnt, and AFM readers, the standard font
   data, the encodings, the embedded font loader, and the interpreter's font issues.
-- **signing**: `signing.failed`, the default of `PdfSigningException`.
+- **signing**: `signing.failed`, the default of `PdfSigningException`, which also wraps the `CryptographicException` of
+  a private key the platform cannot use.
+- **structure, pdfua, pdfa, signature**: `structure.cyclic-element`, `structure.shared-element`,
+  `structure.invalid-kid`, `structure.missing-type`, `structure.role-map-cycle`, `structure.missing-page`,
+  `structure.invalid-attribute`, `structure.unresolved-object` (the defects of the structure tree), one `pdfua.*` code
+  for each `PdfUaIssueKind`, one `pdfa.*` code for each `PdfAIssueKind`, and one `signature.*` code for each
+  `PdfSignatureIssueKind`.
+- **annotation and font issues**: `annotation.defect` and `font.cmap-unavailable`.
 - **resource**: `resource.missing`, `resource.invalid`, and `resource.unreadable`; set by the interpreter's resource
   lookups (`ResourceLookup.Entry.Code`).
 - **content**: `content.syntax-error`, `content.unexpected-token`, `content.operands-without-operator`,
@@ -103,13 +135,14 @@ they come from (the user guide lists every code with its meaning):
 **Where the codes are set.** An exception gets its code at its throw site (`{ Code = … }`); a throw site that has no
 finer code keeps the default of its type, so every exception has one. The sites that set a code are the cross-reference,
 object, object stream, and lexer sites (`format.xref-invalid`, `format.object-stream-invalid`, `format.syntax`), the
-filters (`format.stream-invalid`, `filter.unsupported`, `limit.exceeded`), the image readers (`format.image-invalid`,
-`image.unsupported`), the font readers (`font.program-invalid`, `font.unsupported`, the license codes), the security
-handler (all `encryption.*` codes), the page tree and editor, the writers, and the limit checks. A wrapper that repeats
-a failure (`ObjectStore.Repeat`, the font stream cache) keeps the code of the original. `PdfContentIssue.Code` and
-`PdfIssue.Code` are derived from the kind unless a code is set (a private `GetDefaultCode` of each type maps
-every kind, and a kind this version does not know to `issue.other`); an extraction issue made from a content issue
-copies its code.
+filters (`format.stream-invalid`, `format.predictor-row-size`, `filter.unsupported`, `limit.decoded-size`), the image
+readers (`format.image-invalid`, `image.unsupported`), the font readers (`font.program-invalid`, `font.unsupported`, the
+license codes), the security handler (all `encryption.*` codes), the page tree and editor, the writers, and the limit
+checks. A wrapper that repeats a failure (`ObjectStore.Repeat`, the font stream cache) keeps the code of the original.
+`PdfContentIssue.Code`, `PdfIssue.Code`, `PdfUaIssue.Code`, `PdfAIssue.Code`, and `PdfSignatureIssue.Code` are derived
+from the kind unless a code is set (only the first two allow it) (a private `GetDefaultCode` of each type maps every
+kind, and a kind this version does not know to `issue.other`); an extraction issue made from a content issue copies its
+code.
 
 ### Key Methods
 

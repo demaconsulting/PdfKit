@@ -94,8 +94,9 @@ enumerations: immutable public values with value equality, checked when they are
 - *Role*: Provider, consumed by applications, by `PdfPage.GetContentOperations` (Document subsystem), and by later
   steps that interpret content.
 - *Contract*: `ReadOperations()` (lazy, single pass, once), `Issues` (grows while reading, at most 1,000), and the
-  static `Parse(ReadOnlyMemory<byte>)`, `Parse(ReadOnlyMemory<byte>, out IReadOnlyList<PdfContentIssue>)`, and
-  `Parse(PdfStream, IPdfObjectResolver?)`, which return a new editable `List<PdfContentOperation>`.
+  static `Parse(ReadOnlyMemory<byte>)` and `Parse(PdfStream, IPdfObjectResolver?)`, which return a new editable
+  `List<PdfContentOperation>`, and `ParseWithIssues(ReadOnlyMemory<byte>)`, which returns the list and the issues as a
+  `PdfReadResult<List<PdfContentOperation>, PdfContentIssue>`.
 - *Constraints*: Never throws for malformed content; throws `PdfFormatException` only when the value budget is
   exceeded (or the stack runs low); not thread-safe.
 

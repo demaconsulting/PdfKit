@@ -277,7 +277,7 @@ internal static class FilterPipeline
             {
                 var message = $"The stream data of {current.Length} bytes exceeds the {budget.Remaining} bytes the decoding budget has left.";
                 budget.Exhaust();
-                throw new PdfFormatException(message) { Code = PdfErrorCodes.LimitExceeded };
+                throw new PdfFormatException(message) { Code = PdfErrorCodes.LimitDecodedSize };
             }
 
             budget.Charge(current.Length);
@@ -620,7 +620,7 @@ internal static class FilterPipeline
                     throw new PdfFormatException(
                         $"The stream /Filter array names {array.Count} filters, more than the limit of {MaxFilters}.")
                     {
-                        Code = PdfErrorCodes.LimitExceeded,
+                        Code = PdfErrorCodes.FormatStreamInvalid,
                     };
                 }
 

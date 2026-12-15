@@ -161,8 +161,8 @@ public sealed partial class PdfContentParser
     ///     The list belongs to the caller: remove, insert, replace, or reorder operations and write the list back
     ///     with <see cref="PdfContentOperation.Serialize"/> or <see cref="PdfPage.SetContent(IEnumerable{PdfContentOperation})"/>.
     ///     Malformed content is handled as described for the class; the issues are discarded (see
-    ///     <see cref="Parse(ReadOnlyMemory{byte}, out IReadOnlyList{PdfContentIssue})"/>). Pure and thread-safe as
-    ///     long as the content does not change meanwhile.
+    ///     <see cref="ParseWithIssues(ReadOnlyMemory{byte})"/>). Pure and thread-safe as long as the content does not
+    ///     change meanwhile.
     /// </remarks>
     /// <param name="content">The decoded content-stream data; may be empty.</param>
     /// <returns>A new list holding the operations in content order.</returns>
@@ -170,28 +170,7 @@ public sealed partial class PdfContentParser
     ///     Thrown when the operations exceed the value budget (content of tens of millions of values), or the
     ///     calling thread runs out of stack space for nested operands.
     /// </exception>
-    public static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content) => Parse(content, out _);
-
-    /// <summary>
-    ///     Parses content-stream data into an editable list of operations and reports the issues found.
-    /// </summary>
-    /// <remarks>
-    ///     See <see cref="Parse(ReadOnlyMemory{byte})"/>; the issues tell the caller what was skipped or repaired.
-    /// </remarks>
-    /// <param name="content">The decoded content-stream data; may be empty.</param>
-    /// <param name="issues">Receives the issues found, in order; empty for well-formed content.</param>
-    /// <returns>A new list holding the operations in content order.</returns>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the operations exceed the value budget, or the calling thread runs out of stack space for
-    ///     nested operands.
-    /// </exception>
-    public static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content, out IReadOnlyList<PdfContentIssue> issues)
-    {
-        var parser = new PdfContentParser(content);
-        var operations = parser.ReadAll();
-        issues = parser.Issues;
-        return operations;
-    }
+    public static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content) => new PdfContentParser(content).ReadAll();
 
     /// <summary>
     ///     Decodes a content stream, such as a form XObject or a Type 3 glyph procedure, and parses it into an
@@ -251,6 +230,30 @@ public sealed partial class PdfContentParser
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
         return Parse(stream.DecodeCompletely(resolver, maxBytes));
+    }
+
+    /// <summary>
+    ///     Parses content-stream data into an editable list of operations and reports the issues found.
+    /// </summary>
+    /// <remarks>
+    ///     See <see cref="Parse(ReadOnlyMemory{byte})"/>; the issues tell the caller what was skipped or repaired.
+    ///     To read the operations lazily and still see the issues, create a <see cref="PdfContentParser"/> and read
+    ///     <see cref="Issues"/> after enumerating <see cref="ReadOperations"/>.
+    /// </remarks>
+    /// <param name="content">The decoded content-stream data; may be empty.</param>
+    /// <returns>
+    ///     A new list holding the operations in content order, and the issues found, in order (empty for well-formed
+    ///     content).
+    /// </returns>
+    /// <exception cref="PdfFormatException">
+    ///     Thrown when the operations exceed the value budget, or the calling thread runs out of stack space for
+    ///     nested operands.
+    /// </exception>
+    public static PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ParseWithIssues(ReadOnlyMemory<byte> content)
+    {
+        var parser = new PdfContentParser(content);
+        var operations = parser.ReadAll();
+        return new PdfReadResult<List<PdfContentOperation>, PdfContentIssue>(operations, parser.Issues);
     }
 
     /// <summary>

@@ -49,6 +49,12 @@ internal sealed class CMap
     public const int MaxUnicodeLength = 256;
 
     /// <summary>
+    ///     The end of the warning of a predefined CMap that no provider has, which the font reports with the code
+    ///     <see cref="PdfErrorCodes.FontCMapUnavailable"/>.
+    /// </summary>
+    internal const string UnavailableTail = " is not supported; codes are read as two bytes and are not mapped to CIDs.";
+
+    /// <summary>
     ///     The largest number of warnings a CMap records; later defects are not described.
     /// </summary>
     private const int MaxWarnings = 100;
@@ -212,8 +218,7 @@ internal sealed class CMap
         var cmap = new CMap { IsUnknownPredefined = true, Name = name };
         cmap.AddCodespaceRange(new CodespaceRange(2, 0x0000, 0xFFFF));
         cmap.SetWritingMode(name.EndsWith("-V", StringComparison.Ordinal) ? 1 : 0);
-        cmap.AddWarning(
-            $"The predefined CMap {name} is not supported; codes are read as two bytes and are not mapped to CIDs.");
+        cmap.AddWarning($"The predefined CMap {name}{UnavailableTail}");
         return cmap;
     }
 

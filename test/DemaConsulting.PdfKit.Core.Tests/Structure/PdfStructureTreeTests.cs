@@ -264,7 +264,7 @@ public class PdfStructureTreeTests
         Assert.Equal(0, before);
         Assert.Equal(new PdfObjectId(102, 0), first?.ObjectId);
         var issue = Assert.Single(tree.Issues);
-        Assert.Equal(PdfStructureIssueKind.NodeLimitReached, issue.Kind);
+        Assert.Equal("NodeLimitReached", issue.Context["source"]);
         Assert.Contains("parent tree", issue.Message, StringComparison.Ordinal);
         Assert.NotNull(tree.FindElement(document.Pages[0], 1));
         Assert.Single(tree.Issues);
@@ -327,7 +327,8 @@ public class PdfStructureTreeTests
 
         // Assert: three elements, two cycles reported, the P still read after them
         Assert.Equal(3, tree.ElementCount);
-        Assert.Equal(2, tree.Issues.Count(issue => issue.Kind == PdfStructureIssueKind.CyclicElement));
+        Assert.Equal(2, tree.Issues.Count(issue => issue.Context["source"] == "CyclicElement"));
+        Assert.All(tree.Issues, issue => Assert.Equal((PdfIssueKind.StructureDefect, PdfErrorCodes.StructureCyclicElement, PdfIssueSeverity.Information), (issue.Kind, issue.Code, issue.Severity)));
         var div = Assert.Single(Assert.Single(tree.Children).Elements);
         Assert.Equal("P", Assert.Single(div.Elements).Type.Value);
         Assert.False(tree.IsTruncated);
@@ -356,7 +357,7 @@ public class PdfStructureTreeTests
         Assert.Single(tree.Children[0].Elements);
         Assert.Empty(tree.Children[1].Elements);
         var issue = Assert.Single(tree.Issues);
-        Assert.Equal((PdfStructureIssueKind.SharedElement, new PdfObjectId(103, 0)), (issue.Kind, issue.ObjectId));
+        Assert.Equal(("SharedElement", new PdfObjectId(103, 0)), (issue.Context["source"], issue.ObjectId));
     }
 
     /// <summary>
@@ -386,7 +387,9 @@ public class PdfStructureTreeTests
         // Assert: 256 and 3 elements, each with one depth issue and truncated
         Assert.Equal(256, tree.ElementCount);
         Assert.Equal(256, tree.EnumerateElements().Max(element => element.Depth));
-        Assert.Equal(PdfStructureIssueKind.DepthExceeded, Assert.Single(tree.Issues).Kind);
+        var depthIssue = Assert.Single(tree.Issues);
+        Assert.Equal("DepthExceeded", depthIssue.Context["source"]);
+        Assert.Equal((PdfIssueKind.LimitReached, PdfErrorCodes.LimitExceeded, "MaxDepth", 256L), (depthIssue.Kind, depthIssue.Code, depthIssue.LimitName, depthIssue.LimitValue));
         Assert.True(tree.IsTruncated);
         Assert.Equal(3, shallow.ElementCount);
         Assert.True(shallow.IsTruncated);
@@ -414,7 +417,7 @@ public class PdfStructureTreeTests
         Assert.Equal(3, limited.ElementCount);
         Assert.Equal(1, limited.ContentReferenceCount);
         Assert.True(limited.IsTruncated);
-        Assert.Equal(PdfStructureIssueKind.NodeLimitReached, Assert.Single(limited.Issues).Kind);
+        Assert.Equal("NodeLimitReached", Assert.Single(limited.Issues).Context["source"]);
         Assert.Equal(11, full.ElementCount);
         Assert.Equal(10, full.ContentReferenceCount);
         Assert.Equal(1_048_576, PdfStructureReadOptions.Default.MaxNodes);
@@ -446,10 +449,10 @@ public class PdfStructureTreeTests
         var paragraph = Assert.Single(tree.Children);
         Assert.Equal(["NonStruct"], paragraph.Elements.Select(element => element.Type.Value));
         Assert.Equal(4, Assert.IsType<PdfMarkedContentReference>(paragraph.Kids[^1]).Mcid);
-        Assert.Equal(7, tree.Issues.Count(issue => issue.Kind == PdfStructureIssueKind.InvalidKid));
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.UnresolvedObject && issue.ObjectId == new PdfObjectId(200, 0));
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.MissingType);
-        Assert.Equal(2, tree.Issues.Count(issue => issue.Kind == PdfStructureIssueKind.MissingPage));
+        Assert.Equal(7, tree.Issues.Count(issue => issue.Context["source"] == "InvalidKid"));
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "UnresolvedObject" && issue.ObjectId == new PdfObjectId(200, 0));
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "MissingType");
+        Assert.Equal(2, tree.Issues.Count(issue => issue.Context["source"] == "MissingPage"));
         Assert.False(tree.IsTruncated);
     }
 

@@ -40,12 +40,13 @@ configures the limit an issue reports), and `LimitValue` (its configured value).
 code (a `PdfErrorCodes` constant): an init property over a private field, whose getter returns the code that was set,
 else the general code of the kind from a private `GetDefaultCode` switch; the parser's issues therefore have their
 kind's code, and the interpreter sets finer ones (`resource.missing`, `resource.invalid`, `text.no-font`,
-`content.no-current-point`, `content.color-operator-space`, `font.defect`, `limit.exceeded` for font limits).
-`PdfContentIssueKind` is a public enumeration of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`,
-`OperandsWithoutOperator`, `TooManyOperands`, `OperatorTooLong`, and `InlineImageEndNotFound`, and the others
-(`UnknownOperator`, `OperandMismatch`, `OperatorOutOfContext`, `UnbalancedRestore`, `StateDepthExceeded`,
-`UnbalancedMarkedContent`, `MissingResource`, `FontError`, `RecursiveForm`, `RecursionDepthExceeded`,
-`OperationLimitReached`, and `UnreadableContent`) describe defects found when content is interpreted.
+`content.no-current-point`, `content.color-operator-space`, `font.defect`, `limit.exceeded` for font limits and a spent
+parsed-value budget, `limit.decoded-size` for a spent decoded-size limit). `PdfContentIssueKind` is a public enumeration
+of 18 kinds; the parser reports `SyntaxError`, `UnexpectedToken`, `OperandsWithoutOperator`, `TooManyOperands`,
+`OperatorTooLong`, and `InlineImageEndNotFound`, and the others (`UnknownOperator`, `OperandMismatch`,
+`OperatorOutOfContext`, `UnbalancedRestore`, `StateDepthExceeded`, `UnbalancedMarkedContent`, `MissingResource`,
+`FontError`, `RecursiveForm`, `RecursionDepthExceeded`, `OperationLimitReached`, and `UnreadableContent`) describe
+defects found when content is interpreted.
 
 The private `InlineImageEnd` record struct holds where inline image data starts and ends, where reading continues,
 and whether `EI` was found; the private `EndScanMode` enumeration (`Plain`, `Ascii`, `JpegEnd`) selects how the byte

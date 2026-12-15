@@ -304,9 +304,10 @@ sections:
 
       - id: PdfKitCore-ErrorCodes
         title: >-
-          The library shall give every exception and every issue of content, extraction, and the document a stable
-          machine-readable code from a public catalog, finer than the exception type or issue kind where the reason is
-          known.
+          The library shall give every exception and every issue of every family (content, extraction, structure,
+          annotations, fonts, the document, PDF/UA, PDF/A, and signatures, all implementing one issue interface) a
+          stable machine-readable code and a severity from a public catalog, finer than the exception type or issue kind
+          where the reason is known, and shall reserve the limit codes for exhausted budgets.
         tags: [system]
         justification: |
           Applications that map PdfKit failures onto their own error contract must not match message text; the code
@@ -314,6 +315,8 @@ sections:
           wording of messages.
         children:
           - PdfKitCore-PdfException-Codes
+          - PdfKitCore-PdfException-IssueModel
+          - PdfKitCore-PdfException-LimitCodes
           - PdfKitCore-PdfContentInterpreter-IssueCodes
         tests:
           - PdfKitCore_ErrorCodes_Failures_CarryStableCodes

@@ -711,7 +711,7 @@ public class PdfLayoutAnalyzerTests
         // Assert: the tree issue of the element with content is on the page, with its object and original kind
         var onPage = Assert.Single(page.Issues, issue => issue.Kind == PdfIssueKind.StructureDefect);
         Assert.Equal((7, 0, PdfIssueSeverity.Warning), (onPage.ObjectId!.Value.Number, onPage.PageIndex, onPage.Severity));
-        Assert.Equal(nameof(PdfStructureIssueKind.MissingType), onPage.Context["source"]);
+        Assert.Equal("MissingType", onPage.Context["source"]);
 
         // Assert: the tree issue of the empty element is a document issue, listed once and before the page's issues
         var documentLevel = Assert.Single(layout.Issues, issue => issue.PageIndex is null);

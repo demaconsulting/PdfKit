@@ -34,8 +34,7 @@ package PdfKitCore_PdfAnnotation {
                 "src/DemaConsulting.PdfKit.Core/Document/PdfTextAnnotation.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfFreeTextAnnotation.cs",
                 "src/DemaConsulting.PdfKit.Core/Document/PdfTextJustification.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs",
-                "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"
+                "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"
             );
             testFiles = (
                 "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs",

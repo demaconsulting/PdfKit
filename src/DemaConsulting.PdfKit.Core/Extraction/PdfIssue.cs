@@ -4,8 +4,11 @@ using DemaConsulting.PdfKit.Objects;
 namespace DemaConsulting.PdfKit;
 
 /// <summary>
-///     One problem found while extracting content from a page or document, recorded instead of an exception so that
-///     extraction can continue and the caller can tell what was skipped, tolerated, or cut short.
+///     One problem found while reading or extracting content from a document, a page, or its structure, recorded instead
+///     of an exception so that the work can continue and the caller can tell what was skipped, tolerated, or cut short.
+///     This is the shared diagnostic of the readers and extractors (<see cref="PdfDocument.Issues"/>,
+///     <see cref="PdfPageText.Issues"/>, <see cref="PdfForm.Issues"/>, the structure tree, the annotation reader, the
+///     font reader) and of the layout results; it implements <see cref="IPdfIssue"/>.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -15,8 +18,8 @@ namespace DemaConsulting.PdfKit;
 ///         results), together with <see cref="PdfPageText.UnmappedGlyphCount"/>.
 ///     </para>
 ///     <para>
-///         <b>Shape.</b> <see cref="Kind"/>, <see cref="Severity"/>, and <see cref="Message"/> are always present;
-///         every other member is optional context that is set when it applies. New kinds and new context are added in
+///         <b>Shape.</b> <see cref="Kind"/>, <see cref="Severity"/>, <see cref="Message"/>, and <see cref="Code"/> are
+///         always present; every other member is optional context that is set when it applies. New kinds and new context are added in
 ///         later versions without changing this type: the typed optional members cover the common cases and
 ///         <see cref="Context"/> is open-ended for the rest. Consumers must handle kinds and severities they do not
 ///         know (see <see cref="PdfIssueKind"/>), and should not parse <see cref="Message"/>, which is
@@ -33,7 +36,7 @@ namespace DemaConsulting.PdfKit;
 ///     A description in English, for diagnostics. Issues about a font start with <c>font F2 (BaseFont): </c> (the
 ///     resource name when known, and the base font name with its subset tag).
 /// </param>
-public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message)
+public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, string Message) : IPdfIssue
 {
     /// <summary>
     ///     The context of an issue that has none.
@@ -154,6 +157,7 @@ public sealed record PdfIssue(PdfIssueKind Kind, PdfIssueSeverity Severity, stri
         PdfIssueKind.ImageDefect => PdfErrorCodes.ImageDefect,
         PdfIssueKind.ConflictingTrailers => PdfErrorCodes.FormatConflictingTrailers,
         PdfIssueKind.PrivateUseCharacters => PdfErrorCodes.TextPrivateUse,
+        PdfIssueKind.AnnotationDefect => PdfErrorCodes.AnnotationDefect,
         _ => PdfErrorCodes.IssueOther,
     };
 }

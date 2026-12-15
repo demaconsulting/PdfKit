@@ -303,9 +303,9 @@ public partial class PdfKitCoreTests
         Assert.Equal(3 + PdfStructureReadOptions.Default.MaxDepth, tree.ElementCount);
         Assert.True(tree.IsTruncated);
         Assert.False(tree.IsUsable);
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.CyclicElement);
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.SharedElement);
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.RoleMapCycle);
-        Assert.Contains(tree.Issues, issue => issue.Kind == PdfStructureIssueKind.DepthExceeded);
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "CyclicElement");
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "SharedElement");
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "RoleMapCycle");
+        Assert.Contains(tree.Issues, issue => issue.Context["source"] == "DepthExceeded");
     }
 }

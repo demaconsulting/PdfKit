@@ -341,7 +341,7 @@ internal static class CrossReferenceReader
             var number = start + i;
             if (number > int.MaxValue || i >= remainingRows)
             {
-                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset) { Code = PdfErrorCodes.LimitExceeded };
+                throw new PdfFormatException("The cross-reference section has too many entries.", offsetToken.Offset) { Code = PdfErrorCodes.FormatXrefInvalid };
             }
 
             // An in-use entry at offset 0 cannot hold an object, so it is read as free
@@ -453,7 +453,7 @@ internal static class CrossReferenceReader
         var total = ranges.Sum(range => range.Count);
         if (total > maxEntries)
         {
-            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset) { Code = PdfErrorCodes.LimitExceeded };
+            throw new PdfFormatException("The cross-reference stream declares too many entries.", offset) { Code = PdfErrorCodes.FormatXrefInvalid };
         }
 
         if (total * entryWidth > data.Length)

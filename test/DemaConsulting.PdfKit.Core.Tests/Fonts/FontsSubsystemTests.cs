@@ -740,7 +740,7 @@ public class FontsSubsystemTests
         Assert.Equal(PdfFontProgramKind.TrueType, font.Program.Kind);
         Assert.True(program.GlyphCount > 76);
         Assert.Null(font.StandardFont);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
     }
 
     /// <summary>
@@ -768,7 +768,7 @@ public class FontsSubsystemTests
 
         // Assert: the text still decodes through the default encoding, and the defects are described
         Assert.Equal("Hi", DecodeText(font, "Hi"u8.ToArray()));
-        Assert.NotEmpty(font.Warnings);
+        Assert.NotEmpty(font.Issues);
         Assert.Equal(0.0, font.GetWidth('H'));
     }
 
@@ -810,7 +810,7 @@ public class FontsSubsystemTests
 
         // Assert: the mappings around the flood are kept and the flood reported; the oversized program is not read
         Assert.Equal("XY", DecodeText(font, "AB"u8.ToArray()));
-        Assert.Contains(font.Warnings, warning => warning.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
+        Assert.Contains(font.Issues, issue => issue.Message.StartsWith("CMap: A bfchar mapping is not", StringComparison.Ordinal));
         Assert.Null(font.GetGlyphId(0x41));
         Assert.Throws<PdfFormatException>(() => font.Program!.GetData());
 
@@ -878,8 +878,8 @@ public class FontsSubsystemTests
             Assert.NotEqual(0, openSans.GetGlyphId(code));
         }
 
-        Assert.Empty(openSans.Warnings);
-        Assert.Empty(sourceSans.Warnings);
+        Assert.Empty(openSans.Issues);
+        Assert.Empty(sourceSans.Issues);
     }
 
     /// <summary>
@@ -960,7 +960,7 @@ public class FontsSubsystemTests
         Assert.Equal(3, codes.Count);
         Assert.Equal([633, 634, 635], cids);
         Assert.Equal("\u4E00\u4E8C\u4E09", text);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
 
         // Cleanup
         PdfPredefinedCMaps.Reset();

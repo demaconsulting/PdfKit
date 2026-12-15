@@ -136,6 +136,8 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
+      - "src/DemaConsulting.PdfKit.Core/IPdfIssue.cs"                       # unit source
+      - "src/DemaConsulting.PdfKit.Core/PdfReadResult.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests
 
   # PdfKitCore-Objects Review (one per subsystem)
@@ -822,7 +824,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Document/PdfFreeTextAnnotation.cs"    # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfTextJustification.cs"     # unit source
       - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationFlag.cs"        # unit source
-      - "src/DemaConsulting.PdfKit.Core/Document/PdfAnnotationIssue.cs"       # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationReviewTests.cs"  # unit tests (review state)
       - "test/DemaConsulting.PdfKit.Core.Tests/Document/PdfAnnotationAppearanceTests.cs"  # unit tests (appearance)
@@ -1959,8 +1960,7 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Structure/ContentOwnerKey.cs"       # unit source
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfMarkInfo.cs"           # unit source
       - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureReadOptions.cs"  # unit source
-      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssue.cs"     # unit source
-      - "src/DemaConsulting.PdfKit.Core/Structure/PdfStructureIssueKind.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Structure/StructureIssueKind.cs"    # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Structure/PdfStructureTreeTests.cs"  # unit tests
 
   # PdfKitCore-Structure-PdfStructureElement Review (one per unit)

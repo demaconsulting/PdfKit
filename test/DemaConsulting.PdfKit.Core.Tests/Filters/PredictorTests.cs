@@ -241,6 +241,24 @@ public class PredictorTests
     }
 
     /// <summary>
+    ///     Proves that a row size beyond the supported maximum is a malformed parameter with its own code, not a spent
+    ///     budget, so that no <c>limit.*</c> code means anything but an exhausted budget (GitHub issue 45, item 2b).
+    /// </summary>
+    [Fact]
+    public void Predictor_Decode_RowSizeBeyondMaximum_ThrowsFormatPredictorRowSizeNotALimit()
+    {
+        // Arrange: a row of int.MaxValue 16-bit components
+        byte[] data = [0, 1, 2, 3];
+
+        // Act
+        var error = Assert.Throws<PdfFormatException>(() => Predictor.Decode(data, 12, int.MaxValue, 16, int.MaxValue));
+
+        // Assert: the dedicated code, outside the limit family
+        Assert.Equal(PdfErrorCodes.FormatPredictorRowSize, error.Code);
+        Assert.DoesNotContain("limit.", error.Code, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Proves that a very large declared row does not prevent decoding the little data present.
     /// </summary>
     [Fact]

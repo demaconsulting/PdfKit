@@ -26,7 +26,7 @@ command has no flags.
 Steps: (1) reject a null context; (2) parse the arguments with `ArgumentReader.Parse`; (3) read
 the single input path with `RequireSingleInput`; (4) open the file with `PdfFile.Open` and the
 `--password` value; (5) call `PdfUaChecker.Check`; (6) write one line per issue as
-`{Kind} (page {n}): {Message}`, where the page part is left out for an issue that has no page and
+`{Kind} (page {n}): {Message} ({Code})`, where the page part is left out for an issue that has no page and
 the page number is the zero-based page index plus one; (7) write `No PDF/UA issues found.` when
 there are none, otherwise write `PDF/UA check failed: {count} issue(s) found.` with
 `Context.WriteError`, which sets exit code 1.

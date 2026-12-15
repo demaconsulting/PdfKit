@@ -29,7 +29,8 @@ public class PdfAnnotationAppearanceTests
         using var document = Open("<< /Subtype /Square /Rect [100 600 200 620] >>");
 
         // Act: select the appearance
-        var appearance = Single(document).GetAppearance(PdfAppearanceKind.Normal, out var problem);
+        var (appearance, problemIssues) = Single(document).ReadAppearance(PdfAppearanceKind.Normal);
+        var problem = problemIssues.SingleOrDefault()?.Message;
 
         // Assert: none, and no defect
         Assert.Null(appearance);
@@ -102,7 +103,8 @@ public class PdfAnnotationAppearanceTests
         // Act: select the appearances
         var byValue = annotations[0].GetAppearance();
         var byOff = annotations[1].GetAppearance();
-        var none = annotations[2].GetAppearance(PdfAppearanceKind.Normal, out var problem);
+        var (none, problemIssues) = annotations[2].ReadAppearance(PdfAppearanceKind.Normal);
+        var problem = problemIssues.SingleOrDefault()?.Message;
 
         // Assert: the field's state, then Off, then nothing with a reason
         Assert.Equal("Yes", byValue?.State);
@@ -178,8 +180,10 @@ public class PdfAnnotationAppearanceTests
         var annotations = document.Pages[0].GetAnnotations();
 
         // Act: select the appearances
-        var maybe = annotations[0].GetAppearance(PdfAppearanceKind.Normal, out var maybeProblem);
-        var off = annotations[1].GetAppearance(PdfAppearanceKind.Normal, out var offProblem);
+        var (maybe, maybeProblemIssues) = annotations[0].ReadAppearance(PdfAppearanceKind.Normal);
+        var maybeProblem = maybeProblemIssues.SingleOrDefault()?.Message;
+        var (off, offProblemIssues) = annotations[1].ReadAppearance(PdfAppearanceKind.Normal);
+        var offProblem = offProblemIssues.SingleOrDefault()?.Message;
 
         // Assert: no appearance for both; a reason only for the unknown state
         Assert.Null(maybe);
@@ -197,9 +201,9 @@ public class PdfAnnotationAppearanceTests
         // Arrange: an annotation
         using var document = Open("<< /Subtype /Square /Rect [100 600 200 620] >>");
 
-        // Act / Assert: refused by both overloads
+        // Act / Assert: refused by both methods
         Assert.Throws<ArgumentOutOfRangeException>(() => Single(document).GetAppearance((PdfAppearanceKind)9));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Single(document).GetAppearance((PdfAppearanceKind)9, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Single(document).ReadAppearance((PdfAppearanceKind)9));
     }
 
     /// <summary>
@@ -359,7 +363,8 @@ public class PdfAnnotationAppearanceTests
         using var document = Open($"<< /Subtype /Stamp /Rect {rect} /AP << /N 11 0 R >> >>", box, matrix);
 
         // Act: select the appearance
-        var appearance = Single(document).GetAppearance(PdfAppearanceKind.Normal, out var problem);
+        var (appearance, problemIssues) = Single(document).ReadAppearance(PdfAppearanceKind.Normal);
+        var problem = problemIssues.SingleOrDefault()?.Message;
 
         // Assert: unusable, with a reason, instead of an exception
         Assert.Null(appearance);
@@ -380,7 +385,8 @@ public class PdfAnnotationAppearanceTests
             $"/Matrix [{huge} 0 0 1 0 0]");
 
         // Act: select the appearance
-        var appearance = Single(document).GetAppearance(PdfAppearanceKind.Normal, out var problem);
+        var (appearance, problemIssues) = Single(document).ReadAppearance(PdfAppearanceKind.Normal);
+        var problem = problemIssues.SingleOrDefault()?.Message;
 
         // Assert: unusable with a reason
         Assert.Null(appearance);

@@ -29,6 +29,12 @@ public sealed partial class PdfDocument
     private List<PdfIssue>? _contentIssues;
 
     /// <summary>
+    ///     The list <see cref="Issues"/> returned last, with the lists it was built from; it is reused for as long as
+    ///     neither list has been replaced, which is how an edit that discards them is noticed.
+    /// </summary>
+    private (List<PdfIssue> Tree, List<PdfIssue>? Content, IReadOnlyList<PdfIssue> Snapshot)? _issuesSnapshot;
+
+    /// <summary>
     ///     Gets the problems of the document that were tolerated while reading it: a damaged page tree, and objects
     ///     that a repaired file defines more than once.
     /// </summary>
@@ -71,9 +77,10 @@ public sealed partial class PdfDocument
     ///         </item>
     ///     </list>
     ///     <para>
-    ///         The list is empty for a clean document. It is built on each call from the state of the document, so
-    ///         edits that replace objects (<see cref="SetObject"/>) or change the page tree are reflected: the tree is
-    ///         walked again, and the content check has to be repeated with <see cref="ValidatePages"/>. A walk records
+    ///         The list is empty for a clean document. It is a snapshot that is built on the first call and kept: the
+    ///         same list is returned for as long as the document is unchanged. Edits that replace objects
+    ///         (<see cref="SetObject"/>) or change the page tree are reflected: the tree is walked again, and the
+    ///         content check has to be repeated with <see cref="ValidatePages"/>. A walk records
     ///         at most 100 tree issues, followed by an <see cref="PdfIssueKind.IssueLimitReached"/> issue.
     ///         Not every document that has issues is damaged beyond use; <see cref="PdfIssue.Severity"/>
     ///         tells how much each matters. Consumers must handle kinds they do not know (see
@@ -90,16 +97,23 @@ public sealed partial class PdfDocument
             // The tree issues come from the walk that built the page list; a structural edit replaces the list
             // without a tolerant walk, so the issues are found again
             _ = Pages;
-            _treeIssues ??= WalkPageTree(out _);
-
-            var issues = new List<PdfIssue>(_treeIssues);
-            if (_contentIssues is not null)
+            var tree = _treeIssues ??= WalkPageTree(out _);
+            var content = _contentIssues;
+            if (_issuesSnapshot is { } cached && ReferenceEquals(cached.Tree, tree) && ReferenceEquals(cached.Content, content))
             {
-                issues.AddRange(_contentIssues);
+                return cached.Snapshot;
+            }
+
+            var issues = new List<PdfIssue>(tree);
+            if (content is not null)
+            {
+                issues.AddRange(content);
             }
 
             AddRepairIssues(issues);
-            return issues.AsReadOnly();
+            var snapshot = issues.AsReadOnly();
+            _issuesSnapshot = (tree, content, snapshot);
+            return snapshot;
         }
     }
 
@@ -110,7 +124,7 @@ public sealed partial class PdfDocument
     /// <remarks>
     ///     <para>
     ///         Builds the page list when needed, then reads the <c>/Contents</c> entries of every page the way
-    ///         <see cref="PdfPage.GetContentStreams(out IReadOnlyList{PdfIssue})"/> does, and records a
+    ///         <see cref="PdfPage.ReadContentStreams"/> does, and records a
     ///         <see cref="PdfIssueKind.InvalidPageContents"/> issue (with the page's index) for each entry
     ///         that is a dangling reference, is not a stream, or cannot be loaded. Content data is not decoded, so the
     ///         check costs time proportional to the number of pages and entries. At most 1000 content issues are
@@ -133,8 +147,7 @@ public sealed partial class PdfDocument
             var found = new List<PdfIssue>();
             foreach (var page in Pages)
             {
-                page.GetContentStreams(out var pageIssues);
-                foreach (var issue in pageIssues)
+                foreach (var issue in page.ReadContentStreams().Issues)
                 {
                     if (found.Count >= MaxContentIssues)
                     {
@@ -337,6 +350,7 @@ public sealed partial class PdfDocument
     {
         _treeIssues = null;
         _contentIssues = null;
+        _issuesSnapshot = null;
     }
 
     /// <summary>

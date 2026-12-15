@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Document;
 /// <summary>
 ///     Unit tests for the PdfAnnotation unit: <see cref="PdfAnnotation"/>, <see cref="PdfLinkAnnotation"/>,
 ///     <see cref="PdfTextMarkupAnnotation"/>, <see cref="PdfPopupAnnotation"/>, <see cref="PdfAnnotationFlag"/>, and
-///     <see cref="PdfAnnotationIssue"/>.
+///     <see cref="PdfIssue"/> of kind <see cref="PdfIssueKind.AnnotationDefect"/>.
 /// </summary>
 /// <remarks>
 ///     Annotations are written as low-level objects into pages of a created document (PdfKit writes no annotations),
@@ -367,7 +367,7 @@ public class PdfAnnotationTests
         AnnotationTestFile.AddEntry(document.Pages[0], untyped);
 
         // Act: read the annotations
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
 
         // Assert: two base annotations, direct (no identifier), with their entries; no issue
         Assert.Equal(2, annotations.Count);
@@ -406,12 +406,13 @@ public class PdfAnnotationTests
         AnnotationTestFile.Add(document, page, AnnotationTestFile.Annotation("Square"));
 
         // Act: read the annotations
-        var annotations = page.GetAnnotations(out var issues);
+        var (annotations, issues) = page.ReadAnnotations();
 
         // Assert: the valid annotation at index 6, and one issue per skipped entry in order
         var annotation = Assert.Single(annotations);
         Assert.Equal(6, annotation.Index);
-        Assert.Equal([0, 1, 2, 3, 4, 5], issues.Select(issue => issue.Index));
+        Assert.Equal(["0", "1", "2", "3", "4", "5"], issues.Select(issue => issue.Context["annotationIndex"]));
+        Assert.All(issues, issue => Assert.Equal(PdfIssueKind.AnnotationDefect, issue.Kind));
         Assert.Null(issues[0].ObjectId);
         Assert.Equal(new PdfObjectId(999, 0), issues[1].ObjectId);
         Assert.Contains("not an annotation dictionary", issues[1].Message, StringComparison.Ordinal);
@@ -430,12 +431,15 @@ public class PdfAnnotationTests
         document.Pages[0].Dictionary[PdfName.Annots] = new PdfDictionary();
 
         // Act: read both pages
-        var first = document.Pages[0].GetAnnotations(out var firstIssues);
-        var second = document.Pages[1].GetAnnotations(out var secondIssues);
+        var (first, firstIssues) = document.Pages[0].ReadAnnotations();
+        var (second, secondIssues) = document.Pages[1].ReadAnnotations();
 
         // Assert: no annotations; an issue for the invalid array only
         Assert.Empty(first);
-        Assert.Equal(-1, Assert.Single(firstIssues).Index);
+        var arrayIssue = Assert.Single(firstIssues);
+        Assert.Equal(PdfIssueKind.AnnotationDefect, arrayIssue.Kind);
+        Assert.Equal(0, arrayIssue.PageIndex);
+        Assert.DoesNotContain("annotationIndex", arrayIssue.Context.Keys);
         Assert.Empty(second);
         Assert.Empty(secondIssues);
     }
@@ -452,12 +456,13 @@ public class PdfAnnotationTests
         document.Pages[0].Dictionary[PdfName.Annots] = cycle;
 
         // Act: read the annotations
-        var annotations = document.Pages[0].GetAnnotations(out var issues);
+        var (annotations, issues) = document.Pages[0].ReadAnnotations();
 
         // Assert: none, with one issue for the array
         Assert.Empty(annotations);
         var issue = Assert.Single(issues);
-        Assert.Equal(-1, issue.Index);
+        Assert.DoesNotContain("annotationIndex", issue.Context.Keys);
+        Assert.Equal(PdfErrorCodes.AnnotationDefect, issue.Code);
         Assert.Equal(cycle.Id, issue.ObjectId);
     }
 

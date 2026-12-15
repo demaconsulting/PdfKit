@@ -12,12 +12,12 @@ namespace DemaConsulting.PdfKit.Structure;
 ///         element and the position of its next kid. A kid is classified as an integer marked-content identifier, a
 ///         marked-content reference (<c>/Type /MCR</c>, or <c>/MCID</c> without <c>/S</c>), an object reference
 ///         (<c>/Type /OBJR</c>, or <c>/Obj</c>), or an element (<c>/S</c>, or <c>/Type /StructElem</c>); anything else
-///         is reported as <see cref="PdfStructureIssueKind.InvalidKid"/>.
+///         is reported as <see cref="StructureIssueKind.InvalidKid"/>.
 ///     </para>
 ///     <para>
 ///         Element dictionaries are tracked by identity: one on the current chain of ancestors is a cycle
-///         (<see cref="PdfStructureIssueKind.CyclicElement"/>), and one already read elsewhere is shared
-///         (<see cref="PdfStructureIssueKind.SharedElement"/>); both are skipped so the result is a tree. Every kid,
+///         (<see cref="StructureIssueKind.CyclicElement"/>), and one already read elsewhere is shared
+///         (<see cref="StructureIssueKind.SharedElement"/>); both are skipped so the result is a tree. Every kid,
 ///         every own attribute object, class name, and class attribute object, and every <c>/Headers</c> identifier
 ///         entry (once per array object) costs one node of <see cref="PdfStructureReadOptions.MaxNodes"/>, each
 ///         charged before it is resolved, and elements deeper than
@@ -171,7 +171,7 @@ internal sealed class StructureTreeReader
     /// <summary>
     ///     The issues found, at most <see cref="MaxIssues"/>.
     /// </summary>
-    private readonly List<PdfStructureIssue> _issues = [];
+    private readonly List<PdfIssue> _issues = [];
 
     /// <summary>
     ///     The kids of the root that are elements, in order.
@@ -273,7 +273,7 @@ internal sealed class StructureTreeReader
     /// <summary>
     ///     Gets the issues found.
     /// </summary>
-    internal IReadOnlyList<PdfStructureIssue> Issues => _issues;
+    internal IReadOnlyList<PdfIssue> Issues => _issues;
 
     /// <summary>
     ///     Gets the kids of the root that are elements.
@@ -398,7 +398,7 @@ internal sealed class StructureTreeReader
         if (!IsTruncated)
         {
             IsTruncated = true;
-            Report(PdfStructureIssueKind.NodeLimitReached, null, $"The structure tree has more than {_options.MaxNodes} nodes; the rest is not read.");
+            Report(StructureIssueKind.NodeLimitReached, null, $"The structure tree has more than {_options.MaxNodes} nodes; the rest is not read.");
         }
 
         return false;
@@ -410,11 +410,11 @@ internal sealed class StructureTreeReader
     /// <param name="kind">The kind.</param>
     /// <param name="objectId">The object concerned, or null.</param>
     /// <param name="message">The description.</param>
-    internal void Report(PdfStructureIssueKind kind, PdfObjectId? objectId, string message)
+    internal void Report(StructureIssueKind kind, PdfObjectId? objectId, string message)
     {
         if (_issues.Count < MaxIssues)
         {
-            _issues.Add(new PdfStructureIssue(kind, objectId, message));
+            _issues.Add(ExtractionIssueMapper.FromStructure(kind, objectId, message, _options));
         }
     }
 
@@ -440,7 +440,7 @@ internal sealed class StructureTreeReader
         catch (PdfException)
         {
             // A damaged object is skipped like a missing one, and reported
-            Report(PdfStructureIssueKind.UnresolvedObject, value is PdfReference reference ? reference.Id : context, "An object of the structure tree cannot be loaded; it is ignored.");
+            Report(StructureIssueKind.UnresolvedObject, value is PdfReference reference ? reference.Id : context, "An object of the structure tree cannot be loaded; it is ignored.");
             return null;
         }
     }
@@ -511,7 +511,7 @@ internal sealed class StructureTreeReader
     ///     <see cref="PdfStructureReadOptions.MaxNodes"/>; an array shared by many cells is charged once, when first
     ///     read. When the budget runs out part way the identifiers read so far are kept (and cached, so a later use of
     ///     the same array gets the same cut list) and the result says so; <see cref="TryCharge"/> has then reported
-    ///     <see cref="PdfStructureIssueKind.NodeLimitReached"/> and marked the read truncated.
+    ///     <see cref="StructureIssueKind.NodeLimitReached"/> and marked the read truncated.
     /// </remarks>
     /// <param name="headers">The array.</param>
     /// <returns>
@@ -581,7 +581,7 @@ internal sealed class StructureTreeReader
                 return ReadElement(parent, dictionary, id, path);
 
             default:
-                Report(PdfStructureIssueKind.InvalidKid, id ?? parent?.ObjectId, $"A kid of {Describe(parent)} is not an element or a content reference; it is ignored.");
+                Report(StructureIssueKind.InvalidKid, id ?? parent?.ObjectId, $"A kid of {Describe(parent)} is not an element or a content reference; it is ignored.");
                 return null;
         }
     }
@@ -600,13 +600,13 @@ internal sealed class StructureTreeReader
         // A cycle or a second parent is skipped so the result stays a tree
         if (path.Contains(dictionary))
         {
-            Report(PdfStructureIssueKind.CyclicElement, id, $"An element is a kid of its own descendant {Describe(parent)}; the cycle is cut.");
+            Report(StructureIssueKind.CyclicElement, id, $"An element is a kid of its own descendant {Describe(parent)}; the cycle is cut.");
             return null;
         }
 
         if (_elements.ContainsKey(dictionary))
         {
-            Report(PdfStructureIssueKind.SharedElement, id, $"An element is also a kid of {Describe(parent)}; only its first occurrence is read.");
+            Report(StructureIssueKind.SharedElement, id, $"An element is also a kid of {Describe(parent)}; only its first occurrence is read.");
             return null;
         }
 
@@ -615,14 +615,14 @@ internal sealed class StructureTreeReader
         if (depth > _options.MaxDepth)
         {
             IsTruncated = true;
-            Report(PdfStructureIssueKind.DepthExceeded, id, $"An element is nested deeper than {_options.MaxDepth} levels; it is not read.");
+            Report(StructureIssueKind.DepthExceeded, id, $"An element is nested deeper than {_options.MaxDepth} levels; it is not read.");
             return null;
         }
 
         // The type, or /NonStruct so the content is kept
         if (Resolve(dictionary.Get(TypeKey), id) is not PdfName type)
         {
-            Report(PdfStructureIssueKind.MissingType, id, "An element has no structure type; it is read as /NonStruct.");
+            Report(StructureIssueKind.MissingType, id, "An element has no structure type; it is read as /NonStruct.");
             type = NonStructType;
         }
 
@@ -631,7 +631,7 @@ internal sealed class StructureTreeReader
         var standard = RoleMap.Resolve(type, ns, out var cycle);
         if (cycle && _reportedCycles.Add((type, ns)))
         {
-            Report(PdfStructureIssueKind.RoleMapCycle, id, $"The role map of {type} is a cycle or longer than {StructureRoleMap.MaxChain} mappings; it has no standard type.");
+            Report(StructureIssueKind.RoleMapCycle, id, $"The role map of {type} is a cycle or longer than {StructureRoleMap.MaxChain} mappings; it has no standard type.");
         }
 
         // Own properties, with the page and language inherited from the parent
@@ -674,7 +674,7 @@ internal sealed class StructureTreeReader
     {
         if (Resolve(dictionary.Get(McidKey), id) is not PdfInteger { Value: >= 0 and <= int.MaxValue } mcid)
         {
-            Report(PdfStructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"A marked-content reference of {Describe(parent)} has no valid MCID; it is ignored.");
+            Report(StructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"A marked-content reference of {Describe(parent)} has no valid MCID; it is ignored.");
             return;
         }
 
@@ -686,7 +686,7 @@ internal sealed class StructureTreeReader
             streamId = streamValue is PdfReference streamReference ? streamReference.Id : null;
             if (Resolve(streamValue, id) is not PdfStream resolved)
             {
-                Report(PdfStructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"The /Stm of a marked-content reference of {Describe(parent)} is not a stream; it is ignored.");
+                Report(StructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"The /Stm of a marked-content reference of {Describe(parent)} is not a stream; it is ignored.");
                 return;
             }
 
@@ -711,7 +711,7 @@ internal sealed class StructureTreeReader
         var value = Resolve(raw, id);
         if (value is null)
         {
-            Report(PdfStructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"An object reference of {Describe(parent)} has no object; it is ignored.");
+            Report(StructureIssueKind.InvalidKid, id ?? parent.ObjectId, $"An object reference of {Describe(parent)} has no object; it is ignored.");
             return;
         }
 
@@ -730,7 +730,7 @@ internal sealed class StructureTreeReader
         ContentReferenceCount++;
         if (node.PageIndex < 0)
         {
-            Report(PdfStructureIssueKind.MissingPage, parent.ObjectId, $"A content reference of {Describe(parent)} has no page; it cannot be linked to content.");
+            Report(StructureIssueKind.MissingPage, parent.ObjectId, $"A content reference of {Describe(parent)} has no page; it cannot be linked to content.");
             return;
         }
 
@@ -764,7 +764,7 @@ internal sealed class StructureTreeReader
             return _pages[index];
         }
 
-        Report(PdfStructureIssueKind.MissingPage, id, "A /Pg entry is not a page of the document; its content cannot be linked.");
+        Report(StructureIssueKind.MissingPage, id, "A /Pg entry is not a page of the document; its content cannot be linked.");
         return null;
     }
 

@@ -56,3 +56,4 @@ sections:
               One handler can catch every PdfKit failure, and callers need the underlying cause of a signing failure.
             tests:
               - PdfSigningException_Constructors_MessageAndCause
+              - PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity

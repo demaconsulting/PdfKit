@@ -151,10 +151,14 @@ always reported.
 
 **Content**: `TryGetContent` returns a stream's cached `ParsedContent`, reports the kept `Failure` of a stream that
 could not be read, or decodes the stream with `PdfStream.DecodeCompletely(resolver, _contentBytes)` and parses it with
-`ParseCharged`, caching the result or the failure (message ending with the spent limit, if one is spent).
-`ParseCharged` parses with a `PdfContentParser` whose value budget is what is left of `MaxContentValues`, adds the
-parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws a `PdfFormatException`
-naming the limit.
+`ParseCharged`, caching the result or the failure (a `ContentFailure` with the message, which ends with the spent limit
+if one is spent, and the code and limit: `DescribeFailure` gives an exception with `limit.decoded-size` the code
+`limit.decoded-size` and `LimitName` `MaxContentBytes`, and a spent `MaxContentValues` budget the code `limit.exceeded`
+and `LimitName` `MaxContentValues`; any other failure keeps `content.unreadable`). `ApplyFailure` sets these, and the
+`ResourceCategory` `XObject` for a form, on the `UnreadableContent` issue of a page, form, or glyph procedure that
+cannot be read. `ParseCharged` parses with a `PdfContentParser` whose value budget is what is left of
+`MaxContentValues`, adds the parser's `ValuesUsed` on success, and on `IsValueLimitExceeded` spends the rest and throws
+a `PdfFormatException` naming the limit.
 
 **Resources**: every scope holds its effective resources (`PdfContentScope.Resources`) and resolver, decided when the
 scope is created, before its frame: the page's resources (page), the `resources` argument (operation list), the form's

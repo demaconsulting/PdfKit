@@ -240,7 +240,7 @@ internal sealed class DecodeOutput : IDisposable
             throw new PdfFormatException(
                 $"The {_filterName} data expands beyond the limit of {_maxBytes} bytes.")
             {
-                Code = PdfErrorCodes.LimitExceeded,
+                Code = PdfErrorCodes.LimitDecodedSize,
             };
         }
 

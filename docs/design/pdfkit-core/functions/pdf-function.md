@@ -68,17 +68,20 @@ through the internal `EvaluateChecked`, which returns a `PdfFunctionFailure`.
 - *Postconditions*: A function or null; the functions are immutable and independent of the document except for their
   decoded data being copied.
 
-**PdfFunction.TryLoad / TryLoadAll** (new names, so no overload is ambiguous with `Load`/`LoadAll`): the same loading,
-with the reason for a null result. `FunctionLoader.Fail` records the first reason and returns null, so the reason of a
-nested defect is the reason of the whole function, and a cached failure keeps its first reason. Classification:
-`Unsupported` for a `/FunctionType` other than 0, 2, 3, 4, a `/BitsPerSample` that is not an allowed width, a program
-word that is not an operator, and function data in a filter PdfKit does not know (the decode exception's code is
-`filter.unsupported` or `feature.unsupported`); `LimitExceeded` for more than 32 inputs, 8 sampled inputs, more than
-`MaxSamples` samples, sample data or a program beyond its decoding limit (code `limit.exceeded`), a program nested
-beyond 16 blocks or longer than 8,192 instructions, nesting beyond 16, more than 1,024 functions, and an array of more
-than 32; everything else (a missing or non-function object, a missing or wrong entry, a table that is too short, a
-program that does not parse, a cycle, an empty array) is `Malformed`. `PostScriptCompiler.Compile(source, out failure)`
-carries the program-level kind through a private `FormatException` subclass.
+**PdfFunction.Load / LoadAll** run the same loader and throw for a null result (`CreateLoadException`: `Unsupported` is
+a `PdfUnsupportedFeatureException` with `feature.unsupported`, `LimitExceeded` a `PdfFormatException` with
+`limit.exceeded`, anything else a `PdfFormatException` with `format.malformed`). **PdfFunction.TryLoad / TryLoadAll**:
+the same loading, with the reason for a null result and no exception. `FunctionLoader.Fail` records the first reason and
+returns null, so the reason of a nested defect is the reason of the whole function, and a cached failure keeps its first
+reason. Classification: `Unsupported` for a `/FunctionType` other than 0, 2, 3, 4, a `/BitsPerSample` that is not an
+allowed width, a program word that is not an operator, and function data in a filter PdfKit does not know (the decode
+exception's code is `filter.unsupported` or `feature.unsupported`); `LimitExceeded` for more than 32 inputs, 8 sampled
+inputs, more than `MaxSamples` samples, sample data or a program beyond its decoding limit (code `limit.decoded-size`),
+a program nested beyond 16 blocks or longer than 8,192 instructions, nesting beyond 16, more than 1,024 functions, and
+an array of more than 32; everything else (a missing or non-function object, a missing or wrong entry, a table that is
+too short, a program that does not parse, a cycle, an empty array) is `Malformed`.
+`PostScriptCompiler.Compile(source, out failure)` carries the program-level kind through a private `FormatException`
+subclass.
 
 **PdfStitchingFunction.FindBreakpoints**: computed once in the constructor. For each piece, the bound after it is added
 when it lies strictly inside the domain; the piece's own `Breakpoints` are mapped back with
@@ -105,18 +108,18 @@ encode value when the subdomain is empty), and the piece's own `Evaluate`; a pie
 
 #### Error Handling
 
-Damage gives null from `Load`/`LoadAll` and false from `TryLoad`/`TryLoadAll` with a reason (a stream that cannot be
-decoded, a table that is too short or too large, an unsupported type, a cycle, a depth beyond 16, or more than 1,024
-functions), and false from `Evaluate` and `TryEvaluate` (the latter with a reason). Only caller
-defects throw: `ArgumentNullException` for a null resolver, `ArgumentException` for short buffers; an
-`ObjectDisposedException` from the resolver passes through. A reference chain that cycles (`PdfFormatException` from the
-resolver) is treated as absent.
+Damage throws a `PdfException` from `Load`/`LoadAll` and gives false from `TryLoad`/`TryLoadAll` with a reason (a stream
+that cannot be decoded, a table that is too short or too large, an unsupported type, a cycle, a depth beyond 16, or more
+than 1,024 functions), and false from `Evaluate` and `TryEvaluate` (the latter with a reason). Only caller defects
+throw: `ArgumentNullException` for a null resolver, `ArgumentException` for short buffers; an `ObjectDisposedException`
+from the resolver passes through. A reference chain that cycles (`PdfFormatException` from the resolver) is treated as
+absent.
 
 #### Dependencies
 
 - **PostScriptFunction** — compiles and runs type 4 programs (`PostScriptCompiler.Compile`, `PostScriptFunction`).
-- **PdfErrorCodes** — the codes of decode exceptions (`limit.exceeded`, `filter.unsupported`, `feature.unsupported`)
-  that classify a stream that cannot be read.
+- **PdfErrorCodes** — the codes of decode exceptions (`limit.exceeded`, `limit.decoded-size`, `filter.unsupported`,
+  `feature.unsupported`) that classify a stream that cannot be read.
 - **Objects** (`PdfObject`, `PdfDictionary`, `PdfArray`, `PdfStream`, numbers, `PdfReference`, `IPdfObjectResolver`) and
   the `Filters` subsystem through `PdfStream.GetDecodedData`.
 

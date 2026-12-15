@@ -800,7 +800,7 @@ internal static class PngReader
                         $"{PdfStream.MaxDecodedBytes} bytes of image data.",
                         offset)
                     {
-                        Code = PdfErrorCodes.LimitExceeded,
+                        Code = PdfErrorCodes.LimitDecodedSize,
                     };
                 }
             }

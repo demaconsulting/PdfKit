@@ -28,7 +28,7 @@ internal static class ExtractionIssueMapper
     ///     The "font has defects" summary the interpreter reports once per font load (an issue that carries
     ///     <see cref="PdfContentIssue.Font"/>) names only the first warning and is not reported again by the
     ///     interpreter on later pages, so extractors report every warning of the font themselves (see
-    ///     <see cref="FromFontWarning"/>) and this method returns null for the summary.
+    ///     <see cref="FromFontIssue"/>) and this method returns null for the summary.
     /// </remarks>
     /// <param name="issue">The interpreter's issue.</param>
     /// <param name="pageIndex">The zero-based index of the page that was run.</param>
@@ -77,22 +77,74 @@ internal static class ExtractionIssueMapper
     }
 
     /// <summary>
+    ///     Creates the issue for a defect of the structure tree.
+    /// </summary>
+    /// <remarks>
+    ///     The limits of the tree reader become <see cref="PdfIssueKind.LimitReached"/> warnings that name the option
+    ///     (and carry its value); the sharing and cycles the reader tolerates become information; every other defect is a
+    ///     <see cref="PdfIssueKind.StructureDefect"/> warning. Each kind has its own code; the name of the kind is
+    ///     the context entry <see cref="SourceKey"/>.
+    /// </remarks>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="objectId">The object concerned, or null.</param>
+    /// <param name="message">The description.</param>
+    /// <param name="options">The options the tree is read with, which hold the limit values.</param>
+    /// <returns>The issue; its page index is null, because the tree belongs to the document.</returns>
+    internal static PdfIssue FromStructure(StructureIssueKind kind, PdfObjectId? objectId, string message, PdfStructureReadOptions options)
+    {
+        var (issueKind, severity, code, limitName, limitValue) = kind switch
+        {
+            StructureIssueKind.NodeLimitReached =>
+                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, PdfErrorCodes.LimitExceeded, nameof(PdfStructureReadOptions.MaxNodes), (long?)options.MaxNodes),
+            StructureIssueKind.DepthExceeded =>
+                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, PdfErrorCodes.LimitExceeded, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
+            StructureIssueKind.SharedElement =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Information, PdfErrorCodes.StructureSharedElement, null, null),
+            StructureIssueKind.CyclicElement =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Information, PdfErrorCodes.StructureCyclicElement, null, null),
+            StructureIssueKind.InvalidKid =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureInvalidKid, null, null),
+            StructureIssueKind.MissingType =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureMissingType, null, null),
+            StructureIssueKind.RoleMapCycle =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureRoleMapCycle, null, null),
+            StructureIssueKind.MissingPage =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureMissingPage, null, null),
+            StructureIssueKind.InvalidAttribute =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureInvalidAttribute, null, null),
+            StructureIssueKind.UnresolvedObject =>
+                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureUnresolvedObject, null, null),
+            _ => (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, PdfErrorCodes.StructureDefect, null, null),
+        };
+
+        return new PdfIssue(issueKind, severity, message)
+        {
+            Code = code,
+            ObjectId = objectId,
+            LimitName = limitName,
+            LimitValue = limitValue,
+            Context = CreateContext(SourceKey, kind.ToString()),
+        };
+    }
+
+    /// <summary>
     ///     Creates the issue for one warning of a font.
     /// </summary>
     /// <param name="font">The font.</param>
     /// <param name="resourceName">The font's resource name, or null when unknown.</param>
-    /// <param name="warning">The warning, one of <see cref="PdfDocumentFont.Warnings"/>.</param>
+    /// <param name="issue">The font's issue, one of <see cref="PdfDocumentFont.Issues"/>.</param>
     /// <param name="pageIndex">The zero-based index of the page.</param>
     /// <param name="location">Where the font was first selected or used on the page, or null.</param>
     /// <returns>A <see cref="PdfIssueKind.FontDefect"/> warning.</returns>
-    internal static PdfIssue FromFontWarning(
+    internal static PdfIssue FromFontIssue(
         PdfDocumentFont font,
         PdfName? resourceName,
-        string warning,
+        PdfIssue issue,
         int pageIndex,
         PdfContentLocation? location) =>
-        new(PdfIssueKind.FontDefect, PdfIssueSeverity.Warning, $"{DescribeFont(font, resourceName)}: {warning}")
+        new(issue.Kind, issue.Severity, $"{DescribeFont(font, resourceName)}: {issue.Message}")
         {
+            Code = issue.Code,
             PageIndex = pageIndex,
             Location = location,
             FontResourceName = resourceName,
@@ -259,11 +311,11 @@ internal static class ExtractionIssueMapper
     /// <summary>
     ///     Creates the issue for an annotation whose appearance cannot be used or run.
     /// </summary>
-    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="pageIndex">The zero-based index of the page, or null when the caller does not know it.</param>
     /// <param name="annotation">The annotation.</param>
     /// <param name="problem">What is wrong with its appearance.</param>
     /// <returns>An <see cref="PdfIssueKind.AnnotationAppearance"/> warning that names the annotation.</returns>
-    internal static PdfIssue CreateAnnotationDefect(int pageIndex, PdfAnnotation annotation, string problem) =>
+    internal static PdfIssue CreateAnnotationDefect(int? pageIndex, PdfAnnotation annotation, string problem) =>
         new(
             PdfIssueKind.AnnotationAppearance,
             PdfIssueSeverity.Warning,
@@ -272,6 +324,25 @@ internal static class ExtractionIssueMapper
             PageIndex = pageIndex,
             ObjectId = annotation.ObjectId,
             Context = CreateContext("annotationIndex", annotation.Index.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        };
+
+    /// <summary>
+    ///     Creates the issue for an entry of a page's <c>/Annots</c> array that is not an annotation, or for the array
+    ///     itself.
+    /// </summary>
+    /// <param name="pageIndex">The zero-based index of the page.</param>
+    /// <param name="annotationIndex">The position of the entry in the array, or null for the array itself.</param>
+    /// <param name="objectId">The entry or array when it is an indirect object, or null.</param>
+    /// <param name="message">What is wrong.</param>
+    /// <returns>An <see cref="PdfIssueKind.AnnotationDefect"/> warning.</returns>
+    internal static PdfIssue CreateAnnotationEntryDefect(int pageIndex, int? annotationIndex, PdfObjectId? objectId, string message) =>
+        new(PdfIssueKind.AnnotationDefect, PdfIssueSeverity.Warning, message)
+        {
+            PageIndex = pageIndex,
+            ObjectId = objectId,
+            Context = annotationIndex is { } index
+                ? CreateContext("annotationIndex", index.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                : new ReadOnlyDictionary<string, string>(new Dictionary<string, string>()),
         };
 
     /// <summary>

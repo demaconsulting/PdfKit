@@ -242,10 +242,10 @@ public sealed partial class PdfTextExtractor
         var field = annotation.Subtype?.Value == "Widget" ? form?.FindWidgetByDictionary(annotation.Dictionary)?.Field : null;
 
         // The normal appearance; a defect of one that exists is reported, "has none" is only counted
-        var appearance = annotation.GetAppearance(PdfAppearanceKind.Normal, out var problem);
-        if (problem is not null)
+        var (appearance, appearanceIssues) = annotation.ReadAppearance(PdfAppearanceKind.Normal);
+        foreach (var issue in appearanceIssues)
         {
-            AddIssue(ExtractionIssueMapper.CreateAnnotationDefect(_page.Index, annotation, problem), always: false);
+            AddIssue(issue with { PageIndex = _page.Index }, always: false);
         }
 
         // The field's value stands in for an appearance that is missing, or that the form says is stale

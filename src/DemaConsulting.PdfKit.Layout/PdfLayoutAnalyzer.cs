@@ -178,7 +178,7 @@ public static class PdfLayoutAnalyzer
             : [];
 
         // Attribute the tree's issues to the structure pages they concern; the others belong to the document
-        var treeIssues = AttributeTreeIssues(tree.Issues, structure, reading.Structure ?? PdfStructureReadOptions.Default, cancellationToken);
+        var treeIssues = AttributeTreeIssues(tree.Issues, structure, cancellationToken);
 
         // Lay out the pages whose structure is usable; prepare the others for the geometry path
         var results = new PdfLayoutPage[indexes.Count];
@@ -503,13 +503,11 @@ public static class PdfLayoutAnalyzer
     /// </remarks>
     /// <param name="issues">The issues of the structure tree.</param>
     /// <param name="structure">The structure layout and logical page of each analyzed page, by page index.</param>
-    /// <param name="options">The options the tree was read with.</param>
     /// <param name="cancellationToken">The token that cancels the attribution.</param>
     /// <returns>The issues of each page, by page index, and the document issues.</returns>
     private static (Dictionary<int, List<PdfIssue>> OnPages, List<PdfIssue> Document) AttributeTreeIssues(
-        IReadOnlyList<PdfStructureIssue> issues,
+        IReadOnlyList<PdfIssue> issues,
         Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)> structure,
-        PdfStructureReadOptions options,
         CancellationToken cancellationToken)
     {
         var onPages = new Dictionary<int, List<PdfIssue>>();
@@ -523,10 +521,10 @@ public static class PdfLayoutAnalyzer
             }
 
             var issue = issues[index];
-            var claimed = issue.ObjectId is { } id && AttributeToPages(issue, id, layouts, structure, options, onPages);
+            var claimed = issue.ObjectId is { } id && AttributeToPages(issue, id, layouts, structure, onPages);
             if (!claimed)
             {
-                document.Add(LayoutIssues.FromStructure(issue, options, null));
+                document.Add(issue);
             }
         }
 
@@ -540,15 +538,13 @@ public static class PdfLayoutAnalyzer
     /// <param name="id">The element the issue names.</param>
     /// <param name="layouts">The structure layouts of the pages laid out from the structure.</param>
     /// <param name="structure">The structure layout and logical page of each analyzed page, by page index.</param>
-    /// <param name="options">The options the tree was read with.</param>
     /// <param name="onPages">The issues of each page, by page index; the issue is added to each page that shows the element.</param>
     /// <returns><see langword="true"/> when at least one page shows the element.</returns>
     private static bool AttributeToPages(
-        PdfStructureIssue issue,
+        PdfIssue issue,
         PdfObjectId id,
         List<StructureLayout> layouts,
         Dictionary<int, (StructureLayout Layout, PdfLogicalPage? Page)> structure,
-        PdfStructureReadOptions options,
         Dictionary<int, List<PdfIssue>> onPages)
     {
         var claimed = false;
@@ -565,7 +561,7 @@ public static class PdfLayoutAnalyzer
                     onPages[pageIndex] = list;
                 }
 
-                list.Add(LayoutIssues.FromStructure(issue, options, pageIndex));
+                list.Add(issue with { PageIndex = pageIndex });
                 claimed = true;
             }
         }

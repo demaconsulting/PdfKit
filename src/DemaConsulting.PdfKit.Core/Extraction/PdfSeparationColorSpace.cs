@@ -115,7 +115,7 @@ public sealed class PdfSeparationColorSpace : PdfColorSpaceInfo
             {
                 if (!_isTintTransformFunctionLoaded)
                 {
-                    _tintTransformFunction = PdfFunction.Load(_resolver, TintTransform);
+                    _tintTransformFunction = PdfFunction.TryLoad(_resolver, TintTransform, out var function, out _) ? function : null;
                     _isTintTransformFunctionLoaded = true;
                 }
 

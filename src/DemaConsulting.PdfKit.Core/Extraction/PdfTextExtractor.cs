@@ -571,14 +571,14 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
         }
 
         _lastCheckedFont = font;
-        if (font.Warnings.Count == 0 || !_reportedFonts.Add(font))
+        if (font.Issues.Count == 0 || !_reportedFonts.Add(font))
         {
             return;
         }
 
-        foreach (var warning in font.Warnings)
+        foreach (var issue in font.Issues)
         {
-            AddIssue(ExtractionIssueMapper.FromFontWarning(font, resourceName, warning, _page.Index, location), always: false);
+            AddIssue(ExtractionIssueMapper.FromFontIssue(font, resourceName, issue, _page.Index, location), always: false);
         }
     }
 

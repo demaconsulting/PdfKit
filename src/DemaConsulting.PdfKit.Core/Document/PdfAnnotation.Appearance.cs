@@ -59,27 +59,48 @@ public partial class PdfAnnotation
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kind"/> is not a defined value.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public PdfAppearance? GetAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal) =>
-        GetAppearance(kind, out _);
+        SelectAppearance(kind, out _);
 
     /// <summary>
-    ///     Selects the appearance stream the annotation shows and maps it into the annotation's rectangle, and says why
-    ///     an appearance that exists cannot be used.
+    ///     Selects the appearance stream the annotation shows, maps it into the annotation's rectangle, and says why an
+    ///     appearance that exists cannot be used.
     /// </summary>
     /// <remarks>
-    ///     Everything is as in <see cref="GetAppearance(PdfAppearanceKind)"/>. <paramref name="problem"/> tells a
-    ///     defect (an appearance whose state is missing, whose <c>/BBox</c> is invalid or without area, or whose
-    ///     rectangle has no area) from "this annotation simply has no appearance" (no <c>/AP</c> entry for the kind),
-    ///     which a caller that audits a document wants to report differently.
+    ///     Everything is as in <see cref="GetAppearance"/>. The issue tells a defect (an appearance whose state is
+    ///     missing, whose <c>/BBox</c> is invalid or without area, or whose rectangle has no area) from "this annotation
+    ///     simply has no appearance" (no <c>/AP</c> entry for the kind), which a caller that audits a document wants to
+    ///     report differently: the result has no issue when an appearance is returned or when the annotation has no
+    ///     appearance entry for the kind (and no normal one to fall back to), and one
+    ///     <see cref="PdfIssueKind.AnnotationAppearance"/> issue otherwise. The issue names the annotation by its
+    ///     <see cref="ObjectId"/> and, in its context, <c>annotationIndex</c>; it has no page index, because an
+    ///     annotation does not know its page.
     /// </remarks>
+    /// <param name="kind">The kind of appearance; <see cref="PdfAppearanceKind.Normal"/> by default.</param>
+    /// <returns>
+    ///     The appearance, or null when the annotation has none or it cannot be used, and the issue that says why when
+    ///     an existing appearance is unusable.
+    /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kind"/> is not a defined value.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    public PdfReadResult<PdfAppearance?, PdfIssue> ReadAppearance(PdfAppearanceKind kind = PdfAppearanceKind.Normal)
+    {
+        var appearance = SelectAppearance(kind, out var problem);
+        IReadOnlyList<PdfIssue> issues = problem is null ? [] : [ExtractionIssueMapper.CreateAnnotationDefect(null, this, problem)];
+        return new PdfReadResult<PdfAppearance?, PdfIssue>(appearance, issues);
+    }
+
+    /// <summary>
+    ///     Selects the appearance stream and maps it into the annotation's rectangle.
+    /// </summary>
     /// <param name="kind">The kind of appearance.</param>
     /// <param name="problem">
-    ///     Receives null when an appearance is returned or when the annotation has no appearance entry for the kind
-    ///     (and no normal one to fall back to); otherwise a description of why the existing appearance is unusable.
+    ///     Receives null when an appearance is returned or when the annotation has no appearance entry for the kind;
+    ///     otherwise a description of why the existing appearance is unusable.
     /// </param>
     /// <returns>The appearance, or null when the annotation has none or it cannot be used.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="kind"/> is not a defined value.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public PdfAppearance? GetAppearance(PdfAppearanceKind kind, out string? problem)
+    private PdfAppearance? SelectAppearance(PdfAppearanceKind kind, out string? problem)
     {
         if (!Enum.IsDefined(kind))
         {

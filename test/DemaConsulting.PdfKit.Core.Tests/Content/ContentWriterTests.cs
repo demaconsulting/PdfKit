@@ -212,7 +212,7 @@ public class ContentWriterTests
         writer.Operator("Q");
 
         // Act: parse what was written
-        var operations = PdfContentParser.Parse(writer.ToArray(), out var issues);
+        var (operations, issues) = PdfContentParser.ParseWithIssues(writer.ToArray());
 
         // Assert: the data is unchanged, with no issue, and the next operator follows
         Assert.Empty(issues);

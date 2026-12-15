@@ -114,7 +114,7 @@ per recorded replacement (`ObjectId` of the object, `Context` keys `earlierOffse
 with `Count` for the replacements beyond the recording cap of 100 (the same cap as the string repair notes, which stay
 unchanged). A created document has no store and so no repair issues.
 
-**ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.GetContentStreams(out issues)` and
+**ValidatePages()**: for every page, reads the `/Contents` entries with `PdfPage.ReadContentStreams()` and
 keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitReached` issue (limit name
 `PageContentIssues`); it does not decode any content. The result is cached, so calling it again returns the same issues
 (idempotent), and `Issues` includes them afterwards; `SetObject` and page operations discard the result. It returns

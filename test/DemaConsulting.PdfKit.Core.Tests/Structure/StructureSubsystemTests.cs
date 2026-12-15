@@ -476,14 +476,14 @@ public class StructureSubsystemTests
         var budgeted = PdfStructureTree.Read(document, new PdfStructureReadOptions { MaxNodes = 50 }, TestContext.Current.CancellationToken);
 
         // Assert: every defect reported, the depth cut at 256 levels, the tree truncated
-        var kinds = tree.Issues.Select(issue => issue.Kind).ToHashSet();
+        var kinds = tree.Issues.Select(issue => issue.Context["source"]).ToHashSet();
         Assert.Superset(
-            new HashSet<PdfStructureIssueKind>
+            new HashSet<string>
             {
-                PdfStructureIssueKind.CyclicElement,
-                PdfStructureIssueKind.SharedElement,
-                PdfStructureIssueKind.RoleMapCycle,
-                PdfStructureIssueKind.DepthExceeded,
+                "CyclicElement",
+                "SharedElement",
+                "RoleMapCycle",
+                "DepthExceeded",
             },
             kinds);
         Assert.Equal(3 + 256, tree.ElementCount);
@@ -492,7 +492,7 @@ public class StructureSubsystemTests
 
         // Assert: the budget stops the read early and is reported; no parent tree means no reverse lookup
         Assert.True(budgeted.ElementCount < 50);
-        Assert.Contains(budgeted.Issues, issue => issue.Kind == PdfStructureIssueKind.NodeLimitReached);
+        Assert.Contains(budgeted.Issues, issue => issue.Context["source"] == "NodeLimitReached");
         Assert.Null(tree.FindElement(document.Pages[0], 0));
 
         // Act: a P listing MCID 0 100,000 times, linked to a page showing "Shared" in MCID 0

@@ -117,7 +117,7 @@ public class PdfDocumentFontTests
         Assert.Equal(subtype == "Type0", font.IsComposite);
         if (expected == PdfDocumentFontKind.Unknown)
         {
-            Assert.NotEmpty(font.Warnings);
+            Assert.NotEmpty(font.Issues);
         }
 
         Assert.Same(dictionary, font.Dictionary);
@@ -174,7 +174,7 @@ public class PdfDocumentFontTests
         Assert.Equal("C", font.GetGlyphName(0x43));
         Assert.Null(composite.GetUnicode(0x0043));
         Assert.Null(composite.GetGlyphName(0x0043));
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
     }
 
     /// <summary>
@@ -245,7 +245,7 @@ public class PdfDocumentFontTests
         // Assert: the child's and the parent's mappings, and the cycle cut after one level with a warning
         Assert.Equal(("A", "c"), (font.GetUnicode(0x41), font.GetUnicode(0x43)));
         Assert.Equal(("1", "2"), (cycleFont.GetUnicode(1), cycleFont.GetUnicode(2)));
-        Assert.Contains(cycleFont.Warnings, warning => warning.Contains("usecmap", StringComparison.Ordinal));
+        Assert.Contains(cycleFont.Issues, issue => issue.Message.Contains("usecmap", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -323,7 +323,7 @@ public class PdfDocumentFontTests
         Assert.False(embedded.IsVertical);
         Assert.Null(cjk.GetCid(0x1234));
         Assert.Equal(2, cjk.ReadCodes([0x12, 0x34]).Single().Length);
-        Assert.Contains(cjk.Warnings, warning => warning.Contains("UniGB-UCS2-H", StringComparison.Ordinal));
+        Assert.Contains(cjk.Issues, issue => issue.Message.Contains("UniGB-UCS2-H", StringComparison.Ordinal) && issue.Code == PdfErrorCodes.FontCMapUnavailable);
         Assert.Null(simple.GetCid(0x41));
     }
 
@@ -376,7 +376,7 @@ public class PdfDocumentFontTests
         Assert.Equal(0.333, font.GetWidth(67), 10);
         Assert.Equal(0.333, font.GetWidth(68), 10);
         Assert.Equal(0.333, font.GetWidth(10), 10);
-        Assert.Single(font.Warnings);
+        Assert.Single(font.Issues);
     }
 
     /// <summary>
@@ -424,7 +424,7 @@ public class PdfDocumentFontTests
         Assert.Equal((0.1, 0.2), (font.GetWidth(10), font.GetWidth(11)));
         Assert.Equal((0.3, 0.3), (font.GetWidth(20), font.GetWidth(29)));
         Assert.Equal(0.6, font.GetWidth(30), 10);
-        Assert.Single(font.Warnings);
+        Assert.Single(font.Issues);
         Assert.Equal(1.0, noDw.GetWidth(5), 10);
     }
 
@@ -572,7 +572,7 @@ public class PdfDocumentFontTests
         Assert.Equal(new PdfRectangle(0, 0, 10, 10), font.Type3BoundingBox);
         Assert.Equal(1.0, font.GetWidth(0x41), 10);
         Assert.Equal(string.Empty, font.BaseFontName);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
     }
 
     /// <summary>
@@ -592,7 +592,7 @@ public class PdfDocumentFontTests
 
         // Assert: the default matrix with warnings for the matrix and the missing glyph procedures
         Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), font.FontMatrix);
-        Assert.Equal(2, font.Warnings.Count);
+        Assert.Equal(2, font.Issues.Count);
         Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), type1.FontMatrix);
         Assert.Null(type1.GetType3CharProc(0x41));
     }
@@ -612,7 +612,7 @@ public class PdfDocumentFontTests
         Assert.Equal("\u2019", font.GetUnicode(0x27));
         Assert.Equal(0.278, font.GetWidth(0x20), 10);
         Assert.Equal(1, font.ReadCodes([0x41, 0x42])[1].Length);
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
         Assert.Equal("Type1 Helvetica", font.ToString());
     }
 
@@ -647,13 +647,13 @@ public class PdfDocumentFontTests
         var badMapFont = PdfDocumentFont.Load(badMap, resolver);
 
         // Assert: each font still decodes, and each defect is described
-        Assert.Equal(3, simpleFont.Warnings.Count);
+        Assert.Equal(3, simpleFont.Issues.Count);
         Assert.Equal("A", simpleFont.GetUnicode(0x41));
-        Assert.Single(emptyMapFont.Warnings);
-        Assert.Equal(2, noDescendantFont.Warnings.Count);
+        Assert.Single(emptyMapFont.Issues);
+        Assert.Equal(2, noDescendantFont.Issues.Count);
         Assert.Equal((PdfDocumentFontKind.Unknown, 0x0102), (noDescendantFont.Kind, noDescendantFont.ReadCode([1, 2], out _)));
         Assert.Equal(1.0, noDescendantFont.GetWidth(0x0102), 10);
-        Assert.Single(badMapFont.Warnings);
+        Assert.Single(badMapFont.Issues);
         Assert.Equal(5, badMapFont.GetGlyphId(5));
     }
 
@@ -737,7 +737,7 @@ public class PdfDocumentFontTests
         Assert.Equal(new PdfMatrix(0.002, 0, 0, 0.002, 0, 0), plainFont.ProgramFontMatrix);
         Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), plainFont.FontMatrix);
         Assert.Null(plainFont.GetGlyphId(65));
-        Assert.Empty(plainFont.Warnings);
+        Assert.Empty(plainFont.Issues);
     }
 
     /// <summary>
@@ -764,7 +764,7 @@ public class PdfDocumentFontTests
         Assert.Equal((2, 0), (builtIn.GetGlyphId(0x62), builtIn.GetGlyphId(0x41)));
         Assert.Equal((1, 2, 0), (winAnsi.GetGlyphId(0x41), winAnsi.GetGlyphId(0x42), winAnsi.GetGlyphId(0x43)));
         Assert.Equal(new PdfMatrix(0.001, 0, 0, 0.001, 0, 0), builtIn.ProgramFontMatrix);
-        Assert.Empty(builtIn.Warnings);
+        Assert.Empty(builtIn.Issues);
     }
 
     /// <summary>
@@ -810,14 +810,14 @@ public class PdfDocumentFontTests
             (ottoAsType1C.DetectedProgramKind!.Value, ottoAsCid.DetectedProgramKind!.Value, cffAsOpenType.DetectedProgramKind!.Value, cffAsTrueType.DetectedProgramKind!.Value, trueTypeAsType1C.DetectedProgramKind!.Value));
 
         // Assert: a warning for every disagreement, none for the right label, and none that reports the wrong version
-        Assert.Contains("declared as a bare CFF program but its data is an OpenType font", Assert.Single(ottoAsType1C.Warnings), StringComparison.Ordinal);
-        Assert.Contains("declared as an OpenType font but its data is a bare CFF program", Assert.Single(cffAsOpenType.Warnings), StringComparison.Ordinal);
-        Assert.Contains("declared as a TrueType font but its data is a bare CFF program", Assert.Single(cffAsTrueType.Warnings), StringComparison.Ordinal);
-        Assert.Contains("declared as a bare CFF program but its data is a TrueType font", Assert.Single(trueTypeAsType1C.Warnings), StringComparison.Ordinal);
-        Assert.Contains("/Subtype is missing or not recognized, but its data is a bare CFF program", Assert.Single(noSubtype.Warnings), StringComparison.Ordinal);
-        Assert.Empty(correct.Warnings);
+        Assert.Contains("declared as a bare CFF program but its data is an OpenType font", Assert.Single(ottoAsType1C.Issues).Message, StringComparison.Ordinal);
+        Assert.Contains("declared as an OpenType font but its data is a bare CFF program", Assert.Single(cffAsOpenType.Issues).Message, StringComparison.Ordinal);
+        Assert.Contains("declared as a TrueType font but its data is a bare CFF program", Assert.Single(cffAsTrueType.Issues).Message, StringComparison.Ordinal);
+        Assert.Contains("declared as a bare CFF program but its data is a TrueType font", Assert.Single(trueTypeAsType1C.Issues).Message, StringComparison.Ordinal);
+        Assert.Contains("/Subtype is missing or not recognized, but its data is a bare CFF program", Assert.Single(noSubtype.Issues).Message, StringComparison.Ordinal);
+        Assert.Empty(correct.Issues);
         Assert.Equal(PdfFontProgramKind.Type1C, correct.DetectedProgramKind);
-        Assert.DoesNotContain(ottoAsType1C.Warnings, warning => warning.Contains("major version", StringComparison.Ordinal));
+        Assert.DoesNotContain(ottoAsType1C.Issues, issue => issue.Message.Contains("major version", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -1002,7 +1002,7 @@ public class PdfDocumentFontTests
         Assert.Equal((2, 3, 0), glyphs);
         Assert.Null(font.GetGlyphName(101));
         Assert.Null(font.GetUnicode(101));
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
     }
 
     /// <summary>
@@ -1059,7 +1059,7 @@ public class PdfDocumentFontTests
         }
 
         var bad = PdfDocumentFont.Load(badStream, resolver);
-        Assert.Contains(bad.Warnings, warning => warning.StartsWith("The font program could not be read", StringComparison.Ordinal));
+        Assert.Contains(bad.Issues, issue => issue.Message.StartsWith("The font program could not be read", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -1096,15 +1096,15 @@ public class PdfDocumentFontTests
 
         // Assert: the CMap and program are ignored with warnings; the code still decodes through the encoding, and
         // the program cannot be fetched beyond its limit
-        Assert.Contains(simpleFont.Warnings, warning => warning.StartsWith("The ToUnicode CMap could not be read", StringComparison.Ordinal));
-        Assert.Contains(simpleFont.Warnings, warning => warning.StartsWith("The font program could not be read", StringComparison.Ordinal));
+        Assert.Contains(simpleFont.Issues, issue => issue.Message.StartsWith("The ToUnicode CMap could not be read", StringComparison.Ordinal));
+        Assert.Contains(simpleFont.Issues, issue => issue.Message.StartsWith("The font program could not be read", StringComparison.Ordinal));
         Assert.Equal("A", simpleFont.GetUnicode(0x41));
         Assert.Throws<PdfFormatException>(() => simpleFont.Program!.GetData());
 
         // Assert: the map beyond its limit is ignored (Identity used), the one at its limit is read (all glyph 0)
-        Assert.Contains(overFont.Warnings, warning => warning.StartsWith("The CIDToGIDMap could not be read", StringComparison.Ordinal));
+        Assert.Contains(overFont.Issues, issue => issue.Message.StartsWith("The CIDToGIDMap could not be read", StringComparison.Ordinal));
         Assert.Equal(5, overFont.GetGlyphId(5));
-        Assert.Empty(atFont.Warnings);
+        Assert.Empty(atFont.Issues);
         Assert.Equal(0, atFont.GetGlyphId(5));
     }
 
@@ -1142,7 +1142,7 @@ public class PdfDocumentFontTests
 
         // Assert: the fourth CMap does not fit what is left; the font decodes through its encoding, with a warning
         Assert.Equal("A", limited.GetUnicode(0x41));
-        Assert.Contains(limited.Warnings, warning => warning.Contains("font data limit", StringComparison.Ordinal));
+        Assert.Contains(limited.Issues, issue => issue.Message.Contains("font data limit", StringComparison.Ordinal));
         Assert.Equal(1, streams.BudgetRefusals);
 
         // Act / Assert: with a new budget, the refused stream is read
@@ -1180,7 +1180,7 @@ public class PdfDocumentFontTests
         Assert.Equal(Expected('W'), font.GetWidth(0x57), 10);
         Assert.Equal(Expected('i'), font.GetWidth(0x69), 10);
         Assert.Equal(0.0, font.GetWidth(0x01));
-        Assert.Empty(font.Warnings);
+        Assert.Empty(font.Issues);
 
         // Assert: /Widths decides where present, and codes outside it do not use the program
         Assert.Equal(0.7, stated.GetWidth(0x41), 10);

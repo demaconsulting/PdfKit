@@ -1,1 +1,3 @@
 #nullable enable
+DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Code.get -> string!
+DemaConsulting.PdfKit.Signing.PdfSignatureIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity

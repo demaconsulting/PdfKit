@@ -203,12 +203,12 @@ public sealed partial class PdfContentInterpreter
             }
         }
 
-        if (font.Warnings.Count > 0)
+        if (font.Issues.Count > 0)
         {
-            // The issue names only the first defect; it carries the font, whose Warnings list every one
-            var more = font.Warnings.Count > 1 ? $" ({font.Warnings.Count - 1} more)" : string.Empty;
+            // The issue names only the first defect; it carries the font, whose Issues list every one
+            var more = font.Issues.Count > 1 ? $" ({font.Issues.Count - 1} more)" : string.Empty;
             DeliverIssue(
-                CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Warnings[0]}{more}") with
+                CreateIssue(PdfContentIssueKind.FontError, $"The font {name?.ToString() ?? font.ToString()} has defects: {font.Issues[0].Message}{more}") with
                 {
                     Code = PdfErrorCodes.FontDefect,
                     Font = font,

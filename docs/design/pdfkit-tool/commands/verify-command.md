@@ -32,7 +32,7 @@ the chain policy with `CreatePolicy` when there is at least one trust file, else
 (6) call `PdfSignatureVerifier.Verify` with `PdfVerificationOptions { Password, ChainPolicy }`,
 converting a `PdfException` into the read failure of `PdfFile.ReadFailure`; (7) write the file
 name, the revision count, and the signature count; (8) write one block per signature with
-`WriteSignature`; (9) write the completeness line and one line per document-level issue; (10) call
+`WriteSignature`; (9) write the completeness line and one line per document-level issue as `Issue: {Message} ({Code})`; (10) call
 `ReportVerdict`.
 
 **ReportVerdict**: Writes the verdict.
@@ -61,13 +61,12 @@ file is loaded as one DER certificate with `X509CertificateLoader.LoadCertificat
 `FileNotFoundException` when the file is missing and `InvalidDataException` when the file is not a certificate or a
 PEM file holds no decodable certificate.
 
-**WriteSignature**: Writes the block of one signature or timestamp: the one-based number, the
-field name, and the kind; the signer (the certificate subject, else the signature name, else
-`(unknown)`); the time (signing time, CMS signing time, or timestamp time, else `(not
-recorded)`); the SubFilter; whether it is intact; whether it is trusted (`not evaluated` without
-trust roots); the coverage; the later changes with their permission; the timestamp time and
-validity when present; and one line per signature issue. `DescribeCoverage` returns `the whole
-file`, `revision {n} of {count}`, or `a byte range that does not end at a revision`.
+**WriteSignature**: Writes the block of one signature or timestamp: the one-based number, the field name, and the kind;
+the signer (the certificate subject, else the signature name, else `(unknown)`); the time (signing time, CMS signing
+time, or timestamp time, else `(not recorded)`); the SubFilter; whether it is intact; whether it is trusted
+(`not evaluated` without trust roots); the coverage; the later changes with their permission; the timestamp time and
+validity when present; and one line per signature issue as `  Issue: {Message} ({Code})`. `DescribeCoverage` returns
+`the whole file`, `revision {n} of {count}`, or `a byte range that does not end at a revision`.
 
 #### Error Handling
 

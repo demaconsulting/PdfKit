@@ -6,8 +6,9 @@ namespace DemaConsulting.PdfKit;
 /// <remarks>
 ///     <para>
 ///         Messages are English text for people and may change in any release; a code is for programs. Every
-///         <see cref="PdfException"/> has a <see cref="PdfException.Code"/>, and every <see cref="PdfContentIssue"/> and
-///         <see cref="PdfIssue"/> has a <c>Code</c>, always one of the constants of this class. The enumeration
+///         <see cref="PdfException"/> has a <see cref="PdfException.Code"/>, and every <see cref="IPdfIssue"/> (<see cref="PdfContentIssue"/>, <see cref="PdfIssue"/>,
+///         <see cref="PdfUaIssue"/>, <see cref="PdfAIssue"/>, and the signature issue) has a <c>Code</c>, always one of
+///         the constants of this class. The enumeration
 ///         kinds of the issues (<see cref="PdfContentIssueKind"/>, <see cref="PdfIssueKind"/>) stay as they are;
 ///         the code adds the finer reason.
 ///     </para>
@@ -60,6 +61,13 @@ public static class PdfErrorCodes
     public const string FormatStreamInvalid = "format.stream-invalid";
 
     /// <summary>
+    ///     The row size a predictor parameter (<c>/Colors</c>, <c>/BitsPerComponent</c>, <c>/Columns</c>) implies is
+    ///     beyond what can be decoded. It is a malformed parameter of one stream and no work was spent, so it is not a
+    ///     <c>limit.*</c> code: an image with this code can be skipped.
+    /// </summary>
+    public const string FormatPredictorRowSize = "format.predictor-row-size";
+
+    /// <summary>
     ///     JPEG or PNG image data is malformed.
     /// </summary>
     public const string FormatImageInvalid = "format.image-invalid";
@@ -81,11 +89,28 @@ public static class PdfErrorCodes
     public const string FormatReplacedObject = "format.replaced-object";
 
     /// <summary>
-    ///     A limit on size or count was exceeded (the decoded size of a stream, the number of operations, glyphs,
-    ///     images, shadings, or path segments, the length of a value, …). For an issue, the
-    ///     <c>LimitName</c> and <c>LimitValue</c> members name the limit.
+    ///     A budget was spent: a limit on a count or a size of work (the number of operations, glyphs, images,
+    ///     shadings, or path segments, the parsed values of a document or of a run, the font data of a run, …) was
+    ///     reached, and what exceeded it was cut or refused. For an issue, the <c>LimitName</c> and <c>LimitValue</c>
+    ///     members name the limit. A decoded-size overflow has its own code, <see cref="LimitDecodedSize"/>.
     /// </summary>
+    /// <remarks>
+    ///     <b>Rule: every <c>limit.*</c> code means that a budget was exhausted.</b> A bound on the shape of one
+    ///     input that is unreasonable on its face and costs nothing to refuse (a predictor row size, the number of
+    ///     filters of a stream, the entries a cross-reference section declares) is a malformed input and has a
+    ///     <c>format.*</c> code, such as <see cref="FormatPredictorRowSize"/>, so that a caller can skip a damaged
+    ///     object without treating it as a render-wide resource failure.
+    /// </remarks>
     public const string LimitExceeded = "limit.exceeded";
+
+    /// <summary>
+    ///     The decoded size of a stream (or of the data a decoding budget allows) was exceeded: a filter produced more
+    ///     bytes than the limit, the decoded content of a page was too large, or the decoding budget of a run or a
+    ///     document was spent. An exception and an issue carry the same code; the issue also has
+    ///     <c>LimitName</c> <c>MaxContentBytes</c> (and the <c>ResourceCategory</c> of the stream, where there is
+    ///     one). It is a budget, so the <c>limit.*</c> rule of <see cref="LimitExceeded"/> applies.
+    /// </summary>
+    public const string LimitDecodedSize = "limit.decoded-size";
 
     /// <summary>
     ///     Nested structures or content are deeper than the limit or than the stack allows (nested objects, saved
@@ -194,12 +219,12 @@ public static class PdfErrorCodes
 
     /// <summary>
     ///     A font of the content cannot be used or has parts that are unusable (a content issue; the font's
-    ///     <see cref="PdfDocumentFont.Warnings"/> list the defects).
+    ///     <see cref="PdfDocumentFont.Issues"/> list the defects).
     /// </summary>
     public const string FontInvalid = "font.invalid";
 
     /// <summary>
-    ///     A defect of a font reported by text extraction (one of <see cref="PdfDocumentFont.Warnings"/>).
+    ///     A defect of a font reported by text extraction (one of <see cref="PdfDocumentFont.Issues"/>).
     /// </summary>
     public const string FontDefect = "font.defect";
 
@@ -394,4 +419,307 @@ public static class PdfErrorCodes
     ///     A defect of an image's description (an extraction issue).
     /// </summary>
     public const string ImageDefect = "image.defect";
+
+    /// <summary>
+    ///     A defect of the annotations of a page as a list: a damaged <c>/Annots</c> array or an entry that is not an
+    ///     annotation (an annotation issue, <see cref="PdfIssueKind.AnnotationDefect"/>).
+    /// </summary>
+    public const string AnnotationDefect = "annotation.defect";
+
+    /// <summary>
+    ///     A predefined CMap that a font names (such as a CJK CMap) is not available because no provider has it, for
+    ///     example because the CJK package is not referenced; the font's codes are read as two bytes and are not
+    ///     mapped to CIDs (a font issue, <see cref="PdfIssueKind.FontDefect"/>).
+    /// </summary>
+    public const string FontCMapUnavailable = "font.cmap-unavailable";
+
+    /// <summary>
+    ///     An element of the structure tree lists one of its own ancestors as a kid; the kid is skipped (a structure
+    ///     issue).
+    /// </summary>
+    public const string StructureCyclicElement = "structure.cyclic-element";
+
+    /// <summary>
+    ///     An element of the structure tree is a kid of more than one parent; only its first occurrence is read (a
+    ///     structure issue).
+    /// </summary>
+    public const string StructureSharedElement = "structure.shared-element";
+
+    /// <summary>
+    ///     A kid in the structure tree is neither an element, a marked-content identifier, a marked-content reference,
+    ///     nor an object reference (a structure issue).
+    /// </summary>
+    public const string StructureInvalidKid = "structure.invalid-kid";
+
+    /// <summary>
+    ///     An element of the structure tree has no valid structure type and is read as <c>NonStruct</c> (a structure
+    ///     issue).
+    /// </summary>
+    public const string StructureMissingType = "structure.missing-type";
+
+    /// <summary>
+    ///     The role map of a structure type forms a cycle or a chain too long to follow (a structure issue).
+    /// </summary>
+    public const string StructureRoleMapCycle = "structure.role-map-cycle";
+
+    /// <summary>
+    ///     A <c>/Pg</c> entry of the structure tree is not a page of the document, or a content reference has no page
+    ///     (a structure issue).
+    /// </summary>
+    public const string StructureMissingPage = "structure.missing-page";
+
+    /// <summary>
+    ///     An attribute object or a standard attribute value of the structure tree is malformed (a structure issue).
+    /// </summary>
+    public const string StructureInvalidAttribute = "structure.invalid-attribute";
+
+    /// <summary>
+    ///     An object of the structure tree cannot be loaded and is treated as absent (a structure issue).
+    /// </summary>
+    public const string StructureUnresolvedObject = "structure.unresolved-object";
+
+    /// <summary>
+    ///     The document has no structure tree or is not marked as tagged (a PDF/UA issue).
+    /// </summary>
+    public const string UaNotTagged = "pdfua.not-tagged";
+
+    /// <summary>
+    ///     Text or images of a page are neither tagged nor marked as artifacts (a PDF/UA issue).
+    /// </summary>
+    public const string UaUntaggedContent = "pdfua.untagged-content";
+
+    /// <summary>
+    ///     A figure or formula element has no alternate description (a PDF/UA issue).
+    /// </summary>
+    public const string UaMissingAlternateDescription = "pdfua.missing-alternate-description";
+
+    /// <summary>
+    ///     The catalog has no <c>/Lang</c> entry (a PDF/UA issue).
+    /// </summary>
+    public const string UaMissingLanguage = "pdfua.missing-language";
+
+    /// <summary>
+    ///     The document has no title (a PDF/UA issue).
+    /// </summary>
+    public const string UaMissingTitle = "pdfua.missing-title";
+
+    /// <summary>
+    ///     The viewer preferences do not ask readers to display the title (a PDF/UA issue).
+    /// </summary>
+    public const string UaDisplayTitleNotSet = "pdfua.display-title-not-set";
+
+    /// <summary>
+    ///     The XMP metadata does not identify the document as PDF/UA (a PDF/UA issue).
+    /// </summary>
+    public const string UaMissingIdentification = "pdfua.missing-identification";
+
+    /// <summary>
+    ///     A table cell or row is not nested as a table requires (a PDF/UA issue).
+    /// </summary>
+    public const string UaTableStructure = "pdfua.table-structure";
+
+    /// <summary>
+    ///     An annotation is not referenced by the structure tree (a PDF/UA issue).
+    /// </summary>
+    public const string UaUnreferencedAnnotation = "pdfua.unreferenced-annotation";
+
+    /// <summary>
+    ///     A page with annotations does not follow structure for its tab order (a PDF/UA issue).
+    /// </summary>
+    public const string UaTabOrderNotStructure = "pdfua.tab-order-not-structure";
+
+    /// <summary>
+    ///     The structure tree could not be read completely or is marked as unreliable (a PDF/UA issue).
+    /// </summary>
+    public const string UaUnreliableStructure = "pdfua.unreliable-structure";
+
+    /// <summary>
+    ///     A list or list item holds elements it may not hold (a PDF/UA issue).
+    /// </summary>
+    public const string UaListStructure = "pdfua.list-structure";
+
+    /// <summary>
+    ///     The headings skip a level or mix plain and numbered headings (a PDF/UA issue).
+    /// </summary>
+    public const string UaHeadingStructure = "pdfua.heading-structure";
+
+    /// <summary>
+    ///     The text of a page uses a font whose font program is not embedded (a PDF/UA issue).
+    /// </summary>
+    public const string UaFontNotEmbedded = "pdfua.font-not-embedded";
+
+    /// <summary>
+    ///     The text of a page shows the <c>.notdef</c> glyph of a font (a PDF/UA issue).
+    /// </summary>
+    public const string UaNotdefGlyph = "pdfua.notdef-glyph";
+
+    /// <summary>
+    ///     A visible annotation has no description (a PDF/UA issue).
+    /// </summary>
+    public const string UaMissingAnnotationDescription = "pdfua.missing-annotation-description";
+
+    /// <summary>
+    ///     The XMP metadata does not identify the document as PDF/A (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingIdentification = "pdfa.missing-identification";
+
+    /// <summary>
+    ///     The PDF/A identification disagrees with the requested conformance (a PDF/A issue).
+    /// </summary>
+    public const string PdfAIdentificationMismatch = "pdfa.identification-mismatch";
+
+    /// <summary>
+    ///     The document is not tagged, which the conformance level requires (a PDF/A issue).
+    /// </summary>
+    public const string PdfANotTagged = "pdfa.not-tagged";
+
+    /// <summary>
+    ///     The catalog has no <c>/Lang</c> entry, which the conformance level requires (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingLanguage = "pdfa.missing-language";
+
+    /// <summary>
+    ///     The document has no output intent (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingOutputIntent = "pdfa.missing-output-intent";
+
+    /// <summary>
+    ///     An output intent is not valid (a PDF/A issue).
+    /// </summary>
+    public const string PdfAInvalidOutputIntent = "pdfa.invalid-output-intent";
+
+    /// <summary>
+    ///     A property the XMP metadata uses has no extension schema (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingExtensionSchema = "pdfa.missing-extension-schema";
+
+    /// <summary>
+    ///     The information dictionary and the XMP metadata disagree (a PDF/A issue).
+    /// </summary>
+    public const string PdfAInformationMismatch = "pdfa.information-mismatch";
+
+    /// <summary>
+    ///     The trailer has no file identifier (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingFileIdentifier = "pdfa.missing-file-identifier";
+
+    /// <summary>
+    ///     The PDF version is not supported by the conformance level (a PDF/A issue).
+    /// </summary>
+    public const string PdfAVersionNotSupported = "pdfa.version-not-supported";
+
+    /// <summary>
+    ///     The document is encrypted, which PDF/A forbids (a PDF/A issue).
+    /// </summary>
+    public const string PdfAEncrypted = "pdfa.encrypted";
+
+    /// <summary>
+    ///     A font program is not embedded (a PDF/A issue).
+    /// </summary>
+    public const string PdfAFontNotEmbedded = "pdfa.font-not-embedded";
+
+    /// <summary>
+    ///     A font has no mapping to Unicode (a PDF/A issue).
+    /// </summary>
+    public const string PdfAMissingUnicodeMapping = "pdfa.missing-unicode-mapping";
+
+    /// <summary>
+    ///     A stream uses a filter that PDF/A forbids (a PDF/A issue).
+    /// </summary>
+    public const string PdfAForbiddenFilter = "pdfa.forbidden-filter";
+
+    /// <summary>
+    ///     The document uses an action that PDF/A forbids (a PDF/A issue).
+    /// </summary>
+    public const string PdfAForbiddenAction = "pdfa.forbidden-action";
+
+    /// <summary>
+    ///     The document refers to external content (a PDF/A issue).
+    /// </summary>
+    public const string PdfAExternalContent = "pdfa.external-content";
+
+    /// <summary>
+    ///     The document uses a feature that PDF/A forbids (a PDF/A issue).
+    /// </summary>
+    public const string PdfAForbiddenFeature = "pdfa.forbidden-feature";
+
+    /// <summary>
+    ///     An embedded file is not associated with the document (a PDF/A issue).
+    /// </summary>
+    public const string PdfAEmbeddedFileNotAssociated = "pdfa.embedded-file-not-associated";
+
+    /// <summary>
+    ///     The signature dictionary is malformed (a signature issue).
+    /// </summary>
+    public const string SignatureMalformed = "signature.malformed";
+
+    /// <summary>
+    ///     The byte range of a signature is invalid (a signature issue).
+    /// </summary>
+    public const string SignatureInvalidByteRange = "signature.invalid-byte-range";
+
+    /// <summary>
+    ///     The signature contents do not match the signed range (a signature issue).
+    /// </summary>
+    public const string SignatureContentsMismatch = "signature.contents-mismatch";
+
+    /// <summary>
+    ///     The CMS structure of a signature is malformed (a signature issue).
+    /// </summary>
+    public const string SignatureMalformedCms = "signature.malformed-cms";
+
+    /// <summary>
+    ///     The signature uses something this version cannot verify (a signature issue).
+    /// </summary>
+    public const string SignatureUnsupported = "signature.unsupported";
+
+    /// <summary>
+    ///     The signature uses a weak algorithm (a signature issue).
+    /// </summary>
+    public const string SignatureWeakAlgorithm = "signature.weak-algorithm";
+
+    /// <summary>
+    ///     The digest of the signed data does not match the signature (a signature issue).
+    /// </summary>
+    public const string SignatureDigestMismatch = "signature.digest-mismatch";
+
+    /// <summary>
+    ///     The signature value does not verify (a signature issue).
+    /// </summary>
+    public const string SignatureInvalid = "signature.invalid";
+
+    /// <summary>
+    ///     The signing certificate is not bound to the signature (a signature issue).
+    /// </summary>
+    public const string SignatureCertificateNotBound = "signature.certificate-not-bound";
+
+    /// <summary>
+    ///     The time-stamp of a signature is not valid (a signature issue).
+    /// </summary>
+    public const string SignatureInvalidTimestamp = "signature.invalid-timestamp";
+
+    /// <summary>
+    ///     The certificate chain of a signature is not trusted (a signature issue).
+    /// </summary>
+    public const string SignatureUntrustedCertificate = "signature.untrusted-certificate";
+
+    /// <summary>
+    ///     A change after the signature is not allowed by its certification level (a signature issue).
+    /// </summary>
+    public const string SignatureDisallowedChanges = "signature.disallowed-changes";
+
+    /// <summary>
+    ///     The changes made after the signature could not be analyzed completely (a signature issue).
+    /// </summary>
+    public const string SignatureChangeAnalysisIncomplete = "signature.change-analysis-incomplete";
+
+    /// <summary>
+    ///     A signature does not cover the revision it should (a signature issue).
+    /// </summary>
+    public const string SignatureNotCovered = "signature.not-covered";
+
+    /// <summary>
+    ///     A certification signature is not valid (a signature issue).
+    /// </summary>
+    public const string SignatureInvalidCertification = "signature.invalid-certification";
 }

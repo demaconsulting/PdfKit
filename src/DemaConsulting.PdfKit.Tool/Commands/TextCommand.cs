@@ -387,7 +387,7 @@ internal static class TextCommand
     {
         foreach (var issue in issues)
         {
-            context.WriteWarning($"{scope}: [{issue.Severity}] {issue.Kind}: {issue.Message}");
+            context.WriteWarning($"{scope}: [{issue.Severity}] {issue.Kind}: {issue.Message} ({issue.Code})");
         }
 
         if (unmappedGlyphCount > 0)

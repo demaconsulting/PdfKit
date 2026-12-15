@@ -190,7 +190,7 @@ public class PdfStructureElementTests
         Assert.Null(elements[2].StandardType);
         Assert.Null(elements[4].StandardType);
         Assert.Equal(("H", null), (elements[5].StandardType?.Value, elements[5].HeadingLevel));
-        Assert.Equal(PdfStructureIssueKind.RoleMapCycle, Assert.Single(tree.Issues).Kind);
+        Assert.Equal("RoleMapCycle", Assert.Single(tree.Issues).Context["source"]);
         Assert.Equal("H2", tree.RoleMap[new PdfName("Heading2")].Value);
         Assert.Equal("/Heading2 (H2)", elements[0].ToString());
     }

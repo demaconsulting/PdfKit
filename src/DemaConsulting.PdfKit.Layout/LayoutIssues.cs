@@ -4,8 +4,8 @@ using System.Globalization;
 namespace DemaConsulting.PdfKit.Layout;
 
 /// <summary>
-///     Builds the <see cref="PdfIssue"/> values the layout analysis reports itself: the layout's own limits,
-///     the defects of the structure tree, and the unmapped glyphs of letters it did not extract, and combines them
+///     Builds the <see cref="PdfIssue"/> values the layout analysis reports itself: the layout's own limits
+///     and the unmapped glyphs of letters it did not extract, and combines them
 ///     with the issues PdfKitCore reports for a page.
 /// </summary>
 /// <remarks>
@@ -21,11 +21,6 @@ namespace DemaConsulting.PdfKit.Layout;
 /// </remarks>
 internal static class LayoutIssues
 {
-    /// <summary>
-    ///     The context key that names the original kind of a structure issue (the same key PdfKitCore uses).
-    /// </summary>
-    internal const string SourceKey = "source";
-
     /// <summary>
     ///     The name of the option that limits the letters of a page.
     /// </summary>
@@ -104,41 +99,6 @@ internal static class LayoutIssues
             LimitName = limitName,
             LimitValue = limit,
         };
-
-    /// <summary>
-    ///     Maps an issue of the structure tree.
-    /// </summary>
-    /// <remarks>
-    ///     The limits of the tree reader become <see cref="PdfIssueKind.LimitReached"/> warnings that name
-    ///     the option; the sharing and cycles the reader tolerates become information; every other defect is a
-    ///     <see cref="PdfIssueKind.StructureDefect"/> warning.
-    /// </remarks>
-    /// <param name="issue">The structure issue.</param>
-    /// <param name="options">The options the tree was read with, which hold the limit values.</param>
-    /// <param name="pageIndex">The zero-based index of the page the issue is attributed to, or null for the document.</param>
-    /// <returns>The extraction issue.</returns>
-    internal static PdfIssue FromStructure(PdfStructureIssue issue, PdfStructureReadOptions options, int? pageIndex)
-    {
-        var (kind, severity, limitName, limitValue) = issue.Kind switch
-        {
-            PdfStructureIssueKind.NodeLimitReached =>
-                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxNodes), (long?)options.MaxNodes),
-            PdfStructureIssueKind.DepthExceeded =>
-                (PdfIssueKind.LimitReached, PdfIssueSeverity.Warning, nameof(PdfStructureReadOptions.MaxDepth), (long?)options.MaxDepth),
-            PdfStructureIssueKind.SharedElement or PdfStructureIssueKind.CyclicElement =>
-                (PdfIssueKind.StructureDefect, PdfIssueSeverity.Information, null, null),
-            _ => (PdfIssueKind.StructureDefect, PdfIssueSeverity.Warning, null, null),
-        };
-
-        return new PdfIssue(kind, severity, issue.Message)
-        {
-            PageIndex = pageIndex,
-            ObjectId = issue.ObjectId,
-            LimitName = limitName,
-            LimitValue = limitValue,
-            Context = new ReadOnlyDictionary<string, string>(new Dictionary<string, string> { [SourceKey] = issue.Kind.ToString() }),
-        };
-    }
 
     /// <summary>
     ///     Combines the issues of the text pass with the issues only the image pass reported (the text pass can stop

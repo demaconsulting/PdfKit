@@ -1324,7 +1324,7 @@ internal sealed class ObjectStore : IPdfObjectResolver
                     $"Object stream {id} is not decoded: the document has reached the library's resource limit of " +
                     $"{Limit} bytes of object stream decoding.")
                 {
-                    Code = PdfErrorCodes.LimitExceeded,
+                    Code = PdfErrorCodes.LimitDecodedSize,
                 };
             }
         }

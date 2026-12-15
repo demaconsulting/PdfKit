@@ -66,13 +66,14 @@ stream gives one entry, an array gives each element that resolves to a stream, a
 new read-only list. Without a problem list the skipping is silent and an entry that cannot be loaded throws, exactly as
 before.
 
-**GetContentStreams(out issues)**: the same list, with a list of `InvalidPageContents` issues for the entries it
-skips and tolerating entries that cannot be loaded. For `/Contents` itself and each array element: a stream is kept; a
-resolved null is a *missing object* issue when the entry was a reference (a dangling reference), and a blank page
-(no issue) when `/Contents` is absent or a direct null; any other value is a *not a stream* issue; a `PdfException`
-from resolving is a *cannot be loaded* issue. Each issue has the page's index (`PageIndex`), the reference's identity
-(`ObjectId`) when the entry is a reference, the position of the entry in the array (context key `entry`, 0 for a
-single value), and a message that names them. `PdfDocument.ValidatePages` and the interpreter use the same reader.
+**ReadContentStreams()**: the same list, returned as a `PdfReadResult` with a list of `InvalidPageContents` issues for
+the entries it skips and tolerating entries that cannot be loaded. For `/Contents` itself and each array element: a
+stream is kept; a resolved null is a *missing object* issue when the entry was a reference (a dangling reference), and a
+blank page (no issue) when `/Contents` is absent or a direct null; any other value is a *not a stream* issue; a
+`PdfException` from resolving is a *cannot be loaded* issue. Each issue has the page's index (`PageIndex`), the
+reference's identity (`ObjectId`) when the entry is a reference, the position of the entry in the array (context key
+`entry`, 0 for a single value), and a message that names them. `PdfDocument.ValidatePages` and the interpreter use the
+same reader.
 
 **GetContentData(budget, problems)** (internal): the budgeted decode used by the interpreter; with a problem list it
 records the dangling and non-stream entries the same way (an entry that cannot be loaded still throws, which the
@@ -114,12 +115,14 @@ box (the media box when they do not overlap), as `PageTree` does when reading.
 **Rotation (set)**: refuses values that are not multiples of 90 (`ArgumentOutOfRangeException`), normalizes into 0 to
 270, and writes `/Rotate` as an integer.
 
-**GetContentOperations()**, **GetContentOperations(out issues)**, **GetContentOperations(maxBytes)**, and
-**GetContentOperations(maxBytes, out issues)**: `PdfContentParser.Parse(GetContentData(maxBytes), out issues)`, with
-`MaxContentBytes` (64 MiB) for the forms without a limit. Parsing the joined content (rather than each stream) makes an
-operation split over two streams one operation and gives every operation one index in the page's content as a whole,
-which is the index later layers (interpretation, extraction) report for an operation. Malformed content does not throw;
-the issues carry offsets into the joined content. Every call parses afresh and returns a new list the caller owns.
+**GetContentOperations()**, **GetContentOperations(maxBytes)**, and **ReadContentOperations(maxBytes = null)**:
+`PdfContentParser.Parse(GetContentData(maxBytes))` (for the read form, `ParseWithIssues`, which returns the operations
+and the issues as a `PdfReadResult`), with `MaxContentBytes` (64 MiB) for the forms without a limit. A joined content
+beyond the limit throws `PdfFormatException` with the code `limit.decoded-size`. Parsing the joined content (rather than
+each stream) makes an operation split over two streams one operation and gives every operation one index in the page's
+content as a whole, which is the index later layers (interpretation, extraction) report for an operation. Malformed
+content does not throw; the issues carry offsets into the joined content. Every call parses afresh and returns a new
+list the caller owns.
 
 **SetContent(bytes)**: requires the tracker (`InvalidOperationException` otherwise), adds `PdfStream.Create(bytes)`
 as a new object (unfiltered; a save compresses it), and sets `/Contents` to its reference.
@@ -216,7 +219,7 @@ is not finite.
 document, which means the page has left the document, gives the decimal page number; `ObjectDisposedException` and
 `PdfFormatException` propagate.
 
-**GetAnnotations()** and **GetAnnotations(out issues)**: delegate to `PdfAnnotation.ReadPage(this, out issues)` (see
+**GetAnnotations()** and **ReadAnnotations()**: delegate to `PdfAnnotation.ReadPage(this)` (see
 *PdfAnnotation*), which reads `/Annots` through the page's resolver, places each rectangle with `DisplayTransform`, and
 resolves link destinations through `Document`; each call reads afresh.
 
@@ -307,7 +310,8 @@ document's own mutable objects. Not thread-safe.
 - **PdfMatrix** (Content subsystem) — the transformation of `PdfQuadrilateral.FromRectangle` and the display
   transformation.
 - **PdfException** — `PdfFormatException`.
-- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`); `PdfAnnotationIssue` reports skipped entries.
+- **PdfAnnotation** — reads the page's annotations (`GetAnnotations`, `ReadAnnotations`); skipped entries are reported
+  as `AnnotationDefect` issues.
 - **PdfDocument** — the owning document (`Document`) passed to the annotation reader and compared with a link
   target's document.
 - **PdfTextExtractor** (Extraction subsystem) — owns `PdfIssue`, its kinds and severities, and the issue

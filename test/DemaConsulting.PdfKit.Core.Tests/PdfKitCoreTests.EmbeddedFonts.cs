@@ -116,7 +116,7 @@ public partial class PdfKitCoreTests
 
         content.Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var operations = document.Pages[0].GetContentOperations(out _).Where(operation => operation.Operator is "Tj" or "TJ").ToList();
+        var operations = document.Pages[0].GetContentOperations().Where(operation => operation.Operator is "Tj" or "TJ").ToList();
         var extracted = PdfTextExtractor.Extract(document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the advances sum to the measured width, with and without kerning, and the pair values sum to the

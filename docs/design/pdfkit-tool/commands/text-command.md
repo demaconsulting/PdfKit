@@ -77,7 +77,7 @@ The annotation issues are listed with `--show-issues` through the page's `Issues
 reading order, so without `--annotations` the output is that of earlier versions.
 
 **WriteIssues**: Writes the issues of a scope as warnings, one `Context.WriteWarning` line each in the form
-`page N: [Severity] Kind: Message` (`document: ...` for the document), followed, when the unmapped glyph count is
+`page N: [Severity] Kind: Message (code)` (`document: ...` for the document), followed, when the unmapped glyph count is
 positive, by `page N: K glyphs had no Unicode mapping`. The format is for people, not for scripts. The warnings go to
 stderr (and the log), so stdout holds the text alone, and they do not set the error state, so the exit code is
 unchanged. Nothing is written without `--show-issues`.

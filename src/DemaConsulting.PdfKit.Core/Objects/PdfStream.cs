@@ -333,7 +333,7 @@ public sealed class PdfStream : PdfObject
             throw new PdfFormatException(
                 $"The stream data of {result.Data.Length} bytes exceeds the decoded-output limit of {maxOutputBytes} bytes.")
             {
-                Code = PdfErrorCodes.LimitExceeded,
+                Code = PdfErrorCodes.LimitDecodedSize,
             };
         }
 

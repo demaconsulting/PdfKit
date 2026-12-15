@@ -425,7 +425,8 @@ public sealed partial class PdfContentInterpreter
             }
             catch (PdfException ex)
             {
-                content = new ParsedContent([], [new PdfContentIssue(PdfContentIssueKind.UnreadableContent, $"The page content cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}", -1, -1)]);
+                var failure = DescribeFailure("The page content cannot be read and is skipped", ex);
+                content = new ParsedContent([], [ApplyFailure(new PdfContentIssue(PdfContentIssueKind.UnreadableContent, failure.Message, -1, -1), failure, null)]);
             }
 
             // Each /Contents entry that is a dangling reference or not a stream is reported before the parser's issues
@@ -1268,9 +1269,10 @@ public sealed partial class PdfContentInterpreter
     ///     Gets the operations of a form XObject or glyph procedure, parsing the stream once per run.
     /// </summary>
     /// <param name="stream">The content stream.</param>
+    /// <param name="category">The resource category of the stream (<c>XObject</c> for a form), or null.</param>
     /// <param name="content">The operations and parser issues.</param>
     /// <returns><see langword="true"/> when the stream could be decoded and parsed; false after reporting why not.</returns>
-    private bool TryGetContent(PdfStream stream, out ParsedContent content)
+    private bool TryGetContent(PdfStream stream, string? category, out ParsedContent content)
     {
         if (_parsedStreams.TryGetValue(stream, out content!))
         {
@@ -1279,7 +1281,7 @@ public sealed partial class PdfContentInterpreter
                 return true;
             }
 
-            Report(PdfContentIssueKind.UnreadableContent, content.Failure);
+            DeliverIssue(ApplyFailure(CreateIssue(PdfContentIssueKind.UnreadableContent, content.Failure.Message), content.Failure, category));
             return false;
         }
 
@@ -1293,9 +1295,9 @@ public sealed partial class PdfContentInterpreter
         }
         catch (PdfException ex)
         {
-            var failure = $"The content stream cannot be read and is skipped: {ex.Message}{DescribeSpentBudget()}";
+            var failure = DescribeFailure("The content stream cannot be read and is skipped", ex);
             _parsedStreams[stream] = new ParsedContent([], []) { Failure = failure };
-            Report(PdfContentIssueKind.UnreadableContent, failure);
+            DeliverIssue(ApplyFailure(CreateIssue(PdfContentIssueKind.UnreadableContent, failure.Message), failure, category));
             content = new ParsedContent([], []);
             return false;
         }
@@ -1348,7 +1350,49 @@ public sealed partial class PdfContentInterpreter
         /// <summary>
         ///     Gets the reason the stream cannot be read, or null when it was read.
         /// </summary>
-        public string? Failure { get; init; }
+        public ContentFailure? Failure { get; init; }
+    }
+
+    /// <summary>
+    ///     Why content cannot be read: the message, and the code and limit when a limit was spent.
+    /// </summary>
+    /// <param name="Message">The description.</param>
+    /// <param name="Code">The code of the failure when it is finer than <see cref="PdfErrorCodes.ContentUnreadable"/>, or null.</param>
+    /// <param name="LimitName">The name of the option whose limit was spent, or null.</param>
+    /// <param name="LimitValue">The configured value of the limit, or null.</param>
+    private sealed record ContentFailure(string Message, string? Code, string? LimitName, long? LimitValue);
+
+    /// <summary>
+    ///     Describes why content cannot be read, naming the limit when the cause is a spent budget.
+    /// </summary>
+    /// <param name="prefix">The start of the message.</param>
+    /// <param name="exception">The exception that stopped decoding or parsing.</param>
+    /// <returns>The failure; a decoded-size overflow has <see cref="PdfErrorCodes.LimitDecodedSize"/> and the limit
+    /// <c>MaxContentBytes</c>, and a spent parsed-value budget <see cref="PdfErrorCodes.LimitExceeded"/> and <c>MaxContentValues</c>.</returns>
+    private ContentFailure DescribeFailure(string prefix, PdfException exception)
+    {
+        var message = $"{prefix}: {exception.Message}{DescribeSpentBudget()}";
+        if (exception.Code == PdfErrorCodes.LimitDecodedSize)
+        {
+            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentBytes), _options.MaxContentBytes);
+        }
+
+        return exception.Code == PdfErrorCodes.LimitExceeded && _contentValues >= _options.MaxContentValues
+            ? new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.MaxContentValues)
+            : new ContentFailure(message, null, null, null);
+    }
+
+    /// <summary>
+    ///     Sets the code, limit, and resource category of a failure on an issue about content that cannot be read.
+    /// </summary>
+    /// <param name="issue">The issue.</param>
+    /// <param name="failure">The failure.</param>
+    /// <param name="category">The resource category of the stream, or null.</param>
+    /// <returns>The issue with the failure's code and limit.</returns>
+    private static PdfContentIssue ApplyFailure(PdfContentIssue issue, ContentFailure failure, string? category)
+    {
+        var result = issue with { LimitName = failure.LimitName, LimitValue = failure.LimitValue, ResourceCategory = category };
+        return failure.Code is { } code ? result with { Code = code } : result;
     }
 
     /// <summary>
