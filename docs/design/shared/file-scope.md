@@ -104,7 +104,7 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   the symbolic link and junction tests are additional evidence. The Core test project references FileScope for the
   scratch workspace only; the shipped libraries do not.
 - **Framework and prerelease.** FileScope targets `net10.0` and `net11.0` only, the same as the tool, and has no runtime
-  dependencies. The version in use is 0.1.0-beta.5, a prerelease package, so the tool is a prerelease version (see
+  dependencies. FileScope is a prerelease package, so the tool is a prerelease version (see
   *PdfKitTool*, Dependencies).
 - **Package references.** The tool project, the tool test project, and the Core test project reference the package
   directly. The shipped libraries do not.
