@@ -62,6 +62,23 @@ identity, the page's default user space (y up, crop box and rotation not applied
   they read are cached per interpreter, or per `PdfInterpreterCache` when interpreters share one, so one interpreter (or
   one cache) should run the pages of one document.
 
+**PdfInterpreterBudget** and **PdfRunStatistics**: the render-wide budget and the per-run consumption.
+
+- *Type*: `PdfInterpreterBudget` is a public sealed class created from a `PdfInterpreterOptions` (its limits are the
+  totals) or from explicit totals (each defaults to unlimited); `PdfRunStatistics` is a public readonly record struct of
+  eight `long` counts (content bytes, content values, font bytes, operations, glyphs, images, shadings, path segments).
+- *Role*: Provider. `PdfInterpreterOptions.SharedBudget` (null by default) names the budget every interpreter of a
+  render draws on; `PdfContentInterpreter.Statistics` reports what the latest run charged; the budget reports `Limits`,
+  `Consumed`, and `Remaining` as `PdfRunStatistics`.
+- *Contract*: Every interpreter configured with a budget charges it for everything it charges its own run limits for.
+  The effective limit is the smaller of the run limit and what is left of the budget, so the run limits still apply. A
+  spent budget behaves as a spent run limit (the same issue kinds, codes, and `LimitName`), with the budget's total as
+  `LimitValue`.
+- *Constraints*: Thread-safe: each counter is a `long` that is reserved with a compare-and-swap loop, never below zero,
+  so interpreters on several threads never consume more than the totals; work that is refused is not charged. The three
+  reads are consistent per counter, not across counters while runs are in progress. A font is charged once, to the run
+  that loads it into a `PdfInterpreterCache`, so interpreters that share a budget must share the cache for that to hold.
+
 **PdfInterpreterCache**: the public cache of decoded fonts that interpreters share.
 
 - *Type*: Public sealed class with a parameterless constructor; its storage is internal.
@@ -166,7 +183,8 @@ decoded and read once per cache. The cache is the interpreter's own unless the i
 `PdfInterpreterCache`. The budget of the run (`MaxFontBytes`, kept by the interpreter, not by the cache) is set on the
 cache's stream cache only while this interpreter loads a font, and the previous budget is restored afterwards, so a
 second interpreter that runs from a device callback with the same cache has its own budget and cannot reset the budget
-of the run it was started from; the font streams first decoded in a run are charged to it. A font loaded without a
+of the run it was started from; the font streams first decoded in a run are charged to it, and to the shared
+`PdfInterpreterBudget` when the options name one. A font loaded without a
 stream the budget refused is reported once (`FontError`, naming `MaxFontBytes`) and removed from the font cache when the
 next run of any interpreter that uses the cache begins, so it loads again with that run's budget. A missing font is
 replaced by `PdfDocumentFont.Fallback`.

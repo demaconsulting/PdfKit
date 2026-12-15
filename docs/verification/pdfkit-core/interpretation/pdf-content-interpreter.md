@@ -2,17 +2,19 @@
 
 #### Verification Approach
 
-The `PdfContentInterpreter` unit is verified with unit tests in `Interpretation/PdfContentInterpreterTests.cs`. Content
-is written as content-stream text and run through the `ContentTestWorld` test helper, whose resources (fonts, forms,
-images, graphics states, color spaces, shadings, and property lists) are hand-built in PDF syntax and stored in the
-in-memory `TestObjectResolver`; the events are recorded by `RecordingContentDevice`. The content parser, decoded fonts,
-the other Interpretation units, and the page and document types are documented dependencies used as they are; nothing
-is mocked. Small devices in the test file throw from, start a run in, or mirror the saved states from, the glyph and
-state events, and one starts a second interpreter that shares a cache from its paint event. Every expected position
-is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out in the test. Cancellation tests use a token that is
-cancelled before the call, or the `CancelAfterContentDevice` test double, which cancels a `CancellationTokenSource`
-after it has been shown a given number of operations or glyphs and counts the operations, glyphs, and content runs
-begun and ended; they assert counts within the polling interval, never timing.
+The `PdfContentInterpreter` unit is verified with unit tests in `Interpretation/PdfContentInterpreterTests.cs`, and the
+budgets and statistics in `Interpretation/PdfInterpreterBudgetTests.cs`, whose content has known counts and whose fonts
+have CMaps of known decoded size. Content is written as content-stream text and run through the `ContentTestWorld` test
+helper, whose resources (fonts, forms, images, graphics states, color spaces, shadings, and property lists) are
+hand-built in PDF syntax and stored in the in-memory `TestObjectResolver`; the events are recorded by
+`RecordingContentDevice`. The content parser, decoded fonts, the other Interpretation units, and the page and document
+types are documented dependencies used as they are; nothing is mocked. Small devices in the test file throw from, start
+a run in, or mirror the saved states from, the glyph and state events, and one starts a second interpreter that shares a
+cache from its paint event. Every expected position is computed by hand from ISO 32000-2 §8.3 and §9.4 and written out
+in the test. Cancellation tests use a token that is cancelled before the call, or the `CancelAfterContentDevice` test
+double, which cancels a `CancellationTokenSource` after it has been shown a given number of operations or glyphs and
+counts the operations, glyphs, and content runs begun and ended; they assert counts within the polling interval, never
+timing.
 
 #### Test Environment
 
@@ -648,3 +650,48 @@ bounding box has those bounds and the paths around the form are unclipped. This 
 **PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes**: two glyphs in rendering mode 7 clip to the union of
 their boxes from the end of the text object. This scenario is tested by
 `PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes`.
+
+**PdfInterpreterBudget_Create_FromOptionsOrExplicitTotals_StartsUnspent**: a budget made from options has their eight
+limits as its totals, everything left and nothing consumed; explicit totals not given are unlimited; a negative total
+and null options are refused. This scenario is tested by
+`PdfInterpreterBudget_Create_FromOptionsOrExplicitTotals_StartsUnspent`.
+
+**PdfInterpreterBudget_NestedRuns_StopAtSharedTotal**: a budget of 10 operations is shared by an outer run of 8
+operations and a nested run of 6 started from its first path painting: the nested run does 6, the outer run 2 and then 2
+more, and stops with the operation-limit issue naming `MaxOperations` and the total 10; the budget is spent exactly.
+This scenario is tested by `PdfInterpreterBudget_NestedRuns_StopAtSharedTotal`.
+
+**PdfInterpreterBudget_PerRunLimit_StillAppliesAndTakesNothingWhenRefused** (boundary): with a run limit of 3 and a
+budget of 1,000, five operations stop the run at its own limit (the issue names 3, not the budget) and only the 3
+operations done are taken from the budget. This scenario is tested by
+`PdfInterpreterBudget_PerRunLimit_StillAppliesAndTakesNothingWhenRefused`.
+
+**PdfInterpreterBudget_GlyphsPathSegmentsAndImages_StopAtSharedTotals** (error path): budgets of 2 glyphs, 1 path
+segment, and 1 image stop runs that show 3 glyphs, paint 2 rectangles, and paint 2 inline images after 2, 1, and 1,
+each with the issue naming its limit and the budget's total. This scenario is tested by
+`PdfInterpreterBudget_GlyphsPathSegmentsAndImages_StopAtSharedTotals`.
+
+**PdfInterpreterBudget_ContentBytesAndValues_SkipFormsThatDoNotFit** (error path): a 100-byte form fits a budget of 150
+content bytes once; the second run skips it with the decoded-size code and `MaxContentBytes`; with a budget of one more
+parsed value unit than the form needs, the second run skips it with the exceeded-limit code and `MaxContentValues`. This
+scenario is tested by `PdfInterpreterBudget_ContentBytesAndValues_SkipFormsThatDoNotFit`.
+
+**PdfRunStatistics_KnownDocument_EqualsTheWorkDone**: a form of 57 bytes with 9 operations, 2 glyphs, and one rectangle
+has statistics equal to the content length, the parser's value units, 9, 2, and the segments of the rectangle and of the
+clip of the form's bounding box; they are zero before a run and the second run reports the same, not the sum. This
+scenario is tested by `PdfRunStatistics_KnownDocument_EqualsTheWorkDone`.
+
+**PdfInterpreterBudget_FontBytes_ChargedOnceAcrossRunsAndInterpreters**: a font with a 100,000-byte CMap is charged to
+the run that loads it, the exact decoded bytes, and to the budget once; later runs of the same interpreter and of
+another interpreter that shares the cache are charged nothing. This scenario is tested by
+`PdfInterpreterBudget_FontBytes_ChargedOnceAcrossRunsAndInterpreters`.
+
+**PdfInterpreterBudget_FontBytes_RefusedFontIsChargedOnlyWhatWasDecoded** (error path): with a budget of 150,000 font
+bytes, a second font with a 100,000-byte CMap loads without it, is reported naming `MaxFontBytes` and 150,000, and is
+charged what was left (its decode stops there), so the budget is exactly spent. This scenario is tested by
+`PdfInterpreterBudget_FontBytes_RefusedFontIsChargedOnlyWhatWasDecoded`.
+
+**PdfInterpreterBudget_ConcurrentRuns_NeverExceedTotals** (boundary): 16 interpreters on parallel threads, each running
+a form of 50 operations in 100 bytes 20 times against a budget of 1,000 operations and 3,000 content bytes, consume
+exactly 1,000 operations and at most 3,000 bytes, and what the runs report adds up to what the budget holds. This
+scenario is tested by `PdfInterpreterBudget_ConcurrentRuns_NeverExceedTotals`.

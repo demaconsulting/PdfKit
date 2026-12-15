@@ -388,6 +388,21 @@ public sealed record PdfInterpreterOptions
     }
 
     /// <summary>
+    ///     Gets the budget the interpreter shares with others, or null for none (the default).
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The content, font, operation, glyph, image, shading, and path segment limits above bound one run. A
+    ///         renderer that runs nested interpreters (tiling pattern cells, soft-mask groups, Type 3 glyph procedures)
+    ///         bounds the whole render by giving every interpreter the same <see cref="PdfInterpreterBudget"/> here:
+    ///         each charges the budget as well, and the effective limit of a run is the smaller of what is left of the
+    ///         budget and the run's own limit. See <see cref="PdfInterpreterBudget"/> for the behavior of a spent budget and
+    ///         for thread-safety. The budget is compared by reference when options are compared.
+    ///     </para>
+    /// </remarks>
+    public PdfInterpreterBudget? SharedBudget { get; init; }
+
+    /// <summary>
     ///     Checks that a limit is not negative.
     /// </summary>
     /// <param name="value">The value being set.</param>

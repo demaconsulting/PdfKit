@@ -2255,6 +2255,48 @@ new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxOperations =
 var text = extractor.GetResult();
 ```
 
+### Render-wide Budgets
+
+The limits above bound one run. A renderer that runs nested interpreters (the cells of tiling patterns, soft-mask
+groups, Type 3 glyph procedures) from a device callback would multiply them: every nested run gets a full set. To bound
+the whole render, create one `PdfInterpreterBudget` and give it to every interpreter of the render through
+`PdfInterpreterOptions.SharedBudget`:
+
+```csharp
+var cache = new PdfInterpreterCache();
+var budget = new PdfInterpreterBudget(new PdfInterpreterOptions { MaxOperations = 100_000_000 });
+var options = new PdfInterpreterOptions { SharedBudget = budget };
+
+new PdfContentInterpreter(device, options, cache).Run(page);   // and every nested interpreter the device starts
+Console.WriteLine($"{budget.Consumed.Operations} of {budget.Limits.Operations} operations, {budget.Remaining.Glyphs} glyphs left");
+```
+
+The budget takes its totals from the limits of the options it is created from (every counted limit: content bytes,
+parsed content values, font bytes, operations, glyphs, images, shadings, and path segments), or from explicit totals
+(`new PdfInterpreterBudget(maxOperations: 1_000_000)`; a total that is not given is unlimited). Each interpreter
+charges the budget for everything it charges its own run limits for, and the effective limit of a run is the smaller of
+the run's limit and what is left of the budget, so the per-run limits still apply. A spent budget behaves as a spent
+run limit: the same `OperationLimitReached`, `UnreadableContent`, and `FontError` issues with the same codes
+(`limit.exceeded`, `limit.decoded-size`) and `LimitName` (`MaxOperations`, `MaxContentBytes`, and so on), and a
+`LimitValue` that is the total of the budget. A run that a limit stops is charged only for the work it did.
+
+A font is charged once, to the run that loads it into the `PdfInterpreterCache`, with the exact bytes its streams
+decoded to; a font that is already in the cache costs nothing again, so interpreters that share a budget should share
+the cache. A font stream that does not fit what is left of the budget is skipped, and is charged only what its decode
+produced before it stopped (a failed Flate, LZW, or run-length decode is charged what was left, since it fails only when
+its output does not fit).
+
+A budget is thread-safe: interpreters on different threads may share one (each interpreter, and each cache, still
+belongs to one thread at a time). Every counter is reserved with a compare-and-swap loop, so the budget never lets the
+interpreters consume more than its totals, however their runs interleave; `Consumed` and `Remaining` are consistent for
+each counter, but not across counters while runs are in progress. A budget is not reset: use a new one for the next
+render.
+
+`PdfContentInterpreter.Statistics` reports the same eight counts for the latest run of one interpreter as a
+`PdfRunStatistics`, so a renderer that does its own accounting does not have to decode and parse the content a second
+time to count it. The statistics are final when `Run` returns or throws, are zero before the first run, and start from
+zero again with the next run of the same interpreter (add the values up, or share a budget, to total several runs).
+
 ## Decoded Fonts
 
 `PdfDocumentFont` is a font of an existing document, decoded for reading: it turns the character codes of shown text
@@ -6303,15 +6345,29 @@ issues that name a limit. `PdfContentIssueKind`:
 - `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken
   cancellationToken = default)`: runs a form XObject.
 
+`PdfRunStatistics Statistics`: what the latest run charged to each counted limit (see *Render-wide Budgets*).
+
 `public sealed class PdfInterpreterCache`: the decoded fonts that interpreters share; a parameterless constructor and
 nothing else. Not thread-safe: one cache per thread.
 
+`public sealed class PdfInterpreterBudget`: the limits of a whole render, shared by interpreters through
+`PdfInterpreterOptions.SharedBudget`. Thread-safe. `PdfInterpreterBudget(PdfInterpreterOptions limits)` takes the
+limits of the options as totals; `PdfInterpreterBudget(long maxContentBytes = long.MaxValue, long maxContentValues =
+long.MaxValue, long maxFontBytes = long.MaxValue, long maxOperations = long.MaxValue, long maxGlyphs = long.MaxValue,
+long maxImages = long.MaxValue, long maxShadings = long.MaxValue, long maxPathSegments = long.MaxValue)` takes explicit
+totals. `PdfRunStatistics Limits`, `Consumed`, and `Remaining`.
+
+`public readonly record struct PdfRunStatistics(long ContentBytes, long ContentValues, long FontBytes, long Operations,
+long Glyphs, long Images, long Shadings, long PathSegments)`: exact counts of the work charged to the limit of the same
+name.
+
 `public sealed record PdfInterpreterOptions`: `static Default`, `bool SkipInvisibleText`, `bool InterpretType3Glyphs`
-(`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth`
-(4), `long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
+(`true`), `bool ReportOperations` (`true`), `int MaxStateDepth` (256), `int MaxFormDepth` (32), `int MaxType3Depth` (4),
+`long MaxOperations` (50,000,000), `long MaxGlyphs` (1,000,000), `long MaxImages` (100,000), `long MaxShadings`
 (100,000), `long MaxPathSegments` (10,000,000), `int MaxIssues` (10,000), `long MaxContentBytes` (67,108,864),
-`long MaxContentValues` (8,388,608), `long MaxFontBytes` (268,435,456), and `bool ResetGroupTransparency` (`true`: the
-content of a transparency group form starts with alpha 1, blend mode Normal, and no soft mask).
+`long MaxContentValues` (8,388,608), `long MaxFontBytes` (268,435,456), `PdfInterpreterBudget? SharedBudget` (`null`),
+and `bool ResetGroupTransparency` (`true`: the content of a transparency group form starts with alpha 1, blend mode
+Normal, and no soft mask).
 
 ### PdfContentDevice and Its Events
 
@@ -7199,6 +7255,20 @@ read model is read; and the scoped builders (`PdfStructureElementBuilder`, `PdfM
 | `document.OutlineBuilder.ReplaceExisting = true;` | `document.OutlineBuilder.Replace();` before the first save (`ReplacesExisting` reads it) |
 | `element.SetTableSummary("x")`, `SetListNumbering(x)`, `SetPlacement(x)`, `SetTableScope(x)`, `SetBoundingBox(x)` | `element.TableSummary = "x"`, `ListNumbering = x`, `Placement = x`, `TableScope = x`, `BoundingBox = x` (read back; `null` removes the attribute; `SetTableSummary(null)` threw, the property accepts it) |
 | `document.StructureBuilder.Language = "en"` | `document.Language = "en"` (the document language is settable) |
+
+## Render-wide Budgets
+
+New in this release; nothing is removed. A renderer that counted what its nested interpreters consumed itself, by
+decoding and parsing the content and fonts a second time, can use the exact figures of the library instead.
+
+| Old approach | New API |
+| --- | --- |
+| Hand each nested interpreter `PdfInterpreterOptions` reduced by the amount consumed so far | Give every interpreter `new PdfInterpreterOptions { SharedBudget = budget }` with one `new PdfInterpreterBudget(limits)` |
+| Re-decode content and font streams and re-derive the parsed value units to count them | `PdfContentInterpreter.Statistics` after the run, or `budget.Consumed` |
+| Count a font once per render yourself | A font is charged once to the budget when it is loaded into the shared `PdfInterpreterCache` |
+
+The counts of the per-run limits are now those of the work done: the operation, glyph, image, shading, and path segment
+that would exceed a limit is not counted (it was before, which only the issue text could show).
 
 ## Overloads, Cancellation, and Call Shapes
 

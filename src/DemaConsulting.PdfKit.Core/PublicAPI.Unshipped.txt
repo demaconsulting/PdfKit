@@ -251,6 +251,7 @@ DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>! operations, DemaConsulting.PdfKit.Objects.PdfDictionary? resources, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.RunForm(DemaConsulting.PdfKit.Objects.PdfStream! form, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+DemaConsulting.PdfKit.PdfContentInterpreter.Statistics.get -> DemaConsulting.PdfKit.PdfRunStatistics
 DemaConsulting.PdfKit.PdfContentIssue.ObjectId.get -> DemaConsulting.PdfKit.Objects.PdfObjectId?
 DemaConsulting.PdfKit.PdfContentIssue.PageIndex.get -> int?
 DemaConsulting.PdfKit.PdfContentIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
@@ -266,6 +267,14 @@ DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnly
 DemaConsulting.PdfKit.PdfImageExtractor.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfImportOptions.InsertIndex.get -> int?
 DemaConsulting.PdfKit.PdfImportOptions.InsertIndex.init -> void
+DemaConsulting.PdfKit.PdfInterpreterBudget
+DemaConsulting.PdfKit.PdfInterpreterBudget.Consumed.get -> DemaConsulting.PdfKit.PdfRunStatistics
+DemaConsulting.PdfKit.PdfInterpreterBudget.Limits.get -> DemaConsulting.PdfKit.PdfRunStatistics
+DemaConsulting.PdfKit.PdfInterpreterBudget.PdfInterpreterBudget(DemaConsulting.PdfKit.PdfInterpreterOptions! limits) -> void
+DemaConsulting.PdfKit.PdfInterpreterBudget.PdfInterpreterBudget(long maxContentBytes = 9223372036854775807, long maxContentValues = 9223372036854775807, long maxFontBytes = 9223372036854775807, long maxOperations = 9223372036854775807, long maxGlyphs = 9223372036854775807, long maxImages = 9223372036854775807, long maxShadings = 9223372036854775807, long maxPathSegments = 9223372036854775807) -> void
+DemaConsulting.PdfKit.PdfInterpreterBudget.Remaining.get -> DemaConsulting.PdfKit.PdfRunStatistics
+DemaConsulting.PdfKit.PdfInterpreterOptions.SharedBudget.get -> DemaConsulting.PdfKit.PdfInterpreterBudget?
+DemaConsulting.PdfKit.PdfInterpreterOptions.SharedBudget.init -> void
 DemaConsulting.PdfKit.PdfIssue
 DemaConsulting.PdfKit.PdfIssue.Code.get -> string!
 DemaConsulting.PdfKit.PdfIssue.Code.init -> void
@@ -346,6 +355,25 @@ DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Issues.init -> void
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.PdfReadResult(TValue Value, System.Collections.Generic.IReadOnlyList<TIssue>! Issues) -> void
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Value.get -> TValue
 DemaConsulting.PdfKit.PdfReadResult<TValue, TIssue>.Value.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics
+DemaConsulting.PdfKit.PdfRunStatistics.ContentBytes.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.ContentBytes.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.ContentValues.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.ContentValues.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.FontBytes.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.FontBytes.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.Glyphs.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.Glyphs.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.Images.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.Images.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.Operations.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.Operations.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.PathSegments.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.PathSegments.init -> void
+DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics() -> void
+DemaConsulting.PdfKit.PdfRunStatistics.PdfRunStatistics(long ContentBytes, long ContentValues, long FontBytes, long Operations, long Glyphs, long Images, long Shadings, long PathSegments) -> void
+DemaConsulting.PdfKit.PdfRunStatistics.Shadings.get -> long
+DemaConsulting.PdfKit.PdfRunStatistics.Shadings.init -> void
 DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle?
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.set -> void

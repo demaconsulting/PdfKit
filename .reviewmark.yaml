@@ -1759,9 +1759,12 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfContentInterpreter.OptionalContent.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterOptions.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterCache.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfInterpreterBudget.cs"  # unit source
+      - "src/DemaConsulting.PdfKit.Core/Interpretation/PdfRunStatistics.cs"   # unit source
       - "src/DemaConsulting.PdfKit.Core/Interpretation/OperatorTable.cs"      # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfContentInterpreterOptionalContentTests.cs"  # tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Interpretation/PdfInterpreterBudgetTests.cs"  # unit tests
 
   # PdfKitCore-Interpretation-PdfContentDevice Review (one per unit)
   - id: PdfKitCore-Interpretation-PdfContentDevice

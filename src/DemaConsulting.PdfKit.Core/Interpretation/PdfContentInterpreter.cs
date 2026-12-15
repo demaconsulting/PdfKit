@@ -312,6 +312,34 @@ public sealed partial class PdfContentInterpreter
     public PdfInterpreterOptions Options => _options;
 
     /// <summary>
+    ///     Gets what the current or latest run consumed of each counted limit: exact counts of the work done.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///         The statistics are those of the latest run; every run starts them at zero, like the limits, so a
+    ///         caller that runs the interpreter several times adds up the value after each run (or shares a
+    ///         <see cref="PdfInterpreterBudget"/>, which totals every run of every interpreter). They are final when
+    ///         the run returns or throws, and are zero before the first run. A device may read them from its callbacks
+    ///         during a run, which gives what the run has consumed so far.
+    ///     </para>
+    ///     <para>
+    ///         The counts are those described by <see cref="PdfRunStatistics"/>: the event that would exceed a limit is
+    ///         not counted, a font that an earlier run already loaded into a shared cache costs nothing again, and a
+    ///         font stream refused by the font limit is charged only what its decode produced before it stopped.
+    ///     </para>
+    /// </remarks>
+    public PdfRunStatistics Statistics =>
+        new(
+            _contentBytes.Used,
+            _contentValues,
+            _fontBytes.Used,
+            _operationCount,
+            _glyphCount,
+            _imageCount,
+            _shadingCount,
+            _pathSegmentCount);
+
+    /// <summary>
     ///     Runs the content of a page with an optional initial transformation, which maps the page's default user
     ///     space to the space the events are reported in, honoring a cancellation token.
     /// </summary>
@@ -546,9 +574,9 @@ public sealed partial class PdfContentInterpreter
         _resources.Clear();
         _forms.Clear();
         _hiddenByOptionalContent.Clear();
-        _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes);
+        _contentBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxContentBytes, _options.SharedBudget?.ContentBytes);
         _contentValues = 0;
-        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes);
+        _fontBytes = new Filters.FilterPipeline.DecodeBudget(_options.MaxFontBytes, _options.SharedBudget?.FontBytes);
 
         // Fonts loaded without a stream the limit of an earlier run refused load again with this run's limit
         _cache.RemoveLimitedFonts();
@@ -839,7 +867,7 @@ public sealed partial class PdfContentInterpreter
     private bool TryCountWork(long amount)
     {
         PollCancellation(amount);
-        return TryCount(ref _operationCount, amount, _options.MaxOperations, nameof(PdfInterpreterOptions.MaxOperations), "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
+        return TryCount(ref _operationCount, amount, _options.MaxOperations, _options.SharedBudget?.Operations, nameof(PdfInterpreterOptions.MaxOperations), "operations (counting the elements of TJ arrays, dash arrays, and inline image parameters) were executed");
     }
 
     /// <summary>
@@ -864,7 +892,7 @@ public sealed partial class PdfContentInterpreter
     private bool TryCountGlyph()
     {
         PollCancellation(1);
-        return TryCount(ref _glyphCount, 1, _options.MaxGlyphs, nameof(PdfInterpreterOptions.MaxGlyphs), "glyphs were shown");
+        return TryCount(ref _glyphCount, 1, _options.MaxGlyphs, _options.SharedBudget?.Glyphs, nameof(PdfInterpreterOptions.MaxGlyphs), "glyphs were shown");
     }
 
     /// <summary>
@@ -872,13 +900,13 @@ public sealed partial class PdfContentInterpreter
     ///     exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the image may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, nameof(PdfInterpreterOptions.MaxImages), "images were painted");
+    private bool TryCountImage() => TryCount(ref _imageCount, 1, _options.MaxImages, _options.SharedBudget?.Images, nameof(PdfInterpreterOptions.MaxImages), "images were painted");
 
     /// <summary>
     ///     Counts one painted shading against the shading limit, stopping the run when the limit is exceeded.
     /// </summary>
     /// <returns><see langword="true"/> when the shading may be painted; <see langword="false"/> when the run stops.</returns>
-    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, nameof(PdfInterpreterOptions.MaxShadings), "shadings were painted");
+    private bool TryCountShading() => TryCount(ref _shadingCount, 1, _options.MaxShadings, _options.SharedBudget?.Shadings, nameof(PdfInterpreterOptions.MaxShadings), "shadings were painted");
 
     /// <summary>
     ///     Counts the segments of a path about to be reported (painted or clipped) against the path segment limit,
@@ -887,7 +915,7 @@ public sealed partial class PdfContentInterpreter
     /// <param name="path">The path.</param>
     /// <returns><see langword="true"/> when the path may be reported; <see langword="false"/> when the run stops.</returns>
     private bool TryCountPathSegments(PdfPath path) =>
-        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, nameof(PdfInterpreterOptions.MaxPathSegments), "path segments were reported");
+        TryCount(ref _pathSegmentCount, path.Segments.Count, _options.MaxPathSegments, _options.SharedBudget?.PathSegments, nameof(PdfInterpreterOptions.MaxPathSegments), "path segments were reported");
 
     /// <summary>
     ///     Counts work against a run limit, stopping the run, with one issue naming the limit, when the limit is
@@ -896,10 +924,11 @@ public sealed partial class PdfContentInterpreter
     /// <param name="counter">The counter of the limit.</param>
     /// <param name="amount">The amount of work to count.</param>
     /// <param name="limit">The limit.</param>
+    /// <param name="shared">The counter of the same limit in the shared budget, or null.</param>
     /// <param name="limitName">The name of the <see cref="PdfInterpreterOptions"/> property that sets the limit.</param>
     /// <param name="what">What is counted, as the end of the sentence "More than <i>limit</i> …".</param>
     /// <returns><see langword="true"/> when the work may be done; <see langword="false"/> when the run stops.</returns>
-    private bool TryCount(ref long counter, long amount, long limit, string limitName, string what)
+    private bool TryCount(ref long counter, long amount, long limit, PdfInterpreterBudget.Counter? shared, string limitName, string what)
     {
         // Once stopped, nothing more is done or reported; a device that asks to stop ends the run without an issue
         if (_stopped)
@@ -913,19 +942,24 @@ public sealed partial class PdfContentInterpreter
             return false;
         }
 
-        counter += amount;
-        if (counter <= limit)
+        // The run limit is checked first, so work it refuses is not taken from the shared budget; work that is refused
+        // is not counted, so the counters are what was done
+        var withinRunLimit = counter + amount <= limit;
+        if (withinRunLimit && (shared is null || shared.TryTake(amount)))
         {
+            counter += amount;
             return true;
         }
 
         // The stop is reported even past the issue limit, so the caller always learns that the run is incomplete
         _stopped = true;
+        var reported = withinRunLimit ? shared!.Total : limit;
+        var scope = withinRunLimit ? " in the shared budget" : string.Empty;
         DeliverIssue(
-            CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {limit} {what}; the run stops here.") with
+            CreateIssue(PdfContentIssueKind.OperationLimitReached, $"More than {reported} {what}{scope}; the run stops here.") with
             {
                 LimitName = limitName,
-                LimitValue = limit,
+                LimitValue = reported,
             },
             always: true);
         return false;
@@ -1245,26 +1279,64 @@ public sealed partial class PdfContentInterpreter
     /// </exception>
     private ParsedContent ParseCharged(ReadOnlyMemory<byte> data)
     {
-        var remaining = _options.MaxContentValues - _contentValues;
+        var shared = _options.SharedBudget?.ContentValues;
+        var remaining = shared is null
+            ? _options.MaxContentValues - _contentValues
+            : Math.Min(_options.MaxContentValues - _contentValues, shared.Remaining);
         var parser = new PdfContentParser(data, remaining);
+        ParsedContent content;
         try
         {
-            var operations = parser.ReadAll();
-            _contentValues += parser.ValuesUsed;
-            return new ParsedContent(operations, parser.Issues);
+            content = new ParsedContent(parser.ReadAll(), parser.Issues);
         }
         catch (PdfFormatException) when (parser.IsValueLimitExceeded)
         {
             // The content needs more than the run has left: what is left is spent, so later streams do not parse
             // up to the limit again
-            _contentValues = _options.MaxContentValues;
-            throw new PdfFormatException(
-                $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
-            {
-                Code = PdfErrorCodes.LimitExceeded,
-            };
+            ChargeContentValues(remaining);
+            throw CreateContentValuesException(remaining);
         }
+
+        // Another thread sharing the budget may have taken what the content needed since the limit was read
+        if (!ChargeContentValues(parser.ValuesUsed))
+        {
+            throw CreateContentValuesException(remaining);
+        }
+
+        return content;
     }
+
+    /// <summary>
+    ///     Charges parsed value units to the run and to the shared budget.
+    /// </summary>
+    /// <param name="units">The units.</param>
+    /// <returns><see langword="true"/> when all the units were charged; <see langword="false"/> when the shared budget had less left.</returns>
+    private bool ChargeContentValues(long units)
+    {
+        var granted = _options.SharedBudget?.ContentValues.TakeUpTo(units) ?? units;
+        _contentValues += granted;
+        return granted == units;
+    }
+
+    /// <summary>
+    ///     Creates the exception of content whose operations need more parsed value units than are left.
+    /// </summary>
+    /// <param name="remaining">The units that were left.</param>
+    /// <returns>The exception.</returns>
+    private PdfFormatException CreateContentValuesException(long remaining) =>
+        new(
+            IsContentValuesSharedSpent
+                ? $"Its operations need more than the {remaining} parsed value units left of the shared budget's {_options.SharedBudget!.ContentValues.Total} (MaxContentValues)."
+                : $"Its operations need more than the {remaining} parsed value units left of the run's limit of {_options.MaxContentValues} (MaxContentValues).")
+        {
+            Code = PdfErrorCodes.LimitExceeded,
+        };
+
+    /// <summary>
+    ///     Gets a value indicating whether the parsed value units of the shared budget, not the run's own limit, are spent.
+    /// </summary>
+    private bool IsContentValuesSharedSpent =>
+        _contentValues < _options.MaxContentValues && _options.SharedBudget?.ContentValues.Remaining == 0;
 
     /// <summary>
     ///     The operations of a content stream with the issues found parsing them.
@@ -1305,11 +1377,22 @@ public sealed partial class PdfContentInterpreter
         var message = $"{prefix}: {exception.Message}{DescribeSpentBudget()}";
         if (exception.Code == PdfErrorCodes.LimitDecodedSize)
         {
-            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentBytes), _options.MaxContentBytes);
+            var bytesLimit = _contentBytes.IsSharedSpent ? _options.SharedBudget!.ContentBytes.Total : _options.MaxContentBytes;
+            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentBytes), bytesLimit);
         }
 
-        return exception.Code == PdfErrorCodes.LimitExceeded && _contentValues >= _options.MaxContentValues
-            ? new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.MaxContentValues)
+        if (exception.Code != PdfErrorCodes.LimitExceeded)
+        {
+            return new ContentFailure(message, null, null, null);
+        }
+
+        if (_contentValues >= _options.MaxContentValues)
+        {
+            return new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.MaxContentValues);
+        }
+
+        return IsContentValuesSharedSpent
+            ? new ContentFailure(message, exception.Code, nameof(PdfInterpreterOptions.MaxContentValues), _options.SharedBudget!.ContentValues.Total)
             : new ContentFailure(message, null, null, null);
     }
 
@@ -1334,11 +1417,18 @@ public sealed partial class PdfContentInterpreter
     {
         if (_contentBytes.Remaining == 0)
         {
-            return $" The run's limit of {_options.MaxContentBytes} decoded content bytes (MaxContentBytes) is spent.";
+            return _contentBytes.IsSharedSpent
+                ? $" The shared budget's {_options.SharedBudget!.ContentBytes.Total} decoded content bytes (MaxContentBytes) are spent."
+                : $" The run's limit of {_options.MaxContentBytes} decoded content bytes (MaxContentBytes) is spent.";
         }
 
-        return _contentValues >= _options.MaxContentValues
-            ? $" The run's limit of {_options.MaxContentValues} parsed content value units (MaxContentValues) is spent."
+        if (_contentValues >= _options.MaxContentValues)
+        {
+            return $" The run's limit of {_options.MaxContentValues} parsed content value units (MaxContentValues) is spent.";
+        }
+
+        return IsContentValuesSharedSpent
+            ? $" The shared budget's {_options.SharedBudget!.ContentValues.Total} parsed content value units (MaxContentValues) are spent."
             : string.Empty;
     }
 

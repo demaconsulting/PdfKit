@@ -218,15 +218,18 @@ public sealed partial class PdfContentInterpreter
 
         if (limited)
         {
+            var shared = _fontBytes.IsSharedSpent;
+            var fontLimit = shared ? _options.SharedBudget!.FontBytes.Total : _options.MaxFontBytes;
+            var owner = shared ? "the shared budget's" : "the run's limit of";
             DeliverIssue(
                 CreateIssue(
                     PdfContentIssueKind.FontError,
-                    $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond the run's limit of {_options.MaxFontBytes} decoded font bytes (MaxFontBytes).") with
+                    $"The font {name?.ToString() ?? font.ToString()} is loaded without the font streams beyond {owner} {fontLimit} decoded font bytes (MaxFontBytes).") with
                 {
                     Code = PdfErrorCodes.LimitExceeded,
                     FontResourceName = name,
                     LimitName = nameof(PdfInterpreterOptions.MaxFontBytes),
-                    LimitValue = _options.MaxFontBytes,
+                    LimitValue = fontLimit,
                 });
         }
 

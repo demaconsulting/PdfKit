@@ -14,7 +14,8 @@ resources, and the execution frame), `.GraphicsState.cs` (graphics state, `gs`, 
 (path construction, painting, and clipping), `.Text.cs` (text operators, glyph events, font cache, and Type 3 glyph
 procedures), `.XObjects.cs` (`Do`, forms, images, inline images, shadings, and nested runs), `.MarkedContent.cs`
 (marked content and compatibility sections), `PdfInterpreterOptions.cs`, `PdfInterpreterCache.cs` (the shared font
-cache), and `OperatorTable.cs`. The interpreter reads
+cache), `PdfInterpreterBudget.cs` (the render-wide budget), `PdfRunStatistics.cs` (the per-run consumption), and
+`OperatorTable.cs`. The interpreter reads
 resources with `ResourceLookup` (owned by the **PdfContentDevice** unit, which shares it with
 `PdfContentScope.GetResource`).
 
@@ -63,7 +64,19 @@ budgets. `MaxNameLength` (255) and `MaxDashLength` (1,024) are internal constant
 `PdfInterpreterOptions` (public sealed record): `SkipInvisibleText`, `InterpretType3Glyphs`, `ReportOperations`,
 `MaxStateDepth`, `MaxFormDepth`, `MaxType3Depth`, `MaxOperations`, `MaxGlyphs`, `MaxImages`, `MaxShadings`,
 `MaxPathSegments`, `MaxIssues`, `MaxContentBytes`, `MaxContentValues`, `MaxFontBytes`, `ResetGroupTransparency` (default
-true), and the static `Default`.
+true), `SharedBudget` (a `PdfInterpreterBudget`, null by default), and the static `Default`.
+
+`PdfInterpreterBudget` (public sealed class) holds eight internal `Counter` objects, one per limit, each a total and a
+`long` remaining that `TryTake` (all or nothing) and `TakeUpTo` (what is left) reduce with a compare-and-swap loop; its
+`Limits`, `Consumed`, and `Remaining` read them as a `PdfRunStatistics` (public readonly record struct). The
+interpreter's counts are charged through `TryCount`, which checks the run limit first and takes from the shared counter
+only work the run limit allows, and counts only work that was done; the content and font byte budgets are `DecodeBudget`
+objects with the shared counter as a second limit (`Remaining` is the smaller of the two, `Charge` takes from both and
+reports whether all of it fit, `Exhaust` charges what is left of the binding limit); the parsed value units are taken
+with `TakeUpTo` in `ParseCharged`. When a charge finds less left than the limit it read (another thread spent it), the
+decode or parse fails as an exceeded limit. `Statistics` is read from the run's counters: `_contentBytes.Used`,
+`_contentValues`, `_fontBytes.Used`, `_operationCount`, `_glyphCount`, `_imageCount`, `_shadingCount`, and
+`_pathSegmentCount`, which a run resets when it begins, so the statistics are those of the latest run.
 
 `OperatorTable` (internal static class) maps each of the 71 operators of ISO 32000-2 Table 50 (its 73 less `ID` and
 `EI`, with `BI` standing for a whole inline image) to an `OperatorInfo` record: its `OperatorFamily` and operand

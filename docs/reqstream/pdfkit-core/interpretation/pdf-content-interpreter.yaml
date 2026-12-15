@@ -618,3 +618,39 @@ sections:
                   - PdfContentInterpreter_ClipTracking_EmptyClip_EverythingOutside
                   - PdfContentInterpreter_ClipTracking_FormBoundingBox_ClipsFormAndIsRestored
                   - PdfContentInterpreter_ClipTracking_TextClip_UnionOfGlyphBoxes
+
+              - id: PdfKitCore-PdfContentInterpreter-SharedBudget
+                title: >-
+                  The PdfContentInterpreter unit shall charge the content bytes, parsed content values, font bytes,
+                  operations, glyphs, images, shadings, and path segments of every run of an interpreter whose options
+                  name a PdfInterpreterBudget to that budget as well as to its own run limits, atomically so that
+                  interpreters on several threads never consume more than the budget's totals, take work that a run
+                  limit refuses from the budget not at all, and when the budget is spent behave as for a spent run
+                  limit (the same issue kinds, exception and issue codes, and limit name), with the total of the budget
+                  as the limit value.
+                justification: |
+                  A renderer runs nested interpreters (pattern cells, soft-mask groups, Type 3 glyph procedures) and
+                  must bound the whole render; per-run limits alone let nesting multiply them, and counting the work
+                  again outside the interpreter decodes and parses everything twice.
+                tests:
+                  - PdfInterpreterBudget_Create_FromOptionsOrExplicitTotals_StartsUnspent
+                  - PdfInterpreterBudget_NestedRuns_StopAtSharedTotal
+                  - PdfInterpreterBudget_PerRunLimit_StillAppliesAndTakesNothingWhenRefused
+                  - PdfInterpreterBudget_GlyphsPathSegmentsAndImages_StopAtSharedTotals
+                  - PdfInterpreterBudget_ContentBytesAndValues_SkipFormsThatDoNotFit
+                  - PdfInterpreterBudget_FontBytes_RefusedFontIsChargedOnlyWhatWasDecoded
+                  - PdfInterpreterBudget_ConcurrentRuns_NeverExceedTotals
+
+              - id: PdfKitCore-PdfContentInterpreter-Statistics
+                title: >-
+                  The PdfContentInterpreter unit shall report, in Statistics, the exact amount its latest run charged
+                  to each counted limit (content bytes, parsed content values, font bytes, operations, glyphs, images,
+                  shadings, and path segments), final when the run returns, restarted at zero by each run, counting
+                  work that was done and not work a limit refused, and charging a font once, to the run that loads it
+                  into the cache.
+                justification: |
+                  A caller that bounds a render across several interpreters needs the true consumption of each run
+                  instead of an estimate made by decoding and parsing the content a second time.
+                tests:
+                  - PdfRunStatistics_KnownDocument_EqualsTheWorkDone
+                  - PdfInterpreterBudget_FontBytes_ChargedOnceAcrossRunsAndInterpreters
