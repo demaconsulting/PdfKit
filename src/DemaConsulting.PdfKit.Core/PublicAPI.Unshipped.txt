@@ -413,6 +413,8 @@ const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnsupportedCcitt = "export.unsup
 const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnsupportedColorSpace = "export.unsupported-color-space" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FontCMapUnavailable = "font.cmap-unavailable" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatPredictorRowSize = "format.predictor-row-size" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ImageJpeg2000Unsupported = "image.jpeg2000-unsupported" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ImageTiffUnsupported = "image.tiff-unsupported" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.LimitDecodedSize = "limit.decoded-size" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEmbeddedFileNotAssociated = "pdfa.embedded-file-not-associated" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.PdfAEncrypted = "pdfa.encrypted" -> string!
@@ -811,6 +813,10 @@ static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Object
 static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
 static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
 static DemaConsulting.PdfKit.PdfContentParser.ParseWithIssues(System.ReadOnlyMemory<byte> content) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
+static DemaConsulting.PdfKit.PdfImage.FromJpeg2000(System.IO.Stream! stream) -> DemaConsulting.PdfKit.PdfImage!
+static DemaConsulting.PdfKit.PdfImage.FromJpeg2000(System.ReadOnlySpan<byte> data) -> DemaConsulting.PdfKit.PdfImage!
+static DemaConsulting.PdfKit.PdfImage.FromTiff(System.IO.Stream! stream) -> DemaConsulting.PdfKit.PdfImage!
+static DemaConsulting.PdfKit.PdfImage.FromTiff(System.ReadOnlySpan<byte> data) -> DemaConsulting.PdfKit.PdfImage!
 static DemaConsulting.PdfKit.PdfDocument.Open(string! path, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.IO.Stream! stream, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.ReadOnlyMemory<byte> data, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!

@@ -1579,10 +1579,16 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Images/ImageContainerMap.cs"        # unit source
       - "src/DemaConsulting.PdfKit.Core/Images/PngWriter.cs"                # unit source
       - "src/DemaConsulting.PdfKit.Core/Images/TiffWriter.cs"               # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/Jpeg2000Reader.cs"           # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/TiffReader.cs"               # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Images/ImageContainerMapTests.cs"  # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Images/PngWriterTests.cs"    # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/Images/TiffWriterTests.cs"   # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/Jpeg2000ReaderTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/TiffReaderTests.cs"   # unit tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/TestTiffReader.cs"  # test support
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/TestTiffBuilder.cs"  # test support
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/TestJpeg2000Builder.cs"  # test support
   # PdfKitCore-Content Review (one per subsystem)
   - id: PdfKitCore-Content
     title: Review that PdfKitCore Content Satisfies Subsystem Requirements

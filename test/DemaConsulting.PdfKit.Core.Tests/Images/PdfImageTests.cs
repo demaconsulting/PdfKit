@@ -121,6 +121,196 @@ public class PdfImageTests
     }
 
     /// <summary>
+    ///     Proves that the Adobe APP14 transform of a three- or four-component JPEG becomes the
+    ///     <c>/ColorTransform</c> decode parameter, and that a JPEG without the marker has no decode parameters.
+    /// </summary>
+    /// <param name="components">The number of components.</param>
+    /// <param name="transform">The Adobe transform byte, or -1 for no marker.</param>
+    /// <param name="expected">The expected <c>/ColorTransform</c>, or -1 for none.</param>
+    [Theory]
+    [InlineData(3, 0, 0)]
+    [InlineData(3, 1, 1)]
+    [InlineData(4, 0, 0)]
+    [InlineData(4, 2, 1)]
+    [InlineData(3, -1, -1)]
+    [InlineData(4, -1, -1)]
+    [InlineData(1, 0, -1)]
+    public void PdfImage_FromJpeg_AdobeTransform_StatesColorTransform(int components, int transform, int expected)
+    {
+        // Arrange
+        var data = TestJpegBuilder.Create(8, 8, components, adobeTransform: transform < 0 ? null : transform);
+        var collector = new TestImageCollector();
+
+        // Act
+        var stream = collector.GetStream(PdfImage.FromJpeg(data).AddTo(collector.Add));
+
+        // Assert
+        if (expected < 0)
+        {
+            Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms));
+        }
+        else
+        {
+            var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
+            Assert.Equal(expected, TestImageCollector.GetInteger(parameters, "ColorTransform"));
+        }
+    }
+
+    /// <summary>
+    ///     Proves that a JP2 file with a color specification becomes a <c>JPXDecode</c> image without
+    ///     <c>/ColorSpace</c> and <c>/BitsPerComponent</c>, over the unchanged file, and that a file without one, and a
+    ///     raw codestream, state the color space their channels imply.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromJpeg2000_ColorSpecification_OmitsColorSpaceAndDepth()
+    {
+        // Arrange: a JP2 file with an sRGB specification, one without, a raw codestream, and a CMYK file
+        var jp2 = TestJpeg2000Builder.Jp2(40, 30, 3, depth: 12);
+        var noColor = TestJpeg2000Builder.Jp2(40, 30, 1, enumeratedColorSpace: null);
+        var codestream = TestJpeg2000Builder.Codestream(41, 31, 3);
+        var cmyk = TestJpeg2000Builder.Jp2(8, 8, 4, 12);
+        var collector = new TestImageCollector();
+
+        // Act
+        var image = PdfImage.FromJpeg2000(jp2);
+        var stream = collector.GetStream(image.AddTo(collector.Add));
+        var noColorStream = collector.GetStream(PdfImage.FromJpeg2000(noColor).AddTo(collector.Add));
+        var codestreamImage = PdfImage.FromJpeg2000(codestream);
+        var codestreamStream = collector.GetStream(codestreamImage.AddTo(collector.Add));
+        var cmykImage = PdfImage.FromJpeg2000(cmyk);
+
+        // Assert: the properties, and the dictionary over the unchanged file
+        Assert.Equal((40, 30, 12, PdfImageColorSpace.DeviceRgb, false), (image.Width, image.Height, image.BitsPerComponent, image.ColorSpace, image.HasAlpha));
+        Assert.Equal(new PdfName("JPXDecode"), stream.Dictionary["Filter"]);
+        Assert.Equal(40, TestImageCollector.GetInteger(stream.Dictionary, "Width"));
+        Assert.Equal(30, TestImageCollector.GetInteger(stream.Dictionary, "Height"));
+        Assert.False(stream.Dictionary.ContainsKey("ColorSpace"));
+        Assert.False(stream.Dictionary.ContainsKey("BitsPerComponent"));
+        Assert.False(stream.Dictionary.ContainsKey("SMaskInData"));
+        Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms));
+        Assert.Equal(jp2, stream.EncodedData.ToArray());
+        Assert.Equal(new PdfName("DeviceGray"), noColorStream.Dictionary["ColorSpace"]);
+        Assert.False(noColorStream.Dictionary.ContainsKey("BitsPerComponent"));
+        Assert.Equal((PdfImageColorSpace.DeviceRgb, 41, 31), (codestreamImage.ColorSpace, codestreamImage.Width, codestreamImage.Height));
+        Assert.Equal(new PdfName("DeviceRGB"), codestreamStream.Dictionary["ColorSpace"]);
+        Assert.Equal(codestream, codestreamStream.EncodedData.ToArray());
+        Assert.Equal(PdfImageColorSpace.DeviceCmyk, cmykImage.ColorSpace);
+    }
+
+    /// <summary>
+    ///     Proves that an opacity channel declared by the channel definition box becomes <c>/SMaskInData</c>, 1 for
+    ///     straight and 2 for premultiplied opacity.
+    /// </summary>
+    /// <param name="type">The type of the alpha channel.</param>
+    /// <param name="expected">The expected <c>/SMaskInData</c>.</param>
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    public void PdfImage_FromJpeg2000_AlphaChannel_StatesSMaskInData(int type, int expected)
+    {
+        // Arrange: RGB plus alpha
+        var data = TestJpeg2000Builder.Jp2(8, 8, 4, channels: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, type, 0)]);
+        var collector = new TestImageCollector();
+
+        // Act
+        var image = PdfImage.FromJpeg2000(data);
+        var stream = collector.GetStream(image.AddTo(collector.Add));
+
+        // Assert: an alpha image with the soft mask setting, and the RGB color space for its color channels
+        Assert.True(image.HasAlpha);
+        Assert.Equal(PdfImageColorSpace.DeviceRgb, image.ColorSpace);
+        Assert.Equal(expected, TestImageCollector.GetInteger(stream.Dictionary, "SMaskInData"));
+        Assert.False(stream.Dictionary.ContainsKey("SMask"));
+    }
+
+    /// <summary>
+    ///     Proves that a JPEG 2000 image is read from a stream, and that malformed and unsupported data is rejected
+    ///     with the exceptions and codes of the reader.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromJpeg2000_StreamAndInvalidData_ReadOrThrow()
+    {
+        // Arrange
+        var data = TestJpeg2000Builder.Jp2(12, 9, 1, 17);
+        using var stream = new MemoryStream([0, .. data]);
+        stream.Position = 1;
+
+        // Act and assert
+        var image = PdfImage.FromJpeg2000(stream);
+        Assert.Equal((12, 9), (image.Width, image.Height));
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromJpeg2000([1, 2, 3]));
+        var unsupported = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromJpeg2000(TestJpeg2000Builder.Codestream(8, 8, 2)));
+        Assert.Equal(PdfErrorCodes.ImageJpeg2000Unsupported, unsupported.Code);
+        Assert.Throws<ArgumentNullException>(() => PdfImage.FromJpeg2000((Stream)null!));
+    }
+
+    /// <summary>
+    ///     Proves that a single-strip Group 4 TIFF becomes a bilevel <c>CCITTFaxDecode</c> image over the unchanged strip
+    ///     with the decode parameters of its tags, in both byte orders, and that a Group 3 TIFF with two-dimensional
+    ///     coding and fill bits states them.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromTiff_Ccitt_StatesDecodeParameters()
+    {
+        // Arrange: Group 4 in both byte orders (black is zero in one), and Group 3 with two-dimensional coding and fill bits
+        byte[] strip = [0x00, 0x18, 0xAA, 0x55];
+        var group4 = TestTiffBuilder.Ccitt(300, 200, 4, [strip], littleEndian: true);
+        var group4Inverted = TestTiffBuilder.Ccitt(300, 200, 4, [strip], littleEndian: false, photometric: 1);
+        var group3 = TestTiffBuilder.Ccitt(16, 4, 3, [strip], t4Options: 5);
+        var collector = new TestImageCollector();
+
+        // Act
+        var image = PdfImage.FromTiff(group4);
+        var stream = collector.GetStream(image.AddTo(collector.Add));
+        var invertedStream = collector.GetStream(PdfImage.FromTiff(group4Inverted).AddTo(collector.Add));
+        var group3Stream = collector.GetStream(PdfImage.FromTiff(group3).AddTo(collector.Add));
+
+        // Assert: bilevel gray over the unchanged strip
+        Assert.Equal((300, 200, 1, PdfImageColorSpace.DeviceGray, false), (image.Width, image.Height, image.BitsPerComponent, image.ColorSpace, image.HasAlpha));
+        Assert.Equal(new PdfName("CCITTFaxDecode"), stream.Dictionary["Filter"]);
+        Assert.Equal(new PdfName("DeviceGray"), stream.Dictionary["ColorSpace"]);
+        Assert.Equal(1, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
+        Assert.Equal(strip, stream.EncodedData.ToArray());
+
+        // Assert: Group 4 parameters, with black is one only for the photometric interpretation 1
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
+        Assert.Equal((-1, 300, 200), (TestImageCollector.GetInteger(parameters, "K"), TestImageCollector.GetInteger(parameters, "Columns"), TestImageCollector.GetInteger(parameters, "Rows")));
+        Assert.Equal(PdfBoolean.False, parameters["EndOfBlock"]);
+        Assert.False(parameters.ContainsKey("BlackIs1"));
+        Assert.False(parameters.ContainsKey("EncodedByteAlign"));
+        Assert.False(parameters.ContainsKey("EndOfLine"));
+        var invertedParameters = Assert.IsType<PdfDictionary>(invertedStream.Dictionary[PdfNames.DecodeParms]);
+        Assert.Equal(PdfBoolean.True, invertedParameters["BlackIs1"]);
+
+        // Assert: Group 3 with two-dimensional coding, end-of-line codes, and byte alignment
+        var group3Parameters = Assert.IsType<PdfDictionary>(group3Stream.Dictionary[PdfNames.DecodeParms]);
+        Assert.Equal(4, TestImageCollector.GetInteger(group3Parameters, "K"));
+        Assert.Equal(PdfBoolean.True, group3Parameters["EndOfLine"]);
+        Assert.Equal(PdfBoolean.True, group3Parameters["EncodedByteAlign"]);
+    }
+
+    /// <summary>
+    ///     Proves that a TIFF is read from a stream, and that other compressions, malformed data, and a null stream are
+    ///     rejected with the exceptions and codes of the reader.
+    /// </summary>
+    [Fact]
+    public void PdfImage_FromTiff_StreamAndInvalidData_ReadOrThrow()
+    {
+        // Arrange
+        var data = TestTiffBuilder.Ccitt(16, 4, 4, [[1, 2, 3]]);
+        using var stream = new MemoryStream([0, 0, .. data]);
+        stream.Position = 2;
+        var packBits = TestTiffBuilder.Ccitt(16, 4, 32773, [[1, 2, 3]]);
+
+        // Act and assert
+        Assert.Equal(16, PdfImage.FromTiff(stream).Width);
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromTiff([1, 2, 3]));
+        var unsupported = Assert.Throws<PdfUnsupportedFeatureException>(() => PdfImage.FromTiff(packBits));
+        Assert.Equal(PdfErrorCodes.ImageTiffUnsupported, unsupported.Code);
+        Assert.Throws<ArgumentNullException>(() => PdfImage.FromTiff((Stream)null!));
+    }
+
+    /// <summary>
     ///     Proves that null inputs and an unreadable stream are rejected.
     /// </summary>
     [Fact]

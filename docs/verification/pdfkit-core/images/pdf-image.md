@@ -16,8 +16,12 @@ N/A - standard test environment.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- JPEG data is embedded unchanged with its size, 8-bit depth, the color space of its component count, and the
-  inverting decode array for Adobe CMYK only.
+- JPEG data is embedded unchanged with its size, 8-bit depth, the color space of its component count, the
+  inverting decode array for Adobe CMYK only, and the color transform of an Adobe marker.
+- JPEG 2000 data is embedded unchanged, without a bit depth, without a color space when the data states its own, and
+  with `/SMaskInData` for a declared alpha channel.
+- A single-page CCITT TIFF is embedded as a 1-bit DeviceGray image over the unchanged strips with the decode parameters
+  of its tags, in both byte orders.
 - PNG image data is embedded unchanged at its bit depth with the PNG predictor decode parameters; palette images
   become indexed images with a hexadecimal palette extended to every index.
 - PNGs that would need their pixels decoded are rejected as unsupported with the code of the variant, naming the
@@ -38,6 +42,36 @@ its XObject states `/Type /XObject /Subtype /Image`, the size, `/BitsPerComponen
 **PdfImage_FromJpeg_ComponentCounts_SelectColorSpaceAndDecode**: 1, 3 (with an Adobe marker), and 4 components map
 to DeviceGray, DeviceRGB, and DeviceCMYK, and only four components with an Adobe marker get `/Decode [1 0 1 0 1 0 1
 0]`. This scenario is tested by `PdfImage_FromJpeg_ComponentCounts_SelectColorSpaceAndDecode`.
+
+**PdfImage_FromJpeg_AdobeTransform_StatesColorTransform**: seven combinations of component count and Adobe transform
+byte: three or four components with the marker get `/DecodeParms << /ColorTransform 0 or 1 >>` (1 for a non-zero
+transform byte), and a JPEG without the marker or with one component gets no decode parameters. This scenario is tested
+by `PdfImage_FromJpeg_AdobeTransform_StatesColorTransform`.
+
+**PdfImage_FromJpeg2000_ColorSpecification_OmitsColorSpaceAndDepth**: a 12-bit JP2 file with an sRGB specification
+reports its size, depth, and DeviceRGB, and its XObject has `/Filter /JPXDecode`, no `/ColorSpace`, no
+`/BitsPerComponent`, no `/SMaskInData`, no decode parameters, and the file's bytes; a JP2 file without a color
+specification and a raw codestream state `/ColorSpace` and no depth; a four-component file is DeviceCMYK. This scenario
+is tested by `PdfImage_FromJpeg2000_ColorSpecification_OmitsColorSpaceAndDepth`.
+
+**PdfImage_FromJpeg2000_AlphaChannel_StatesSMaskInData**: an opacity channel gives `/SMaskInData 1` and a premultiplied
+opacity channel `/SMaskInData 2`, with `HasAlpha` true, DeviceRGB, and no `/SMask`. This scenario is tested by
+`PdfImage_FromJpeg2000_AlphaChannel_StatesSMaskInData`.
+
+**PdfImage_FromJpeg2000_StreamAndInvalidData_ReadOrThrow** (error path): a stream is read from its position; garbage
+throws `PdfFormatException`; a two-component codestream throws `PdfUnsupportedFeatureException` with
+`image.jpeg2000-unsupported`; a null stream throws `ArgumentNullException`. This scenario is tested by
+`PdfImage_FromJpeg2000_StreamAndInvalidData_ReadOrThrow`.
+
+**PdfImage_FromTiff_Ccitt_StatesDecodeParameters**: Group 4 files in both byte orders become 1-bit DeviceGray images
+over the unchanged strip with `/DecodeParms << /K -1 /Columns /Rows /EndOfBlock false >>`, photometric interpretation 1
+adds `/BlackIs1 true`, and a two-dimensional Group 3 file with fill bits has
+`/K 4 /EndOfLine true /EncodedByteAlign true`. This scenario is tested by
+`PdfImage_FromTiff_Ccitt_StatesDecodeParameters`.
+
+**PdfImage_FromTiff_StreamAndInvalidData_ReadOrThrow** (error path): a stream is read from its position; garbage throws
+`PdfFormatException`; PackBits compression throws `PdfUnsupportedFeatureException` with `image.tiff-unsupported`; a null
+stream throws `ArgumentNullException`. This scenario is tested by `PdfImage_FromTiff_StreamAndInvalidData_ReadOrThrow`.
 
 **PdfImage_FromJpeg_ArrayChangedAfterwards_ImageUnchanged**: overwriting the caller's array after creation leaves the
 image's data unchanged. This scenario is tested by `PdfImage_FromJpeg_ArrayChangedAfterwards_ImageUnchanged`.

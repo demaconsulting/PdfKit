@@ -203,6 +203,24 @@ public static class PdfErrorCodes
     public const string ImagePngPaletteTransparency = "image.png-palette-transparency";
 
     /// <summary>
+    ///     A TIFF that <see cref="PdfImage.FromTiff(ReadOnlySpan{byte})"/> cannot embed without pixel processing: a
+    ///     compression other than CCITT Group 3 or Group 4, several pages, BigTIFF, a pixel layout other than one
+    ///     bilevel sample, a fill order other than 1, the uncompressed mode, or several strips that cannot be joined
+    ///     unchanged. Decode the image and use
+    ///     <see cref="PdfImage.FromPixels(ReadOnlySpan{byte}, int, int, PdfPixelFormat)"/>. Thrown with
+    ///     <see cref="PdfUnsupportedFeatureException"/>.
+    /// </summary>
+    public const string ImageTiffUnsupported = "image.tiff-unsupported";
+
+    /// <summary>
+    ///     A JPEG 2000 image that <see cref="PdfImage.FromJpeg2000(ReadOnlySpan{byte})"/> cannot describe: a channel
+    ///     layout that is not gray, RGB, or CMYK with at most one alpha channel, or a raw codestream whose component
+    ///     count says nothing about its color (only 1, 3, or 4 components are accepted). Thrown with
+    ///     <see cref="PdfUnsupportedFeatureException"/>.
+    /// </summary>
+    public const string ImageJpeg2000Unsupported = "image.jpeg2000-unsupported";
+
+    /// <summary>
     ///     The image is stored as a stencil mask (<c>/ImageMask true</c>), which no image file represents; the reason
     ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
     /// </summary>

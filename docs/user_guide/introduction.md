@@ -4460,16 +4460,38 @@ only what the font declares: the application remains responsible for licensing e
 ## Images
 
 PdfKit embeds images; it does not decode pixels — decode with an imaging library (for example CanvasNet) and pass raw
-pixels. JPEG data and most PNG data are embedded in a form PDF readers decode themselves; any other picture, and every
-PNG that would need its pixels decoded, is decoded by your imaging library and passed to PdfKit as a raw pixel buffer.
+pixels. JPEG data, JPEG 2000 data, CCITT-compressed TIFF files, and most PNG data are embedded in a form PDF readers
+decode themselves; any other picture, and every PNG that would need its pixels decoded, is decoded by your imaging
+library and passed to PdfKit as a raw pixel buffer.
 
-`PdfImage` creates an image once from JPEG data, PNG data, or a raw pixel buffer; `DrawImage` then draws it. All
+`PdfImage` creates an image once from JPEG, JPEG 2000, PNG, or TIFF data, or a raw pixel buffer; `DrawImage` then draws
+it. All
 checking happens when the image is created, so a bad image is reported there and never when the document is saved. An
 image is immutable and thread-safe, and can be drawn any number of times, on any page of any document: each document
 stores it once.
 
 - `PdfImage.FromJpeg` embeds the JPEG data unchanged, so there is no loss of quality; readers decode it themselves.
-  Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. EXIF orientation is not applied.
+  Gray, RGB, and CMYK JPEGs, baseline or progressive, are supported. An Adobe CMYK JPEG gets the inverting `/Decode`
+  array, and a JPEG with an Adobe marker states its color transform as `/ColorTransform`. EXIF orientation is not
+  applied.
+- `PdfImage.FromJpeg2000` embeds a `.jp2` file or a raw `.j2k` codestream unchanged with the `JPXDecode` filter (PDF
+  1.5). Only headers are read: the size, the depth of the first component, the color channels (gray, RGB or sYCC, or
+  CMYK; a palette makes its columns the channels), and the alpha channel. `/BitsPerComponent` is left out because the
+  data carries its own depth, and `/ColorSpace` is left out when the JP2 file has a color specification box, because
+  readers then use the file's own color space (ISO 32000-2 §8.9.5.1: the entry is optional for `JPXDecode` and overrides
+  the data's when present); for a JP2 file without one and for a raw codestream, which has none, it is `DeviceGray`,
+  `DeviceRGB`, or `DeviceCMYK` by the number of color channels (a raw codestream of four components is CMYK, never RGB
+  with alpha). An opacity channel that the channel definition box declares becomes `/SMaskInData 1` (2 for premultiplied
+  opacity), and `HasAlpha` is true. More than one alpha channel, other channel counts, and a raw codestream of two or
+  more than four components throw `PdfUnsupportedFeatureException` with `image.jpeg2000-unsupported`.
+- `PdfImage.FromTiff` embeds a single-page TIFF with CCITT Group 3 or Group 4 compression as a bilevel `CCITTFaxDecode`
+  image over its compressed strips, unchanged, with the decode parameters its tags give (see *Container Mapping*), in
+  either byte order. Every strip of a TIFF is coded independently, so the strips of a Group 4 file cannot simply be
+  joined (the first row of the second strip is coded against a white line, not against the row above it): a single strip
+  is always accepted, and several strips only for one-dimensional Group 3 data whose strips each start with an
+  end-of-line code, which are joined in order. Other compressions, several pages, BigTIFF, anything but one bit per
+  pixel, a fill order other than 1, the uncompressed mode, and the unjoinable multi-strip files throw
+  `PdfUnsupportedFeatureException` with `image.tiff-unsupported` and a message that points to `PdfImage.FromPixels`.
 - `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
   readers decode it. See *Accepted PNG Subset* below for exactly which PNGs are accepted.
 - `PdfImage.FromPng` throws `PdfUnsupportedFeatureException` for a PNG that would need its pixels decoded: one with an
@@ -4482,8 +4504,9 @@ stores it once.
   buffer with a separate alpha buffer of one byte per pixel, for imaging libraries that keep alpha apart. PdfKit only
   arranges and compresses the bytes.
 
-`FromJpeg` and `FromPng` take a `ReadOnlySpan<byte>` (a `byte[]` converts) or a `Stream` (read from its current position
-to its end and left open). Alpha in which every pixel is opaque never produces a soft mask.
+`FromJpeg`, `FromJpeg2000`, `FromTiff`, and `FromPng` take a `ReadOnlySpan<byte>` (a `byte[]` converts) or a `Stream`
+(read from its current position to its end and left open). Alpha in which every pixel is opaque never produces a soft
+mask.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -4593,7 +4616,8 @@ rejected as malformed. PdfKit checks the PNG chunks and the zlib header of the i
 damage inside the compressed data is not detected when the image is created; readers show such an image damaged.
 
 `FlateDecode` with predictors (every PNG and pixel image) needs PDF 1.2, color key masks PDF 1.3, soft masks PDF 1.4,
-and 16-bit samples (from 16-bit PNG images) PDF 1.5. The document version is not raised automatically: a created
+and 16-bit samples (from 16-bit PNG images) and JPEG 2000 (`FromJpeg2000`) PDF 1.5; CCITT data (`FromTiff`) needs only
+PDF 1.0. The document version is not raised automatically: a created
 document is version 1.7, which covers all of them, but for an opened older document, raise the version yourself:
 
 ```csharp
@@ -4658,13 +4682,15 @@ dictionaries, from one table:
 
 | File | PDF image dictionary |
 | --- | --- |
-| JPEG | `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe CMYK JPEG |
+| JPEG | `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe CMYK JPEG, `/DecodeParms << /ColorTransform t >>` from the Adobe marker |
 | PNG (gray, RGB, palette; no alpha, no interlacing) | `/Filter /FlateDecode`, `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or `[/Indexed /DeviceRGB n <palette>]`; `tRNS` as `/Mask` |
-| CCITT-compressed TIFF | `/Filter /CCITTFaxDecode` with the parameters of the table above |
-| JPEG 2000 (`.jp2` or `.j2k`) | `/Filter /JPXDecode` |
+| CCITT-compressed TIFF | `/Filter /CCITTFaxDecode`, 1 bit, `DeviceGray`, `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>`: Compression 4 is `/K -1`; Compression 3 is `/K 0`, or `/K 4` when `T4Options` bit 0 says two-dimensional coding, with `/EndOfLine true` and `/EncodedByteAlign true` when bit 2 says fill bits; photometric interpretation 1 is `/BlackIs1 true` (the flags are written only when true) |
+| JPEG 2000 (`.jp2` or `.j2k`) | `/Filter /JPXDecode`, no `/BitsPerComponent`, `/ColorSpace` only when the data states none, `/SMaskInData 1` or `2` for a declared alpha channel |
 
-Round trips verify the table: exporting an image made with `PdfImage.FromPng` or `FromJpeg` gives a file whose
-compressed data is identical to the original's (the PNG with an equivalent `IHDR`, `PLTE`, and `tRNS`).
+Round trips verify the table: exporting an image made with `PdfImage.FromPng`, `FromJpeg`, `FromJpeg2000`, or `FromTiff`
+gives a file whose compressed data is identical to the original's (a PNG with an equivalent `IHDR`, `PLTE`, and `tRNS`;
+a TIFF with one strip that holds the original strip, or the joined strips of a one-dimensional Group 3 file, and the
+tags the original had).
 
 ## Form XObjects and Transparency
 
@@ -5871,7 +5897,7 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `format.xref-invalid` | `PdfFormatException` | The cross-reference data or file structure is invalid. |
 | `format.object-stream-invalid` | `PdfFormatException` | An object stream is malformed. |
 | `format.stream-invalid` | `PdfFormatException` | The data or dictionary of a stream is malformed for its filter. |
-| `format.image-invalid` | `PdfFormatException` | JPEG or PNG data is malformed. |
+| `format.image-invalid` | `PdfFormatException` | JPEG, JPEG 2000, PNG, or TIFF data is malformed. |
 | `format.page-tree-invalid` | `PdfFormatException` | The page tree is malformed in a way that stops the operation. |
 | `format.conflicting-trailers` | `PdfIssue` | The trailers of a repaired file disagree on `/Encrypt`. |
 | `format.replaced-object` | `PdfIssue` | A repaired file defines an object more than once. |
@@ -5893,6 +5919,8 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
 | `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
 | `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
+| `image.tiff-unsupported` | `PdfUnsupportedFeatureException` | A TIFF that is not single-page CCITT Group 3 or 4 (or whose strips cannot be joined unchanged); use `PdfImage.FromPixels`. |
+| `image.jpeg2000-unsupported` | `PdfUnsupportedFeatureException` | A JPEG 2000 channel layout that is not gray, RGB, or CMYK with at most one alpha channel. |
 | `export.image-mask` | reason of `TryExportFile` | The image is a stencil mask, which no image file represents. |
 | `export.soft-mask` | reason of `TryExportFile` | The image has a soft mask (`/SMask`, or `/SMaskInData` outside JPEG 2000) that a file would lose. |
 | `export.mask` | reason of `TryExportFile` | An explicit mask, or a color key mask the file cannot carry. |
