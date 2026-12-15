@@ -226,7 +226,7 @@ public class PdfOutlineBuilderTests
     ///     items, and that replacing without items removes the outline.
     /// </summary>
     [Fact]
-    public void PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline()
+    public void PdfOutlineBuilder_Replace_ReplacesOrRemovesOutline()
     {
         // Arrange: a saved document with an outline
         using var source = AnnotationTestFile.CreateDocument(1);
@@ -235,10 +235,10 @@ public class PdfOutlineBuilderTests
 
         // Act: replace it with one item, and in another copy replace it with nothing
         using var replaced = PdfDocument.Open(original);
-        replaced.OutlineBuilder.ReplaceExisting = true;
+        replaced.OutlineBuilder.Replace();
         replaced.OutlineBuilder.Add("New", PdfDestinationTarget.Fit(replaced.Pages[0]));
         using var removed = PdfDocument.Open(original);
-        removed.OutlineBuilder.ReplaceExisting = true;
+        removed.OutlineBuilder.Replace();
         using var replacedAgain = PdfDocument.Open(replaced.ToArray());
         using var removedAgain = PdfDocument.Open(removed.ToArray());
 
@@ -325,7 +325,11 @@ public class PdfOutlineBuilderTests
 
         using var document = PdfDocument.Open(source.ToArray());
         var target = PdfDestinationTarget.Fit(document.Pages[0]);
-        document.OutlineBuilder.ReplaceExisting = replace;
+        if (replace)
+        {
+            document.OutlineBuilder.Replace();
+        }
+
 
         // Act: save, add an item and a child, and save again
         document.OutlineBuilder.Add("A", target);

@@ -148,7 +148,7 @@ public partial class PdfKitCoreTests
         // Arrange: a contents page with a tagged link to the name "chapter-1", and the chapter page it names
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en-US";
+        built.Language = "en-US";
         structure.EnablePdfUa("Linked guide");
         var contents = built.AddPage(PdfPageSize.A4);
         var chapter = built.AddPage(PdfPageSize.A4);
@@ -212,7 +212,7 @@ public partial class PdfKitCoreTests
 
         content.Finish();
         paragraph.End();
-        built.StructureBuilder.Language = "en-US";
+        built.Language = "en-US";
         built.Info.Author = "Jane Doe";
         built.StructureBuilder.EnablePdfUa("Archived report");
         built.EnablePdfA(PdfAConformance.A3a);

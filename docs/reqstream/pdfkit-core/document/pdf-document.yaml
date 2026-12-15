@@ -579,13 +579,15 @@ sections:
               - id: PdfKitCore-PdfDocument-Language
                 title: >-
                   The PdfDocument unit shall give the catalog's language entry (/Lang) as text, and null when it is
-                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, and throw the
-                  disposed-object exception once the document is disposed.
+                  absent, empty, not a string, or cannot be loaded, without throwing for a damaged value, write the
+                  entry when the language is set and remove it for null, and throw the disposed-object exception once
+                  the document is disposed.
                 justification: |
                   The document language is the default for text-to-speech and hyphenation; a damaged entry must not
                   make reading the document properties fail.
                 tests:
                   - PdfDocument_Language_CatalogLang_TextOrNull
+                  - PdfDocument_Language_Set_WritesAndRemovesCatalogEntry
 
               - id: PdfKitCore-PdfDocument-PageLabels
                 title: >-

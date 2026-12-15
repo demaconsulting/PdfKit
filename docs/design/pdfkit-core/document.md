@@ -525,13 +525,14 @@ Metadata and annotations work as follows:
 8. **Page labels, language, and typed metadata.** `PdfDocument.PageLabels` reads the catalog's `/PageLabels` number tree
    once, on first access, through `NumberTreeReader.ReadAll` into a `PdfPageLabels` snapshot (null without a tree);
    `GetPageLabel` and `PdfPage.Label` compute a label from the ranges, and `TryGetPageIndex` looks it up in a dictionary
-   built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call.
-   `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser as the XMP text and
-   document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata. The rules and the
-   bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output (`PdfDocument.EnablePdfA`) is written
-   by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters` completes it (the information defaults,
-   the synchronized XMP metadata, the output intent, and the associated files) before every save, so that information
-   set after enabling is synchronized; `PdfAChecker` reads the saved document back and reports common problems.
+   built lazily over the page count. `PdfDocument.Language` reads the catalog's `/Lang` on each call and writes it when
+   set (null removes it). `PdfDocument.GetXmpInfo` decodes and parses the metadata stream with the same safe XML parser
+   as the XMP text and document members and gives the result to `PdfXmpInfo.Read`, which never throws for the metadata.
+   The rules and the bounds are in the designs of `PdfPageLabels` and `PdfXmpInfo`. PDF/A-3 output
+   (`PdfDocument.EnablePdfA`) is written by the `PdfAOutput` unit: it stores the level, and `CompleteCatalogWriters`
+   completes it (the information defaults, the synchronized XMP metadata, the output intent, and the associated files)
+   before every save, so that information set after enabling is synchronized; `PdfAChecker` reads the saved document
+   back and reports common problems.
 9. **Outline.** `PdfDocument.Outline` reads the catalog's `/Outlines` tree once, on first access and under a lock, into
    a `PdfOutline` snapshot (never null): the reader follows `/First` and `/Next`, tracks the dictionaries it has met by
    identity so that a cycle or a shared item ends its list, reads each item's children before its values so that items

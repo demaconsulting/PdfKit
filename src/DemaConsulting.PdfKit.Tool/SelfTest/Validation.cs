@@ -632,7 +632,7 @@ internal static class Validation
     {
         using var document = PdfDocument.Create();
         var structure = document.StructureBuilder;
-        structure.Language = "en-US";
+        document.Language = "en-US";
         structure.EnablePdfUa("Self-test");
         var content = document.AddPage(PdfPageSize.Letter).BeginContent();
         using (var root = structure.BeginElement(PdfStandardStructureType.Document))

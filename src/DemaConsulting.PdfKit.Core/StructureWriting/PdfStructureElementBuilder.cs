@@ -97,6 +97,15 @@ public sealed class PdfStructureElementBuilder : IDisposable
     private string? _id;
 
     /// <summary>
+    ///     The values of the typed attributes, as last set.
+    /// </summary>
+    private PdfRectangle? _boundingBox;
+    private PdfStructurePlacement? _placement;
+    private PdfStructureTableScope? _tableScope;
+    private string? _tableSummary;
+    private PdfStructureListNumbering? _listNumbering;
+
+    /// <summary>
     ///     Initializes a new instance of the <see cref="PdfStructureElementBuilder"/> class.
     /// </summary>
     /// <param name="builder">The builder that creates the element.</param>
@@ -218,6 +227,77 @@ public sealed class PdfStructureElementBuilder : IDisposable
     }
 
     /// <summary>
+    ///     Gets or sets the bounding box of the element's content on its page in default user space (the <c>/BBox</c>
+    ///     layout attribute); <see langword="null"/> removes it.
+    /// </summary>
+    public PdfRectangle? BoundingBox
+    {
+        get => _boundingBox;
+        set
+        {
+            SetOrRemove(LayoutOwner, "BBox", value?.ToPdfArray());
+            _boundingBox = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets or sets how the element is placed (the <c>/Placement</c> layout attribute); <see langword="null"/>
+    ///     removes it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown on set when the value is not defined.</exception>
+    public PdfStructurePlacement? Placement
+    {
+        get => _placement;
+        set
+        {
+            SetOrRemove(LayoutOwner, "Placement", value is { } placement ? new PdfName(Checked(placement).ToString()) : null);
+            _placement = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets or sets the cells a header cell labels (the <c>/Scope</c> table attribute); <see langword="null"/>
+    ///     removes it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown on set when the value is not defined.</exception>
+    public PdfStructureTableScope? TableScope
+    {
+        get => _tableScope;
+        set
+        {
+            SetOrRemove(TableOwner, "Scope", value is { } scope ? new PdfName(Checked(scope).ToString()) : null);
+            _tableScope = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets or sets the summary of a table (the <c>/Summary</c> table attribute); <see langword="null"/> removes it.
+    /// </summary>
+    public string? TableSummary
+    {
+        get => _tableSummary;
+        set
+        {
+            SetOrRemove(TableOwner, "Summary", value is null ? null : PdfString.FromText(value));
+            _tableSummary = value;
+        }
+    }
+
+    /// <summary>
+    ///     Gets or sets how the items of a list are numbered (the <c>/ListNumbering</c> list attribute);
+    ///     <see langword="null"/> removes it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown on set when the value is not defined.</exception>
+    public PdfStructureListNumbering? ListNumbering
+    {
+        get => _listNumbering;
+        set
+        {
+            SetOrRemove(ListOwner, "ListNumbering", value is { } numbering ? new PdfName(Checked(numbering).ToString()) : null);
+            _listNumbering = value;
+        }
+    }
+    /// <summary>
     ///     Gets or sets the element's identifier (<c>/ID</c>), unique in the document and registered in the ID tree
     ///     written when the document is saved; <see langword="null"/> removes it.
     /// </summary>
@@ -316,7 +396,7 @@ public sealed class PdfStructureElementBuilder : IDisposable
     /// </summary>
     /// <remarks>
     ///     One attribute dictionary is kept for each owner; the element's <c>/A</c> is that dictionary, or an array of
-    ///     them when several owners are used. The typed methods such as <see cref="SetBoundingBox"/> call this with the
+    ///     them when several owners are used. The typed properties such as <see cref="BoundingBox"/> call this with the
     ///     standard owners.
     /// </remarks>
     /// <param name="owner">The attribute owner, for example <c>Layout</c>, <c>Table</c>, <c>List</c>, or your own.</param>
@@ -344,29 +424,6 @@ public sealed class PdfStructureElementBuilder : IDisposable
 
         attributes[key] = value;
     }
-
-    /// <summary>
-    ///     Sets the bounding box of the element's content on its page (the <c>/BBox</c> layout attribute).
-    /// </summary>
-    /// <param name="boundingBox">The box in default user space of the page.</param>
-    public void SetBoundingBox(PdfRectangle boundingBox) =>
-        SetAttribute(LayoutOwner, new PdfName("BBox"), boundingBox.ToPdfArray());
-
-    /// <summary>
-    ///     Sets how the element is placed (the <c>/Placement</c> layout attribute).
-    /// </summary>
-    /// <param name="placement">The placement.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not defined.</exception>
-    public void SetPlacement(PdfStructurePlacement placement) =>
-        SetAttribute(LayoutOwner, new PdfName("Placement"), new PdfName(Checked(placement).ToString()));
-
-    /// <summary>
-    ///     Sets the cells a header cell labels (the <c>/Scope</c> table attribute).
-    /// </summary>
-    /// <param name="scope">The scope.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not defined.</exception>
-    public void SetTableScope(PdfStructureTableScope scope) =>
-        SetAttribute(TableOwner, new PdfName("Scope"), new PdfName(Checked(scope).ToString()));
 
     /// <summary>
     ///     Sets the number of rows and columns a table cell spans (the <c>/RowSpan</c> and <c>/ColSpan</c> table
@@ -397,6 +454,24 @@ public sealed class PdfStructureElementBuilder : IDisposable
         else
         {
             RemoveAttribute(TableOwner, key);
+        }
+    }
+
+    /// <summary>
+    ///     Sets an attribute, or removes it when the value is null.
+    /// </summary>
+    /// <param name="owner">The attribute owner.</param>
+    /// <param name="key">The attribute name.</param>
+    /// <param name="value">The value, or null to remove the attribute.</param>
+    private void SetOrRemove(PdfName owner, string key, PdfObject? value)
+    {
+        if (value is null)
+        {
+            RemoveAttribute(owner, new PdfName(key));
+        }
+        else
+        {
+            SetAttribute(owner, new PdfName(key), value);
         }
     }
 
@@ -455,25 +530,6 @@ public sealed class PdfStructureElementBuilder : IDisposable
 
         SetAttribute(TableOwner, new PdfName("Headers"), array);
     }
-
-    /// <summary>
-    ///     Sets the summary of a table (the <c>/Summary</c> table attribute).
-    /// </summary>
-    /// <param name="summary">The summary text; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="summary"/> is null.</exception>
-    public void SetTableSummary(string summary)
-    {
-        ArgumentNullException.ThrowIfNull(summary);
-        SetAttribute(TableOwner, new PdfName("Summary"), PdfString.FromText(summary));
-    }
-
-    /// <summary>
-    ///     Sets how the items of a list are numbered (the <c>/ListNumbering</c> list attribute).
-    /// </summary>
-    /// <param name="numbering">The numbering.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not defined.</exception>
-    public void SetListNumbering(PdfStructureListNumbering numbering) =>
-        SetAttribute(ListOwner, new PdfName("ListNumbering"), new PdfName(Checked(numbering).ToString()));
 
     /// <summary>
     ///     Adds an annotation of a page to the element, so that assistive technology reaches it through the structure:

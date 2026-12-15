@@ -104,8 +104,8 @@ public class PdfStructureElementBuilderTests
     }
 
     /// <summary>
-    ///     Proves that the typed attribute helpers write the standard owners, names, and values, and that spans of 1 are
-    ///     left out.
+    ///     Proves that the typed attribute properties write the standard owners, names, and values and read them back, that
+    ///     null removes an attribute, and that spans of 1 are left out.
     /// </summary>
     [Fact]
     public void PdfStructureElementBuilder_TypedAttributes_WriteStandardValues()
@@ -113,13 +113,13 @@ public class PdfStructureElementBuilderTests
         // Arrange and act
         var element = Begin(out var owner, PdfStandardStructureType.TH);
         using var _ = owner;
-        element.SetBoundingBox(new PdfRectangle(1, 2, 3, 4));
-        element.SetPlacement(PdfStructurePlacement.Inline);
-        element.SetTableScope(PdfStructureTableScope.Both);
+        element.BoundingBox = new PdfRectangle(1, 2, 3, 4);
+        element.Placement = PdfStructurePlacement.Inline;
+        element.TableScope = PdfStructureTableScope.Both;
         element.SetCellSpan(1, 3);
         element.SetTableHeaders(["h1", "h2"]);
-        element.SetTableSummary("Sums");
-        element.SetListNumbering(PdfStructureListNumbering.LowerRoman);
+        element.TableSummary = "Sums";
+        element.ListNumbering = PdfStructureListNumbering.LowerRoman;
         var attributes = Assert.IsType<PdfArray>(element.Dictionary["A"]).Cast<PdfDictionary>().ToDictionary(item => ((PdfName)item["O"]).Value);
 
         // Assert
@@ -135,12 +135,17 @@ public class PdfStructureElementBuilderTests
         Assert.Equal(2L, ((PdfInteger)((PdfDictionary)((PdfArray)element.Dictionary["A"])[1])["RowSpan"]).Value);
         Assert.Throws<ArgumentOutOfRangeException>(() => element.SetCellSpan(0, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => element.SetCellSpan(1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => element.SetPlacement((PdfStructurePlacement)99));
-        Assert.Throws<ArgumentOutOfRangeException>(() => element.SetTableScope((PdfStructureTableScope)99));
-        Assert.Throws<ArgumentOutOfRangeException>(() => element.SetListNumbering((PdfStructureListNumbering)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.Placement = (PdfStructurePlacement)99);
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.TableScope = (PdfStructureTableScope)99);
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.ListNumbering = (PdfStructureListNumbering)99);
         Assert.Throws<ArgumentNullException>(() => element.SetTableHeaders(null!));
         Assert.Throws<ArgumentNullException>(() => element.SetTableHeaders([null!]));
-        Assert.Throws<ArgumentNullException>(() => element.SetTableSummary(null!));
+
+        // Assert: the values are properties that read back, and null removes the attribute
+        Assert.Equal(("Sums", PdfStructurePlacement.Inline), (element.TableSummary, element.Placement));
+        element.TableSummary = null;
+        Assert.Null(element.TableSummary);
+        Assert.False(attributes["Table"].ContainsKey("Summary"));
     }
 
     /// <summary>
@@ -215,7 +220,7 @@ public class PdfStructureElementBuilderTests
         var element = Begin(out var owner, PdfStandardStructureType.TD);
         using var _ = owner;
         element.SetCellSpan(2, 3);
-        element.SetBoundingBox(new PdfRectangle(1, 2, 3, 4));
+        element.BoundingBox = new PdfRectangle(1, 2, 3, 4);
         var table = Assert.IsType<PdfDictionary>(Assert.IsType<PdfArray>(element.Dictionary["A"])[0]);
 
         // Act and assert: one span removed, the other kept

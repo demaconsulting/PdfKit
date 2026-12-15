@@ -28,7 +28,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <b>An existing outline.</b> By default the items are appended after the last top-level item of the outline
 ///         the document already has, which is left as it is (its last item gains a <c>/Next</c>, and the root's
-///         <c>/Last</c> and <c>/Count</c> are updated). Setting <see cref="ReplaceExisting"/> to <see langword="true"/>
+///         <c>/Last</c> and <c>/Count</c> are updated). Calling <see cref="Replace"/>
 ///         before the document is first saved or read replaces the existing outline instead: the catalog then refers to
 ///         the new outline only, and the old items are dropped by a full save. A document without an outline gets one
 ///         either way, and no entry is written when the builder holds no items (unless an existing outline is being
@@ -135,22 +135,25 @@ public sealed class PdfOutlineBuilder
     public int Count => _itemCount;
 
     /// <summary>
-    ///     Gets or sets a value indicating whether the outline the document already has is replaced by the items of
-    ///     this builder (<see langword="true"/>) or kept with the items appended after it (<see langword="false"/>, the
+    ///     Gets a value indicating whether <see cref="Replace"/> was called, so that the outline the document already has
+    ///     is replaced by the items of this builder instead of being kept with the items appended after it (the
     ///     default).
     /// </summary>
+    public bool ReplacesExisting { get; private set; }
+
+    /// <summary>
+    ///     Makes the items of this builder replace the outline the document already has, instead of being appended after
+    ///     it (the default).
+    /// </summary>
     /// <remarks>
-    ///     Set it before the document is first saved or its <see cref="PdfDocument.Outline"/> is first read after the
-    ///     builder was obtained; later changes only affect how the builder's own outline is written.
+    ///     Call it before the document is first saved or its <see cref="PdfDocument.Outline"/> is first read after the
+    ///     builder was obtained; later calls only affect how the builder's own outline is written. It cannot be undone
+    ///     and may be called more than once. A builder that holds no items then removes the existing outline.
     /// </remarks>
-    public bool ReplaceExisting
+    public void Replace()
     {
-        get;
-        set
-        {
-            field = value;
-            MarkChanged();
-        }
+        ReplacesExisting = true;
+        MarkChanged();
     }
 
     /// <summary>
@@ -239,7 +242,7 @@ public sealed class PdfOutlineBuilder
         }
 
         _existing ??= ReadExisting();
-        if (ReplaceExisting || _existing.Root is null)
+        if (ReplacesExisting || _existing.Root is null)
         {
             WriteFresh();
         }
@@ -263,7 +266,7 @@ public sealed class PdfOutlineBuilder
         if (_items.Count == 0)
         {
             // A replacement with nothing removes the outline; an append with nothing never wrote one
-            if (ReplaceExisting || _ownRoot is not null)
+            if (ReplacesExisting || _ownRoot is not null)
             {
                 catalog.Remove(OutlinesKey);
             }

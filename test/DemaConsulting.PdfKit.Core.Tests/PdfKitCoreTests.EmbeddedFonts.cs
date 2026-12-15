@@ -381,7 +381,7 @@ public partial class PdfKitCoreTests
 
         content.Finish();
         element.End();
-        built.StructureBuilder.Language = "en-US";
+        built.Language = "en-US";
         built.Info.Author = "Jane Doe";
         built.StructureBuilder.EnablePdfUa("CFF subset report");
         built.EnablePdfA(PdfAConformance.A3a);

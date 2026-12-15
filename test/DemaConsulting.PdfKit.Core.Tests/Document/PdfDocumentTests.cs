@@ -1794,7 +1794,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document with the language de-DE and one tagged page with an identified paragraph
         using var document = PdfDocument.Create();
-        document.StructureBuilder.Language = "de-DE";
+        document.Language = "de-DE";
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = document.StructureBuilder.BeginElement(PdfStandardStructureType.P);
@@ -2631,5 +2631,30 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxNodes = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MinimumCoverage = 1.5 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MaxTextLength = -1 });
+    }
+
+    /// <summary>
+    ///     Proves that setting the document language writes the catalog's <c>/Lang</c> as a text string, that it reads
+    ///     back, that null removes it, and that a disposed document refuses the change.
+    /// </summary>
+    [Fact]
+    public void PdfDocument_Language_Set_WritesAndRemovesCatalogEntry()
+    {
+        // Arrange: a new document without a language
+        var document = PdfDocument.Create();
+        Assert.Null(document.Language);
+
+        // Act: set the language, then remove it
+        document.Language = "de-DE";
+        var written = ((PdfString)document.Catalog["Lang"]).ToText();
+        var readBack = document.Language;
+        document.Language = null;
+
+        // Assert: the entry is written and read back, and null removes it
+        Assert.Equal(("de-DE", "de-DE"), (written, readBack));
+        Assert.Null(document.Language);
+        Assert.False(document.Catalog.ContainsKey("Lang"));
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => document.Language = "en");
     }
 }

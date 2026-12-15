@@ -604,7 +604,7 @@ public class ContentSubsystemTests
     {
         // Arrange: a paragraph tagged on two pages, and a note tagged in a form drawn on the first page
         using var built = PdfDocument.Create();
-        built.StructureBuilder.Language = "en";
+        built.Language = "en";
         var first = built.AddPage(PdfPageSize.A4);
         var second = built.AddPage(PdfPageSize.A4);
         var form = built.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
@@ -662,7 +662,7 @@ public class ContentSubsystemTests
     {
         // Arrange: a header artifact and a tagged paragraph on one page
         using var built = PdfDocument.Create();
-        built.StructureBuilder.Language = "en";
+        built.Language = "en";
         var page = built.AddPage(PdfPageSize.A4);
         var paragraph = built.StructureBuilder.BeginElement(PdfStandardStructureType.P);
 

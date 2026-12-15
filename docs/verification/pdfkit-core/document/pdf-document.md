@@ -502,6 +502,10 @@ same names, which belong to the *PdfDocument* and *PdfEmbeddedFiles* units.
 object; the member throws `ObjectDisposedException` after disposal. This scenario is tested by
 `PdfDocument_Language_CatalogLang_TextOrNull`.
 
+**PdfDocument_Language_Set_WritesAndRemovesCatalogEntry**: setting the language writes the catalog's `/Lang` as a text
+string and reads back, null removes the entry, and a disposed document refuses the change. This scenario is tested by
+`PdfDocument_Language_Set_WritesAndRemovesCatalogEntry`.
+
 **PdfPageLabels_GetLabel_OutOfRangeCachedAndDisposed_ThrowsAndCaches** and
 **PdfPageLabels_Default_NoLabels_DecimalPageNumbers** (boundary, error path): the page labels member is the same
 instance on every access, null for a document without a label tree, and throws `ObjectDisposedException` after disposal;

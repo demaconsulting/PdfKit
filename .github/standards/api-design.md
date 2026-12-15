@@ -152,8 +152,9 @@ Builders have one of three documented lifecycles, with no hybrids:
 
 Single-valued scalars are properties (`Title`, `Language`); multi-argument or validated changes are `Set*` methods, and
 the two styles are never mixed for the same kind of value. Collection builders expose `Add`, `Count`, `Names`, and
-`Contains` uniformly. Behavior switches such as `ReplaceExisting` are constructor or `Add` parameters, not mutable
-properties.
+`Contains` uniformly. Behavior switches such as replacing an existing outline are an explicit method
+(`PdfOutlineBuilder.Replace()`) or a constructor or `Add` parameter, not a mutable property. `Language` is the
+document's (`PdfDocument.Language`); a builder does not repeat it.
 
 # Collections and Immutability
 

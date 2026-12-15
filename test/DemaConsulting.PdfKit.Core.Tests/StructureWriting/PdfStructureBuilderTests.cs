@@ -249,7 +249,7 @@ public class PdfStructureBuilderTests
         // Arrange: one tagged page with an identified element
         using var document = PdfDocument.Create();
         var builder = document.StructureBuilder;
-        builder.Language = "de-DE";
+        document.Language = "de-DE";
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = builder.BeginElement(PdfStandardStructureType.P);
@@ -275,7 +275,7 @@ public class PdfStructureBuilderTests
         Assert.IsType<PdfReference>(root["IDTree"]);
         Assert.Equal(0L, Assert.IsType<PdfInteger>(page.Dictionary["StructParents"]).Value);
         Assert.Equal("S", Assert.IsType<PdfName>(page.Dictionary["Tabs"]).Value);
-        Assert.Equal("de-DE", builder.Language);
+        Assert.Equal("de-DE", document.Language);
         Assert.Equal("de-DE", ((PdfString)document.Catalog["Lang"]).ToText());
         Assert.True(Assert.IsType<PdfBoolean>(Assert.IsType<PdfDictionary>(document.Catalog["ViewerPreferences"])["DisplayDocTitle"]).Value);
     }
@@ -401,8 +401,8 @@ public class PdfStructureBuilderTests
         var builder = document.StructureBuilder;
         builder.DisplayDocumentTitle = false;
         builder.TabOrderFollowsStructure = false;
-        builder.Language = "en";
-        builder.Language = null;
+        document.Language = "en";
+        document.Language = null;
         var page = document.AddPage(PdfPageSize.A4);
         var content = page.BeginContent();
         using var element = builder.BeginElement(PdfStandardStructureType.P);
@@ -421,7 +421,7 @@ public class PdfStructureBuilderTests
         Assert.False(document.Catalog.ContainsKey("ViewerPreferences"));
         Assert.False(document.Catalog.ContainsKey("Lang"));
         Assert.False(page.Dictionary.ContainsKey("Tabs"));
-        Assert.Null(builder.Language);
+        Assert.Null(document.Language);
     }
 
     /// <summary>

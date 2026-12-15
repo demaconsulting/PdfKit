@@ -1789,7 +1789,7 @@ public class DocumentSubsystemTests
         appended.OutlineBuilder.Add("Second", PdfDestinationTarget.Position(appended.Pages[1], 10, 20));
         using var appendedReopened = PdfDocument.Open(appended.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
         using var replaced = PdfDocument.Open(original);
-        replaced.OutlineBuilder.ReplaceExisting = true;
+        replaced.OutlineBuilder.Replace();
         replaced.OutlineBuilder.Add("Only", PdfDestinationTarget.Fit(replaced.Pages[0]));
         using var replacedReopened = PdfDocument.Open(replaced.ToArray());
 

@@ -57,7 +57,7 @@ namespace DemaConsulting.PdfKit;
 ///
 ///     using var document = PdfDocument.Create();
 ///     var structure = document.StructureBuilder;
-///     structure.Language = "en-US";
+///     document.Language = "en-US";
 ///     structure.EnablePdfUa("Inventory report");   // title in the information and the XMP metadata, PDF/UA-1 identification
 ///
 ///     // PDF/UA needs embedded fonts (the standard fonts are not embedded)
@@ -114,7 +114,7 @@ namespace DemaConsulting.PdfKit;
 ///             var cell = structure.BeginElement(isHeader ? PdfStandardStructureType.TH : PdfStandardStructureType.TD, row);
 ///             if (isHeader)
 ///             {
-///                 cell.SetTableScope(PdfStructureTableScope.Column);
+///                 cell.TableScope = PdfStructureTableScope.Column;
 ///             }
 ///
 ///             using (content.Tag(cell))
@@ -368,27 +368,6 @@ public sealed partial class PdfStructureBuilder
     ///     content builder, in the order found.
     /// </summary>
     public IReadOnlyList<PdfUaIssue> UntaggedContentIssues => _untagged;
-
-    /// <summary>
-    ///     Gets or sets the natural language of the document (the catalog's <c>/Lang</c>), for example <c>en-US</c>;
-    ///     <see langword="null"/> removes it.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public string? Language
-    {
-        get => _document.Resolve(_document.Catalog.Get("Lang")) is PdfString text ? text.ToText() : null;
-        set
-        {
-            if (value is null)
-            {
-                _document.Catalog.Remove("Lang");
-            }
-            else
-            {
-                _document.Catalog["Lang"] = PdfString.FromText(value);
-            }
-        }
-    }
 
     /// <summary>
     ///     Gets or sets a value indicating whether saving asks readers to show the document title instead of the file

@@ -42,10 +42,10 @@ unchanged.
 - Bounds (internal constants): 100,000 items, 64 levels, 4,096 characters per title, and 100 defect issues (in
   `ExtractionIssueLog`).
 - **PdfOutlineBuilder** (public sealed class, internal constructor, created by `PdfDocument.OutlineBuilder`): `Items`
-  (the top-level `PdfOutlineItemBuilder` objects), `Count` (the items at every level), `ReplaceExisting`, and
-  `Add(title, destination, isOpen, style)`. Internally it holds the document and the two callbacks that add and replace
-  indirect objects, a changed flag, the root object it created, and the state of the outline the document had before the
-  first write.
+  (the top-level `PdfOutlineItemBuilder` objects), `Count` (the items at every level), `ReplacesExisting`, `Replace()`,
+  and `Add(title, destination, isOpen, style)`. Internally it holds the document and the two callbacks that add and
+  replace indirect objects, a changed flag, the root object it created, and the state of the outline the document had
+  before the first write.
 - **PdfOutlineItemBuilder** (public sealed class, internal constructor): `Title`, `Destination`
   (`PdfDestinationTarget`), `Level`, `Children`, `IsOpen`, `Style`, `Color` (`PdfColor?`, RGB only), `Add(...)` for a
   child, and the internal reference of the object the item is written to.
@@ -93,7 +93,7 @@ it, and marks the builder changed. Nothing is written yet.
 changed. The first time it takes the state of the document's existing outline (`ReadExisting`): the root dictionary, its
 reference (a direct root is given an object of its own), the last top-level item found by following `/First` and `/Next`
 once per item, and the root's visible count (`/Count`, else the number of top-level items). It then writes either a
-fresh outline (`WriteFresh`: when `ReplaceExisting` is set or the document had none) or an appended one
+fresh outline (`WriteFresh`: when `Replace()` was called or the document had none) or an appended one
 (`WriteAppended`).
 
 **WriteLevel(siblings, parent, before)**: every item has been given an object (`AssignReferences`, iterative, reusing
@@ -140,7 +140,7 @@ builder discards it. `/Last`, `/Prev`, and `/Parent` are not used by the reader,
 damaged is read as far as they lead. A destination is resolved once, when the outline is read, against the pages at that
 time. `/SE` (structure element) and the `/Count` of an item are not interpreted beyond the open state. The builder's
 `IsOpen` has an effect only for an item with children (the `/Count` entry exists only for them), so a childless item
-reads back as closed. `ReplaceExisting` must be set before the first write; later changes only affect how the builder's
+reads back as closed. `Replace()` must be called before the first write; later calls only affect how the builder's
 own outline is rewritten. An existing outline whose items are direct objects, or whose list is broken before its end, is
 appended after the last item that could be reached by reference.
 

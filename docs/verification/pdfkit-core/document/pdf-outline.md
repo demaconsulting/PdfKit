@@ -131,9 +131,9 @@ document is saved again; the result lists `A` with its child and `B` once with t
 read of the document's outline after each; the reads list `Old, A` and then `Old, A, B`, with the total count 3. This
 scenario is tested by `PdfOutlineBuilder_Complete_ReadBetweenAppends_EveryItemListedOnce`.
 
-**PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline**: with `ReplaceExisting` set, a new item replaces the
+**PdfOutlineBuilder_Replace_ReplacesOrRemovesOutline**: after `Replace()`, a new item replaces the
 saved outline, and with no items the outline is removed from the catalog. This scenario is tested by
-`PdfOutlineBuilder_ReplaceExisting_ReplacesOrRemovesOutline`.
+`PdfOutlineBuilder_Replace_ReplacesOrRemovesOutline`.
 
 **PdfOutlineBuilder_Complete_NoItems_WritesNothing** (boundary): a builder obtained and never used leaves no `/Outlines`
 entry after the outline is read and the document is saved. This scenario is tested by

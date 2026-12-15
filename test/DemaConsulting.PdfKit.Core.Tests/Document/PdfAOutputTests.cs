@@ -40,7 +40,7 @@ public class PdfAOutputTests
 
         content.Finish();
         element.End();
-        document.StructureBuilder.Language = "en-US";
+        document.Language = "en-US";
         document.Info.Author = "Jane Doe";
         if (pdfUaFirst)
         {

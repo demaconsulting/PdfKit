@@ -39,7 +39,7 @@ public class StructureWritingSubsystemTests
         // Arrange: a paragraph on a page, a link, and a figure label that is a tagged form
         using var built = PdfDocument.Create();
         var structure = built.StructureBuilder;
-        structure.Language = "en";
+        built.Language = "en";
         structure.EnablePdfUa("Subsystem test");
         var page = built.AddPage(PdfPageSize.A4);
         var form = built.CreateFormXObject(new PdfRectangle(0, 0, 100, 20));
@@ -292,7 +292,7 @@ public class StructureWritingSubsystemTests
         byte[] Build(bool enable)
         {
             using var built = PdfDocument.Create();
-            built.StructureBuilder.Language = "en";
+            built.Language = "en";
             if (enable)
             {
                 built.StructureBuilder.EnablePdfUa("Subsystem test");

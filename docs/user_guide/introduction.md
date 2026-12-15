@@ -584,7 +584,7 @@ Titles are written as PDF text strings (PDFDocEncoding when every character fits
 children gets the `/Count` that tells a viewer how many items to show, positive for an open item and negative for a
 closed one. By default the items are appended after the last top-level item of the outline a document already has, which
 makes the builder safe for a file you open and modify, also in an incremental update (`PdfSaveMode.Incremental`), which
-keeps the original bytes and any signature; set `OutlineBuilder.ReplaceExisting` to `true`, before the first save, to
+keeps the original bytes and any signature; call `OutlineBuilder.Replace()`, before the first save, to
 replace the existing outline instead (a replacement without items removes it). The builder refuses nesting deeper than
 64 levels and more than 100,000 items, the limits the reader applies, and a destination whose page belongs to another
 document.
@@ -2778,7 +2778,7 @@ using (content.Tag(paragraph))
 content.Finish();
 paragraph.End();
 
-document.StructureBuilder.Language = "en-US";            // level A needs a language and tags
+document.Language = "en-US";            // level A needs a language and tags
 document.Info.Author = "Jane Doe";
 document.StructureBuilder.EnablePdfUa("Archived report"); // PDF/UA-1 identification and title
 document.EnablePdfA(PdfAConformance.A3a);                 // PDF/A-3a identification and entries
@@ -4691,7 +4691,7 @@ using DemaConsulting.PdfKit;
 
 using var document = PdfDocument.Create();
 var structure = document.StructureBuilder;
-structure.Language = "en-US";
+document.Language = "en-US";
 var page = document.AddPage(PdfPageSize.A4);
 var content = page.BeginContent();
 
@@ -4751,19 +4751,19 @@ tree that saving writes). Attributes are set with `SetAttribute(owner, key, valu
 // A table whose header cells have identifiers and scopes, and a cell that spans two columns
 var header = row.BeginChild(PdfStandardStructureType.TH);
 header.Id = "h-name";
-header.SetTableScope(PdfStructureTableScope.Column);
+header.TableScope = PdfStructureTableScope.Column;
 
 var cell = row.BeginChild(PdfStandardStructureType.TD);
 cell.SetCellSpan(rowSpan: 1, colSpan: 2);
 cell.SetTableHeaders(["h-name"]);
 
-list.SetListNumbering(PdfStructureListNumbering.Decimal);
-figure.SetBoundingBox(new PdfRectangle(72, 600, 172, 680));
-figure.SetPlacement(PdfStructurePlacement.Block);
+list.ListNumbering = PdfStructureListNumbering.Decimal;
+figure.BoundingBox = new PdfRectangle(72, 600, 172, 680);
+figure.Placement = PdfStructurePlacement.Block;
 ```
 
-`SetBoundingBox` and `SetPlacement` write layout attributes, `SetTableScope`, `SetCellSpan`, `SetTableHeaders`, and
-`SetTableSummary` write table attributes, and `SetListNumbering` writes a list attribute (all `/A` entries with their
+`BoundingBox` and `Placement` write layout attributes, `TableScope`, `SetCellSpan`, `SetTableHeaders`, and
+`TableSummary` write table attributes, and `ListNumbering` writes a list attribute (all `/A` entries with their
 owner, `Layout`, `Table`, and `List`). Attributes you share between elements are defined once as a *class* with
 `structure.DefineClass("Wide", new PdfName("Table"), attributes)` and used with `element.AddClass("Wide")`; a class that
 is not defined is refused.
@@ -4845,7 +4845,7 @@ A link to a named destination (see *Named Destinations and Links to Them*) is ta
 Everything above is added to the document as you go; saving completes the bookkeeping, every time the document is saved
 and reusing its objects: the parent tree (a balanced number tree) and `/ParentTreeNextKey`, `/StructParents` on the
 pages and tagged forms, the ID tree, the role map and class map, `/MarkInfo` with `/Marked true`, the catalog's `/Lang`
-(set with `structure.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
+(set with `document.Language`), `/ViewerPreferences` with `/DisplayDocTitle true` (switch it off with
 `structure.DisplayDocumentTitle = false`), and `/Tabs /S` on the pages that have tagged content or annotations (switch
 it off with `structure.TabOrderFollowsStructure = false`). The PDF version is not raised: tagged PDF needs PDF 1.4, and
 a created document is 1.7. Pages imported from another document do not bring their structure.
@@ -4911,7 +4911,7 @@ profile of veraPDF (checked with veraPDF 1.30) provided that your application ta
   every link annotation a `contents` description.
 - **Structure the content properly.** Start with `H1` and do not skip levels in a descending sequence, do not mix `H`
   with `H1` to `H6`, give lists `LI` items with `Lbl` and `LBody`, give every row of a table the same number of columns
-  (counting spans), and give header cells a scope or identifier (`SetTableScope`, `Id`).
+  (counting spans), and give header cells a scope or identifier (`TableScope`, `Id`).
 - **Add the link to the structure.** A link annotation goes into a `Link` element with `AddAnnotation`.
 - **Use PDF 1.7 structure.** PDF/UA-2 (ISO 14289-2), which needs PDF 2.0 and structure namespaces, is not supported.
 
@@ -6724,7 +6724,7 @@ extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `U
   of the structure tree root.
 - `void DefineClass(string className, PdfName owner, IEnumerable<KeyValuePair<PdfName, PdfObject>> attributes)`:
   defines a class of attributes (the class map).
-- `string? Language { get; set; }`: the catalog `/Lang`. `bool DisplayDocumentTitle { get; set; }` (default `true`) and
+- `bool DisplayDocumentTitle { get; set; }` (default `true`) and
   `bool TabOrderFollowsStructure { get; set; }` (default `true`): written when the document is saved.
 - `PdfUntaggedContentHandling UntaggedContent { get; set; }` (`Allow`, `Report`, `Throw`) and
   `IReadOnlyList<PdfUaIssue> UntaggedContentIssues`.
@@ -6740,9 +6740,9 @@ extraction issues), `UnmappedGlyphCount`, `Artifacts`, `UnreferencedLetters`, `U
 - `BeginChild(PdfStandardStructureType type)` and `BeginChild(string customType, PdfStandardStructureType mapsTo)`;
   `End()` and `Dispose()`.
 - `AddClass(string className)`; `SetAttribute(PdfName owner, PdfName key, PdfObject value)`; and the typed helpers
-  `SetBoundingBox(PdfRectangle)`, `SetPlacement(PdfStructurePlacement)`, `SetTableScope(PdfStructureTableScope)`,
-  `SetCellSpan(int rowSpan, int colSpan)`, `SetTableHeaders(IEnumerable<string>)`, `SetTableSummary(string)`, and
-  `SetListNumbering(PdfStructureListNumbering)`.
+  `SetCellSpan(int rowSpan, int colSpan)` and `SetTableHeaders(IEnumerable<string>)`; the single-valued typed attributes
+  are properties (`null` removes the attribute): `PdfRectangle? BoundingBox`, `PdfStructurePlacement? Placement`,
+  `PdfStructureTableScope? TableScope`, `string? TableSummary`, and `PdfStructureListNumbering? ListNumbering`.
 - `AddAnnotation(PdfPage page, PdfReference annotation)` and `AddAnnotation(PdfPage page, PdfAnnotation annotation)`:
   adds the annotation as an object reference kid.
 
@@ -7186,6 +7186,19 @@ is written. Combinations of properties that depend on each other are checked whe
 The layout no longer has a precedence rule between its own settings and those of `Text`: `PdfLayoutOptions.Text` is the
 one place for the text rules of the layout. The step options of the layout (`PdfWordOptions`, `PdfLineOptions`,
 `PdfBlockOptions`, and so on) are still checked when the options are used, because their ratios depend on each other.
+
+## Builders
+
+The builders keep one of three lifecycles: the content builder (`PdfContentBuilder`) stores its result only on an
+explicit `Finish()`; the document-feature builders (`OutlineBuilder`, `NamedDestinationBuilder`, `EmbeddedFileBuilder`,
+`StructureBuilder`) are completed implicitly, and again when something is added, before a save or before the matching
+read model is read; and the scoped builders (`PdfStructureElementBuilder`, `PdfMarkedContentScope`) are disposed to end.
+
+| Old API | New API |
+| --- | --- |
+| `document.OutlineBuilder.ReplaceExisting = true;` | `document.OutlineBuilder.Replace();` before the first save (`ReplacesExisting` reads it) |
+| `element.SetTableSummary("x")`, `SetListNumbering(x)`, `SetPlacement(x)`, `SetTableScope(x)`, `SetBoundingBox(x)` | `element.TableSummary = "x"`, `ListNumbering = x`, `Placement = x`, `TableScope = x`, `BoundingBox = x` (read back; `null` removes the attribute; `SetTableSummary(null)` threw, the property accepts it) |
+| `document.StructureBuilder.Language = "en"` | `document.Language = "en"` (the document language is settable) |
 
 ## Overloads, Cancellation, and Call Shapes
 

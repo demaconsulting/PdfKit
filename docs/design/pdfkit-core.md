@@ -336,12 +336,13 @@ The system exposes the following public API to external consumers:
   (`MaxTextLength`, `MinimumCoverage`,
   `IncludeArtifacts`)
 - **Structure writing**: `PdfDocument.StructureBuilder`, `PdfStructureBuilder` (`BeginElement` of a standard or a custom
-  type, `DefineClass`, `Language`, `DisplayDocumentTitle`, `TabOrderFollowsStructure`, `UntaggedContent`,
-  `UntaggedContentIssues`, `EnablePdfUa`, `IsStarted`, `OpenElementCount`), `PdfStructureElementBuilder` (`BeginChild`,
-  `End`, `Title`, `Language`, `AlternateDescription`, `ActualText`, `Expansion`, `Id`, `AddClass`, `SetAttribute` and
-  the typed attribute helpers, `AddAnnotation`), `PdfContentBuilder.Tag` and `Artifact` (with `PdfMarkedContentScope`),
-  `PdfPage.AddLinkAnnotation` (a URI or a page), `PdfUaChecker.Check`, and the enumerations of the types, placements,
-  table scopes, list numbering, artifacts, and untagged content handling
+  type, `DefineClass`, `DisplayDocumentTitle`, `TabOrderFollowsStructure`, `UntaggedContent`, `UntaggedContentIssues`,
+  `EnablePdfUa`, `IsStarted`, `OpenElementCount`), `PdfStructureElementBuilder` (`BeginChild`, `End`, `Title`,
+  `Language`, `AlternateDescription`, `ActualText`, `Expansion`, `Id`, `AddClass`, `SetAttribute`, the typed attribute
+  properties `BoundingBox`, `Placement`, `TableScope`, `TableSummary`, and `ListNumbering`, `SetCellSpan`,
+  `SetTableHeaders`, and `AddAnnotation`), `PdfContentBuilder.Tag` and `Artifact` (with `PdfMarkedContentScope`),
+  `PdfPage.AddLinkAnnotation` (a URI or a destination), `PdfUaChecker.Check`, and the enumerations of the types,
+  placements, table scopes, list numbering, artifacts, and untagged content handling
 - **Annotations and links**: `PdfAnnotation` (`Subtype`, `Dictionary`, `ObjectId`, `Index`, `Rectangle`,
   `DisplayRectangle`, `Contents`, `Name`, `ModifiedText`, `Modified`, `Flags`, `IsMarkup`, `Title`, `Subject`,
   `PopupId`, `Popup`, `InReplyToId`, `InReplyTo`, `ReplyType`, `OptionalContent`, `IsOptionalContentVisible`,
@@ -391,12 +392,13 @@ The system exposes the following public API to external consumers:
   top-level `PdfOutlineItem` objects with `TotalCount`, `Descendants()`, `IsTruncated`, and `Issues`; an item has
   `Title`, `Level`, `Children`, `Destination`, `Action`, `IsOpen`, `Color`, `Style`, `IsBold`, `IsItalic`, `PageIndex`,
   `Dictionary`, and `Descendants()`) and the enumeration `PdfOutlineItemStyles`; `PdfDocument.OutlineBuilder` with
-  `PdfOutlineBuilder` (`Items`, `Count`, `ReplaceExisting`, and `Add`) and `PdfOutlineItemBuilder` (`Title`,
-  `Destination`, `Level`, `Children`, `IsOpen`, `Style`, `Color`, and `Add`), and `PdfDestinationTarget` (factories
-  `Fit`, `FitBoundingBox`, `Position`, `FitWidth`, `FitHeight`, `FitBoundingBoxWidth`, `FitBoundingBoxHeight`,
-  `FitRectangle`, and `Named`); `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and `PdfXmpInfo` (Dublin Core, XMP
-  Basic, and PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`, `PdfUaRevision`, `IsWellFormed`,
-  `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of extraction
+  `PdfOutlineBuilder` (`Items`, `Count`, `ReplacesExisting`, `Replace()`, and `Add`) and `PdfOutlineItemBuilder`
+  (`Title`, `Destination`, `Level`, `Children`, `IsOpen`, `Style`, `Color`, and `Add`), and `PdfDestinationTarget`
+  (factories `Fit`, `FitBoundingBox`, `Position`, `FitWidth`, `FitHeight`, `FitBoundingBoxWidth`,
+  `FitBoundingBoxHeight`, `FitRectangle`, and `Named`); `PdfDocument.Language`; `PdfDocument.GetXmpInfo` and
+  `PdfXmpInfo` (Dublin Core, XMP Basic, and PDF schema properties, `PdfA` of type `PdfAIdentification`, `PdfUaPart`,
+  `PdfUaRevision`, `IsWellFormed`, `IsTruncated`, and `Issues`); the issue kinds `MetadataDefect` and `ImageDefect` of
+  extraction
 - **Exceptions**: `PdfException`, `PdfFormatException`, `PdfPasswordException`, and `PdfUnsupportedFeatureException`
 
 | Interface | Direction | Format | Constraints |
