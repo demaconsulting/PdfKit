@@ -164,6 +164,36 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
+    ///     Proves that the low-level access members and types of the public API carry the experimental diagnostic
+    ///     <c>PDFKIT0001</c>, so that a caller who depends on them knows they may change before 1.0.
+    /// </summary>
+    [Fact]
+    public void PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId()
+    {
+        // Arrange: the seams the standard names, as types and as members
+        System.Reflection.MemberInfo[] seams =
+        [
+            typeof(PdfByteRange),
+            typeof(PdfRevision),
+            typeof(PdfSaveResult),
+            typeof(PdfDocument).GetProperty(nameof(PdfDocument.Catalog))!,
+            typeof(PdfDocument).GetProperty(nameof(PdfDocument.Trailer))!,
+            typeof(PdfDocument).GetMethod(nameof(PdfDocument.GetObject))!,
+            typeof(PdfDocument).GetMethod(nameof(PdfDocument.SetObject))!,
+            typeof(PdfDocument).GetMethod(nameof(PdfDocument.AddObject))!,
+            typeof(PdfSaveOptions).GetProperty(nameof(PdfSaveOptions.TrackedObjects))!,
+            typeof(PdfContentOperation).GetMethod(nameof(PdfContentOperation.Serialize))!,
+        ];
+
+        // Act: read the attribute ids
+        var ids = seams.Select(seam => seam.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), false)
+            .Cast<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>().SingleOrDefault()?.DiagnosticId);
+
+        // Assert: every seam names the one diagnostic
+        Assert.All(ids, id => Assert.Equal("PDFKIT0001", id));
+    }
+
+    /// <summary>
     ///     Finds the source directory of a library by walking up from the test assembly to the repository root.
     /// </summary>
     /// <param name="project">The name of the library project.</param>

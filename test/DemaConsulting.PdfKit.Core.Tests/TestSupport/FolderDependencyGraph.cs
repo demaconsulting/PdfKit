@@ -150,7 +150,7 @@ internal sealed partial class FolderDependencyGraph
                 : [],
             StringComparer.Ordinal);
 
-        // Tarjan's algorithm
+        // Find the strongly connected groups with one depth-first search
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
         var low = new Dictionary<string, int>(StringComparer.Ordinal);
         var stack = new Stack<string>();

@@ -130,7 +130,7 @@ public sealed record PdfTextExtractionOptions
 
     /// <summary>
     ///     Gets what is done with hidden text (see <see cref="PdfHiddenReasons"/>); <see cref="PdfHiddenTextHandling.Include"/>
-    ///     by default, which extracts it like any other text, as <c>0.1.0-beta.1</c> did.
+    ///     by default, which extracts it like any other text.
     /// </summary>
     /// <remarks>
     ///     <see cref="PdfHiddenTextHandling.Mark"/> adds one <see cref="PdfIssueKind.HiddenText"/> warning

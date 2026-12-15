@@ -182,6 +182,6 @@ internal static class PdfNames
     ///     Finds the predefined name with a text.
     /// </summary>
     /// <param name="value">The text of the name, without the leading slash.</param>
-    /// <returns>The shared name, or null when the library predefines none with that text.</returns>
+    /// <returns>The shared name, or null when the library has no shared name with that text.</returns>
     internal static PdfName? Find(string value) => Known.GetValueOrDefault(value);
 }

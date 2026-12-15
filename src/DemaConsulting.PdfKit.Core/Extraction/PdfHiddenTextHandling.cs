@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit;
 ///     What text extraction and layout analysis do with hidden text (see <see cref="PdfHiddenReasons"/>).
 /// </summary>
 /// <remarks>
-///     The default everywhere is <see cref="Include"/>, which keeps the behavior of <c>0.1.0-beta.1</c>. Choose
+///     The default everywhere is <see cref="Include"/>, which keeps all text, as the extraction always did. Choose
 ///     <see cref="Exclude"/> (or <see cref="Mark"/> and review the issue) when the text feeds a program that must not be
 ///     misled by text a reader cannot see, such as a language model.
 /// </remarks>
@@ -12,7 +12,7 @@ public enum PdfHiddenTextHandling
 {
     /// <summary>
     ///     Hidden text is extracted like any other. Letters carry their hidden flags and the page counts its hidden
-    ///     glyphs, but no issue is reported; the text and letters are those of <c>0.1.0-beta.1</c>. The default.
+    ///     glyphs, but no issue is reported; the text and letters are those of the page as drawn. The default.
     /// </summary>
     Include = 0,
 

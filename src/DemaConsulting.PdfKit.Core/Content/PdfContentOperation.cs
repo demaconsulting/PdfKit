@@ -286,6 +286,7 @@ public sealed class PdfContentOperation
     ///     Thrown when an operand cannot be written: a name holding a NUL byte, an array or dictionary that contains
     ///     itself, or nesting deeper than 64 levels.
     /// </exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public static byte[] Serialize(IEnumerable<PdfContentOperation> operations)
     {
         ArgumentNullException.ThrowIfNull(operations);

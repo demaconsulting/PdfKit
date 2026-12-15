@@ -152,6 +152,7 @@ public sealed record PdfSaveOptions
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when set to null.</exception>
     /// <exception cref="ArgumentException">Thrown when the collection holds null.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public IReadOnlyCollection<PdfObject> TrackedObjects
     {
         get => _trackedObjects;

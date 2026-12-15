@@ -59,6 +59,7 @@ public sealed partial class PdfDocument
     ///     Thrown when no object number below <see cref="int.MaxValue"/> is left past every number the document
     ///     uses or declares (for example when the file uses object number <see cref="int.MaxValue"/>).
     /// </exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -88,6 +89,7 @@ public sealed partial class PdfDocument
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the object number is 0 or <see cref="int.MaxValue"/>.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public void SetObject(PdfObjectId id, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
