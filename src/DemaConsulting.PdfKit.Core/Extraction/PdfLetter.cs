@@ -278,7 +278,7 @@ public sealed record PdfLetter
 
     /// <summary>
     ///     Gets where the text-showing operation is: for glyphs on the page itself, its index in
-    ///     <see cref="PdfPage.GetContentOperations()"/>; for glyphs in a form XObject, the form's scope and the index
+    ///     <see cref="PdfPage.GetContentOperations(long?)"/>; for glyphs in a form XObject, the form's scope and the index
     ///     in its operations.
     /// </summary>
     public PdfContentLocation Location { get; internal init; }
@@ -328,16 +328,6 @@ public sealed record PdfLetter
         PdfRegionGeometry.RequireRule(rule);
         return PdfRegionGeometry.Matches(Quad, PdfRegionGeometry.Prepare(region), rule);
     }
-
-    /// <summary>
-    ///     Decides whether the letter lies in an axis-aligned region of the page, by an overlap rule.
-    /// </summary>
-    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns><see langword="true"/> when the rule selects the letter.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public bool IsIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        IsIn(PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity), rule);
 
     /// <summary>
     ///     Decides whether the letter lies in at least one of several regions of the page, by an overlap rule.

@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         to the page's annotations, images, and form XObjects.
 ///     </para>
 ///     <para>
-///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions)"/>; immutable afterwards.
+///         Created by <see cref="PdfStructureTree.Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/>; immutable afterwards.
 ///     </para>
 /// </remarks>
 public sealed class PdfObjectReference : PdfStructureNode

@@ -90,17 +90,18 @@ reference). `StructuredRegions` only saves the work. The page also keeps the pag
 (`DisplayTransform`, internal, set from `PdfPage.DisplayTransform` by both paths) for the text helpers.
 
 *Text under a region.* `GetWordsIn(region, rule)` and `GetTextIn(region, rule)` (partial class `PdfLayoutPage.Text.cs`)
-take a quadrilateral, a list of quadrilaterals, or a rectangle in page space, or a `PdfDisplayRectangle`, which is
-mapped to page space with the inverse of the stored display transformation (`PdfMatrix.TryInvert`; an unknown or
-singular transformation throws `InvalidOperationException`). The words searched are those of the body blocks in reading
-order followed by those of the decorations' blocks (links and highlights also lie on running headers and footers); the
-annotation texts are not searched. A word is selected by the PdfKitCore rule (`PdfLetter.IsIn`) applied to its visible
-letters (the glyphs that are not white space and have a letter): with `Center` and `HalfArea` when at least half of
-them are selected, with `Any` when one is, with `Contained` when all are; a word with no visible letter is never
-selected. The text is the selected words' text (words with empty text skipped) joined with a space within a block and
-a line feed between blocks. Hidden words are included (`PdfLayoutWord.IsHidden` tells). `PdfLayoutAnnotationExtensions`
-(public static class) adds `GetMarkedWords`/`GetMarkedText` for `PdfTextMarkupAnnotation` and
-`GetLinkWords`/`GetLinkText` for `PdfLinkAnnotation`, which use the quadrilaterals or else the rectangle.
+take a quadrilateral (a `PdfRectangle` converts implicitly) or a list of quadrilaterals in page space, or a
+`PdfDisplayRectangle`, which is mapped to page space with the inverse of the stored display transformation
+(`PdfMatrix.TryInvert`; an unknown or singular transformation throws `InvalidOperationException`). The words searched
+are those of the body blocks in reading order followed by those of the decorations' blocks (links and highlights also
+lie on running headers and footers); the annotation texts are not searched. A word is selected by the PdfKitCore rule
+(`PdfLetter.IsIn`) applied to its visible letters (the glyphs that are not white space and have a letter): with `Center`
+and `HalfArea` when at least half of them are selected, with `Any` when one is, with `Contained` when all are; a word
+with no visible letter is never selected. The text is the selected words' text (words with empty text skipped) joined
+with a space within a block and a line feed between blocks. Hidden words are included (`PdfLayoutWord.IsHidden` tells).
+`PdfLayoutAnnotationExtensions` (public static class) adds `GetMarkedWords`/`GetMarkedText` for
+`PdfTextMarkupAnnotation` and `GetLinkWords`/`GetLinkText` for `PdfLinkAnnotation`, which use the quadrilaterals or else
+the rectangle.
 
 `PdfLayoutDocument` (public sealed class, immutable): `Pages`, `IsTagged` (`PdfStructureTree.IsTagged`), `UsedStructure`
 (some page from the structure), `BodyFontSize` (over all pages' blocks), `IsTruncated` (any page), `Issues` (the
@@ -192,7 +193,7 @@ of `Text` are not applied to the layout, whose text is normalized when read (`Pd
 
 ### Key Methods
 
-**Analyze(document, options, cancellationToken)** (the overload without a token passes `CancellationToken.None`):
+**Analyze(document, options = null, cancellationToken = default)**:
 
 1. Validate the options; resolve the page list (`PageList`: all pages, or the requested ones, each in range and given
    once); throw `OperationCanceledException` when the token is already cancelled, before any work.
@@ -257,18 +258,18 @@ directions differ by at most one degree. A link is made only when the first bloc
 `PreviousPart`, so the links form chains. Text without letter case (Chinese) is not linked by the heuristic, by design.
 The work is linear in the blocks and the polling is once per page.
 
-**AnalyzePage(document, pageIndex, options, cancellationToken)**: validates the index and runs `Analyze` with
-`PageIndexes = [pageIndex]` (so no repetition across pages).
+**AnalyzePage(document, pageIndex, options = null, cancellationToken = default)**: validates the index and runs
+`Analyze` with `PageIndexes = [pageIndex]` (so no repetition across pages).
 
-**AnalyzeLetters(page, letters, images, options, cancellationToken)**: validates; throws when the token is already
-cancelled; takes the letters that have a `SourceAnnotation` out of the body and lays them out as annotation texts
-(`AnnotationLayout.FromLetters`, whatever the options select; they are in no count); counts the hidden letters
-(`LayoutIssues.CountHidden`) and, for `Exclude`, drops them (still counted); counts the unmapped letters of the letters
-that remain (`LayoutIssues.Unmapped`, with `options.Text.ApplyActualText`, default true); adds the `HiddenText` issue
-for `Mark` or `Exclude` when the page has hidden letters; runs `PrepareGeometry` on the caller's letters (and images
-when included) and `FinishGeometry` with no repeating decorations. Nothing is extracted, so the page has no content or
-font issues: its issues are the unmapped-glyph issues, the hidden text issue, and the letter limit. `Mode` and
-`PageIndexes` are ignored.
+**AnalyzeLetters(page, letters, images = null, options = null, cancellationToken = default)**: validates; throws when
+the token is already cancelled; takes the letters that have a `SourceAnnotation` out of the body and lays them out as
+annotation texts (`AnnotationLayout.FromLetters`, whatever the options select; they are in no count); counts the hidden
+letters (`LayoutIssues.CountHidden`) and, for `Exclude`, drops them (still counted); counts the unmapped letters of the
+letters that remain (`LayoutIssues.Unmapped`, with `options.Text.ApplyActualText`, default true); adds the `HiddenText`
+issue for `Mark` or `Exclude` when the page has hidden letters; runs `PrepareGeometry` on the caller's letters (and
+images when included) and `FinishGeometry` with no repeating decorations. Nothing is extracted, so the page has no
+content or font issues: its issues are the unmapped-glyph issues, the hidden text issue, and the letter limit. `Mode`
+and `PageIndexes` are ignored.
 
 **Hidden text.** Hidden state is computed once, by PdfKitCore's extraction (`PdfLetter.HiddenReasons`), and copied to
 `LayoutGlyph.HiddenReasons`. `Include` changes nothing about grouping, so default results equal 0.1.0-beta.1's. `Mark`

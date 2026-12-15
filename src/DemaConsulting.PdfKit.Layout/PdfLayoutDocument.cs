@@ -4,7 +4,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///     The layout of a document: the layout of each analyzed page and what the document says about its tagging.
 /// </summary>
 /// <remarks>
-///     Created by <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/>. The pages are those of
+///     Created by <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>. The pages are those of
 ///     <see cref="PdfLayoutOptions.PageIndexes"/>, in that order, or all pages in page order. Instances are immutable
 ///     and safe to share between threads; the letters and images they hold belong to the document, which must stay
 ///     open to decode image data.

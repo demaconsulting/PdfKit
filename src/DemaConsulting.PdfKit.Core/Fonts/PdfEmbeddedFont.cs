@@ -205,15 +205,14 @@ public sealed class PdfEmbeddedFont : PdfFont
     internal int EmbeddingPermissions { get; }
 
     /// <summary>
-    ///     Loads a font from the bytes of a font file.
+    ///     Loads a font from the bytes of a font file (a <c>byte[]</c> converts implicitly).
     /// </summary>
     /// <remarks>
     ///     The bytes are copied, so the array may be changed afterwards. See the class remarks for what is checked.
     /// </remarks>
-    /// <param name="data">The contents of a <c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>, or <c>.otc</c> file; must not be null.</param>
+    /// <param name="data">The contents of a <c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>, or <c>.otc</c> file.</param>
     /// <param name="faceIndex">The face to load: 0 for a single font, below <see cref="GetFaceCount"/> for a collection.</param>
     /// <returns>The font.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     Thrown when <paramref name="faceIndex"/> is negative or not below the number of faces.
     /// </exception>
@@ -223,27 +222,6 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     or is a WOFF, WOFF2, or sfnt-wrapped Type 1 font.
     /// </exception>
     /// <exception cref="PdfFontLicenseException">Thrown when the font's embedding permissions forbid embedding it.</exception>
-    public static PdfEmbeddedFont Load(byte[] data, int faceIndex = 0)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return Create([.. data], faceIndex);
-    }
-
-    /// <summary>
-    ///     Loads a font from the bytes of a font file held in a span.
-    /// </summary>
-    /// <remarks>
-    ///     The bytes are copied. See <see cref="Load(byte[], int)"/>.
-    /// </remarks>
-    /// <param name="data">The contents of a <c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>, or <c>.otc</c> file.</param>
-    /// <param name="faceIndex">The face to load: 0 for a single font, below <see cref="GetFaceCount"/> for a collection.</param>
-    /// <returns>The font.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <paramref name="faceIndex"/> is negative or not below the number of faces.
-    /// </exception>
-    /// <exception cref="PdfFormatException">Thrown when the data is not a well-formed TrueType or OpenType font.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown as described for <see cref="Load(byte[], int)"/>.</exception>
-    /// <exception cref="PdfFontLicenseException">Thrown when the font's embedding permissions forbid embedding it.</exception>
     public static PdfEmbeddedFont Load(ReadOnlySpan<byte> data, int faceIndex = 0) => Create(data.ToArray(), faceIndex);
 
     /// <summary>
@@ -251,7 +229,7 @@ public sealed class PdfEmbeddedFont : PdfFont
     /// </summary>
     /// <remarks>
     ///     The stream is read from its current position to its end and left open. See
-    ///     <see cref="Load(byte[], int)"/>.
+    ///     <see cref="Load(ReadOnlySpan{byte}, int)"/>.
     /// </remarks>
     /// <param name="stream">The readable stream; must not be null.</param>
     /// <param name="faceIndex">The face to load: 0 for a single font, below <see cref="GetFaceCount"/> for a collection.</param>
@@ -262,7 +240,7 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     Thrown when <paramref name="faceIndex"/> is negative or not below the number of faces.
     /// </exception>
     /// <exception cref="PdfFormatException">Thrown when the data is not a well-formed TrueType or OpenType font.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown as described for <see cref="Load(byte[], int)"/>.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown as described for <see cref="Load(ReadOnlySpan{byte}, int)"/>.</exception>
     /// <exception cref="PdfFontLicenseException">Thrown when the font's embedding permissions forbid embedding it.</exception>
     /// <exception cref="IOException">Thrown when reading the stream fails.</exception>
     public static PdfEmbeddedFont Load(Stream stream, int faceIndex = 0)
@@ -283,7 +261,7 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     Loads a font from a font file.
     /// </summary>
     /// <remarks>
-    ///     The file is read completely and closed before the font is checked. See <see cref="Load(byte[], int)"/>.
+    ///     The file is read completely and closed before the font is checked. See <see cref="Load(ReadOnlySpan{byte}, int)"/>.
     /// </remarks>
     /// <param name="path">The path of a <c>.ttf</c>, <c>.otf</c>, <c>.ttc</c>, or <c>.otc</c> file; must not be null or empty.</param>
     /// <param name="faceIndex">The face to load: 0 for a single font, below <see cref="GetFaceCount"/> for a collection.</param>
@@ -294,7 +272,7 @@ public sealed class PdfEmbeddedFont : PdfFont
     ///     Thrown when <paramref name="faceIndex"/> is negative or not below the number of faces.
     /// </exception>
     /// <exception cref="PdfFormatException">Thrown when the data is not a well-formed TrueType or OpenType font.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown as described for <see cref="Load(byte[], int)"/>.</exception>
+    /// <exception cref="PdfUnsupportedFeatureException">Thrown as described for <see cref="Load(ReadOnlySpan{byte}, int)"/>.</exception>
     /// <exception cref="PdfFontLicenseException">Thrown when the font's embedding permissions forbid embedding it.</exception>
     /// <exception cref="FileNotFoundException">Thrown when the file does not exist.</exception>
     /// <exception cref="IOException">Thrown when the file cannot be read.</exception>

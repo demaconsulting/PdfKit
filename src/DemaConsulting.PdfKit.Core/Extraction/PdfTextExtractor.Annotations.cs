@@ -46,7 +46,7 @@ public sealed partial class PdfTextExtractor
     private int _skippedNoAppearance;
 
     /// <summary>
-    ///     Extracts the text of the selected annotations of a page, and only that: the page's own content is not run.
+    ///     Extracts the text of the selected annotations of a page, and only that.
     /// </summary>
     /// <remarks>
     ///     For a caller that extracts the page's content itself (a layout analyzer that wants annotation text as
@@ -54,32 +54,9 @@ public sealed partial class PdfTextExtractor
     ///     the annotations (tagged with <see cref="PdfLetter.SourceAnnotation"/>), their entries in
     ///     <see cref="PdfPageText.AnnotationTexts"/>, and the issues of the annotation pass; with
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> at <see cref="PdfAnnotationAppearanceKinds.None"/>
-    ///     (also when <paramref name="options"/> is null) it is empty. Everything else is as in
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/> (which selects no annotation).</param>
-    /// <returns>The letters, text, and issues of the annotations of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> is negative, or <see cref="PdfTextExtractionOptions.HiddenText"/>
-    ///     or <see cref="PdfTextExtractionOptions.AnnotationAppearances"/> is not a defined value.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null) =>
-        ExtractAnnotationAppearances(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Extracts the text of the selected annotations of a page, and only that, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>:
-    ///     <see cref="OperationCanceledException"/> and no partial result. Everything else is as in
-    ///     <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>.
+    ///     (also when <paramref name="options"/> is null) it is empty. The cancellation behavior is that of
+    ///     <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>:
+    ///     <see cref="OperationCanceledException"/> and no partial result.
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
@@ -96,7 +73,7 @@ public sealed partial class PdfTextExtractor
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
+    public static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var extractor = new PdfTextExtractor(page, options);
         extractor.AddAnnotationAppearances(new PdfContentInterpreter(extractor, CreateInterpreterOptions(options)), cancellationToken);

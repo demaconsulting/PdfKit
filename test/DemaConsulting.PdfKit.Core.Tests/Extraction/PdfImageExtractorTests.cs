@@ -430,7 +430,7 @@ public class PdfImageExtractorTests
 
         // Act: list the images
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: the decode arrays as stored, the component counts, and the intents
@@ -475,7 +475,7 @@ public class PdfImageExtractorTests
 
         // Act: list the images
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
         var issues = extractor.Issues;
 
@@ -523,8 +523,8 @@ public class PdfImageExtractorTests
         var clean = new PdfImageExtractor(page);
 
         // Act: run the page into each extractor
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxImages = 2 }).Run(page);
-        new PdfContentInterpreter(clean).Run(page);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxImages = 2 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(clean).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: two images listed, and one error issue naming the limit, the page, and the operation that hit it
         Assert.Equal(2, limited.GetResult().Count);
@@ -550,7 +550,7 @@ public class PdfImageExtractorTests
 
         // Act: run the page into an extractor
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: no images, and one warning for the missing resource at operation 0
         Assert.Empty(extractor.GetResult());
@@ -575,9 +575,9 @@ public class PdfImageExtractorTests
         var recorder = new RecordingContentDevice();
 
         // Act: run the page into the recorder and into an image extractor
-        new PdfContentInterpreter(recorder).Run(document.Pages[0]);
+        new PdfContentInterpreter(recorder).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the interpreter reports the font defect; the image pass does not
         Assert.Contains(recorder.Issues, issue => issue.Kind == PdfContentIssueKind.FontError);

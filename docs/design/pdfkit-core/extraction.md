@@ -45,12 +45,12 @@ structure tree is not applied (marked-content `/ActualText` is).
 - *Contract*: `Extract(PdfPage, PdfTextExtractionOptions?)` returns a `PdfPageText`; the constructor
   `PdfTextExtractor(PdfPage, PdfTextExtractionOptions?)` and `GetResult()` let a caller run the page itself.
   `Extract(PdfPage, PdfTextExtractionOptions?, CancellationToken)` honors a cancellation token. `PdfPageText` has
-  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfIssue`),
-  and `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry,
-  rendering mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions`
-  has `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength`
-  (16,000,000), `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`),
-  and `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
+  `Letters` (read-only list of `PdfLetter`), `Text`, `IsTruncated`, `Issues` (read-only list of `PdfIssue`), and
+  `UnmappedGlyphCount`. `PdfLetter` is an immutable record of the letter's text, codes, font, sizes, geometry, rendering
+  mode, colors, marked content, replacement text, and location, with `HasUnicode`. `PdfTextExtractionOptions` has
+  `IncludeInvisibleText` (true), `UnmappedCharacter` (U+FFFD), `ApplyActualText` (true), `MaxTextLength` (16,000,000),
+  `MaxIssues` (1,000), `HiddenText` (a `PdfHiddenTextHandling`: `Include` by default, `Mark`, `Exclude`), and
+  `OptionalContent` (a `PdfOptionalContentContext`, null for viewing). `PdfLetter` also has `HiddenReasons` (a
   `PdfHiddenReason` flags value), `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
   `VisibleFraction`, and `PdfTextExtractionOptions.MinimumVisibleFontSize` (1 point) sets the size below which text is
   `BelowMinimumSize`; `PdfPageText` has `HiddenGlyphCount` and `HiddenGlyphReasonCounts`.
@@ -58,8 +58,9 @@ structure tree is not applied (marked-content `/ActualText` is).
   opts in to the text of annotations: `PdfLetter` has `SourceAnnotation`, `SourceAnnotationIndex`, and
   `SourceFieldName`, `PdfPageText.AnnotationTexts` lists a `PdfAnnotationText` per annotation, and
   `PdfTextExtractor.ExtractAnnotationAppearances` runs the annotation pass alone. Text under a region:
-  `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, a page-space rectangle, or a display-space
-  rectangle) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by default, `HalfArea`, `Any`, `Contained`).
+  `PdfPageText.GetLettersIn` and `GetTextIn` (a quadrilateral, several, or a display-space rectangle; a page-space
+  `PdfRectangle` converts implicitly to a quadrilateral) and `PdfLetter.IsIn`, by a `PdfOverlapRule` (`Center` by
+  default, `HalfArea`, `Any`, `Contained`).
 - *Constraints*: Never throws for malformed content (what can be read is extracted and what went wrong is reported in
   `Issues`); `ArgumentNullException`, `ArgumentException`, and `ArgumentOutOfRangeException` for invalid arguments,
   `ObjectDisposedException` when the document is disposed, and `OperationCanceledException` (no result) when the token
@@ -81,16 +82,14 @@ structure tree is not applied (marked-content `/ActualText` is).
 
 - *Type*: Public sealed class deriving from `PdfContentDevice`.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Extract(PdfPage, PdfImageExtractionOptions?)` returns a read-only list of `PdfPageImage`; the
-  constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds the extraction issues of
-  the content. The overload `Extract(PdfPage, PdfImageExtractionOptions?, CancellationToken)` honors a
-  cancellation token. `PdfPageImage` gives the source, names, dictionary,
-  parameters, masks, decode array, component count, rendering intent, data, placement, bounds, location, and marked
-  content, and `Decode()`.
-  `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false) and `OptionalContent` (null, viewing). `PdfPageImage`
-  also has `HiddenReasons`, `IsHidden`, `IsClippedOut`, `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and
-  `VisibleFraction` (0 to 1; the same axis-aligned approximation as `PdfLetter.VisibleFraction`, 1 for an undrawn
-  image); images are always listed, hidden or not.
+- *Contract*: `Extract(PdfPage, PdfImageExtractionOptions? = null, CancellationToken = default)` returns a read-only
+  list of `PdfPageImage`; the constructor and `GetResult()` let a caller run the page itself, after which `Issues` holds
+  the extraction issues of the content. The trailing optional `CancellationToken` is honored. `PdfPageImage` gives the
+  source, names, dictionary, parameters, masks, decode array, component count, rendering intent, data, placement,
+  bounds, location, and marked content, and `Decode()`. `PdfImageExtractionOptions` has `IncludeUndrawnImages` (false)
+  and `OptionalContent` (null, viewing). `PdfPageImage` also has `HiddenReasons`, `IsHidden`, `IsClippedOut`,
+  `IsOutsideCropBox`, `IsInHiddenOptionalContent`, and `VisibleFraction` (0 to 1; the same axis-aligned approximation as
+  `PdfLetter.VisibleFraction`, 1 for an undrawn image); images are always listed, hidden or not.
 - *Constraints*: As for the text extractor; `PdfPageImage.Decode` throws `PdfFormatException` or
   `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
   an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.
@@ -232,7 +231,7 @@ space at a gap or a line change (see *PdfTextExtractor*); words and reading orde
 letters and letters from annotation appearances are not filtered by the page helpers (they carry their reasons and
 `SourceAnnotation`); the annotation conveniences leave the appearance letters out.
 
-**Cancellation.** The `Extract` overloads with a `CancellationToken` pass it to the interpreter, which polls it before
+**Cancellation.** The `Extract` methods pass their `CancellationToken` to the interpreter, which polls it before
 the run, at the start of every content stream, and every 64 units of work (see *PdfContentInterpreter*). A cancelled
 extraction throws `OperationCanceledException` and returns no partial result; cancellation is never an issue and never
 swallowed. A caller that runs the page with its own interpreter passes the token to `Run` itself.

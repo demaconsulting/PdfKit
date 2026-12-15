@@ -62,12 +62,9 @@ flowchart TD
 
 The system exposes the following public API to external consumers (namespace `DemaConsulting.PdfKit.Layout`):
 
-- **PdfLayoutAnalyzer**: `Analyze(PdfDocument, PdfLayoutOptions?)`, `AnalyzePage(PdfDocument, int, PdfLayoutOptions?)`,
-  and `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?)`, each with
-  an overload that takes a trailing `CancellationToken` (`Analyze(PdfDocument, PdfLayoutOptions?, CancellationToken)`,
-  `AnalyzePage(PdfDocument, int, PdfLayoutOptions?, CancellationToken)`, and
-  `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>?, PdfLayoutOptions?, CancellationToken)`;
-  the token is always passed with the options, so no call that compiled before is ambiguous)
+- **PdfLayoutAnalyzer**: `Analyze(PdfDocument, PdfLayoutOptions? = null, CancellationToken = default)`,
+  `AnalyzePage(PdfDocument, int, PdfLayoutOptions? = null, CancellationToken = default)`, and
+  `AnalyzeLetters(PdfPage, IReadOnlyList<PdfLetter>, IReadOnlyList<PdfPageImage>? = null, PdfLayoutOptions? = null, CancellationToken = default)`
 - **Options**: `PdfLayoutOptions` (`Mode`, `PageIndexes`, `Text`, `Reading`, `IncludeImages`, `HonorArtifacts`,
   `MaxLettersPerPage`, `HiddenText`, `OptionalContent`, `AnnotationAppearances`, `StructuredRegions`, `RegionDetection`,
   `GeometricRegions`, and the step options `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters`),

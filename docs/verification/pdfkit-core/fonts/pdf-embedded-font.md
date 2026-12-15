@@ -24,7 +24,7 @@ deletes it.
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures on every target framework.
-- Every load overload reads the same font, keeps its own copy of the data, and leaves a stream open; invalid arguments
+- Every load method reads the same font, keeps its own copy of the data, and leaves a stream open; invalid arguments
   and face indexes are refused.
 - Names, outline formats, glyph counts, units per em, weights, and the subsetting choice are reported.
 - Metrics follow the typographic values only when the font requests them, scale with the units per em, and fall back

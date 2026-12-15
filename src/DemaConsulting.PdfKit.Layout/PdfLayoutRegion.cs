@@ -46,7 +46,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         part), the same <see cref="FirstPageIndex"/> and <see cref="LastPageIndex"/>, and the
 ///         position of each row or item in the whole table or list, so the parts can be joined. This holds when all
 ///         pages of the document are analyzed together: a page analyzed alone
-///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/> or
+///         (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/> or
 ///         <see cref="PdfLayoutOptions.PageIndexes"/>) reads only its own part of the structure, so the counts, row and
 ///         item indexes, and page range then describe that part; the identifier and path are the same either way.
 ///         Tables that the

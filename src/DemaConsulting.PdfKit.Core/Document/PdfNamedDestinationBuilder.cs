@@ -13,7 +13,7 @@ namespace DemaConsulting.PdfKit;
 ///         does the same and replaces a name that is already registered. The name is written as a text string
 ///         (PDFDocEncoding when every character fits, UTF-16BE otherwise), which is how <see cref="PdfDestination.Name"/>
 ///         reads it back. Use the name in <see cref="PdfDestinationTarget.Named(string)"/> for an outline item and in
-///         <see cref="PdfPage.AddNamedDestinationLink(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+///         <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfDestinationTarget, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
 ///         for a link; a name may be used before it is registered.
 ///     </para>
 ///     <para>

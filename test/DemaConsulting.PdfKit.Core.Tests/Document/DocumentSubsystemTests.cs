@@ -1825,7 +1825,7 @@ public class DocumentSubsystemTests
         // Act: add a name and a link to the saved file in an incremental update, and save the large document
         using var updated = PdfDocument.Open(original);
         updated.NamedDestinationBuilder.Add("new", PdfDestinationTarget.Fit(updated.Pages[1]));
-        updated.Pages[0].AddNamedDestinationLink(new PdfRectangle(10, 10, 50, 30), "new");
+        updated.Pages[0].AddLinkAnnotation(new PdfRectangle(10, 10, 50, 30), PdfDestinationTarget.Named("new"));
         updated.OutlineBuilder.Add("Old", PdfDestinationTarget.Named("old"));
         using var updatedReopened = PdfDocument.Open(updated.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental }));
         using var largeReopened = PdfDocument.Open(large.ToArray());

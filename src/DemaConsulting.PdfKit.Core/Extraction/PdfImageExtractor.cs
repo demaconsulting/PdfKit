@@ -8,7 +8,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
+///         <see cref="Extract(PdfPage, PdfImageExtractionOptions, CancellationToken)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the list. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (with the identity initial transformation, so that page space is the page's default user
 ///         space), and call <see cref="GetResult"/>.
@@ -129,24 +129,10 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <remarks>
     ///     Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
     ///     new extractor. Malformed content never makes listing fail; what can be read is listed. Reads the page's
-    ///     content and resources from its document.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfImageExtractionOptions.Default"/>.</param>
-    /// <returns>The images: the drawn ones in content order, then the undrawn ones when asked for.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null) =>
-        Extract(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Lists the images of a page, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The token is polled as described for
-    ///     <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>. Cancellation throws
+    ///     content and resources from its document. The token is polled as described for
+    ///     <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/>. Cancellation throws
     ///     <see cref="OperationCanceledException"/> and returns no partial list (it is never reported as an issue and
-    ///     never swallowed). Everything else is as in <see cref="Extract(PdfPage, PdfImageExtractionOptions)"/>.
+    ///     never swallowed).
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfImageExtractionOptions.Default"/>.</param>
@@ -155,7 +141,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)
+    public static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         var extractor = new PdfImageExtractor(page, options);
         var interpreterOptions = options?.OptionalContent is { } context ? new PdfInterpreterOptions { OptionalContent = context } : null;

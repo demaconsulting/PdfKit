@@ -457,7 +457,7 @@ public class PdfStructureContentTests
         var annotations = page.GetAnnotations();
 
         // Act: link with the caller's results
-        var content = PdfStructureContent.Link(tree, page, text, images, annotations);
+        var content = PdfStructureContent.LinkExtracted(tree, page, text, images, annotations, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the same result objects, and the letters are the caller's
         Assert.Same(text, content.Text);
@@ -537,9 +537,9 @@ public class PdfStructureContentTests
         // Act / Assert: nulls, a foreign page, and invalid text options
         Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(null!, page, null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, null!, null, cancellationToken: TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, null!, [], []));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, text, null!, []));
-        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.Link(tree, page, text, [], null!));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, null!, [], [], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, text, null!, [], cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => PdfStructureContent.LinkExtracted(tree, page, text, [], null!, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => PdfStructureContent.Link(tree, other.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => PdfStructureContent.Link(tree, page, new PdfStructureContentOptions { Text = new PdfTextExtractionOptions { MaxTextLength = -1 } }, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => content.GetLetters((PdfStructureElement)null!));

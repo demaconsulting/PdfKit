@@ -35,7 +35,7 @@ public class PdfNamedDestinationBuilderTests
         // Arrange: three pages, a link to a name that is registered afterwards, names registered out of order
         using var document = AnnotationTestFile.CreateDocument(3);
         var pages = document.Pages;
-        pages[0].AddNamedDestinationLink(new PdfRectangle(72, 700, 200, 714), "sec-2", "Section 2");
+        pages[0].AddLinkAnnotation(new PdfRectangle(72, 700, 200, 714), PdfDestinationTarget.Named("sec-2"), "Section 2");
         document.NamedDestinationBuilder.Add("sec-2", PdfDestinationTarget.Position(pages[1], 72, 500, 2));
         document.NamedDestinationBuilder.Add("intro", PdfDestinationTarget.Fit(pages[0]));
         document.NamedDestinationBuilder.Add("Café-概要", PdfDestinationTarget.FitWidth(pages[2], 300));

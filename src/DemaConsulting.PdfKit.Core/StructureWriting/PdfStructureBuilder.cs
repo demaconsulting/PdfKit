@@ -96,7 +96,7 @@ namespace DemaConsulting.PdfKit;
 ///     }
 ///
 ///     var area = new PdfRectangle(linkX, 746, linkX + font.MeasureWidth(linkText, 11), 760);
-///     link.AddAnnotation(page1, page1.AddLinkAnnotation(area, "https://example.com/prices", contents: "Price list"));
+///     link.AddAnnotation(page1, page1.AddLinkAnnotation(area, new Uri("https://example.com/prices"), contents: "Price list"));
 ///     link.End();
 ///     paragraph.End();
 ///

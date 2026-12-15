@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The store is the document's engine. <see cref="Open(ReadOnlyMemory{byte}, string?)"/> reads the cross-reference data with
+///         The store is the document's engine. <see cref="PdfDocument.Open(ReadOnlyMemory{byte}, string?, PdfOpenOptions?)"/> reads the cross-reference data with
 ///         <see cref="CrossReferenceReader"/>, or rebuilds it with <see cref="CrossReferenceRepair"/> when it is
 ///         missing or damaged or does not lead to a catalog dictionary; it then authenticates the password with
 ///         <see cref="StandardSecurityHandler"/> when the trailer names an encryption dictionary.

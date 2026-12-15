@@ -6,7 +6,7 @@ namespace DemaConsulting.PdfKit.Core.Tests.Extraction;
 /// <summary>
 ///     Unit tests of the annotation text behavior of the PdfTextExtractor unit:
 ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/>, <see cref="PdfLetter.SourceAnnotation"/>,
-///     <see cref="PdfPageText.AnnotationTexts"/>, <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>,
+///     <see cref="PdfPageText.AnnotationTexts"/>, <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
 ///     <see cref="PdfTextExtractor.AddAnnotationAppearances"/>, and the <see cref="PdfIssueKind.AnnotationAppearance"/>
 ///     issue.
 /// </summary>

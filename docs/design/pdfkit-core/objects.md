@@ -52,7 +52,7 @@ these types. Stream decoding and encoding are offered on `PdfStream` but perform
 - *Role*: Provider (implemented by consuming the *Filters* subsystem).
 - *Contract*: `Decode` returns a `PdfStreamDecodeResult` with the decoded data and any remaining image filters and
   parameters; `GetDecodedData` returns a new array of fully decoded data, limited to 64 MiB of output per filter unless
-  the `GetDecodedData(resolver, maxBytes)` overload gives another limit.
+  the `maxBytes` argument of `GetDecodedData(resolver, maxBytes)` gives another limit.
 - *Constraints*: Throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or `InvalidOperationException` as
   described in *PdfStream*.
 

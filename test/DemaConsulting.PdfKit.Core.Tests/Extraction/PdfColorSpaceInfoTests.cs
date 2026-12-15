@@ -416,7 +416,7 @@ public class PdfColorSpaceInfoTests
 
         // Act: list the images and read the issues
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: none returns a mask, and each is reported with its image
@@ -450,7 +450,7 @@ public class PdfColorSpaceInfoTests
 
         // Act: list the images and read the issues
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: only the right matte is returned, the wrong ones are reported, and no image has a matte of its own

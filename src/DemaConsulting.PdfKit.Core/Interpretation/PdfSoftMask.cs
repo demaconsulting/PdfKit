@@ -12,7 +12,7 @@ namespace DemaConsulting.PdfKit;
 ///         effect when the masked object is painted: <c>cm</c> operators after <c>gs</c> change
 ///         <see cref="PdfGraphicsState.Transform"/>, which a device can no longer map back to the mask. <see cref="Transform"/>
 ///         keeps that matrix. To evaluate the mask, run <see cref="Group"/> with
-///         <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/> and
+///         <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/> and
 ///         <see cref="Transform"/> as the initial transformation (the form's own <c>/Matrix</c> is applied after it,
 ///         as for any form), composite or convert it according to <see cref="Subtype"/>, <see cref="Backdrop"/>, and
 ///         <see cref="TransferFunction"/>, and use the result as the mask of the objects painted while this value is

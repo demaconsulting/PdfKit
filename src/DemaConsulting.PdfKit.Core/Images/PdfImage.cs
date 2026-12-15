@@ -251,25 +251,7 @@ public sealed class PdfImage
     private int PredictorColors { get; init; }
 
     /// <summary>
-    ///     Creates an image from JPEG data held in an array.
-    /// </summary>
-    /// <param name="data">The complete JPEG data; copied, so the caller may reuse the array.</param>
-    /// <returns>The image, embedding the data unchanged.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the JPEG data is malformed (see <see cref="FromJpeg(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the JPEG uses a feature that is not supported (see <see cref="FromJpeg(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    public static PdfImage FromJpeg(byte[] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return FromJpeg(new ReadOnlySpan<byte>(data));
-    }
-
-    /// <summary>
-    ///     Creates an image from JPEG data.
+    ///     Creates an image from JPEG data (a <c>byte[]</c> converts implicitly).
     /// </summary>
     /// <remarks>
     ///     The JPEG markers up to the first scan are read for the width, height, component count (1 gray, 3 RGB, 4
@@ -322,26 +304,7 @@ public sealed class PdfImage
     public static PdfImage FromJpeg(Stream stream) => FromJpeg(ReadAll(stream));
 
     /// <summary>
-    ///     Creates an image from PNG data held in an array.
-    /// </summary>
-    /// <param name="data">The complete PNG data; only read.</param>
-    /// <returns>The image, embedding the compressed PNG image data unchanged.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="data"/> is null.</exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the PNG data is malformed (see <see cref="FromPng(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when the PNG would need its pixels decoded or has an unknown critical chunk (see
-    ///     <see cref="FromPng(ReadOnlySpan{byte})"/>).
-    /// </exception>
-    public static PdfImage FromPng(byte[] data)
-    {
-        ArgumentNullException.ThrowIfNull(data);
-        return FromPng(new ReadOnlySpan<byte>(data));
-    }
-
-    /// <summary>
-    ///     Creates an image from PNG data, embedding its compressed image data without decoding any pixel.
+    ///     Creates an image from PNG data (a <c>byte[]</c> converts implicitly), embedding its compressed image data without decoding any pixel.
     /// </summary>
     /// <remarks>
     ///     <para>

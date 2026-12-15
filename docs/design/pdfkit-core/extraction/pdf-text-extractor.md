@@ -142,10 +142,9 @@ and the one `IssueLimitReached` issue.
 
 #### Key Methods
 
-**Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
-the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
-new `PdfContentInterpreter` (default options, the optional content context of the options) with the token
-(`Run(page, PdfMatrix.Identity, cancellationToken)`), then calls `AddAnnotationAppearances` with the same interpreter
+**Extract(page, options = null, cancellationToken = default)**: null options mean the defaults; creates an extractor,
+runs the page with a new `PdfContentInterpreter` (default options, the optional content context of the options) with
+the token (`Run(page, null, cancellationToken)`), then calls `AddAnnotationAppearances` with the same interpreter
 (a no-op for the default `None`, so the default result is the page's content alone, as in `0.1.0-beta.1`), and returns
 `GetResult()`; the interpreter polls the token (see *PdfContentInterpreter*) and a cancelled extraction throws
 `OperationCanceledException` and returns no result. The constructor refuses a negative `MaxIssues`.
@@ -289,27 +288,27 @@ total and the context holds `hidden`, `optionalContentOff`, and `noAppearance`. 
 of the entries in `/Annots` order).
 
 **Text under a region** (`PdfLetter.IsIn`, `PdfPageText.GetLettersIn` and `GetTextIn`, `PdfOverlapRule`,
-`PdfRegionGeometry`). A region is a `PdfQuadrilateral` in page space, a list of them, a `PdfRectangle` (page space, as a
-quadrilateral with the identity), or a `PdfDisplayRectangle`, which `PdfPageText` maps back to page space with the
-inverse of the page's display transformation (`PdfMatrix.TryInvert`; the page's transformation is stored on the result
-when the extractor makes it) and tests as a rotated quadrilateral, so it is exact on rotated pages. `PdfRegionGeometry`
-prepares each region once: a convex quadrilateral becomes a counterclockwise polygon (a clockwise one is reversed), one
-that is twisted or dented (a bow tie, whose signed area is zero) is replaced by its axis-aligned bounds, and one without
-area selects nothing. A letter's glyph box (`Quad`, an affine image of a rectangle, so always convex) is then tested by
-the rule: **Center** (the default) — the average of its corners lies in the region, boundary included (a distance
-tolerance of 1e-9); **HalfArea** — the Sutherland-Hodgman clip of the box by the region has at least half the box's
-area; **Any** — the clip has area above a billionth of the box's (touching an edge is not an overlap); **Contained** —
-the clip has all the box's area (within a billionth). A box without area (a zero-width glyph) falls back to Center. The
-tolerance makes the edge cases deterministic: a letter exactly half inside is selected by HalfArea, a letter whose
-center is on the boundary by Center, and adjacent regions that share an edge can select one letter twice only when its
-center is on the edge. The letters are returned in content order, each once, however many regions select them; the cost
-is the letters times the regions. The annotation conveniences (`GetMarkedLetters`/`GetMarkedText`,
-`GetLinkLetters`/`GetLinkText`) choose the quadrilaterals (or the rectangle when there are none) and drop the letters of
-annotation appearances. `PdfRegionGeometry.JoinLetters` builds the text: each letter's text (U+FFFD when it has none) in
-order, with one space between two consecutive letters when neither side already has white space and the next letter's
-origin is more than a fifth of the larger point size beyond the previous letter's end point along the previous baseline,
-or more than half a point size off its baseline (another line); letters of vertical fonts are joined as they are. Words,
-hyphen removal, and reading order are the layout library's business.
+`PdfRegionGeometry`). A region is a `PdfQuadrilateral` in page space (a `PdfRectangle` converts implicitly, as a
+quadrilateral with the identity), a list of them, or a `PdfDisplayRectangle`, which `PdfPageText` maps back to page
+space with the inverse of the page's display transformation (`PdfMatrix.TryInvert`; the page's transformation is stored
+on the result when the extractor makes it) and tests as a rotated quadrilateral, so it is exact on rotated pages.
+`PdfRegionGeometry` prepares each region once: a convex quadrilateral becomes a counterclockwise polygon (a clockwise
+one is reversed), one that is twisted or dented (a bow tie, whose signed area is zero) is replaced by its axis-aligned
+bounds, and one without area selects nothing. A letter's glyph box (`Quad`, an affine image of a rectangle, so always
+convex) is then tested by the rule: **Center** (the default) — the average of its corners lies in the region, boundary
+included (a distance tolerance of 1e-9); **HalfArea** — the Sutherland-Hodgman clip of the box by the region has at
+least half the box's area; **Any** — the clip has area above a billionth of the box's (touching an edge is not an
+overlap); **Contained** — the clip has all the box's area (within a billionth). A box without area (a zero-width glyph)
+falls back to Center. The tolerance makes the edge cases deterministic: a letter exactly half inside is selected by
+HalfArea, a letter whose center is on the boundary by Center, and adjacent regions that share an edge can select one
+letter twice only when its center is on the edge. The letters are returned in content order, each once, however many
+regions select them; the cost is the letters times the regions. The annotation conveniences
+(`GetMarkedLetters`/`GetMarkedText`, `GetLinkLetters`/`GetLinkText`) choose the quadrilaterals (or the rectangle when
+there are none) and drop the letters of annotation appearances. `PdfRegionGeometry.JoinLetters` builds the text: each
+letter's text (U+FFFD when it has none) in order, with one space between two consecutive letters when neither side
+already has white space and the next letter's origin is more than a fifth of the larger point size beyond the previous
+letter's end point along the previous baseline, or more than half a point size off its baseline (another line); letters
+of vertical fonts are joined as they are. Words, hyphen removal, and reading order are the layout library's business.
 
 #### Error Handling
 

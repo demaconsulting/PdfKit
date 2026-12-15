@@ -7,7 +7,7 @@ namespace DemaConsulting.PdfKit.Layout;
 /// <remarks>
 ///     <para>
 ///         The analyzer extracts the annotations of a page apart from the page's own content (see
-///         <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>), so that the
+///         <see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>), so that the
 ///         body, the structure coverage of a tagged page, and the decorations are what they are without annotations.
 ///         The letters of each annotation are grouped into words and lines by the body's own grouping, and the lines
 ///         become the text of the item. A page with no annotation selected, which is the default, has

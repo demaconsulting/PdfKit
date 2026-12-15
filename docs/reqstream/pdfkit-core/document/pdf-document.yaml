@@ -344,7 +344,7 @@ sections:
                 tests:
                   - PageFeatureEditor_Import_Outlines_KeepsItemsOfImportedPages
                   - PageFeatureEditor_Import_Outlines_OptionOff_NothingImported
-                  - PageFeatureEditor_Import_NullOptions_Refused
+                  - PageFeatureEditor_Import_NullOptions_UsesDefaults
 
               - id: PdfKitCore-PdfDocument-RemovePageFeatures
                 title: >-
@@ -507,14 +507,14 @@ sections:
                 title: >-
                   The PdfDocument unit shall open a document from a file path, a byte array, memory, or a stream with
                   a password and open options, checking the pages and sharing a MemoryStream's buffer when the options
-                  ask for it, refusing null options, and shall keep every call shape of the first release bound to
-                  the same overloads without ambiguity.
+                  ask for it, taking null options as the defaults, as optional parameters of the same
+                  method, and shall keep every call shape of the first release working.
                 justification: |
                   Consumers need the issues complete as soon as a document is opened, and adding the options must
                   not break or silently rebind any existing call.
                 tests:
                   - PdfDocument_Open_ValidatePagesOption_IssuesAvailable
-                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException
+                  - PdfDocument_Open_DefaultOptionsOrNull_NoValidation
                   - PdfDocument_Open_BetaOneCallShapes_StillBind
 
               - id: PdfKitCore-PdfDocument-OpenLimits
@@ -523,7 +523,7 @@ sections:
                   parsed-value budget, the object stream cache budget, the total object stream decode limit, the
                   decoded size limit of one object stream, and the limit on the entries of a cross-reference section),
                   with the limits of the library as defaults, a documented range for each that is validated when the
-                  option is set, and the chosen limits applied by every overload that takes options.
+                  option is set, and the chosen limits applied by every Open method.
                 justification: |
                   A host that accepts large, trusted documents needs to open files that exceed the fixed limits, and a
                   host that reads untrusted documents needs to tighten them, instead of pre-rejecting files; the

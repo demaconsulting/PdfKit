@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 ///         Display space is what screen and image coordinates use, so extraction results expressed in it can be drawn
 ///         over a rendering of the page or compared with the output of other tools without knowing how the page is
 ///         cropped or rotated. <see cref="PdfPage.DisplayTransform"/> maps page space into it, accounting for the crop
-///         box and <c>/Rotate</c>; <see cref="PdfPage.ToDisplay(PdfRectangle)"/> and
+///         box and <c>/Rotate</c>; <see cref="PdfPage.ToDisplay(PdfQuadrilateral)"/> and
 ///         <see cref="PdfPage.ToDisplay(PdfQuadrilateral)"/> give the display rectangle of page-space shapes. Units are
 ///         the page's default user space units (1/72 inch, before <c>/UserUnit</c>; see
 ///         <see cref="PdfPage.UserUnit"/> and <see cref="PdfPage.GetDisplayTransform(bool)"/> for the scaled variant).

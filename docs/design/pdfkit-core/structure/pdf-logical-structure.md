@@ -45,11 +45,10 @@ only with `IncludeArtifacts`,
 
 #### Key Methods
 
-**Read(document, options)** and **ReadPage(page, options)**: run the overloads with `CancellationToken.None`;
-**Read(document, cancellationToken)** and **ReadPage(page, cancellationToken)** run them with null options. The
-overloads **Read(document, options, cancellationToken)** and **ReadPage(page, options, cancellationToken)** validate
-the options, read the tree with the token (`PdfStructureTree.Read(document, options.Structure, cancellationToken)`),
-and build, polling the token between pages and passing it to each `Link`:
+**Read(document, options = null, cancellationToken = default)** and **ReadPage(page, options = null, cancellationToken =
+default)** validate the options (null means the defaults), read the tree with the token
+(`PdfStructureTree.Read(document, options.Structure, cancellationToken)`), and build, polling the token between pages
+and passing it to each `Link`:
 
 1. Link each page read with `PdfStructureContent.Link` (with the token), in page order, exactly once (never in the
    tree's order, which a hostile tree could make alternate between pages), and create its `PdfLogicalPage`.

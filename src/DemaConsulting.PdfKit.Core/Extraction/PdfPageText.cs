@@ -208,16 +208,6 @@ public sealed class PdfPageText
         GetLettersIn([region], rule);
 
     /// <summary>
-    ///     Gets the letters that lie in an axis-aligned region of the page, in content order.
-    /// </summary>
-    /// <param name="region">The region in page space (y upward), for example <see cref="PdfAnnotation.Rectangle"/>.</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The selected letters; empty when none.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public IReadOnlyList<PdfLetter> GetLettersIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        GetLettersIn([PdfQuadrilateral.FromRectangle(region, PdfMatrix.Identity)], rule);
-
-    /// <summary>
     ///     Gets the letters that lie in an axis-aligned region of the displayed page, in content order.
     /// </summary>
     /// <remarks>
@@ -268,17 +258,6 @@ public sealed class PdfPageText
     /// <returns>The text; empty when no letter is in the region.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
     public string GetTextIn(PdfQuadrilateral region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
-        PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
-
-    /// <summary>
-    ///     Gets the text of the letters that lie in an axis-aligned region of the page (see
-    ///     <see cref="GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>).
-    /// </summary>
-    /// <param name="region">The region in page space (y upward).</param>
-    /// <param name="rule">The overlap rule; <see cref="PdfOverlapRule.Center"/> by default.</param>
-    /// <returns>The text; empty when no letter is in the region.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="rule"/> is not a defined value.</exception>
-    public string GetTextIn(PdfRectangle region, PdfOverlapRule rule = PdfOverlapRule.Center) =>
         PdfRegionGeometry.JoinLetters(GetLettersIn(region, rule), "\uFFFD");
 
     /// <summary>

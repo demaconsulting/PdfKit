@@ -240,7 +240,7 @@ public sealed class PdfPageImage
     ///     </para>
     ///     <para>
     ///         An inline image has no indirect objects, so its globals are always null. Use
-    ///         <see cref="GetJbig2GlobalsBytes()"/> for the decoded bytes a JBIG2 decoder takes.
+    ///         <see cref="GetJbig2GlobalsBytes(long?)"/> for the decoded bytes a JBIG2 decoder takes.
     ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
@@ -262,34 +262,25 @@ public sealed class PdfPageImage
     }
 
     /// <summary>
-    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with the default limit of
-    ///     64 MiB on the output.
+    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with a limit on the
+    ///     output.
     /// </summary>
     /// <remarks>
     ///     Every call decodes afresh. The limit applies to the output of each filter, as for
-    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long)"/>. Decoding reads the document, so the
+    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long?)"/>. Decoding reads the document, so the
     ///     decodes of one image run one after the other.
     /// </remarks>
-    /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds the limit.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public byte[]? GetJbig2GlobalsBytes() => GetJbig2GlobalsBytes(PdfStream.DefaultMaxDecodedBytes);
-
-    /// <summary>
-    ///     Decodes the JBIG2 global data (<see cref="JBIG2Globals"/>) through its own filters, with a given limit on the
-    ///     output.
-    /// </summary>
-    /// <param name="maxBytes">The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>.</param>
+    /// <param name="maxBytes">The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>; null for 64 MiB.</param>
     /// <returns>The decoded globals; null when <see cref="JBIG2Globals"/> is null.</returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxBytes"/> is negative or larger than <see cref="Array.MaxLength"/>.</exception>
     /// <exception cref="PdfFormatException">Thrown when the filters or data of the globals are malformed or the data exceeds <paramref name="maxBytes"/>.</exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the globals use a filter PdfKit does not know or an image compression filter.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and a reference must be resolved.</exception>
-    public byte[]? GetJbig2GlobalsBytes(long maxBytes)
+    public byte[]? GetJbig2GlobalsBytes(long? maxBytes = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
+        var limit = maxBytes ?? PdfStream.DefaultMaxDecodedBytes;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Array.MaxLength);
         var globals = JBIG2Globals;
         if (globals is null)
         {
@@ -298,7 +289,7 @@ public sealed class PdfPageImage
 
         lock (_decoderInputLock)
         {
-            return globals.GetDecodedData(_resolver, maxBytes);
+            return globals.GetDecodedData(_resolver, limit);
         }
     }
 
@@ -439,7 +430,7 @@ public sealed class PdfPageImage
 
     /// <summary>
     ///     Gets where the <c>Do</c> or inline image operation is, or null when the image is not drawn: for the page
-    ///     itself, its index in <see cref="PdfPage.GetContentOperations()"/>.
+    ///     itself, its index in <see cref="PdfPage.GetContentOperations(long?)"/>.
     /// </summary>
     public PdfContentLocation? Location { get; internal init; }
 

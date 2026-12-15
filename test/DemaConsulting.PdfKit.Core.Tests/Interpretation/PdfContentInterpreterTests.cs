@@ -1863,7 +1863,7 @@ public class PdfContentInterpreterTests
         var device = new RecordingContentDevice();
 
         // Act: run the page
-        new PdfContentInterpreter(device).Run(document.Pages[0]);
+        new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the stream's path is drawn; each bad entry is reported before the content, without an operation
         Assert.Single(device.Paths);
@@ -1878,7 +1878,7 @@ public class PdfContentInterpreterTests
 
     /// <summary>
     ///     Proves that a page runs in its own scope with its crop box, object identifier, and operation indexes into
-    ///     <see cref="PdfPage.GetContentOperations()"/>, under an initial transformation.
+    ///     <see cref="PdfPage.GetContentOperations(long?)"/>, under an initial transformation.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_Run_Page_PageScopeAndInitialTransform()
@@ -2014,7 +2014,7 @@ public class PdfContentInterpreterTests
 
     /// <summary>
     ///     Proves that a form run on its own and cancelled inside a form it draws ends both scopes before the exception
-    ///     leaves <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix, CancellationToken)"/>.
+    ///     leaves <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/>.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope()
@@ -2256,7 +2256,7 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentBytes = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxContentValues = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfContentInterpreter(device, new PdfInterpreterOptions { MaxFontBytes = -1 }));
-        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!));
+        Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
@@ -3243,17 +3243,16 @@ public class PdfContentInterpreterTests
     }
 
     /// <summary>
-    ///     Proves that a cache is required by the constructor that takes one.
+    ///     Proves that a null device is refused and a null cache means a cache of the interpreter's own.
     /// </summary>
     [Fact]
-    public void PdfContentInterpreter_Cache_NullArgument_Throws()
+    public void PdfContentInterpreter_Cache_NullArgument_PrivateCacheAndNullDeviceThrows()
     {
         // Arrange: a device
         var device = new RecordingContentDevice();
 
-        // Act / Assert: a null cache and a null device are refused
-        var cache = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(device, null, null!));
-        Assert.Equal("cache", cache.ParamName);
+        // Act / Assert: a null cache is allowed and a null device is refused
+        Assert.NotNull(new PdfContentInterpreter(device, null, null));
         var missing = Assert.Throws<ArgumentNullException>(() => new PdfContentInterpreter(null!, null, new PdfInterpreterCache()));
         Assert.Equal("device", missing.ParamName);
     }

@@ -34,19 +34,18 @@ and references to the event's data.
 `PdfPageImage` (public sealed class with an internal constructor taking the document's resolver and internal `init`
 accessors): `Source` (`PdfPageImageSource.XObject` or `Inline`), `ResourceName`, `ObjectId`, `Stream` (XObjects),
 `Dictionary` (expanded for inline images), `Resources` (the resources of the content stream the image came from; null
-when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1
-for a stencil mask without it, else null when absent), `ColorSpace` (resolved; null when absent or an undefined inline
-resource name), `ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as
-written), `Filters`, `DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray`, `ComponentCount`,
-`Intent`, `EncodedData`, `IsDrawn`,
-`Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived `Mcid`; the placement
-values are null for undrawn images. The typed members are additive to the raw ones: `ColorSpaceInfo` (read from
-`ColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and `StencilMaskImage` (page images of the mask
-streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the numbers of `/Matte`), and the inputs of the
-image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0), `JBIG2Globals` (the stream named by the
-`/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null), and `GetJbig2GlobalsBytes()` /
-`GetJbig2GlobalsBytes(long maxBytes)` (the globals decoded through their own filters, default limit 64 MiB). The first
-two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock also
+when it has none), `Width` and `Height` (0 unless a positive integer), `BitsPerComponent` (1 for a stencil mask without
+it, else null when absent), `ColorSpace` (resolved; null when absent or an undefined inline resource name),
+`ColorSpaceName` (the family: the name, or the array's first element; the undefined inline name as written), `Filters`,
+`DecodeParms`, `IsImageMask`, `SoftMask`, `Mask`, `Interpolate`, `DecodeArray`, `ComponentCount`, `Intent`,
+`EncodedData`, `IsDrawn`, `Placement`, `Quad`, `Bounds`, `DisplayBounds`, `Location`, `MarkedContent`, and the derived
+`Mcid`; the placement values are null for undrawn images. The typed members are additive to the raw ones:
+`ColorSpaceInfo` (read from `ColorSpace` and `Resources` on first use and kept), `SoftMaskImage` and `StencilMaskImage`
+(page images of the mask streams), `ColorKeyMask` (the integers of a `/Mask` array), and `Matte` (the numbers of
+`/Matte`), and the inputs of the image decoders: `SMaskInData` (an `int`: 1 or 2 as stored, otherwise 0), `JBIG2Globals`
+(the stream named by the `/JBIG2Globals` entry of the parameters of the `JBIG2Decode` filter, or null), and
+`GetJbig2GlobalsBytes(long? maxBytes = null)` (the globals decoded through their own filters, default limit 64 MiB). The
+first two are read on first use under a lock and kept (the document's object store is not thread-safe, so the lock also
 serializes the decoding of the globals of one image); a read that fails for a disposed document keeps nothing.
 **FindJbig2Parameters** takes the filters as stored (one resolved object each, so that positions match the parameters)
 and the parameter dictionary at the position of the first `JBIG2Decode` filter: the `/DecodeParms` dictionary for one
@@ -95,9 +94,8 @@ interpreter's budget and are bounded by the number of distinct image dictionarie
 
 #### Key Methods
 
-**Extract(page, options)**: runs `Extract(page, options, CancellationToken.None)`. **Extract(page, cancellationToken)**:
-the same with null options. **Extract(page, options, cancellationToken)**: creates an extractor, runs the page with a
-new `PdfContentInterpreter` and the token (`Run(page, PdfMatrix.Identity, cancellationToken)`), and returns
+**Extract(page, options = null, cancellationToken = default)**: null options mean the defaults; creates an extractor,
+runs the page with a new `PdfContentInterpreter` and the token (`Run(page, null, cancellationToken)`), and returns
 `GetResult()`; a cancelled listing throws `OperationCanceledException` and returns no partial list. The static methods
 return only the images; a caller that wants the issues creates the extractor, runs the page itself, and reads `Issues`.
 

@@ -40,17 +40,19 @@ identity, the page's default user space (y up, crop box and rotation not applied
 
 **PdfContentInterpreter**: the public interpreter.
 
-- *Type*: Public sealed partial class with a public constructor taking a device and optional options.
+- *Type*: Public sealed partial class with a public constructor taking a device, optional options, and an optional
+  shared `PdfInterpreterCache`.
 - *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
-- *Contract*: `Run(PdfPage)`, `Run(PdfPage, PdfMatrix)`, `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)`,
-  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix)`, and `Options`; each run
-  method has an overload that takes a trailing `CancellationToken` (the ones above run with
-  `CancellationToken.None`). Issues the interpreter creates carry context for consumers: a limit issue names its limit
-  (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its resource name
-  (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`, the default
-  context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of `0.1.0-beta.1`)
-  control the evaluation of `/OC`; events, marked-content nodes, and scopes carry `IsOptionalContentHidden`, glyph and
-  image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and `IsClipEmpty` of the clip.
+- *Contract*: `Run(PdfPage, PdfMatrix? = null, CancellationToken = default)`,
+  `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
+  `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
+  and `Options`; a null transformation is the identity. Issues the interpreter creates carry context for consumers: a
+  limit issue names its limit (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its
+  resource name (`Font`, `FontResourceName`). `PdfInterpreterOptions.OptionalContent` (a `PdfOptionalContentContext`,
+  the default context when null) and `SkipHiddenOptionalContent` (false by default, which keeps the events of
+  `0.1.0-beta.1`) control the evaluation of `/OC`; events, marked-content nodes, and scopes carry
+  `IsOptionalContentHidden`, glyph and image events `IsClippedOut`, and `PdfGraphicsState` the `ClipBounds` and
+  `IsClipEmpty` of the clip.
 - *Constraints*: Not thread-safe; one run at a time (a run started from a device on the same instance throws
   `InvalidOperationException`; a device that needs a nested run creates a second interpreter that shares a
   `PdfInterpreterCache`). Throws only for null or invalid arguments, a disposed document (`ObjectDisposedException`),

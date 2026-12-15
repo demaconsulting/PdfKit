@@ -152,7 +152,7 @@ non-negative integer; `Created` and `Modified` through `PdfDate.TryParse`; `Chec
 `EmbeddedFileDefect`. `CollectionItem` renders the entries of `/CI` as text: a string, a name, a number, or a nested
 item dictionary (`/P` prefix and `/D` data) at one level.
 
-**Data**: `GetBytes()` is `PdfStream.DecodeToArray(resolver, 512 MiB)` and `GetBytes(maxBytes)` the same with the
+**Data**: `GetBytes(maxBytes = null)` is `PdfStream.DecodeToArray(resolver, limit)` with 512 MiB for null, else the
 caller's limit after checking it is between zero and `Array.MaxLength`; the filter pipeline enforces the limit on the
 output of each filter, so a hostile stream is refused while it decodes. Every call decodes afresh and returns a new
 array. `OpenRead` wraps the decoded array in a non-writable `MemoryStream`. `VerifyCheckSum` decodes with the default

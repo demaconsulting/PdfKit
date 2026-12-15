@@ -61,7 +61,7 @@ public class StructureWritingSubsystemTests
                 Line(content, "Link text");
             }
 
-            link.AddAnnotation(page, page.AddLinkAnnotation(new PdfRectangle(72, 695, 140, 712), "https://example.com/", "Example"));
+            link.AddAnnotation(page, page.AddLinkAnnotation(new PdfRectangle(72, 695, 140, 712), new Uri("https://example.com/"), "Example"));
             content.DrawForm(form, 72, 600);
             content.Finish();
         }

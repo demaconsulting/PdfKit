@@ -38,11 +38,11 @@ documents.
 
 - *Type*: Public sealed class with private constructor.
 - *Role*: Provider, consumed by applications (to create images) and by the content building code (to draw them).
-- *Contract*: `FromJpeg(byte[] | ReadOnlySpan<byte> | Stream)`, `FromPng(byte[] | ReadOnlySpan<byte> | Stream)`,
-  `FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`, and
-  `FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format, ReadOnlySpan<byte> alpha)`
-  create images; `Width`, `Height`, `BitsPerComponent` (1, 2, 4, 8, or 16), `ColorSpace` (`PdfImageColorSpace`),
-  `HasAlpha` (soft mask, pixel images only), and `HasColorKeyMask` (PNG images only) describe them.
+- *Contract*: `FromJpeg(ReadOnlySpan<byte> | Stream)`, `FromPng(ReadOnlySpan<byte> | Stream)` (a `byte[]` converts
+  implicitly), `FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format)`, and
+  `FromPixels(ReadOnlySpan<byte> pixels, int width, int height, PdfPixelFormat format, ReadOnlySpan<byte> alpha)` create
+  images; `Width`, `Height`, `BitsPerComponent` (1, 2, 4, 8, or 16), `ColorSpace` (`PdfImageColorSpace`), `HasAlpha`
+  (soft mask, pixel images only), and `HasColorKeyMask` (PNG images only) describe them.
 - *Constraints*: Immutable and thread-safe. Malformed data throws `PdfFormatException` with the position in the image
   data as `Offset`; unsupported variants, including PNGs that would need their pixels decoded, throw
   `PdfUnsupportedFeatureException` with a code specific to the variant (`image.png-alpha`, `image.png-interlaced`, or

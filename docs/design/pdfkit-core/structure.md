@@ -103,8 +103,8 @@ consumers fall back to when the structure is not usable. Schemas of PDF 2.0 name
 
 - *Type*: Public sealed class.
 - *Role*: Provider, consumed by applications.
-- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions?)` and `ReadPage(PdfPage, PdfLogicalReadingOptions?)`, each
-  with an overload that takes the options and a trailing `CancellationToken`.
+- *Contract*: `Read(PdfDocument, PdfLogicalReadingOptions? = null, CancellationToken = default)` and
+  `ReadPage(PdfPage, PdfLogicalReadingOptions? = null, CancellationToken = default)`.
   Properties: `Tree`, `Elements`, `Pages` (`PdfLogicalPage`: `PageIndex`, `Coverage`, `IsUsable`, `IsTruncated`,
   `Issues`, `UnmappedGlyphCount`, `HiddenGlyphCount`, `HiddenGlyphReasonCounts`, and on
   request `Artifacts` and the unreferenced letters, images, and annotations), `Coverage`, `IsTagged`, `IsUsable`, and
@@ -189,7 +189,7 @@ limit is the same issue by its name, any other by its kind, message, location, f
 `PdfLogicalPage.Issues` and `PdfLogicalPage.UnmappedGlyphCount` expose them per page. Defects of the structure tree
 itself are the document's, in `PdfStructureTree.Issues`, and are not repeated per page.
 
-**Cancellation.** The `Read`, `ReadPage`, and `Link` overloads with a `CancellationToken` pass it down: the tree reader
+**Cancellation.** The `Read`, `ReadPage`, and `Link` methods pass their `CancellationToken` down: the tree reader
 polls it before the walk and every 256 nodes charged while it walks; `Link` polls it and passes it to the text and image
 passes (see *PdfContentInterpreter* for their poll sites); the logical reading polls it between pages. A cancelled call
 throws `OperationCanceledException`, with no partial result and no issue.

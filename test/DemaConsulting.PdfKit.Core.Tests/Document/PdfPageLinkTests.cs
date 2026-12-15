@@ -24,8 +24,8 @@ public class PdfPageLinkTests
         var page = document.AddPage(PdfPageSize.A4);
 
         // Act: add two links
-        var first = page.AddLinkAnnotation(new PdfRectangle(10, 20, 110, 40), "https://example.com/a?b=1", "Example");
-        var second = page.AddLinkAnnotation(new PdfRectangle(10, 50, 110, 60), "https://example.com/b");
+        var first = page.AddLinkAnnotation(new PdfRectangle(10, 20, 110, 40), new Uri("https://example.com/a?b=1"), "Example");
+        var second = page.AddLinkAnnotation(new PdfRectangle(10, 50, 110, 60), new Uri("https://example.com/b"));
         using var reopened = PdfDocument.Open(document.ToArray());
         var links = reopened.Pages[0].GetAnnotations().Cast<PdfLinkAnnotation>().ToList();
 
@@ -60,7 +60,7 @@ public class PdfPageLinkTests
         };
 
         // Act
-        var reference = page.AddLinkAnnotation(new PdfRectangle(10, 18, 100, 40), "https://example.com/", quadPoints: quads);
+        var reference = page.AddLinkAnnotation(new PdfRectangle(10, 18, 100, 40), new Uri("https://example.com/"), quadPoints: quads);
         using var reopened = PdfDocument.Open(document.ToArray());
         var link = Assert.IsType<PdfLinkAnnotation>(Assert.Single(reopened.Pages[0].GetAnnotations()));
 
@@ -75,7 +75,7 @@ public class PdfPageLinkTests
     ///     document, a non-finite position, and bad URIs are refused.
     /// </summary>
     [Fact]
-    public void PdfPage_AddLinkAnnotation_PageTarget_WritesDestinationAndRefusesInvalid()
+    public void PdfPage_AddLinkAnnotation_PageDestination_WritesDestinationAndRefusesInvalid()
     {
         // Arrange: two pages
         using var document = PdfDocument.Create();
@@ -86,8 +86,8 @@ public class PdfPageLinkTests
         var area = new PdfRectangle(0, 0, 10, 10);
 
         // Act
-        var positioned = page.AddLinkAnnotation(area, target, 12, 700, "To target");
-        var fitted = page.AddLinkAnnotation(area, target);
+        var positioned = page.AddLinkAnnotation(area, PdfDestinationTarget.Position(target, 12, 700), "To target");
+        var fitted = page.AddLinkAnnotation(area, PdfDestinationTarget.Fit(target));
         using var reopened = PdfDocument.Open(document.ToArray());
         var links = reopened.Pages[0].GetAnnotations().Cast<PdfLinkAnnotation>().ToList();
 
@@ -97,13 +97,13 @@ public class PdfPageLinkTests
         Assert.Equal((12.0, 700.0), (goTo.Destination?.Left, goTo.Destination?.Top));
         Assert.Equal(PdfDestinationKind.Fit, Assert.IsType<PdfGoToAction>(links[1].Action).Destination?.Kind);
         Assert.NotEqual(positioned, fitted);
-        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, foreign));
-        Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(area, (PdfPage)null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLinkAnnotation(area, target, double.NaN, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLinkAnnotation(area, target, 1, double.PositiveInfinity));
-        Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(area, (string)null!));
-        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, string.Empty));
-        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, "https://exämple.com/"));
+        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, PdfDestinationTarget.Fit(foreign)));
+        Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(area, (PdfDestinationTarget)null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLinkAnnotation(area, PdfDestinationTarget.Position(target, double.NaN, 1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLinkAnnotation(area, PdfDestinationTarget.Position(target, 1, double.PositiveInfinity)));
+        Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(area, (Uri)null!));
+        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, new Uri(string.Empty, UriKind.RelativeOrAbsolute)));
+        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(area, new Uri("https://exämple.com/")));
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public class PdfPageLinkTests
     ///     annotations, and that an empty or missing name is refused.
     /// </summary>
     [Fact]
-    public void PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString()
+    public void PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString()
     {
         // Arrange: a page, and a quadrilateral for a link over two lines
         using var document = AnnotationTestFile.CreateDocument(1);
@@ -120,9 +120,9 @@ public class PdfPageLinkTests
         var quad = PdfQuadrilateral.FromRectangle(new PdfRectangle(10, 20, 100, 40), PdfMatrix.Identity);
 
         // Act: add a plain link and one with a description and quad points
-        var plain = page.AddNamedDestinationLink(new PdfRectangle(10, 20, 100, 40), "target");
-        var described = page.AddNamedDestinationLink(new PdfRectangle(10, 50, 100, 60), "Café", "To the café", [quad]);
-        var uri = page.AddLinkAnnotation(new PdfRectangle(10, 70, 100, 80), "https://example.com/");
+        var plain = page.AddLinkAnnotation(new PdfRectangle(10, 20, 100, 40), PdfDestinationTarget.Named("target"));
+        var described = page.AddLinkAnnotation(new PdfRectangle(10, 50, 100, 60), PdfDestinationTarget.Named("Café"), "To the café", [quad]);
+        var uri = page.AddLinkAnnotation(new PdfRectangle(10, 70, 100, 80), new Uri("https://example.com/"));
 
         // Assert: the plain link
         var dictionary = Assert.IsType<PdfDictionary>(document.GetObject(plain.Id));
@@ -141,7 +141,7 @@ public class PdfPageLinkTests
         Assert.Equal("To the café", links[1].Contents);
         Assert.Single(links[1].QuadPoints);
         Assert.IsType<PdfUriAction>(links[2].Action);
-        Assert.Throws<ArgumentException>(() => page.AddNamedDestinationLink(new PdfRectangle(0, 0, 1, 1), string.Empty));
-        Assert.Throws<ArgumentNullException>(() => page.AddNamedDestinationLink(new PdfRectangle(0, 0, 1, 1), null!));
+        Assert.Throws<ArgumentException>(() => page.AddLinkAnnotation(new PdfRectangle(0, 0, 1, 1), PdfDestinationTarget.Named(string.Empty)));
+        Assert.Throws<ArgumentNullException>(() => page.AddLinkAnnotation(new PdfRectangle(0, 0, 1, 1), PdfDestinationTarget.Named(null!)));
     }
 }

@@ -226,7 +226,7 @@ unmapped counts and one document-level issue lists the document issue, then the 
 page's two, and sums the counts; without a document issue the list is the pages' issues. This scenario is tested by
 `PdfLayoutDocument_Issues_DocumentLevelFirstThenPagesInOrder`.
 
-**PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every overload (document, page, and
+**PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws**: with a cancelled token every method (document, page, and
 letters, with and without options) throws `OperationCanceledException`, argument validation still comes first, and the
 document analyzes normally afterwards. This scenario is tested by `PdfLayoutAnalyzer_Analyze_PreCancelledToken_Throws`.
 

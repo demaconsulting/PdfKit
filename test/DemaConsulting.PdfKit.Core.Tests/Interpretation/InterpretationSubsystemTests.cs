@@ -238,7 +238,7 @@ public class InterpretationSubsystemTests
         var device = new StackMirroringDevice(document.Pages[0], cache);
 
         // Act: run the page; its page-level paint runs the page again with the shared cache
-        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0]);
+        new PdfContentInterpreter(device, null, cache).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the form's paint sees the page's save and its own two (3), the page's paint none, and the unwinding
         // of the form's two states leaves the mirror empty at the end
@@ -488,7 +488,7 @@ public class InterpretationSubsystemTests
 
         // Act: interpret the page
         var device = new RecordingContentDevice();
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception; the unknown operator was passed through; the form ran once; the text used the
         // fallback font; every defect reported
@@ -536,7 +536,7 @@ public class InterpretationSubsystemTests
         var device = new CountingDevice();
 
         // Act: interpret the page with the default options
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception; exactly the default number of glyphs shown; the limit reported once
         Assert.Null(exception);
@@ -561,9 +561,9 @@ public class InterpretationSubsystemTests
         var (imageDevice, shadingDevice, issueDevice) = (new CountingDevice(), new CountingDevice(), new CountingDevice());
 
         // Act: interpret each page with the default options
-        new PdfContentInterpreter(imageDevice).Run(images.Pages[0]);
-        new PdfContentInterpreter(shadingDevice).Run(shadings.Pages[0]);
-        new PdfContentInterpreter(issueDevice).Run(issues.Pages[0]);
+        new PdfContentInterpreter(imageDevice).Run(images.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(shadingDevice).Run(shadings.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(issueDevice).Run(issues.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the image and shading fan-outs stopped at their default limits, each reported once
         Assert.Equal(PdfInterpreterOptions.Default.MaxImages, imageDevice.ImageCount);
@@ -597,8 +597,8 @@ public class InterpretationSubsystemTests
         var limited = new CountingDevice();
 
         // Act: interpret with the default options, and with an operation limit just below the work
-        new PdfContentInterpreter(device).Run(document.Pages[0]);
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxOperations = 4110 + 1003 + 1024 - 1 }).Run(document.Pages[0]);
+        new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxOperations = 4110 + 1003 + 1024 - 1 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: every inline image painted, the long dash array skipped on each of the 1,000 runs, and no limit
         // reached: the 4,110 operations plus the parameters and dash elements, each read once
@@ -640,9 +640,9 @@ public class InterpretationSubsystemTests
 
         // Act: interpret the first page with a parsed content limit of 10,000 units, the second with a decoded content
         // limit of 50,000 bytes, and the first with the defaults
-        new PdfContentInterpreter(nested, new PdfInterpreterOptions { MaxContentValues = 10_000 }).Run(document.Pages[0]);
-        new PdfContentInterpreter(bomb, new PdfInterpreterOptions { MaxContentBytes = 50_000 }).Run(document.Pages[1]);
-        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+        new PdfContentInterpreter(nested, new PdfInterpreterOptions { MaxContentValues = 10_000 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(bomb, new PdfInterpreterOptions { MaxContentBytes = 50_000 }).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: F1 and F2 ran, F3 did not fit and was skipped; the page content bomb was skipped; by default all ran
         Assert.Equal(1 + 1001 + 1001, nested.OperationCount);
@@ -693,8 +693,8 @@ public class InterpretationSubsystemTests
         var defaults = new RecordingContentDevice();
 
         // Act: interpret the page with a font limit of 2,500,000 bytes, and with the defaults
-        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxFontBytes = 2_500_000 }).Run(document.Pages[0]);
-        new PdfContentInterpreter(defaults).Run(document.Pages[0]);
+        new PdfContentInterpreter(limited, new PdfInterpreterOptions { MaxFontBytes = 2_500_000 }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(defaults).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the 50 sharing fonts and the first copy fit the limit; the other two copies are reported, naming the
         // limit, and show A through their encoding; by default everything fits
@@ -785,8 +785,8 @@ public class InterpretationSubsystemTests
         var skipped = new RecordingContentDevice();
 
         // Act: interpret with the default options and with invisible text skipped
-        new PdfContentInterpreter(flagged).Run(document.Pages[0]);
-        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipInvisibleText = true }).Run(document.Pages[0]);
+        new PdfContentInterpreter(flagged).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(skipped, new PdfInterpreterOptions { SkipInvisibleText = true }).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: all text with the invisible glyphs flagged, or only the visible text
         Assert.Equal("SeenHidden", flagged.Text);
@@ -828,7 +828,7 @@ public class InterpretationSubsystemTests
         var device = new GlyphCountingDevice();
 
         // Act: interpret the page
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: the three glyphs arrived; the other events were ignored without error
         Assert.Null(exception);

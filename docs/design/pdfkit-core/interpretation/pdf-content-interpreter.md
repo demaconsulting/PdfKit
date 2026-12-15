@@ -85,24 +85,24 @@ reported per run.
 
 **Run(page, initialTransform, cancellationToken)** (the transformation and the token are optional): creates a `Page`
 scope (with `Page` set, and the page's resources and resolver as the scope's `Resources` and `Resolver`), decodes the
-page's content with
-`PdfPage.GetContentData(budget, problems)` (charged to `_contentBytes`; content held in one stream is not copied) and
-parses it with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty content). The page's
-`/Contents` entries that are a dangling reference or not a stream are recorded in `problems` and each becomes one
-`UnreadableContent` issue (operation index and offset -1) placed before the parser's issues; `ExtractionIssueMapper`
-maps them to `UnreadableStream`. The rest of the content runs. Then it runs the root with
-the page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The overloads without a token run with
-`CancellationToken.None`; the transformation defaults to the identity.
+page's content with `PdfPage.GetContentData(budget, problems)` (charged to `_contentBytes`; content held in one stream
+is not copied) and parses it with `ParseCharged` (a `PdfException` becomes one `UnreadableContent` issue and empty
+content). The page's `/Contents` entries that are a dangling reference or not a stream are recorded in `problems` and
+each becomes one `UnreadableContent` issue (operation index and offset -1) placed before the parser's issues;
+`ExtractionIssueMapper` maps them to `UnreadableStream`. The rest of the content runs. Then it runs the root with the
+page's resources, resolver (`PdfPage.Resolver`), crop box, and `/Group`. The token defaults to `CancellationToken.None`
+and a null transformation is the identity.
 
-**RunForm(form, resolver, initialTransform[, cancellationToken])**: reads the form's `FormSetup` (`GetFormSetup`, which
-needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own `/Resources` (none when it
-has none) and a placeholder frame (no operations) holding the resolver, then `RunFormContent`. It is the entry used to
-run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*): the form's `/Matrix` is applied after the
-caller's initial transformation, which is the fit matrix of the standard's appearance algorithm. The form `/Matrix`
-reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance` reads the matrix as the interpreter does.
+**RunForm(form, resolver, initialTransform = null, cancellationToken = default)**: reads the form's `FormSetup`
+(`GetFormSetup`, which needs only the resolver), creates a root `Form` scope whose `Resources` are the form's own
+`/Resources` (none when it has none) and a placeholder frame (no operations) holding the resolver, then
+`RunFormContent`. It is the entry used to run annotation appearance streams (see *PdfAnnotation*, *PdfTextExtractor*):
+the form's `/Matrix` is applied after the caller's initial transformation, which is the fit matrix of the standard's
+appearance algorithm. The form `/Matrix` reader (`ReadMatrixEntry`) is internal so that `PdfAnnotation.GetAppearance`
+reads the matrix as the interpreter does.
 
-**Run(operations, resources, resolver, initialTransform[, cancellationToken])**: refuses a list holding null, creates
-an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
+**Run(operations, resources, resolver, initialTransform = null, cancellationToken = default)**: refuses a list holding
+null, creates an `Operations` scope whose `Resources` and `Resolver` are the arguments, and runs the root.
 
 **Cancellation.** `BeginRun(cancellationToken)` polls the token (`ThrowIfCancellationRequested`) before it touches any
 state, so a token that is already cancelled throws before any event is delivered and leaves the interpreter idle; it

@@ -271,7 +271,7 @@ public class PdfDocumentTests
         // Act / Assert: each invalid argument is refused
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((Stream)null!));
         Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((string)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open((byte[])null!));
+        Assert.Throws<PdfFormatException>(() => PdfDocument.Open((byte[])null!));
         Assert.Throws<ArgumentException>(() => PdfDocument.Open(string.Empty));
         Assert.Throws<ArgumentException>(() => PdfDocument.Open(closed));
     }
@@ -1196,7 +1196,7 @@ public class PdfDocumentTests
         target.AddPage(PdfPageSize.A4).SetContent("T"u8);
 
         // Act: import pages 2 and 0 before the target's page, then append the whole source
-        var imported = target.ImportPages(source, [2, 0], 0);
+        var imported = target.ImportPages(source, [2, 0], new PdfImportOptions { InsertIndex = 0 });
         var appended = target.AppendDocument(source);
 
         // Assert: C, A, T, A, B, C, with the returned pages being the new ones
@@ -1224,7 +1224,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentNullException>(() => target.ImportPages(source, null!));
         Assert.Throws<ArgumentException>(() => target.ImportPages(target, [0]));
         Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [1]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => target.ImportPages(source, [0], new PdfImportOptions { InsertIndex = 1 }));
         Assert.Throws<ObjectDisposedException>(() => target.ImportPages(disposed, [0]));
         Assert.Throws<ArgumentNullException>(() => target.AppendDocument(null!));
         Assert.Equal(0, target.PageCount);
@@ -2148,31 +2148,30 @@ public class PdfDocumentTests
     }
 
     /// <summary>
-    ///     Proves that options that do not ask for validation, and the plain overloads, leave the content check to the
-    ///     caller, and that options are required.
+    ///     Proves that options that do not ask for validation, and null options (the defaults), leave the content check
+    ///     to the caller.
     /// </summary>
     [Fact]
-    public void PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException()
+    public void PdfDocument_Open_DefaultOptionsOrNull_NoValidation()
     {
         // Arrange: a document with damaged content entries
         var data = DamagedContentsFile();
         using var stream = new MemoryStream(data);
 
-        // Act: open with default options
-        using var document = PdfDocument.Open(data, null, new PdfOpenOptions());
+        // Act: open with default options, and with null options
+        using var explicitDefault = PdfDocument.Open(data, null, new PdfOpenOptions());
+        using var fromNull = PdfDocument.Open(data, null, null);
+        using var fromStream = PdfDocument.Open(stream, null, null);
 
-        // Assert: no content issues until validated; every overload refuses null options
-        Assert.Empty(document.Issues);
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open("document.pdf", null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(data, null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(new ReadOnlyMemory<byte>(data), null, (PdfOpenOptions)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfDocument.Open(stream, null, (PdfOpenOptions)null!));
+        // Assert: no content issues until validated
+        Assert.Empty(explicitDefault.Issues);
+        Assert.Empty(fromNull.Issues);
+        Assert.Empty(fromStream.Issues);
     }
 
     /// <summary>
-    ///     Proves that the call shapes of the first beta release still compile and bind to the same overloads after the
-    ///     overloads with options were added (the first release has only the overloads with an optional password); the
-    ///     test is as much about compiling as about running.
+    ///     Proves that the call shapes of the first beta release still compile and bind after the options became an
+    ///     optional parameter of the same methods; the test is as much about compiling as about running.
     /// </summary>
     [Fact]
     public void PdfDocument_Open_BetaOneCallShapes_StillBind()
@@ -2196,10 +2195,10 @@ public class PdfDocumentTests
         using var fromStream = PdfDocument.Open(stream, null);
         using var fromStreamOnly = PdfDocument.Open(streamOnly);
         using var fromStreamNamed = PdfDocument.Open(streamNamed, password: null);
-        Func<Stream, string?, PdfDocument> streamGroup = PdfDocument.Open;
-        Func<string, string?, PdfDocument> pathGroup = PdfDocument.Open;
+        Func<Stream, string?, PdfDocument> streamGroup = (source, password) => PdfDocument.Open(source, password);
+        Func<string, string?, PdfDocument> pathGroup = (source, password) => PdfDocument.Open(source, password);
 
-        // Assert: all of them opened the document, and the method groups bind to the password overloads
+        // Assert: all of them opened the document, and the delegates over the password shapes work
         Assert.All(
             new[] { fromPath, fromPathOnly, fromPathNamed, fromArray, fromMemory, fromStream, fromStreamOnly, fromStreamNamed },
             document => Assert.Equal(1, document.PageCount));

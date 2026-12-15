@@ -130,10 +130,10 @@ public class PdfImageTests
         var closed = new MemoryStream();
         closed.Dispose();
 
-        // Act / Assert: null arrays and streams, and the closed stream, are rejected
-        Assert.Throws<ArgumentNullException>(() => PdfImage.FromJpeg((byte[])null!));
+        // Act / Assert: null streams and the closed stream are rejected, and a null array (an empty span) is malformed data
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromJpeg((byte[])null!));
         Assert.Throws<ArgumentNullException>(() => PdfImage.FromJpeg((Stream)null!));
-        Assert.Throws<ArgumentNullException>(() => PdfImage.FromPng((byte[])null!));
+        Assert.Throws<PdfFormatException>(() => PdfImage.FromPng((byte[])null!));
         Assert.Throws<ArgumentNullException>(() => PdfImage.FromPng((Stream)null!));
         Assert.Throws<ArgumentException>(() => PdfImage.FromPng(closed));
     }

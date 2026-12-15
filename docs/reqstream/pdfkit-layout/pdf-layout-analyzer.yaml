@@ -225,11 +225,11 @@ sections:
 
           - id: PdfKitLayout-PdfLayoutAnalyzer-Cancellation
             title: >-
-              The PdfLayoutAnalyzer unit shall take a cancellation token in overloads of the document, page, and letter
-              analysis, poll it between pages and between the stages of each page, pass it to the structure reading,
-              the extraction, and the layout units, and throw the standard cancellation exception, never converted to
-              an issue and without a partial result, when a token that is already cancelled is given (before any work)
-              or the token is cancelled during the analysis.
+              The PdfLayoutAnalyzer unit shall take a cancellation token as a trailing optional parameter of the
+              document, page, and letter analysis methods, poll it between pages and between the stages of each page,
+              pass it to the structure reading, the extraction, and the layout units, and throw the standard
+              cancellation exception, never converted to an issue and without a partial result, when a token that is
+              already cancelled is given (before any work) or the token is cancelled during the analysis.
             justification: |
               Analysis of a hostile or very large document can take long even within its limits; a service with a
               deadline or a user interface must be able to abandon it and to tell a cancelled analysis from a failed

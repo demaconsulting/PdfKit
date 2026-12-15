@@ -155,8 +155,8 @@ public class PdfStructureElementBuilderTests
         using var _ = owner;
         using var other = PdfDocument.Create();
         var page = owner.AddPage(PdfPageSize.A4);
-        var first = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://a.example/");
-        var second = page.AddLinkAnnotation(new PdfRectangle(0, 20, 10, 30), "https://b.example/");
+        var first = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://a.example/"));
+        var second = page.AddLinkAnnotation(new PdfRectangle(0, 20, 10, 30), new Uri("https://b.example/"));
 
         // Act
         element.AddAnnotation(page, first);
@@ -176,7 +176,7 @@ public class PdfStructureElementBuilderTests
         Assert.Throws<ArgumentNullException>(() => element.AddAnnotation(null!, first));
         Assert.Throws<ArgumentNullException>(() => element.AddAnnotation(page, (PdfReference)null!));
         Assert.Throws<ArgumentNullException>(() => element.AddAnnotation(page, (PdfAnnotation)null!));
-        var third = page.AddLinkAnnotation(new PdfRectangle(0, 40, 10, 50), "https://c.example/");
+        var third = page.AddLinkAnnotation(new PdfRectangle(0, 40, 10, 50), new Uri("https://c.example/"));
         element.End();
         Assert.Throws<InvalidOperationException>(() => element.AddAnnotation(page, third));
     }
@@ -191,7 +191,7 @@ public class PdfStructureElementBuilderTests
         var element = Begin(out var owner, PdfStandardStructureType.Link);
         using var _ = owner;
         var page = owner.AddPage(PdfPageSize.A4);
-        page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://a.example/");
+        page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://a.example/"));
         var foreign = new PdfDictionary { [PdfName.Type] = new PdfName("Annot") };
         var reference = owner.AddObject(foreign);
 

@@ -31,10 +31,10 @@ it; otherwise N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Form XObjects are created with their values and added when finished, refused after disposal; fonts, images, and
   graphics states are shared across pages and page list rebuilds, and refused after disposal.
-- Every `Open` overload reads the document; the stream is read from its position and left open; the file is
+- Every `Open` method reads the document; the stream is read from its position and left open; the file is
   released; an array and memory are shared without copying; invalid arguments and a missing file are reported.
 - The open options choose the document-level resource limits: the defaults are the library's limits, each limit's
-  documented range is validated (boundaries accepted, values beyond refused), and every overload that takes options
+  documented range is validated (boundaries accepted, values beyond refused), and every `Open` method
   applies them; a document that exceeds a limit is refused (an exceeded entry limit repairs the table) and opens under
   a higher limit or the default.
 - Header and catalog versions combine as specified; a catalog version that cannot be loaded is ignored; junk before
@@ -76,8 +76,8 @@ it; otherwise N/A - standard test environment.
   recording cap are summarized with a count.
 - `ValidatePages` reports dangling and non-stream `/Contents` entries with their page, is idempotent, caps its issues,
   and is discarded by edits; `Issues` omits the content check until it runs.
-- The `Open` overloads with options validate the pages for every source when asked and refuse null options; the call
-  shapes of the first release still compile and bind to the same overloads.
+- `Open` validates the pages for every source when asked and takes null options as the defaults; the call
+  shapes of the first release still compile and work.
 - The issue kinds added for document-level issues have their explicit numeric values.
 
 #### Test Scenarios
@@ -263,9 +263,9 @@ positions, and importing no pages returns an empty list. This scenario is tested
 source index or insertion position out of range, a disposed source, and a null document to append are refused, and
 the target stays empty. This scenario is tested by `PdfDocument_ImportPages_InvalidArguments_Throw`.
 
-**PageFeatureEditor_Import_NullOptions_Refused** (error path): the `ImportPages` and `AppendDocument` overloads that
-require options refuse null options before anything is copied. This scenario is tested by
-`PageFeatureEditor_Import_NullOptions_Refused`.
+**PageFeatureEditor_Import_NullOptions_UsesDefaults** (boundary): `ImportPages` and `AppendDocument` take null options
+as the defaults and import the pages. This scenario is tested by
+`PageFeatureEditor_Import_NullOptions_UsesDefaults`.
 
 **PageFeatureEditor_RemovePage_Structure_PrunesEmptiedElementsAndKeepsOthersUsable**: removing a page through
 `PdfDocument.RemovePage` removes its structure content, and moving a page changes nothing in the structure. This
@@ -411,9 +411,9 @@ issues and an `IssueLimitReached` issue naming `PageContentIssues`. This scenari
 `ValidatePages` set makes the content issues available at once. This scenario is tested by
 `PdfDocument_Open_ValidatePagesOption_IssuesAvailable`.
 
-**PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException** (error path): default options leave the
-content check to the caller; every overload refuses null options. This scenario is tested by
-`PdfDocument_Open_DefaultOptionsOrNull_NoValidationOrArgumentNullException`.
+**PdfDocument_Open_DefaultOptionsOrNull_NoValidation** (boundary): default options and null options (which mean the
+defaults) leave the content check to the caller. This scenario is tested by
+`PdfDocument_Open_DefaultOptionsOrNull_NoValidation`.
 
 **PdfDocument_Open_BetaOneCallShapes_StillBind** (boundary): `Open(path)`, `Open(path, null)`, `Open(path, password:
 null)`, `Open(array, null)`, `Open(memory, null)`, `Open(stream)`, `Open(stream, null)`, `Open(stream, password: null)`,

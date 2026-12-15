@@ -236,7 +236,7 @@ sections:
                   - PdfContentInterpreter_Cache_NestedRun_SharesFontInstance
                   - PdfContentInterpreter_Cache_SeparateInstancesWithoutCache_LoadSeparately
                   - PdfContentInterpreter_Cache_NestedRun_DoesNotResetOuterFontBudget
-                  - PdfContentInterpreter_Cache_NullArgument_Throws
+                  - PdfContentInterpreter_Cache_NullArgument_PrivateCacheAndNullDeviceThrows
                   - PdfContentInterpreter_Cache_ExistingConstructorShapes_StillBind
                   - PdfContentInterpreter_Run_SameInstanceFromDevice_ThrowsInvalidOperationNamingCache
 

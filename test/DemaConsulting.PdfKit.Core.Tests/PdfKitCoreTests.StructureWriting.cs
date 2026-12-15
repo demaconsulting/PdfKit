@@ -183,7 +183,7 @@ public partial class PdfKitCoreTests
 
             using var paragraph = document.BeginChild(PdfStandardStructureType.P);
             using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), "https://example.com/", "Example site");
+            var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), new Uri("https://example.com/"), "Example site");
             using (content.Tag(link))
             {
                 DrawLine(content, 72, 562, "Example");

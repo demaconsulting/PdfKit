@@ -24,7 +24,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         once by the logical reading (each page extracted once); pages whose structure is not usable are then
 ///         extracted again for the geometry path, because the logical reading does not expose a page's letters in
 ///         content order. When <see cref="PdfLayoutOptions.PageIndexes"/> selects some pages only, the structure tree
-///         is re-read for each of them (see <see cref="PdfLogicalStructure.ReadPage(PdfPage, PdfLogicalReadingOptions)"/>).
+///         is re-read for each of them (see <see cref="PdfLogicalStructure.ReadPage(PdfPage, PdfLogicalReadingOptions, CancellationToken)"/>).
 ///     </para>
 ///     <para>
 ///         <b>Bounded and deterministic.</b> At most <see cref="PdfLayoutOptions.MaxLettersPerPage"/> letters of a
@@ -53,7 +53,7 @@ namespace DemaConsulting.PdfKit.Layout;
 ///         <see cref="PdfLayoutPage.Decorations"/> holds the running headers, footers, page numbers, margin texts, and
 ///         artifacts taken out of it. Content the page marks as an artifact is a decoration unless
 ///         <see cref="PdfLayoutOptions.HonorArtifacts"/> is off; headers and footers that are not marked are found by
-///         comparing each geometric page with its neighbors, which only <see cref="Analyze(PdfDocument, PdfLayoutOptions)"/> does (see
+///         comparing each geometric page with its neighbors, which only <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> does (see
 ///         <see cref="PdfLayoutOptions.HeadersFooters"/>). Use the items for the body only; merge items and
 ///         decorations by <see cref="PdfLayoutItem.DisplayBounds"/> for everything in page order.
 ///     </para>
@@ -115,37 +115,19 @@ public static class PdfLayoutAnalyzer
     /// <summary>
     ///     Analyzes the layout of the pages of a document.
     /// </summary>
-    /// <param name="document">The document; must not be null and must be open.</param>
-    /// <param name="options">The options, or null for <see cref="PdfLayoutOptions.Default"/>.</param>
-    /// <returns>The layout of the requested pages, in the requested order.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or a step option record is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when an option is out of its documented range or a page index is not a page of the document or is
-    ///     given twice; also for out-of-range PdfKitCore reading options.
-    /// </exception>
-    /// <exception cref="ArgumentException">Thrown when the text extraction options are invalid.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null) =>
-        Analyze(document, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Analyzes the layout of the pages of a document, honoring a cancellation token.
-    /// </summary>
     /// <remarks>
     ///     <para>
-    ///         The same as <see cref="Analyze(PdfDocument, PdfLayoutOptions)"/>, with the token polled between pages,
-    ///         between the stages of a page (reading the structure, extraction, projection, word, line, and block
-    ///         grouping, header and footer detection, column and figure detection, and reading order), and inside
-    ///         their loops over letters, lines, blocks, items, and structure elements, and passed to PdfKitCore's
-    ///         structure reading and extraction. A single decoding of a stream or parsing of a font cannot be
-    ///         interrupted, so cancellation takes effect at the next check after it.
+    ///         The token is polled between pages, between the stages of a page (reading the structure, extraction,
+    ///         projection, word, line, and block grouping, header and footer detection, column and figure detection,
+    ///         and reading order), and inside their loops over letters, lines, blocks, items, and structure elements,
+    ///         and passed to PdfKitCore's structure reading and extraction. A single decoding of a stream or parsing of
+    ///         a font cannot be interrupted, so cancellation takes effect at the next check after it.
     ///     </para>
     ///     <para>
     ///         Cancellation throws <see cref="OperationCanceledException"/> (never converted to an issue, and no
     ///         partial result is returned); the document stays usable. A token that is already cancelled throws
     ///         before any work is done. Tokens are thread-safe, but the analysis is not: a document must not be
-    ///         analyzed or used from several threads at once, as for <see cref="Analyze(PdfDocument, PdfLayoutOptions)"/>.
+    ///         analyzed or used from several threads at once.
     ///     </para>
     /// </remarks>
     /// <param name="document">The document; must not be null and must be open.</param>
@@ -161,7 +143,7 @@ public static class PdfLayoutAnalyzer
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options, CancellationToken cancellationToken)
+    public static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfLayoutOptions.Default;
@@ -240,29 +222,12 @@ public static class PdfLayoutAnalyzer
     ///     Analyzes the layout of one page of a document.
     /// </summary>
     /// <remarks>
-    ///     The same as <see cref="Analyze(PdfDocument, PdfLayoutOptions)"/> for that page alone: the structure is used
-    ///     when it is usable for the page, and artifacts are honored, but headers and footers cannot be found by
-    ///     repetition across pages. <see cref="PdfLayoutOptions.PageIndexes"/> is ignored.
-    /// </remarks>
-    /// <param name="document">The document; must not be null and must be open.</param>
-    /// <param name="pageIndex">The zero-based index of the page; must be a page of the document.</param>
-    /// <param name="options">The options, or null for <see cref="PdfLayoutOptions.Default"/>.</param>
-    /// <returns>The layout of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or a step option record is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="pageIndex"/> or an option is out of range.</exception>
-    /// <exception cref="ArgumentException">Thrown when the text extraction options are invalid.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null) =>
-        AnalyzePage(document, pageIndex, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Analyzes the layout of one page of a document, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The same as <see cref="AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/>, with the token polled as
-    ///     described for <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>: cancellation throws
-    ///     <see cref="OperationCanceledException"/>, and a token that is already cancelled throws before any work.
+    ///     The same as <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> for that page alone: the
+    ///     structure is used when it is usable for the page, and artifacts are honored, but headers and footers cannot
+    ///     be found by repetition across pages. <see cref="PdfLayoutOptions.PageIndexes"/> is ignored. The token is
+    ///     polled as described for <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>:
+    ///     cancellation throws <see cref="OperationCanceledException"/>, and a token that is already cancelled throws
+    ///     before any work.
     /// </remarks>
     /// <param name="document">The document; must not be null and must be open.</param>
     /// <param name="pageIndex">The zero-based index of the page; must be a page of the document.</param>
@@ -275,7 +240,7 @@ public static class PdfLayoutAnalyzer
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options, CancellationToken cancellationToken)
+    public static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfLayoutOptions.Default;
@@ -290,7 +255,7 @@ public static class PdfLayoutAnalyzer
     /// <remarks>
     ///     For callers that run their own extraction (for example with custom text extraction options, or a device that
     ///     also collects paths): the letters are grouped, ordered, and reported exactly as on the geometry path of
-    ///     <see cref="Analyze(PdfDocument, PdfLayoutOptions)"/>, without reading the structure and without headers and
+    ///     <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>, without reading the structure and without headers and
     ///     footers found by repetition. Letters inside <c>/Artifact</c> marked content become decorations when
     ///     <see cref="PdfLayoutOptions.HonorArtifacts"/> is set. Nothing is extracted from the page; only its display
     ///     transformation and size are used. <see cref="PdfLayoutOptions.Mode"/> and
@@ -308,29 +273,7 @@ public static class PdfLayoutAnalyzer
     ///     <see cref="PdfLetter.SourceAnnotation"/> (extracted with
     ///     <see cref="PdfTextExtractionOptions.AnnotationAppearances"/>) are not laid out in the body; they are
     ///     reported apart in <see cref="PdfLayoutPage.AnnotationTexts"/> and are not counted in the page's glyph counts.
-    /// </remarks>
-    /// <param name="page">The page the letters come from; must not be null.</param>
-    /// <param name="letters">The letters in content order (as <see cref="PdfTextExtractor"/> gives them); must not be null or hold null.</param>
-    /// <param name="images">The images of the page (as <see cref="PdfImageExtractor"/> gives them), or null for none; must not hold null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfLayoutOptions.Default"/>.</param>
-    /// <returns>The layout of the page, with <see cref="PdfLayoutSource.Geometry"/> as its source.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/>, <paramref name="letters"/>, a letter, an image, or a step option record is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when an option is out of its documented range.</exception>
-    public static PdfLayoutPage AnalyzeLetters(
-        PdfPage page,
-        IReadOnlyList<PdfLetter> letters,
-        IReadOnlyList<PdfPageImage>? images = null,
-        PdfLayoutOptions? options = null) =>
-        AnalyzeLetters(page, letters, images, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Analyzes the layout of letters (and images) a caller has already extracted from a page, by geometry,
-    ///     honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The same as
-    ///     <see cref="AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>,
-    ///     with the token polled as described for <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>:
+    ///     The token is polled as described for <see cref="Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/>:
     ///     cancellation throws <see cref="OperationCanceledException"/>, and a token that is already cancelled throws
     ///     before any work.
     /// </remarks>
@@ -346,9 +289,9 @@ public static class PdfLayoutAnalyzer
     public static PdfLayoutPage AnalyzeLetters(
         PdfPage page,
         IReadOnlyList<PdfLetter> letters,
-        IReadOnlyList<PdfPageImage>? images,
-        PdfLayoutOptions? options,
-        CancellationToken cancellationToken)
+        IReadOnlyList<PdfPageImage>? images = null,
+        PdfLayoutOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(letters);

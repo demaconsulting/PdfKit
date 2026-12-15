@@ -354,15 +354,15 @@ var bytes = File.ReadAllBytes("report.pdf");
 using var fromBytes = PdfDocument.Open(bytes);
 ```
 
-Every overload takes an optional password for an encrypted document (see *Encrypted Documents*). The stream overload
-`Open(Stream, string?, PdfOpenOptions)` with `ShareMemoryStreamBuffer` set is an opt-in that avoids copying a large file
-out of a `MemoryStream`. With the option set, and a `MemoryStream` whose buffer is visible (`TryGetBuffer` succeeds: a
-stream created with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's own buffer
-from its current position to its end in place, and leaves the stream's position unchanged. The ownership rule is the one
-for `byte[]` and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify its buffer
-while the document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a hidden buffer)
-is copied as before, so the existing overloads keep their contract that the stream may be reused as soon as `Open`
-returns. The document reports its versions and its state:
+Every `Open` takes an optional password for an encrypted document (see *Encrypted Documents*). The stream method
+`Open(Stream, string?, PdfOpenOptions?)` with `ShareMemoryStreamBuffer` set is an opt-in that avoids copying a large
+file out of a `MemoryStream`. With the option set, and a `MemoryStream` whose buffer is visible (`TryGetBuffer`
+succeeds: a stream created with `new MemoryStream()` or with `publiclyVisible: true`), the document reads the stream's
+own buffer from its current position to its end in place, and leaves the stream's position unchanged. The ownership rule
+is the one for `byte[]` and `ReadOnlyMemory<byte>`: do not write to the stream, change its length, or otherwise modify
+its buffer while the document is in use. You may close the stream. Any other stream (and any `MemoryStream` with a
+hidden buffer) is copied as before, so `Open` keeps its contract that the stream may be reused as soon as it returns.
+The document reports its versions and its state:
 
 ```csharp
 using var document = PdfDocument.Open("report.pdf");
@@ -377,13 +377,13 @@ Console.WriteLine(document.IsRepaired);    // False
 use to raise the version. Objects are loaded when they are first needed and then cached; the page list and the
 document information are built on first access.
 
-Every `Open` overload also exists with a third argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the
-same for a `byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`). The options are `ValidatePages`, which checks the
-pages right after opening so that `Issues` is complete at once (see *Document Issues and Damaged Files*), and
-`ShareMemoryStreamBuffer`, described above, which only the `Stream` overload uses. Both default to `false`. There is no
-overload that takes the options without a password: pass `null` for none. The overloads of the first release keep
-their meaning, so `Open(x, null)` and `Open(stream, password: null)` stay unambiguous. Options must not be `null`. The
-options also choose the document's resource limits, described next.
+Every `Open` takes a third, optional argument, a `PdfOpenOptions` (`Open(path, password, options)`, and the same for a
+`byte[]`, a `ReadOnlyMemory<byte>`, and a `Stream`); `null` means `PdfOpenOptions.Default`. The options are
+`ValidatePages`, which checks the pages right after opening so that `Issues` is complete at once (see *Document Issues
+and Damaged Files*), and `ShareMemoryStreamBuffer`, described above, which only the `Stream` method uses. Both default
+to `false`. The password stays a parameter of its own: pass `null` for none, or name the argument
+(`Open(path, options: options)`). A `byte[]` is converted to `ReadOnlyMemory<byte>`, so there is no separate array
+method. The options also choose the document's resource limits, described next.
 
 ### Choosing the Resource Limits of a Document
 
@@ -595,8 +595,8 @@ A named destination gives a place in the document a name, so that an outline ite
 without holding the page. `PdfDocument.NamedDestinationBuilder.Add(name, destination)` registers a name for a page with
 a view (`PdfDestinationTarget`, as for the outline); `Set` registers it and replaces a name that is already registered,
 and `Contains`, `Count`, and `Names` tell what is registered. `PdfDestinationTarget.Named(name)` leads an outline item
-to a name, and `page.AddNamedDestinationLink(rectangle, name, contents, quadPoints)` adds a link annotation to it (a
-link method of its own, because `AddLinkAnnotation(rectangle, string, …)` takes a URI). A name does not have to be
+to a name, and `page.AddLinkAnnotation(rectangle, PdfDestinationTarget.Named(name), contents, quadPoints)` adds a link
+annotation to it. A name does not have to be
 registered before it is used:
 
 ```csharp
@@ -608,7 +608,7 @@ var chapter = document.AddPage(PdfPageSize.A4);
 
 document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, left: 72, top: 760));
 document.OutlineBuilder.Add("Chapter 1", PdfDestinationTarget.Named("chapter-1"));
-contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+contents.AddLinkAnnotation(new PdfRectangle(72, 700, 160, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
 
 document.Save("linked.pdf");
 
@@ -658,12 +658,11 @@ operations (see *Content Operations*), and `PdfTextExtractor` extracts its text 
 content is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), the same as the default `MaxContentBytes` of
 the content interpreter, so a page that names a decompression bomb many times is reported as a `PdfFormatException`
 instead of exhausting memory. The limit is enforced while decoding, so a bomb is refused without being inflated. To
-choose another limit, pass it: `GetContentData(maxBytes)`, `GetContentOperations(maxBytes)`, and
-`ReadContentOperations(maxBytes)` throw `PdfFormatException` (code `limit.decoded-size`) when the joined content
-(separators included) would be larger, and `ArgumentOutOfRangeException` for a negative limit. When you read files you
-do not trust, pass a limit that fits your use, for example `page.GetContentData(8 * 1024 * 1024)`. `GetContentStreams()`
-returns the streams themselves, and `Resources` is the effective resource dictionary, with the fonts, images, and other
-named resources the content uses:
+choose another limit, pass it: `GetContentData(maxBytes)` and `ReadContentOperations(maxBytes)` throw
+`PdfFormatException` (code `limit.decoded-size`) when the joined content (separators included) would be larger, and
+`ArgumentOutOfRangeException` for a negative limit. When you read files you do not trust, pass a limit that fits your
+use, for example `page.GetContentData(8 * 1024 * 1024)`. `GetContentStreams()` returns the streams themselves, and
+`Resources` is the effective resource dictionary, with the fonts, images, and other named resources the content uses:
 
 ```csharp
 using System.Text;
@@ -791,7 +790,7 @@ A `PdfStream` holds its dictionary and its encoded data. `EncodedData` is the da
 encrypted document); `GetDecodedData(document)` applies every filter and returns a new array. The output of each filter
 is limited to 64 MiB by default (it was 512 MiB in 0.1.0-beta.2), and a larger stream is refused with a
 `PdfFormatException` while it is being decoded, without being inflated; `GetDecodedData(document, maxBytes)` takes
-the limit as an argument (for untrusted files, pass what your use needs). `FlateDecode` (with PNG
+the limit as an optional argument (for untrusted files, pass what your use needs). `FlateDecode` (with PNG
 and TIFF predictors), `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode`, and `RunLengthDecode` are supported,
 abbreviated names included. Pass the document as the resolver, because `/Filter` and `/DecodeParms` may be indirect
 references.
@@ -1410,9 +1409,10 @@ to page space with the inverse of `PdfPage.DisplayTransform` (`PdfMatrix.TryInve
 ### Cancellation
 
 Extraction of a hostile or very large page can take long even within its limits. The extraction and reading methods
-have overloads that take a `CancellationToken` as the last argument: `PdfTextExtractor.Extract`,
+take a `CancellationToken` as an optional last argument: `PdfTextExtractor.Extract` and `ExtractAnnotationAppearances`,
 `PdfImageExtractor.Extract`, `PdfContentInterpreter.Run` and `RunForm`, `PdfStructureTree.Read`,
-`PdfStructureContent.Link`, and `PdfLogicalStructure.Read` and `ReadPage`. The methods without a token are unchanged.
+`PdfStructureContent.Link` and `LinkExtracted`, and `PdfLogicalStructure.Read` and `ReadPage`. Leave it out for no
+cancellation.
 
 ```csharp
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -3691,8 +3691,8 @@ severities are not exhaustive; handle unknown values.
 
 ### Analysis Cancellation
 
-`Analyze`, `AnalyzePage`, and `AnalyzeLetters` have overloads that take a `CancellationToken` as the last argument,
-after the options (pass `null` for the default options):
+`Analyze`, `AnalyzePage`, and `AnalyzeLetters` take a `CancellationToken` as an optional last argument, after the
+options (pass `null` for the default options, or name the argument):
 
 ```csharp
 using var source = new CancellationTokenSource();
@@ -4181,8 +4181,8 @@ the application loads the font files it is licensed to embed.
 
 ### Loading Fonts
 
-`PdfEmbeddedFont.Load` reads a `.ttf`, `.otf`, `.ttc`, or `.otc` font from a path, a `Stream` (read to its end and
-left open), a `byte[]`, or a `ReadOnlySpan<byte>`; the data is copied, so the caller's buffer can be reused. For a
+`PdfEmbeddedFont.Load` reads a `.ttf`, `.otf`, `.ttc`, or `.otc` font from a path, a `Stream` (read to its end and left
+open), or a `ReadOnlySpan<byte>` (a `byte[]` converts); the data is copied, so the caller's buffer can be reused. For a
 collection, `GetFaceCount` tells how many faces it holds and the `faceIndex` argument selects one:
 
 ```csharp
@@ -4431,8 +4431,8 @@ stores it once.
   buffer with a separate alpha buffer of one byte per pixel, for imaging libraries that keep alpha apart. PdfKit only
   arranges and compresses the bytes.
 
-`FromJpeg` and `FromPng` take a `byte[]`, a `ReadOnlySpan<byte>`, or a `Stream` (read from its current position to its
-end and left open). Alpha in which every pixel is opaque never produces a soft mask.
+`FromJpeg` and `FromPng` take a `ReadOnlySpan<byte>` (a `byte[]` converts) or a `Stream` (read from its current position
+to its end and left open). Alpha in which every pixel is opaque never produces a soft mask.
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -4819,15 +4819,16 @@ otherwise saving or painting it throws `InvalidOperationException`. Painting suc
 
 ### Links and Annotations
 
-`page.AddLinkAnnotation(rectangle, uri, contents, quadPoints)` adds a link annotation that opens a URI, and
-`page.AddLinkAnnotation(rectangle, targetPage, left, top, contents, quadPoints)` one that goes to a page of the
-document; both return the reference of the new annotation, which is appended to the page's `/Annots`. Give links a
-`contents` description (PDF/UA requires one) and, over wrapped text, the `quadPoints` of its lines. To make the
-annotation part of the structure, add it to the `Link` element that holds the link text:
+`page.AddLinkAnnotation(rectangle, uri, contents, quadPoints)` adds a link annotation that opens a `Uri`, and
+`page.AddLinkAnnotation(rectangle, destination, contents, quadPoints)` one that goes to a `PdfDestinationTarget` (a page
+with a view, such as `PdfDestinationTarget.Fit(page)`, or a name, `PdfDestinationTarget.Named(name)`); both return the
+reference of the new annotation, which is appended to the page's `/Annots`. Give links a `contents` description (PDF/UA
+requires one) and, over wrapped text, the `quadPoints` of its lines. To make the annotation part of the structure, add
+it to the `Link` element that holds the link text:
 
 ```csharp
 using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), "https://example.com/", "Example site");
+var annotation = page.AddLinkAnnotation(new PdfRectangle(72, 560, 140, 574), new Uri("https://example.com/"), "Example site");
 using (content.Tag(link)) { Text(content, 72, 562, "Example"); }
 link.AddAnnotation(page, annotation);
 ```
@@ -4835,10 +4836,9 @@ link.AddAnnotation(page, annotation);
 `AddAnnotation` gives the element an object reference kid (`/OBJR`) and the annotation a `/StructParent` key that leads
 back to the element through the parent tree; any annotation of a page works, not only links.
 
-`page.AddNamedDestinationLink(rectangle, destinationName, contents, quadPoints)` adds a link to a named destination
-(see *Named Destinations and Links to Them*) and is tagged the same way: it returns the annotation reference for
-`link.AddAnnotation(page, annotation)`. It has its own name because `AddLinkAnnotation(rectangle, string, …)` takes the
-URI.
+A link to a named destination (see *Named Destinations and Links to Them*) is tagged the same way:
+`page.AddLinkAnnotation(rectangle, PdfDestinationTarget.Named(name), contents)` returns the annotation reference for
+`link.AddAnnotation(page, annotation)`.
 
 ### What Saving Writes
 
@@ -4954,9 +4954,9 @@ document.Save("report-tagged.pdf");
 
 ## Merging Documents
 
-`AppendDocument` copies every page of another document to the end of this one, and `ImportPages` copies chosen pages,
-at the end or at a given position. Each page is copied with everything it uses (content, resources, fonts, images, and
-annotations), renumbered into this document:
+`AppendDocument` copies every page of another document to the end of this one, and `ImportPages` copies chosen pages, at
+the end or at the position of `PdfImportOptions.InsertIndex`. Each page is copied with everything it uses (content,
+resources, fonts, images, and annotations), renumbered into this document:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -4966,7 +4966,7 @@ using (var cover = PdfDocument.Open("cover.pdf"))
 using (var report = PdfDocument.Open("report.pdf"))
 {
     merged.AppendDocument(report);           // every page of the report
-    merged.ImportPages(cover, [0], 0);       // the first page of the cover, inserted first
+    merged.ImportPages(cover, [0], new PdfImportOptions { InsertIndex = 0 });   // the first page of the cover, inserted first
     merged.ImportPages(report, [0]);         // the report's first page again, at the end
 }
 
@@ -5930,15 +5930,13 @@ them without network access.
 new.
 
 - `static PdfDocument Create()`: creates an empty document, version 1.7, without pages.
-- `static PdfDocument Open(string path, string? password = null)`: opens a file.
-- `static PdfDocument Open(Stream stream, string? password = null)`: opens a readable stream from its current
-  position; the stream is not closed.
-- `static PdfDocument Open(Stream stream, string? password, PdfOpenOptions options)`: as above, but with
-  `PdfOpenOptions.ShareMemoryStreamBuffer` reads a `MemoryStream` with a visible buffer in place without copying it
-  (the caller must not modify the buffer while the document is in use; the stream's position is unchanged); any other
-  stream is copied.
-- `static PdfDocument Open(byte[] data, string? password = null)` and
-  `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null)`: open file data without copying it.
+- `static PdfDocument Open(string path, string? password = null, PdfOpenOptions? options = null)`: opens a file.
+- `static PdfDocument Open(Stream stream, string? password = null, PdfOpenOptions? options = null)`: opens a readable
+  stream from its current position; the stream is not closed. With `PdfOpenOptions.ShareMemoryStreamBuffer` a
+  `MemoryStream` with a visible buffer is read in place without copying it (the caller must not modify the buffer while
+  the document is in use; the stream's position is unchanged); any other stream is copied.
+- `static PdfDocument Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)`: opens
+  file data without copying it (a `byte[]` converts).
 - `Version HeaderVersion`: the version in the `%PDF-` header; for a created document, the version a save writes.
 - `Version Version { get; set; }`: the effective version, the later of the header and catalog versions; settable to
   1.0 to 1.7 or 2.0.
@@ -5959,8 +5957,8 @@ new.
 - `void SetObject(PdfObjectId id, PdfObject value)`: defines or replaces an indirect object.
 - `IReadOnlyList<PdfIssue> Issues` and `IReadOnlyList<PdfIssue> ValidatePages()`: the damage the
   document tolerated, and the same list after checking every page's `/Contents` (see *Document Issues and Damaged
-  Files*); `static PdfDocument Open(path | data | memory | stream, string? password, PdfOpenOptions options)` opens
-  with `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
+  Files*); `PdfOpenOptions.Default` and the options passed to `Open` act with
+  `PdfOpenOptions.ValidatePages` and `PdfOpenOptions.ShareMemoryStreamBuffer` (a `public sealed record`) and
   the resource limits `long MaxParsedValues`, `long MaxObjectStreamCacheBytes`, `long MaxDecodedObjectStreamBytes`,
   `long MaxObjectStreamBytes`, and `int MaxCrossReferenceEntries` (defaults and ranges in *Choosing the Resource Limits
   of a Document*; each throws `ArgumentOutOfRangeException` when set outside its range).
@@ -5968,14 +5966,11 @@ new.
   page at the end or at a position.
 - `void RemovePage(int index)`: removes a page.
 - `void MovePage(int fromIndex, int toIndex)`: moves a page so that it ends up at `toIndex`.
-- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes)`,
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex)`,
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions options)`, and
-  `ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, int insertIndex, PdfImportOptions? options)`:
-  copy pages of another document to the end or to a position, with the features the options choose (the defaults
-  without options).
-- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source)` and `AppendDocument(PdfDocument source,
-  PdfImportOptions options)`: copy every page of another document to the end.
+- `IReadOnlyList<PdfPage> ImportPages(PdfDocument source, IEnumerable<int> sourcePageIndexes, PdfImportOptions? options
+  = null)`: copies pages of another document to the end, or to `PdfImportOptions.InsertIndex`, with the features the
+  options choose (the defaults for `null`).
+- `IReadOnlyList<PdfPage> AppendDocument(PdfDocument source, PdfImportOptions? options = null)`: copies every page of
+  another document to the end.
 - `PdfFormXObject CreateFormXObject(PdfRectangle boundingBox, PdfMatrix? matrix = null, PdfTransparencyGroup? group =
   null)`: creates a form XObject of this document; it is added when its content is finished.
 - `PdfSaveResult Save(Stream output, PdfSaveOptions? options = null)` and
@@ -6011,10 +6006,10 @@ new.
 - `IReadOnlyList<PdfStream> GetContentStreams()`: the content streams in order.
 - `PdfReadResult<IReadOnlyList<PdfStream>, PdfIssue> ReadContentStreams()`: the same, with an
   `InvalidPageContents` issue for each `/Contents` entry that is skipped (dangling, not a stream, or not loadable).
-- `byte[] GetContentData()` and `byte[] GetContentData(long maxBytes)`: the decoded content streams, joined; the limit
-  on the joined size is 64 MiB unless given (`PdfFormatException` beyond it).
-- `List<PdfContentOperation> GetContentOperations()` and `GetContentOperations(long maxBytes)`: the content parsed into
-  an editable list, with the size limit given in the second form.
+- `byte[] GetContentData(long? maxBytes = null)`: the decoded content streams, joined; the limit on the joined size
+  is 64 MiB unless given (`PdfFormatException` beyond it).
+- `List<PdfContentOperation> GetContentOperations(long? maxBytes = null)`: the content parsed into an editable list,
+  with the size limit given or 64 MiB.
 - `PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null)`: the same,
   with the issues the parser found.
 - `PdfContentBuilder BeginContent(PdfContentPlacement placement = PdfContentPlacement.Append)`: begins building
@@ -6027,19 +6022,16 @@ new.
 - `double UserUnit` and `PdfMatrix GetDisplayTransform(bool applyUserUnit)`: the page's `/UserUnit` (1.0 when missing
   or invalid; not inherited), and the display transformation, scaled by it when `applyUserUnit` is `true`; the physical
   size of the displayed page is `DisplayWidth * UserUnit / 72` inches wide.
-- `(double X, double Y) ToDisplay(double x, double y)`, `PdfDisplayRectangle ToDisplay(PdfRectangle rectangle)`, and
-  `PdfDisplayRectangle ToDisplay(PdfQuadrilateral quadrilateral)`: map page-space positions to display space.
+- `(double X, double Y) ToDisplay(double x, double y)` and `PdfDisplayRectangle ToDisplay(PdfQuadrilateral
+  quadrilateral)` (a `PdfRectangle` converts): map page-space positions to display space.
 - `IReadOnlyList<PdfAnnotation> GetAnnotations()` and
   `PdfReadResult<IReadOnlyList<PdfAnnotation>, PdfIssue> ReadAnnotations()`: the annotations of the page, the second
   with a `PdfIssue` (kind `AnnotationDefect`) for each skipped entry.
-- `PdfReference AddLinkAnnotation(PdfRectangle rectangle, string uri, string? contents = null,
+- `PdfReference AddLinkAnnotation(PdfRectangle rectangle, Uri uri, string? contents = null,
   IReadOnlyList<PdfQuadrilateral>? quadPoints = null)` and `PdfReference AddLinkAnnotation(PdfRectangle rectangle,
-  PdfPage target, double? left = null, double? top = null, string? contents = null,
-  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a link annotation that opens a URI or goes to a page of the
-  document, and return its reference (see *Writing Tagged PDF*).
-- `PdfReference AddNamedDestinationLink(PdfRectangle rectangle, string destinationName, string? contents = null,
-  IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: adds a link annotation that goes to a named destination, and
-  returns its reference (see *Named Destinations and Links to Them*).
+  PdfDestinationTarget destination, string? contents = null, IReadOnlyList<PdfQuadrilateral>? quadPoints = null)`: add a
+  link annotation that opens a URI or goes to a destination (a page with a view, or a named destination, see *Named
+  Destinations and Links to Them*), and return its reference (see *Writing Tagged PDF*).
 
 `public enum PdfContentPlacement`: `Append` or `Replace`.
 
@@ -6202,7 +6194,7 @@ from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjust
 `public sealed class PdfEmbeddedFont : PdfFont`: a TrueType or OpenType font embedded in the documents that use it.
 
 - `static PdfEmbeddedFont Load(string path, int faceIndex = 0)`, `Load(Stream stream, int faceIndex = 0)`,
-  `Load(byte[] data, int faceIndex = 0)`, and `Load(ReadOnlySpan<byte> data, int faceIndex = 0)`: load and check a
+  and `Load(ReadOnlySpan<byte> data, int faceIndex = 0)` (a `byte[]` converts): load and check a
   font, or a face of a collection; throw `PdfFormatException`, `PdfUnsupportedFeatureException`, or
   `PdfFontLicenseException`.
 - `static int GetFaceCount(ReadOnlySpan<byte> data)`: 1 for a single font, the number of faces for a collection.
@@ -6232,9 +6224,9 @@ immutable.
 
 `public sealed class PdfImage`: an image that content can draw.
 
-- `static PdfImage FromJpeg(byte[] data)`, `FromJpeg(ReadOnlySpan<byte> data)`, and `FromJpeg(Stream stream)`: a JPEG,
+- `static PdfImage FromJpeg(ReadOnlySpan<byte> data)` and `FromJpeg(Stream stream)` (a `byte[]` converts): a JPEG,
   embedded unchanged.
-- `static PdfImage FromPng(byte[] data)`, `FromPng(ReadOnlySpan<byte> data)`, and `FromPng(Stream stream)`: a gray, RGB,
+- `static PdfImage FromPng(ReadOnlySpan<byte> data)` and `FromPng(Stream stream)` (a `byte[]` converts): a gray, RGB,
   or palette PNG that is not interlaced, its image data embedded without decoding (see *Accepted PNG Subset*); a PNG
   that would need its pixels decoded throws `PdfUnsupportedFeatureException` with the code `image.png-alpha`,
   `image.png-interlaced`, or `image.png-palette-transparency`.
@@ -6300,15 +6292,15 @@ issues that name a limit. `PdfContentIssueKind`:
 
 `public sealed class PdfContentInterpreter`: runs content into a device.
 
-- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)`,
-  `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)` (shares
-  the decoded fonts with other interpreters; the cache is required), and `PdfInterpreterOptions Options`.
-- `void Run(PdfPage page)` and `Run(PdfPage page, PdfMatrix initialTransform)`: run a page; `Run(PdfPage page,
-  PdfMatrix initialTransform, CancellationToken cancellationToken)` honors a token.
+- `PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null, PdfInterpreterCache? cache =
+  null)` (a cache shares the decoded fonts with other interpreters; `null` gives the interpreter its own) and
+  `PdfInterpreterOptions Options`.
+- `void Run(PdfPage page, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)`: runs a
+  page; a `null` transformation is the identity.
 - `void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver,
-  PdfMatrix initialTransform)`: run a list of operations (with a trailing `CancellationToken` overload).
-- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform)`: run a form XObject (with a
-  trailing `CancellationToken` overload).
+  PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)`: runs a list of operations.
+- `void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken
+  cancellationToken = default)`: runs a form XObject.
 
 `public sealed class PdfInterpreterCache`: the decoded fonts that interpreters share; a parameterless constructor and
 nothing else. Not thread-safe: one cache per thread.
@@ -6415,9 +6407,8 @@ resources: a stream for a tiling pattern, a dictionary for a shading pattern; `n
 
 `public sealed class PdfTextExtractor : PdfContentDevice`: extracts the text of a page.
 
-- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null)`,
-  and `Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)`: the overload with
-  a token throws `OperationCanceledException` when it is cancelled (see *Cancellation*).
+- `static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken
+  cancellationToken = default)`: throws `OperationCanceledException` when the token is cancelled (see *Cancellation*).
 - `PdfTextExtractor(PdfPage page, PdfTextExtractionOptions? options = null)` and `PdfPageText GetResult()`: for a run
   with your own interpreter.
 
@@ -6450,8 +6441,8 @@ normalization)`, `string ExpandLigatures(string text)`, and `bool ContainsPrivat
 (`PdfAnnotationTextSource`: `Appearance` or `FormValue`), `Rectangle`, and `DisplayRectangle`.
 
 `PdfTextExtractor` also has
-`static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null)` and the
-overload with a `CancellationToken`, which extract only the annotations selected by the options (see *Annotation Text*).
+`static PdfPageText ExtractAnnotationAppearances(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)`,
+which extracts only the annotations selected by the options (see *Annotation Text*).
 
 `public enum PdfOverlapRule` (`Center`, `HalfArea`, `Any`, `Contained`) decides when a letter is in a region (see *Text
 Under a Region*). `PdfPageText` has `IReadOnlyList<PdfLetter> GetLettersIn(region, PdfOverlapRule rule = Center)` and
@@ -6485,8 +6476,8 @@ annotation, embedded file, metadata, image, and trailer kinds listed under *The 
 
 `public sealed class PdfImageExtractor : PdfContentDevice`: lists the images of a page.
 
-- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null)`, with the
-  overload `Extract(PdfPage page, PdfImageExtractionOptions? options, CancellationToken cancellationToken)`.
+- `static IReadOnlyList<PdfPageImage> Extract(PdfPage page, PdfImageExtractionOptions? options = null,
+  CancellationToken cancellationToken = default)`.
 - `PdfImageExtractor(PdfPage page, PdfImageExtractionOptions? options = null)`,
   `IReadOnlyList<PdfPageImage> GetResult()`, and `IReadOnlyList<PdfIssue> Issues`: the defects and limits of
   a run with your own interpreter.
@@ -6515,8 +6506,7 @@ stored, and `PdfFunction? TintTransformFunction`, the same function as a typed m
 `bool TryToAlternate(ReadOnlySpan<double> components, Span<double> alternate)`. The members of
 `PdfPageImage` that complete the typed model are `PdfColorSpaceInfo? ColorSpaceInfo`, `PdfPageImage? SoftMaskImage`,
 `PdfPageImage? StencilMaskImage`, `IReadOnlyList<int>? ColorKeyMask`, and `IReadOnlyList<double>? Matte`, and the
-decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, `byte[]? GetJbig2GlobalsBytes()`, and
-`byte[]? GetJbig2GlobalsBytes(long maxBytes)`.
+decoder inputs `int SMaskInData`, `PdfStream? JBIG2Globals`, and `byte[]? GetJbig2GlobalsBytes(long? maxBytes = null)`.
 
 `public abstract class PdfFunction` (the constructor is internal; the sampled, exponential, stitching, and PostScript
 calculator functions are internal subclasses): `int FunctionType` (0, 2, 3, or 4), `IReadOnlyList<double> Domain`,
@@ -6597,7 +6587,7 @@ A skipped `/Annots` entry is a `PdfIssue` of kind `AnnotationDefect` (see *The I
 `public sealed class PdfEmbeddedFile`: `Source` (`PdfEmbeddedFileSource`, flags `None`, `NameTree`, `Annotation`,
 `Associated`), `Name`, `TreeName`, `PageIndex`, `Annotation`, `ObjectId`, `FileSpecification`, `Stream`, `Description`,
 `MediaType`, `Relationship`, `Size`, `EncodedSize`, `Created`, `Modified`, `CheckSum`, `CollectionItem`,
-`byte[] GetBytes()`, `byte[] GetBytes(long maxBytes)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
+`byte[] GetBytes(long? maxBytes = null)`, `Stream OpenRead()`, `bool? VerifyCheckSum()`, and `ToString()`.
 
 `public sealed class PdfPortfolio`: `Dictionary`, `InitialDocument`, `View`, `Schema`
 (`IReadOnlyList<PdfPortfolioField>`), and `SortKeys`. `public sealed record PdfPortfolioField(string Key, string? Name,
@@ -6641,8 +6631,8 @@ Amendment)` with a `ToString` such as `PDF/A-2b`.
 
 `public sealed class PdfStructureTree`: the structure tree of a tagged document, read once.
 
-- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null)`, with the overload
-  `Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)`.
+- `static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null, CancellationToken
+  cancellationToken = default)`.
 - `Document`, `MarkInfo`, `IsPresent`, `IsTagged`, `Dictionary`, `Children`, `RoleMap`, `Namespaces`,
   `ParentTreeNextKey`, `ElementCount`, `ContentReferenceCount`, `IsTruncated`, `Issues`, and `IsUsable`.
 - `IEnumerable<PdfStructureElement> EnumerateElements()`, `PdfName? GetStandardType(PdfName type,
@@ -6677,10 +6667,10 @@ The defects of the tree are `PdfIssue` values (see *The Issue Model*), with the 
 
 `public sealed class PdfStructureContent`: a structure tree linked to one page's content.
 
-- `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null)`
-  (with the overload `Link(tree, page, options, CancellationToken)`)
-  and `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfPageText text,
-  IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations)`.
+- `static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null,
+  CancellationToken cancellationToken = default)` and `static PdfStructureContent LinkExtracted(PdfStructureTree tree,
+  PdfPage page, PdfPageText text, IReadOnlyList<PdfPageImage> images, IReadOnlyList<PdfAnnotation> annotations,
+  CancellationToken cancellationToken = default)` (the second links content you extracted yourself).
 - `Tree`, `Page`, `Text`, `Images`, `Annotations`, `Artifacts`, `UnreferencedLetters`, `UnreferencedImages`,
   `UnreferencedAnnotations`, `EmptyReferences`, `Coverage`, and `IReadOnlyList<PdfIssue> Issues` (the
   extraction issues of the page, not the tree's).
@@ -6703,9 +6693,9 @@ The defects of the tree are `PdfIssue` values (see *The Issue Model*), with the 
 
 `public sealed class PdfLogicalStructure`: the logical reading order.
 
-- `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null)` and
-  `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options = null)`, each with an
-  overload that takes a `CancellationToken` after the options.
+- `static PdfLogicalStructure Read(PdfDocument document, PdfLogicalReadingOptions? options = null, CancellationToken
+  cancellationToken = default)` and `static PdfLogicalStructure ReadPage(PdfPage page, PdfLogicalReadingOptions? options
+  = null, CancellationToken cancellationToken = default)`.
 - `Tree`, `Elements`, `Pages`, `Coverage`, `IsTagged`, `IsUsable`, `IsTruncated`, and
   `IEnumerable<PdfLogicalElement> EnumerateElements()`.
 
@@ -6800,13 +6790,13 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public static class PdfLayoutAnalyzer`: layout analysis.
 
-- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null)`, with the overload
-  `Analyze(PdfDocument document, PdfLayoutOptions? options, CancellationToken cancellationToken)`.
-- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null)`, with the
-  overload `AnalyzePage(document, pageIndex, PdfLayoutOptions? options, CancellationToken)`.
+- `static PdfLayoutDocument Analyze(PdfDocument document, PdfLayoutOptions? options = null, CancellationToken
+  cancellationToken = default)`.
+- `static PdfLayoutPage AnalyzePage(PdfDocument document, int pageIndex, PdfLayoutOptions? options = null,
+  CancellationToken cancellationToken = default)`.
 - `static PdfLayoutPage AnalyzeLetters(PdfPage page, IReadOnlyList<PdfLetter> letters,
-  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null)`, with the overload
-  `AnalyzeLetters(page, letters, images, options, CancellationToken)`.
+  IReadOnlyList<PdfPageImage>? images = null, PdfLayoutOptions? options = null, CancellationToken cancellationToken =
+  default)`.
 - Throws `ArgumentNullException` for null arguments or step options, `ArgumentOutOfRangeException` for option values
   out of range and invalid or repeated page indexes, PdfKitCore's `ObjectDisposedException` and `PdfFormatException`,
   and `OperationCanceledException` when the token is cancelled.
@@ -7169,6 +7159,39 @@ Notes:
 | `verify`: `Issue: {Message}` | The same with ` (code)` appended |
 
 The output is for people; a program reads the code through the library.
+
+## Overloads, Cancellation, and Call Shapes
+
+A method that had an overload only to take a `CancellationToken` or a default now has one signature with a trailing
+optional parameter, so the call text of most programs is unchanged (a program that compiled before recompiles; code that
+binds a method group, a delegate, or reflection to a specific overload must be updated).
+
+| Old API | New API |
+| --- | --- |
+| `Run(page)`, `Run(page, matrix)`, `Run(page, matrix, token)` of `PdfContentInterpreter` | `Run(page, matrix = null, token = default)`; a `null` matrix is the identity |
+| `Run(operations, resources, resolver, matrix[, token])`, `RunForm(form, resolver, matrix[, token])` | the same with `PdfMatrix? matrix = null` and a trailing optional token |
+| `new PdfContentInterpreter(device, options, cache)` | one constructor, `cache` optional (`null` gives the interpreter its own) |
+| `PdfTextExtractor.Extract(page[, options][, token])`, `ExtractAnnotationAppearances` | one method with optional `options` and token |
+| `PdfImageExtractor.Extract`, `PdfStructureTree.Read`, `PdfStructureContent.Link`, `PdfLogicalStructure.Read` and `ReadPage`, `PdfLayoutAnalyzer.Analyze`, `AnalyzePage`, `AnalyzeLetters` | one method each with optional `options` and token |
+| `PdfStructureContent.Link(tree, page, text, images, annotations)` | `PdfStructureContent.LinkExtracted(tree, page, text, images, annotations[, token])` |
+| `PdfDocument.Open(byte[] data, ...)` | `Open(ReadOnlyMemory<byte> data, ...)` (the array converts; a `null` array is empty data and throws `PdfFormatException`, not `ArgumentNullException`) |
+| `PdfDocument.Open(x, password, options)` with options required | `Open(x, password = null, options = null)`; `null` options are `PdfOpenOptions.Default` |
+| `document.ImportPages(source, indexes, insertIndex[, options])` | `ImportPages(source, indexes, new PdfImportOptions { InsertIndex = insertIndex })` |
+| `ImportPages(source, indexes, options)`, `AppendDocument(source, options)` with options required | `null` options are `PdfImportOptions.Default`; `AppendDocument` ignores `InsertIndex` |
+| `page.AddLinkAnnotation(rect, "https://...", ...)` | `page.AddLinkAnnotation(rect, new Uri("https://..."), ...)` (`new Uri(text, UriKind.RelativeOrAbsolute)` for a variable) |
+| `page.AddLinkAnnotation(rect, targetPage, left, top, ...)` | `page.AddLinkAnnotation(rect, PdfDestinationTarget.Position(targetPage, left, top), ...)`, or `PdfDestinationTarget.Fit(targetPage)` |
+| `page.AddNamedDestinationLink(rect, name, ...)` | `page.AddLinkAnnotation(rect, PdfDestinationTarget.Named(name), ...)` |
+| `page.GetContentData()`, `GetContentData(maxBytes)` | `GetContentData(long? maxBytes = null)` |
+| `stream.GetDecodedData(resolver)`, `GetDecodedData(resolver, maxBytes)` | `GetDecodedData(resolver = null, long? maxBytes = null)` |
+| `embeddedFile.GetBytes()`, `GetBytes(maxBytes)`; `pageImage.GetJbig2GlobalsBytes()`, `GetJbig2GlobalsBytes(maxBytes)` | one method with `long? maxBytes = null` |
+| `page.GetContentOperations()`, `GetContentOperations(maxBytes)` | `GetContentOperations(long? maxBytes = null)` |
+| `PdfEmbeddedFont.Load(byte[])`, `PdfImage.FromJpeg(byte[])`, `PdfImage.FromPng(byte[])` | the `ReadOnlySpan<byte>` method (the array converts; a `null` array is empty data and throws `PdfFormatException`) |
+| `GetLettersIn(PdfRectangle)`, `GetTextIn(PdfRectangle)` of `PdfPageText`, `PdfLetter.IsIn(PdfRectangle)`, `PdfLayoutPage.GetWordsIn(PdfRectangle)` and `GetTextIn(PdfRectangle)`, `PdfPage.ToDisplay(PdfRectangle)` | the `PdfQuadrilateral` method; a `PdfRectangle` converts implicitly (`PdfQuadrilateral.FromRectangle` gives the same value) |
+| `Func<...> f = PdfDocument.Open;` (a method group over a specific overload) | a lambda that calls `Open` with the arguments you mean |
+
+The analyzer rules RS0026 and RS0027 are enforced for the libraries. The sets that cannot satisfy them because their
+members differ in the type of their first parameter (`PdfDocument.Open`, `PdfPage.AddLinkAnnotation`,
+`PdfContentInterpreter.Run`) carry a justified suppression on each member.
 
 # Command-Line Tool
 

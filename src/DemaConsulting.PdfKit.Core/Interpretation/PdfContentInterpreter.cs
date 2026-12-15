@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using DemaConsulting.PdfKit.Interpretation;
 using DemaConsulting.PdfKit.Objects;
@@ -38,7 +39,7 @@ namespace DemaConsulting.PdfKit;
 ///         caller that must stay responsive passes: the token is polled before the run, at the start of every content
 ///         stream, every 64 units of work, and before fonts are loaded, and a cancelled run ends its open content runs
 ///         (<c>EndContent</c> for each, innermost first, as a stop requested by the device does) and then throws
-///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>).
+///         <see cref="OperationCanceledException"/> (see <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>).
 ///     </para>
 ///     <para>
 ///         <b>Reuse.</b> Decoded fonts are cached by the interpreter (or by the <see cref="PdfInterpreterCache"/> it
@@ -278,44 +279,29 @@ public sealed partial class PdfContentInterpreter
     /// <summary>
     ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class.
     /// </summary>
-    /// <param name="device">The device that receives the events; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
-    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null)
-        : this(device, options, new PdfInterpreterCache())
-    {
-    }
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="PdfContentInterpreter"/> class that shares its decoded fonts
-    ///     with other interpreters through a <see cref="PdfInterpreterCache"/>.
-    /// </summary>
     /// <remarks>
     ///     <para>
-    ///         For content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
+    ///         Pass a <see cref="PdfInterpreterCache"/> to share the decoded fonts with other interpreters. This is
+    ///         for content that needs fresh runs while a run is in progress: a device that interprets a pattern cell,
     ///         a soft-mask group, an annotation appearance, or a nested form from inside one of its callbacks creates
     ///         a second interpreter with the same cache, so the fonts the outer run loaded are not decoded again (a
     ///         nested run of a new interpreter without the cache loads every font afresh). The interpreters keep
-    ///         their own options, budgets, and per-run state; only the decoded fonts and the font streams they read
-    ///         are shared, and a font a nested run loads is found by the outer run afterwards.
+    ///         their own options and per-run state; only the decoded fonts and the font streams they read are
+    ///         shared, and a font a nested run loads is found by the outer run afterwards.
     ///     </para>
     ///     <para>
     ///         The cache is not thread-safe: interpreters that share it must not run at the same time on different
-    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread. The
-    ///         third argument has no default, so <c>new PdfContentInterpreter(device)</c> and
-    ///         <c>new PdfContentInterpreter(device, null)</c> keep selecting the constructor with a private cache.
+    ///         threads, and one cache serves the documents of one thread at a time. Use one cache per thread.
     ///     </para>
     /// </remarks>
     /// <param name="device">The device that receives the events; must not be null.</param>
     /// <param name="options">The options, or null for <see cref="PdfInterpreterOptions.Default"/>.</param>
-    /// <param name="cache">The cache of decoded fonts to share; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> or <paramref name="cache"/> is null.</exception>
+    /// <param name="cache">The cache of decoded fonts to share, or null for a cache of this interpreter alone.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="device"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when a limit of <paramref name="options"/> is negative.</exception>
-    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options, PdfInterpreterCache cache)
+    public PdfContentInterpreter(PdfContentDevice device, PdfInterpreterOptions? options = null, PdfInterpreterCache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(cache);
         options ??= PdfInterpreterOptions.Default;
         if (options.MaxStateDepth < 0 || options.MaxFormDepth < 0 || options.MaxType3Depth < 0 || options.MaxOperations < 0 ||
             options.MaxGlyphs < 0 || options.MaxImages < 0 || options.MaxShadings < 0 || options.MaxPathSegments < 0 ||
@@ -326,7 +312,7 @@ public sealed partial class PdfContentInterpreter
 
         _device = device;
         _options = options;
-        _cache = cache;
+        _cache = cache ?? new PdfInterpreterCache();
     }
 
     /// <summary>
@@ -335,40 +321,20 @@ public sealed partial class PdfContentInterpreter
     public PdfInterpreterOptions Options => _options;
 
     /// <summary>
-    ///     Runs the content of a page in its default user space.
+    ///     Runs the content of a page with an optional initial transformation, which maps the page's default user
+    ///     space to the space the events are reported in, honoring a cancellation token.
     /// </summary>
     /// <remarks>
-    ///     The page's operations are <see cref="PdfPage.GetContentOperations()"/> (all content streams joined), so the
-    ///     operation index of every event at the page level is an index into that list. The page's effective resources
-    ///     are used. Page space is the page's default user space (y up, crop box and rotation not applied). The page's
-    ///     content counts against <see cref="PdfInterpreterOptions.MaxContentBytes"/> and
-    ///     <see cref="PdfInterpreterOptions.MaxContentValues"/>; content beyond them is reported and runs as empty
-    ///     content. A <c>/Contents</c> entry that is a dangling reference or not a stream is skipped and reported as
-    ///     one <see cref="PdfContentIssueKind.UnreadableContent"/> issue (operation index -1) per entry, before the
-    ///     issues of the content itself.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page) => Run(page, PdfMatrix.Identity, CancellationToken.None);
-
-    /// <summary>
-    ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
-    ///     space the events are reported in.
-    /// </summary>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(PdfPage page, PdfMatrix initialTransform) => Run(page, initialTransform, CancellationToken.None);
-
-    /// <summary>
-    ///     Runs the content of a page with an initial transformation, which maps the page's default user space to the
-    ///     space the events are reported in, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
+    ///     <para>
+    ///         The page's operations are <see cref="PdfPage.ReadContentOperations(long?)"/> (all content streams
+    ///         joined), so the operation index of every event at the page level is an index into that list. The
+    ///         page's effective resources are used. Page space is the page's default user space (y up, crop box and
+    ///         rotation not applied). The page's content counts against
+    ///         <see cref="PdfInterpreterOptions.MaxContentBytes"/> and <see cref="PdfInterpreterOptions.MaxContentValues"/>;
+    ///         content beyond them is reported and runs as empty content. A <c>/Contents</c> entry that is a dangling
+    ///         reference or not a stream is skipped and reported as one <see cref="PdfContentIssueKind.UnreadableContent"/>
+    ///         issue (operation index -1) per entry, before the issues of the content itself.
+    ///     </para>
     ///     <para>
     ///         Hostile or huge content can keep a run busy for a long time within the interpreter limits, so a caller
     ///         that must stay responsive (a service with a deadline, a user interface) passes a token. The token is
@@ -387,18 +353,21 @@ public sealed partial class PdfContentInterpreter
     ///         for each scope with the state restored, so a device that pairs <c>BeginContent</c> and
     ///         <c>EndContent</c> sees them balanced. A device that raises an exception from one of these events replaces
     ///         the cancellation. A token that is already cancelled when the run starts throws before any event,
-    ///         including <c>BeginContent</c>, is delivered. The interpreter is reusable afterwards. Other behavior is as in
-    ///         <see cref="Run(PdfPage, PdfMatrix)"/>.
+    ///         including <c>BeginContent</c>, is delivered. The interpreter is reusable afterwards.
     ///     </para>
     /// </remarks>
     /// <param name="page">The page; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels.</param>
+    /// <param name="initialTransform">The initial CTM, for example a scaling to device pixels; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void Run(PdfPage page, PdfMatrix initialTransform, CancellationToken cancellationToken)
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
+    public void Run(PdfPage page, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(page);
         BeginRun(cancellationToken);
@@ -438,7 +407,7 @@ public sealed partial class PdfContentInterpreter
                 content = content with { Issues = [.. skipped, .. content.Issues] };
             }
 
-            RunRoot(scope, content, page.Resources, page.Resolver, initialTransform, page.CropBox, group);
+            RunRoot(scope, content, page.Resources, page.Resolver, initialTransform ?? PdfMatrix.Identity, page.CropBox, group);
         }
         finally
         {
@@ -447,48 +416,34 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Runs a list of operations with the given resources.
+    ///     Runs a list of operations with the given resources, honoring a cancellation token.
     /// </summary>
     /// <remarks>
     ///     For content the caller holds as operations: an edited page before it is stored, a content stream read by
     ///     other means, or synthetic content. Operation indexes in the events are indexes into
-    ///     <paramref name="operations"/>.
+    ///     <paramref name="operations"/>. The cancellation behavior is that of
+    ///     <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
     /// </remarks>
     /// <param name="operations">The operations; must not be null and must not hold null.</param>
     /// <param name="resources">The resource dictionary the operations name resources in, or null for none.</param>
     /// <param name="resolver">The document the resources belong to; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void Run(IReadOnlyList<PdfContentOperation> operations, PdfDictionary? resources, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
-        Run(operations, resources, resolver, initialTransform, CancellationToken.None);
-
-    /// <summary>
-    ///     Runs a list of operations with the given resources, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
-    ///     else is as in
-    ///     <see cref="Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>.
-    /// </remarks>
-    /// <param name="operations">The operations; must not be null and must not hold null.</param>
-    /// <param name="resources">The resource dictionary the operations name resources in, or null for none.</param>
-    /// <param name="resolver">The document the resources belong to; must not be null.</param>
-    /// <param name="initialTransform">The initial CTM.</param>
+    /// <param name="initialTransform">The initial CTM; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="operations"/> holds null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
+    [SuppressMessage("ApiDesign", "RS0026:Do not add multiple public overloads with optional parameters",
+        Justification = "The overloads differ in the type of their first parameter, so a call can never match two of them; the optional tail is the same on each (see the API design standard).")]
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+        Justification = "The overloads are alternatives for different kinds of input, not successive extensions of one another.")]
     public void Run(
         IReadOnlyList<PdfContentOperation> operations,
         PdfDictionary? resources,
         IPdfObjectResolver resolver,
-        PdfMatrix initialTransform,
-        CancellationToken cancellationToken)
+        PdfMatrix? initialTransform = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -502,7 +457,7 @@ public sealed partial class PdfContentInterpreter
         {
             SelectOptionalContent(resolver);
             var scope = new PdfContentScope(PdfContentScopeKind.Operations, null, -1, null, null, null, resources, resolver);
-            RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform, null, null);
+            RunRoot(scope, new ParsedContent(operations, []), resources, resolver, initialTransform ?? PdfMatrix.Identity, null, null);
         }
         finally
         {
@@ -511,38 +466,23 @@ public sealed partial class PdfContentInterpreter
     }
 
     /// <summary>
-    ///     Runs the content of a form XObject on its own, as if it were drawn by <c>Do</c> with the given CTM.
-    /// </summary>
-    /// <remarks>
-    ///     The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
-    ///     as a clip, and its <c>/Resources</c> are used (none when it has none).
-    /// </remarks>
-    /// <param name="form">The form XObject stream; must not be null.</param>
-    /// <param name="resolver">The document the form belongs to; must not be null.</param>
-    /// <param name="initialTransform">The CTM the form is drawn with.</param>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform) =>
-        RunForm(form, resolver, initialTransform, CancellationToken.None);
-
-    /// <summary>
     ///     Runs the content of a form XObject on its own, as if it were drawn by <c>Do</c> with the given CTM,
     ///     honoring a cancellation token.
     /// </summary>
     /// <remarks>
-    ///     The cancellation behavior is that of <see cref="Run(PdfPage, PdfMatrix, CancellationToken)"/>; everything
-    ///     else is as in <see cref="RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/>.
+    ///     The form's <c>/Matrix</c> is applied after <paramref name="initialTransform"/>, its <c>/BBox</c> is reported
+    ///     as a clip, and its <c>/Resources</c> are used (none when it has none). The cancellation behavior is that of
+    ///     <see cref="Run(PdfPage, PdfMatrix?, CancellationToken)"/>.
     /// </remarks>
     /// <param name="form">The form XObject stream; must not be null.</param>
     /// <param name="resolver">The document the form belongs to; must not be null.</param>
-    /// <param name="initialTransform">The CTM the form is drawn with.</param>
+    /// <param name="initialTransform">The CTM the form is drawn with; null for <see cref="PdfMatrix.Identity"/>.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Thrown when called while the interpreter is running (from a device).</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix initialTransform, CancellationToken cancellationToken)
+    public void RunForm(PdfStream form, IPdfObjectResolver resolver, PdfMatrix? initialTransform = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(resolver);
@@ -569,7 +509,7 @@ public sealed partial class PdfContentInterpreter
                 return;
             }
 
-            _state = PdfGraphicsState.Initial with { Transform = initialTransform };
+            _state = PdfGraphicsState.Initial with { Transform = initialTransform ?? PdfMatrix.Identity };
             _frame = new ExecutionFrame(scope, [], null, resolver, 0, null);
 
             // The cell of an uncolored tiling pattern (/PaintType 2) takes the color of the pattern's use

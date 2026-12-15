@@ -13,13 +13,13 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         A tagged document describes its logical content (headings, paragraphs, lists, tables, figures, links) as a
 ///         tree of structure elements whose leaves refer to marked-content sequences of the pages and to annotations.
-///         <see cref="Read(PdfDocument, PdfStructureReadOptions)"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
+///         <see cref="Read(PdfDocument, PdfStructureReadOptions, CancellationToken)"/> reads that tree into a snapshot (its elements never change; only <see cref="Issues"/> can
 ///         grow, by the one issue a node limit cut of the parent tree gives when a reverse lookup first reads it):
 ///         <see cref="Children"/> are the root's
 ///         elements, each <see cref="PdfStructureElement"/> lists its kids in logical order, and
 ///         <see cref="EnumerateElements"/> walks them all. To get the text and images of the elements, link the tree
-///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/>,
-///         or read the whole logical reading order with <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions)"/>.
+///         to a page's extracted content with <see cref="PdfStructureContent.Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/>,
+///         or read the whole logical reading order with <see cref="PdfLogicalStructure.Read(PdfDocument, PdfLogicalReadingOptions, CancellationToken)"/>.
 ///     </para>
 ///     <para>
 ///         <b>Reverse lookups.</b> The <c>FindElement</c> methods go from content to its element through the parent
@@ -222,30 +222,11 @@ public sealed class PdfStructureTree
     /// <summary>
     ///     Reads the structure tree of a document.
     /// </summary>
-    /// <param name="document">The document; must not be null.</param>
-    /// <param name="options">The limits of the read, or null for <see cref="PdfStructureReadOptions.Default"/>.</param>
-    /// <returns>
-    ///     The tree; for a document without a structure tree, an empty tree with <see cref="IsPresent"/> false (its
-    ///     mark information is still read).
-    /// </returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfStructureReadOptions.MaxDepth"/> or <see cref="PdfStructureReadOptions.MaxNodes"/>
-    ///     is less than 1.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
-    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null) =>
-        Read(document, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Reads the structure tree of a document, honoring a cancellation token.
-    /// </summary>
     /// <remarks>
     ///     A huge or hostile tree can keep the walk busy within <see cref="PdfStructureReadOptions.MaxNodes"/>; a
     ///     caller that must stay responsive passes a token. It is polled before the walk and every 256 nodes. Cancellation
     ///     throws <see cref="OperationCanceledException"/> and returns no partial tree (never an issue, never
-    ///     swallowed). Everything else is as in <see cref="Read(PdfDocument, PdfStructureReadOptions)"/>.
+    ///     swallowed).
     /// </remarks>
     /// <param name="document">The document; must not be null.</param>
     /// <param name="options">The limits of the read, or null for <see cref="PdfStructureReadOptions.Default"/>.</param>
@@ -262,7 +243,7 @@ public sealed class PdfStructureTree
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when the catalog or the page tree cannot be loaded.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options, CancellationToken cancellationToken)
+    public static PdfStructureTree Read(PdfDocument document, PdfStructureReadOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         options ??= PdfStructureReadOptions.Default;

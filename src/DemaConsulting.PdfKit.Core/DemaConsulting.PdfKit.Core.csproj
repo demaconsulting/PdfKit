@@ -85,15 +85,6 @@
     <AdditionalFiles Include="PublicAPI.Unshipped.txt" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <!-- RS0026 (do not add multiple public overloads with optional parameters) and RS0027 (public API with optional
-         parameters should have the most parameters amongst its public overloads) flag the CancellationToken overload
-         pairs, the Open and ImportPages overload sets and similar. They are suppressed only until the call-shape
-         consolidation (single method with a trailing optional parameter) removes their cause; that change also
-         removes this suppression so that the rules are enforced from then on. -->
-    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
-  </PropertyGroup>
-
   <ItemGroup>
     <InternalsVisibleTo Include="DemaConsulting.PdfKit.Core.Tests" />
     <InternalsVisibleTo Include="DemaConsulting.PdfKit.CJK.Tests" />

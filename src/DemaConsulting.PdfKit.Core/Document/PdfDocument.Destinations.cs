@@ -41,7 +41,7 @@ public sealed partial class PdfDocument
     /// <remarks>
     ///     Created on first access. Nothing is added to the document until a name is registered; see
     ///     <see cref="PdfNamedDestinationBuilder"/> for what it writes, when, and how it merges with the names the
-    ///     document already has. Use <see cref="PdfPage.AddNamedDestinationLink(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>
+    ///     document already has. Use <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, PdfDestinationTarget, string?, IReadOnlyList{PdfQuadrilateral}?)"/> with <see cref="PdfDestinationTarget.Named(string)"/>
     ///     for a link to a name and <see cref="PdfDestinationTarget.Named(string)"/> for an outline item.
     /// </remarks>
     /// <example>
@@ -54,7 +54,7 @@ public sealed partial class PdfDocument
     ///     var chapter = document.AddPage(PdfPageSize.A4);
     ///
     ///     document.NamedDestinationBuilder.Add("chapter-1", PdfDestinationTarget.Position(chapter, 72, 760));
-    ///     contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 200, 714), "chapter-1", "Chapter 1");
+    ///     contents.AddLinkAnnotation(new PdfRectangle(72, 700, 200, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
     ///
     ///     document.Save("linked.pdf");
     ///     </code>

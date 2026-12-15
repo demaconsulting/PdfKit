@@ -119,8 +119,8 @@ moving a page changes nothing in the structure. This scenario is tested by
 and structure but not the document information, and the options are immutable values with a shared default instance.
 This scenario is tested by `PageFeatureEditor_Options_Defaults_ImportFeaturesButNotInfo`.
 
-**PageFeatureEditor_Import_NullOptions_Refused** (error path): a null options argument is refused by the overloads that
-require options. This scenario is tested by `PageFeatureEditor_Import_NullOptions_Refused`.
+**PageFeatureEditor_Import_NullOptions_UsesDefaults** (boundary): a null options argument means the default options for
+`ImportPages` and `AppendDocument`. This scenario is tested by `PageFeatureEditor_Import_NullOptions_UsesDefaults`.
 
 **PageFeatureEditor_Import_Outlines_VeryDeepOutline_DepthBounded** (boundary): a chain of 80 nested outline items that
 all lead to the imported page is imported to a depth of 64 items, without an exception. This scenario is tested by

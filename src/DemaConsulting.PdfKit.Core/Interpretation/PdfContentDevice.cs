@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         The interpreter calls the device on the thread that runs it, in content order. An exception thrown by a
 ///         device method stops the run and propagates to the caller of
-///         <see cref="PdfContentInterpreter.Run(PdfPage)"/>. A device that has all it needs, for example because it
+///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/>. A device that has all it needs, for example because it
 ///         reached a limit of its own, calls <see cref="RequestStop"/>: the run then stops before the next operation
 ///         or glyph, ending every open content run, without an issue. A run that a <see cref="CancellationToken"/>
 ///         cancels ends every open content run the same way, innermost first, before its

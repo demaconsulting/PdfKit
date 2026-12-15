@@ -14,7 +14,7 @@ namespace DemaConsulting.PdfKit;
 ///         of a document: those in the catalog's name tree (the attachments a reader lists), those attached to pages by
 ///         file attachment annotations, and the associated files (<c>/AF</c>) of the catalog and the pages. This type
 ///         is one of them. The properties are read when the list is read; nothing is decoded until
-///         <see cref="GetBytes()"/>, <see cref="GetBytes(long)"/>, or <see cref="OpenRead"/> is called.
+///         <see cref="GetBytes(long?)"/>, <see cref="GetBytes(long?)"/>, or <see cref="OpenRead"/> is called.
 ///     </para>
 ///     <para>
 ///         <b>The name is untrusted text.</b> <see cref="Name"/> is whatever the file's author wrote: it may contain
@@ -23,7 +23,7 @@ namespace DemaConsulting.PdfKit;
 ///     </para>
 ///     <para>
 ///         <b>The data.</b> The bytes are decoded through all of the stream's filters. Each filter's output is limited
-///         to 512 MiB, and <see cref="GetBytes(long)"/> lets the caller set a tighter limit, so that a hostile file
+///         to 512 MiB, and <see cref="GetBytes(long?)"/> lets the caller set a tighter limit, so that a hostile file
 ///         cannot exhaust memory; exceeding the limit throws <see cref="PdfFormatException"/>. In an encrypted document
 ///         the stream is already decrypted when the document is opened; the data of a file whose relationship is
 ///         <c>EncryptedPayload</c> is its stored bytes, which only the application that knows the payload's own
@@ -106,7 +106,7 @@ public sealed class PdfEmbeddedFile
 
     /// <summary>
     ///     Gets the embedded file stream, with the stored (filtered) bytes in <see cref="PdfStream.EncodedData"/>. Use
-    ///     <see cref="GetBytes()"/> for the file's own bytes.
+    ///     <see cref="GetBytes(long?)"/> for the file's own bytes.
     /// </summary>
     public PdfStream Stream { get; }
 
@@ -170,26 +170,15 @@ public sealed class PdfEmbeddedFile
     public IReadOnlyDictionary<string, string> CollectionItem { get; internal init; } = new Dictionary<string, string>();
 
     /// <summary>
-    ///     Decodes the file's data through all of the stream's filters.
+    ///     Decodes the file's data through all of the stream's filters, with a limit on the output.
     /// </summary>
     /// <remarks>
-    ///     Each filter's output is limited to 512 MiB. Nothing is cached: every call decodes afresh and returns a new
-    ///     array that the caller owns. Use <see cref="GetBytes(long)"/> to set a tighter limit.
+    ///     Nothing is cached: every call decodes afresh and returns a new array that the caller owns.
     /// </remarks>
-    /// <returns>The decoded bytes.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the filters or data are malformed or the output exceeds the limit.</exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the decoding needs it.</exception>
-    public byte[] GetBytes() => Stream.DecodeToArray(_resolver, PdfStream.MaxDecodedBytes);
-
-    /// <summary>
-    ///     Decodes the file's data through all of the stream's filters, with a given limit.
-    /// </summary>
     /// <param name="maxBytes">
-    ///     The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>. The limit is
-    ///     checked while decoding, so a file that would exceed it is refused without being fully decoded.
+    ///     The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>; null for
+    ///     512 MiB. The limit is checked while decoding, so a file that would exceed it is refused without being
+    ///     fully decoded.
     /// </param>
     /// <returns>The decoded bytes.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -202,18 +191,18 @@ public sealed class PdfEmbeddedFile
     ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed and the decoding needs it.</exception>
-    public byte[] GetBytes(long maxBytes)
+    public byte[] GetBytes(long? maxBytes = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
-        return Stream.DecodeToArray(_resolver, maxBytes);
+        var limit = maxBytes ?? PdfStream.MaxDecodedBytes;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Array.MaxLength);
+        return Stream.DecodeToArray(_resolver, limit);
     }
-
     /// <summary>
     ///     Opens the file's decoded data for reading.
     /// </summary>
     /// <remarks>
-    ///     The data is decoded as by <see cref="GetBytes()"/> and held in memory; the returned stream is read-only and
+    ///     The data is decoded as by <see cref="GetBytes(long?)"/> and held in memory; the returned stream is read-only and
     ///     seekable, and the caller disposes it.
     /// </remarks>
     /// <returns>A read-only stream over the decoded bytes.</returns>

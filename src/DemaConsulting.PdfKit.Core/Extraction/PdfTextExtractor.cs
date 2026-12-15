@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
+///         <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> runs a page through a <see cref="PdfContentInterpreter"/> and returns the result. A
 ///         caller that needs other events in the same pass can instead create the extractor, run the page with its own
 ///         interpreter (the page must be run with the identity initial transformation, so that page space is the
 ///         page's default user space), and call <see cref="GetResult"/>.
@@ -84,13 +84,13 @@ namespace DemaConsulting.PdfKit;
 ///         (<see cref="PdfLetter.SourceAnnotation"/>), and lists the text of each annotation in
 ///         <see cref="PdfPageText.AnnotationTexts"/>. Hidden and no-view annotations and annotations in optional
 ///         content that is off are skipped. The value of a form field that has no usable appearance is reported without
-///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>
+///         letters (<see cref="PdfAnnotationTextSource.FormValue"/>). <see cref="ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>
 ///         extracts the annotations alone, for a caller that handles the page's own text itself.
 ///     </para>
 ///     <para>
 ///         <b>Cancellation.</b> <see cref="Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/> honors a
 ///         <see cref="CancellationToken"/> by throwing <see cref="OperationCanceledException"/> (see
-///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/> for where it is polled); a
+///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/> for where it is polled); a
 ///         cancelled extraction returns no result.
 ///     </para>
 ///     <para>
@@ -335,41 +335,22 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     ///     Extracts the text of a page.
     /// </summary>
     /// <remarks>
-    ///     Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
-    ///     new extractor. Malformed content never makes extraction fail; what can be read is extracted, and what went
-    ///     wrong is described by <see cref="PdfPageText.Issues"/>. Reads the page's content and resources from its
-    ///     document.
-    /// </remarks>
-    /// <param name="page">The page; must not be null.</param>
-    /// <param name="options">The options, or null for <see cref="PdfTextExtractionOptions.Default"/>.</param>
-    /// <returns>The letters and the plain text of the page.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.UnmappedCharacter"/> of <paramref name="options"/> is null.
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    ///     Thrown when <see cref="PdfTextExtractionOptions.MaxTextLength"/> or
-    ///     <see cref="PdfTextExtractionOptions.MaxIssues"/> of <paramref name="options"/> is negative.
-    /// </exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
-    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null) =>
-        Extract(page, options, CancellationToken.None);
-
-    /// <summary>
-    ///     Extracts the text of a page, honoring a cancellation token.
-    /// </summary>
-    /// <remarks>
+    ///     <para>
+    ///         Runs the page's content with a new <see cref="PdfContentInterpreter"/> (default interpreter options) into a
+    ///         new extractor. Malformed content never makes extraction fail; what can be read is extracted, and what went
+    ///         wrong is described by <see cref="PdfPageText.Issues"/>. Reads the page's content and resources from its
+    ///         document.
+    ///     </para>
     ///     <para>
     ///         For callers that must stay responsive while hostile or huge content is extracted (a service with a
     ///         deadline, a user interface). The token is polled as described for
-    ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix, CancellationToken)"/>: before the run, at the
+    ///         <see cref="PdfContentInterpreter.Run(PdfPage, PdfMatrix?, CancellationToken)"/>: before the run, at the
     ///         start of each content stream, and every 64 units of work. A single filter decode or font parse cannot be
     ///         interrupted.
     ///     </para>
     ///     <para>
     ///         Cancellation throws <see cref="OperationCanceledException"/> and returns no partial result (it is never
-    ///         reported as an issue and never swallowed). Everything else is as in
-    ///         <see cref="Extract(PdfPage, PdfTextExtractionOptions)"/>. Tokens are thread-safe; the extraction itself
+    ///         reported as an issue and never swallowed). Tokens are thread-safe; the extraction itself
     ///         uses one extractor and interpreter per call, so concurrent calls for different pages are safe as far as
     ///         the document allows concurrent reading.
     ///     </para>
@@ -388,7 +369,7 @@ public sealed partial class PdfTextExtractor : PdfContentDevice
     /// </exception>
     /// <exception cref="ObjectDisposedException">Thrown when the page's document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options, CancellationToken cancellationToken)
+    public static PdfPageText Extract(PdfPage page, PdfTextExtractionOptions? options = null, CancellationToken cancellationToken = default)
     {
         // The optional content context of the options is the interpreter's, so hidden layers are recognized; the
         // annotation pass (when the options select annotations) reuses the interpreter, so fonts are shared

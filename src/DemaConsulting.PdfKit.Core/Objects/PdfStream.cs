@@ -13,7 +13,7 @@ namespace DemaConsulting.PdfKit.Objects;
 ///         data is normally compressed or otherwise encoded by the filters named in the <c>/Filter</c> entry of
 ///         <see cref="Dictionary"/>. <see cref="EncodedData"/> holds the data exactly as those filters left it:
 ///         in an encrypted document it is already decrypted, but it is still filter-encoded.
-///         <see cref="Decode"/> and <see cref="GetDecodedData(IPdfObjectResolver?)"/> apply the filters on demand.
+///         <see cref="Decode"/> and <see cref="GetDecodedData(IPdfObjectResolver?, long?)"/> apply the filters on demand.
 ///     </para>
 ///     <para>
 ///         The stream does not keep <c>/Length</c> in step with <see cref="EncodedData"/>; the data length is
@@ -36,8 +36,8 @@ public sealed class PdfStream : PdfObject
     ///     methods and for the content interpreter: 64 MiB.
     /// </summary>
     /// <remarks>
-    ///     <see cref="PdfPage.GetContentData()"/>, <see cref="PdfPage.GetContentOperations()"/>,
-    ///     <see cref="GetDecodedData(IPdfObjectResolver?)"/>, <see cref="PdfContentParser.Parse(PdfStream, IPdfObjectResolver?)"/>,
+    ///     <see cref="PdfPage.GetContentData(long?)"/>, <see cref="PdfPage.GetContentOperations(long?)"/>,
+    ///     <see cref="GetDecodedData(IPdfObjectResolver?, long?)"/>, <see cref="PdfContentParser.Parse(PdfStream, IPdfObjectResolver?)"/>,
     ///     and the default of <see cref="PdfInterpreterOptions.MaxContentBytes"/> all use this one value, so a page
     ///     read through any of them has the same budget.
     /// </remarks>
@@ -68,7 +68,7 @@ public sealed class PdfStream : PdfObject
     ///         This is how new content (page descriptions, embedded files, images already in their final
     ///         form) enters a document: the caller passes the decoded bytes and chooses the filters, and the
     ///         stream receives the encoded bytes together with a matching <c>/Filter</c> entry, so that
-    ///         <see cref="GetDecodedData(IPdfObjectResolver?)"/> returns the original data. <c>FlateDecode</c>,
+    ///         <see cref="GetDecodedData(IPdfObjectResolver?, long?)"/> returns the original data. <c>FlateDecode</c>,
     ///         <c>ASCIIHexDecode</c>, and <c>ASCII85Decode</c> are supported, in full or abbreviated form; they
     ///         are applied so that a reader undoing them in <c>/Filter</c> order recovers the data.
     ///     </para>
@@ -177,48 +177,22 @@ public sealed class PdfStream : PdfObject
         FilterPipeline.Decode(Dictionary, EncodedData, resolver);
 
     /// <summary>
-    ///     Decodes the stream data through all of its filters.
-    /// </summary>
-    /// <remarks>
-    ///     This is the convenient form of <see cref="Decode"/> for streams that carry content rather than
-    ///     compressed images, for example page content streams, fonts, and metadata. A stream that uses an
-    ///     image compression filter cannot be fully decoded by PdfKit; use <see cref="Decode"/> to obtain its
-    ///     partially decoded data instead. Every call decodes afresh and returns a new array that the caller
-    ///     owns; the decoded data is not copied a second time. The output of each filter is limited to 64 MiB (it
-    ///     was 512 MiB in 0.1.0-beta.2); use <see cref="GetDecodedData(IPdfObjectResolver?, long)"/> to choose
-    ///     another limit.
-    /// </remarks>
-    /// <param name="resolver">
-    ///     The resolver used when <c>/Filter</c>, <c>/DecodeParms</c>, or a parameter value is an indirect
-    ///     reference; may be null when there are no references.
-    /// </param>
-    /// <returns>A new array holding the fully decoded data.</returns>
-    /// <exception cref="InvalidOperationException">
-    ///     Thrown when an entry needed for decoding is an indirect reference and <paramref name="resolver"/> is
-    ///     null.
-    /// </exception>
-    /// <exception cref="PdfFormatException">
-    ///     Thrown when the filter entries, parameters, or data are malformed, or the decoded data exceeds the
-    ///     size limit (64 MiB; see <see cref="GetDecodedData(IPdfObjectResolver?, long)"/> to choose another).
-    /// </exception>
-    /// <exception cref="PdfUnsupportedFeatureException">
-    ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
-    /// </exception>
-    public byte[] GetDecodedData(IPdfObjectResolver? resolver = null) => DecodeToArray(resolver, DefaultMaxDecodedBytes);
-
-    /// <summary>
-    ///     Decodes the stream data through all of its filters, with a given limit on the output.
+    ///     Decodes the stream data through all of its filters, with a limit on the output.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         As <see cref="GetDecodedData(IPdfObjectResolver?)"/>, which uses a limit of 64 MiB. The limit applies
-    ///         to the output of each filter and is checked while decoding, so a decompression bomb is refused as soon
-    ///         as it would exceed the limit, without being fully inflated; a stream that no filter changes is checked
-    ///         against it as well.
+    ///         This is the convenient form of <see cref="Decode"/> for streams that carry content rather than
+    ///         compressed images, for example page content streams, fonts, and metadata. A stream that uses an
+    ///         image compression filter cannot be fully decoded by PdfKit; use <see cref="Decode"/> to obtain its
+    ///         partially decoded data instead. Every call decodes afresh and returns a new array that the caller
+    ///         owns; the decoded data is not copied a second time.
     ///     </para>
     ///     <para>
-    ///         The same limit applies to <see cref="PdfPage.GetContentData(long)"/>, <see cref="PdfPage.GetContentOperations(long)"/>,
-    ///         and <see cref="PdfInterpreterOptions.MaxContentBytes"/>, so one number can budget all of them.
+    ///         The limit applies to the output of each filter and is checked while decoding, so a decompression bomb
+    ///         is refused as soon as it would exceed the limit, without being fully inflated; a stream that no filter
+    ///         changes is checked against it as well. The same number limits <see cref="PdfPage.GetContentData(long?)"/>,
+    ///         <see cref="PdfPage.ReadContentOperations(long?)"/>, and <see cref="PdfInterpreterOptions.MaxContentBytes"/>,
+    ///         so one number can budget all of them.
     ///     </para>
     /// </remarks>
     /// <param name="resolver">
@@ -226,7 +200,8 @@ public sealed class PdfStream : PdfObject
     ///     reference; may be null when there are no references.
     /// </param>
     /// <param name="maxBytes">
-    ///     The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>.
+    ///     The largest output any one filter may produce, between zero and <see cref="Array.MaxLength"/>; null for
+    ///     64 MiB.
     /// </param>
     /// <returns>A new array holding the fully decoded data.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
@@ -243,13 +218,13 @@ public sealed class PdfStream : PdfObject
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when a filter is not one PdfKit knows, or the stream uses an image compression filter.
     /// </exception>
-    public byte[] GetDecodedData(IPdfObjectResolver? resolver, long maxBytes)
+    public byte[] GetDecodedData(IPdfObjectResolver? resolver = null, long? maxBytes = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxBytes, Array.MaxLength);
-        return DecodeToArray(resolver, maxBytes);
+        var limit = maxBytes ?? DefaultMaxDecodedBytes;
+        ArgumentOutOfRangeException.ThrowIfNegative(limit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, Array.MaxLength);
+        return DecodeToArray(resolver, limit);
     }
-
     /// <summary>
     ///     Decodes the stream data through all of its filters into a new array, with a given output limit.
     /// </summary>
@@ -289,7 +264,7 @@ public sealed class PdfStream : PdfObject
     ///     Decodes the stream data through all of its filters, with a given output limit.
     /// </summary>
     /// <remarks>
-    ///     The shared implementation of <see cref="GetDecodedData(IPdfObjectResolver?, long)"/>, also used where the caller enforces a
+    ///     The shared implementation of <see cref="GetDecodedData(IPdfObjectResolver?, long?)"/>, also used where the caller enforces a
     ///     smaller limit, such as the remaining budget of a page's joined content. Unfiltered data is returned
     ///     without copying.
     /// </remarks>

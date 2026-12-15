@@ -126,7 +126,7 @@ public sealed record PdfLayoutOptions
     /// <remarks>
     ///     <para>
     ///         Detection of headers, footers, page numbers, and margin texts by repetition is on by default and has no
-    ///         switch of its own: <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> always compares the pages it lays out by
+    ///         switch of its own: <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> always compares the pages it lays out by
     ///         geometry with their neighbors, and the blocks it finds are removed from
     ///         <see cref="PdfLayoutPage.Items"/> and reported in <see cref="PdfLayoutPage.Decorations"/>. This record
     ///         only tunes how eagerly it finds them (see <see cref="PdfHeaderFooterOptions"/>). Content marked as an
@@ -135,8 +135,8 @@ public sealed record PdfLayoutOptions
     ///     <para>
     ///         Nothing repeats on fewer than two pages, and a repeating block is only taken for a decoration with at
     ///         least three analyzed pages (two for a page number). To keep every unmarked block in the body, analyze
-    ///         one page at a time (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions)"/>, or a single index in
-    ///         <see cref="PageIndexes"/>) or use <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>; to get the page's
+    ///         one page at a time (<see cref="PdfLayoutAnalyzer.AnalyzePage(PdfDocument, int, PdfLayoutOptions, CancellationToken)"/>, or a single index in
+    ///         <see cref="PageIndexes"/>) or use <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>; to get the page's
     ///         content without the decorations, use <see cref="PdfLayoutPage.Items"/> and ignore
     ///         <see cref="PdfLayoutPage.Decorations"/>.
     ///     </para>
@@ -199,7 +199,7 @@ public sealed record PdfLayoutOptions
     ///         page (<see cref="PdfLayoutPage.Coverage"/>), the decorations, the glyph counts, and the reading order
     ///         are the same as without them, and the page's text extraction (on both analysis paths) is run with no
     ///         annotation selected. The annotations are extracted by a second, separate pass
-    ///         (<see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions)"/>) that
+    ///         (<see cref="PdfTextExtractor.ExtractAnnotationAppearances(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>) that
     ///         honors <see cref="HiddenText"/>, <see cref="OptionalContent"/>, and the other options of
     ///         <see cref="Text"/>; its issues join <see cref="PdfLayoutPage.Issues"/>.
     ///     </para>
@@ -243,7 +243,7 @@ public sealed record PdfLayoutOptions
     ///         <see cref="PdfLayoutRegion"/>). With the default <see cref="PdfLayoutRegionDetection.Tagged"/> the
     ///         result is exactly what it was without this option. Ruled tables need the paths of the page, which a
     ///         second pass over its content reads; pages of
-    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>
+    ///         <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>
     ///         are read from the page given.
     ///     </para>
     /// </remarks>

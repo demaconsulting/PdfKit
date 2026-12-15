@@ -171,7 +171,7 @@ internal static class LayoutIssues
 
     /// <summary>
     ///     Creates the issue that summarizes the hidden letters of a page the layout counted itself (the letters of
-    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions)"/>),
+    ///     <see cref="PdfLayoutAnalyzer.AnalyzeLetters(PdfPage, IReadOnlyList{PdfLetter}, IReadOnlyList{PdfPageImage}, PdfLayoutOptions, CancellationToken)"/>),
     ///     worded as the one PdfKitCore's text extraction creates.
     /// </summary>
     /// <remarks>

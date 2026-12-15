@@ -31,12 +31,13 @@ Source files: `src/DemaConsulting.PdfKit.Core/Images/PdfImage.cs`, `PdfPixelForm
 
 #### Key Methods
 
-**FromJpeg(ReadOnlySpan<byte> data)** (the array and stream overloads delegate to it): reads the frame with
-`JpegReader.Read`, maps 1, 3, and 4 components to DeviceGray, DeviceRGB, and DeviceCMYK, sets the decode array when four
-components come with an Adobe marker, and copies the data.
+**FromJpeg(ReadOnlySpan<byte> data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
+frame with `JpegReader.Read`, maps 1, 3, and 4 components to DeviceGray, DeviceRGB, and DeviceCMYK, sets the decode
+array when four components come with an Adobe marker, and copies the data.
 
-**FromPng(ReadOnlySpan<byte> data)** (the array and stream overloads delegate to it): reads the container with
-`PngReader.Read`, which rejects every PNG that would need its pixels decoded, and maps the result without decoding:
+**FromPng(ReadOnlySpan<byte> data)** (the stream overload delegates to it; a `byte[]` converts implicitly): reads the
+container with `PngReader.Read`, which rejects every PNG that would need its pixels decoded, and maps the result without
+decoding:
 
 - The joined image data becomes `Data` with the `FlateDecode` filter, and `PredictorColors` is set to the PNG's
   samples per pixel, so the image dictionary gets `/DecodeParms`.

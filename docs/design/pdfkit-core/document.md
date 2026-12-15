@@ -100,7 +100,7 @@ consumer needs a single `using` directive for the common types. It contains twen
   and node pool, by the writers of the catalog's name trees.
 - **PdfNamedDestinationBuilder** — registers named destinations (`PdfDocument.NamedDestinationBuilder`) and writes them
   into the catalog's `/Names /Dests` name tree, merged with the names the document has; links that lead to a name are
-  added by `PdfPage.AddNamedDestinationLink`.
+  added by `PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`.
 
 Not covered here: the syntax of the saved file, which is the `Writing` subsystem's; the syntax of content operations,
 which is the `Content` subsystem's; interpreting content streams and extracting text and images, which are the
@@ -118,10 +118,10 @@ instances, and the positions reported by saves are already shaped for them.
 
 **PdfDocument.Open**: opens a document.
 
-- *Type*: Public static methods, `Open(Stream stream, string? password = null)`,
-  `Open(string path, string? password = null)`, `Open(byte[] data, string? password = null)`, and
-  `Open(ReadOnlyMemory<byte> data, string? password = null)`, with the overloads `Open(path | data | memory | stream,
-  string?, PdfOpenOptions)` (no two-argument overload takes the options, so `Open(x, null)` stays unambiguous).
+- *Type*: Public static methods, `Open(Stream stream, string? password = null, PdfOpenOptions? options = null)`,
+  `Open(string path, string? password = null, PdfOpenOptions? options = null)`, and
+  `Open(ReadOnlyMemory<byte> data, string? password = null, PdfOpenOptions? options = null)` (a `byte[]` converts
+  implicitly). The password stays a parameter of its own, not part of the options.
 - *Role*: Provider, consumed by applications.
 - *Contract*: The stream is read from its current position to its end and never closed; the file is read whole and
   closed before returning; an array or memory is used without copying and must not be modified while the document is
@@ -197,8 +197,8 @@ the document reports.
   `PdfDisplayRectangle`, and the static `PdfDate`).
 - *Role*: Provider, consumed by applications.
 - *Contract*: `PdfPage` exposes `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three
-  settable), `Resources`, `GetContentStreams()`, `GetContentData()` and `GetContentData(long maxBytes)` (64 MiB limit by
-  default), `GetContentOperations()` (also with a `long maxBytes` limit), `ReadContentOperations(long? maxBytes)` (the
+  settable), `Resources`, `GetContentStreams()`, `GetContentData(long? maxBytes = null)` (64 MiB limit by
+  default), `GetContentOperations(long? maxBytes = null)`, `ReadContentOperations(long? maxBytes)` (the
   operations with the `PdfContentIssue` values), `SetContent(ReadOnlySpan<byte>)`,
   `SetContent(IEnumerable<PdfContentOperation>)`, `AppendContent(ReadOnlySpan<byte>)`, and
   `BeginContent(PdfContentPlacement)`, `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a
@@ -277,7 +277,7 @@ the document reports.
   attachment annotations (with page index and annotation), and of the `/AF` arrays of the catalog and the pages, each
   listed once with the places it was found; each file's name (`/UF`, `/F`, or the tree key), description, media type,
   relationship, stated size, stored size, dates, checksum, and collection item; the data decoded only on request
-  (`GetBytes`, `GetBytes(maxBytes)`, `OpenRead`) with the output of each filter limited, and `VerifyCheckSum`; the
+  (`GetBytes(long? maxBytes = null)`, `OpenRead`) with the output of each filter limited, and `VerifyCheckSum`; the
   portfolio (`/Collection`) with its initial document, view, schema, and sort; `Find` by name.
 - *Constraints*: Never throw for malformed data and never decode data while listing; the walks are iterative and
   visit each node once, bounded by the name tree limits, 10,000 files, 1,000,000 annotation entries, 1,000 entries per
@@ -541,8 +541,8 @@ Metadata and annotations work as follows:
    them with their links and counts into the catalog, after the existing outline or in place of it. Named destinations
    are registered through `PdfDocument.NamedDestinationBuilder`, which writes them into the catalog's `/Names /Dests`
    name tree, merged with the names the document has, when the document is saved or a named destination is looked up
-   (`FindNamedDestination` completes the builder first); `PdfPage.AddNamedDestinationLink` adds links that lead to a
-   name.
+   (`FindNamedDestination` completes the builder first); `PdfPage.AddLinkAnnotation` with `PdfDestinationTarget.Named`
+   adds links that lead to a name.
 10. **Tagged structure.** `PdfDocument.StructureBuilder` creates the `PdfStructureBuilder` on first access, with
    `AddObject` and the tracker's `Set` as its callbacks, and hands it to the resource cache, so that content builders
    and forms tag their content. Every save calls `CompleteStructure` after the fonts are completed (and, for an

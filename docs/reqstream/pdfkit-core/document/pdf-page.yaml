@@ -315,13 +315,14 @@ sections:
                   destination is the name written as a text string, with the same annotation entries as the other link
                   methods (rectangle, no visible border, print flag, optional description and quadrilateral areas),
                   appended to the page's /Annots array and returned as a reference, without requiring the name to be
-                  registered, and refuse a null, empty, or too long name before adding anything; the method has its own
-                  name so that it never competes with the overload that takes a URI string.
+                  registered, and refuse a null, empty, or too long name before adding anything; it is the
+                  AddLinkAnnotation overload that takes a destination target (PdfDestinationTarget.Named) rather than a
+                  method of its own.
                 justification: |
                   Table of contents entries and cross-references link to destinations by name; the reference lets a
                   tagged document attach the annotation to the structure of its link text, as for the other links.
                 tests:
-                  - PdfPage_AddNamedDestinationLink_WritesGoToActionWithNameString
+                  - PdfPage_AddLinkAnnotation_NamedDestination_WritesGoToActionWithNameString
               - id: PdfKitCore-PdfPage-Label
                 title: >-
                   The PdfPage unit shall give the label of the page as a viewer shows it, looked up in the document's

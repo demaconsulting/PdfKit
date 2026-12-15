@@ -482,7 +482,7 @@ public sealed class PdfStructureElementBuilder : IDisposable
     /// </summary>
     /// <remarks>
     ///     The annotation must be an indirect object of the page's <c>/Annots</c>; link annotations are created with
-    ///     <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, string, string?, IReadOnlyList{PdfQuadrilateral}?)"/>. A link
+    ///     <see cref="PdfPage.AddLinkAnnotation(PdfRectangle, Uri, string?, IReadOnlyList{PdfQuadrilateral}?)"/>. A link
     ///     element normally holds the tagged link text as well as the annotation.
     /// </remarks>
     /// <param name="page">The page that holds the annotation; must not be null.</param>

@@ -17,7 +17,7 @@ namespace DemaConsulting.PdfKit;
 ///         by operation 12 of the page is a <see cref="PdfContentScopeKind.Form"/> scope whose <see cref="Parent"/> is
 ///         the page scope and whose <see cref="InvokingOperationIndex"/> is 12. <see cref="GetPath"/> returns those
 ///         invoking indexes from the root, so a caller can find the operation to edit: for a page, the root index is
-///         an index into the list <see cref="PdfPage.GetContentOperations()"/> returns.
+///         an index into the list <see cref="PdfPage.GetContentOperations(long?)"/> returns.
 ///     </para>
 ///     <para>
 ///         The interpreter creates one scope per content run (one allocation per form or glyph drawn). Scopes are
@@ -157,9 +157,9 @@ public sealed class PdfContentScope
     /// <summary>
     ///     Gets the resources the content names its resources in, with inheritance applied: the page's resources for a
     ///     page, the <c>resources</c> argument for an operation list run by
-    ///     <see cref="PdfContentInterpreter.Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix)"/>,
+    ///     <see cref="PdfContentInterpreter.Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/>,
     ///     a form's own <c>/Resources</c> else those of the invoking content (none for a form run directly by
-    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix)"/> that has none), and a
+    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/> that has none), and a
     ///     Type 3 font's <c>/Resources</c> else those of the invoking content for a glyph procedure. Null when the
     ///     content has no resources.
     /// </summary>

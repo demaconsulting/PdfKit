@@ -37,8 +37,12 @@ removed without `[Obsolete]` stubs.
   the review of the API change.
 - **Release**: when a version is released, the contents of `PublicAPI.Unshipped.txt` move to
   `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt` is reset to the `#nullable enable` header line.
-- **Overload sets**: RS0026 and RS0027 are enabled once a library no longer needs the project-wide suppression in its
-  project file; a suppression is never added for a new overload.
+- **Overload sets**: RS0026 and RS0027 are enforced for Core and Layout and there is no project-wide suppression. The
+  analyzer checks only the members that are new since the last release. The one exception is an overload set whose
+  members differ in the type of their first parameter, so that a call can never match two of them, and share the same
+  optional tail (`PdfDocument.Open`, `PdfPage.AddLinkAnnotation`, `PdfContentInterpreter.Run`): each member of such a
+  set carries a `[SuppressMessage]` for both rules with a justification. Any other overload set is reduced to one method
+  with optional parameters, or the extra overload has no optional parameters.
 - **No `InternalsVisibleTo` for libraries**: Layout, Signing, and the tool use only the public API of Core, so the
   public surface is the single contract. `InternalsVisibleTo` is allowed only for the test assemblies. A low-level seam
   that must be public is marked `[Experimental]` and grouped in the documentation rather than hidden behind
@@ -124,7 +128,7 @@ same value on repeated calls. Anything that parses, allocates a fresh snapshot, 
 # Overloads, Cancellation, and Async
 
 - No overload pairs exist only to add a `CancellationToken` or a default: use one method with a trailing optional
-  `CancellationToken cancellationToken = default`. RS0026 and RS0027 enforce this once the suppression is removed.
+  `CancellationToken cancellationToken = default`. RS0026 and RS0027 enforce this.
 - Input-source overloads are limited to `string path`, `Stream`, and `ReadOnlyMemory<byte>` or `ReadOnlySpan<byte>`
   (`byte[]` converts implicitly). An overload set never mixes optional parameters on two members.
 - A distinct method name is used only when behavior differs, never when only a parameter type differs.
@@ -178,7 +182,8 @@ thread-safe. An immutable snapshot never has a growing `Issues` list.
 # Quality Checks
 
 - [ ] `PublicAPI.Unshipped.txt` of each changed library lists every public change, and the diff was reviewed
-- [ ] No `[Obsolete]` stub, `InternalsVisibleTo` for a library, or new RS0026/RS0027 suppression was added
+- [ ] No `[Obsolete]` stub or `InternalsVisibleTo` for a library was added, and an RS0026/RS0027 suppression only on an
+      overload set the standard names as an exception
 - [ ] Names follow the verb, boolean, index, date, and raw/parsed rules
 - [ ] Failures follow the failure model; absent optional features return a never-null read model
 - [ ] Diagnostics implement `IPdfIssue` and map every kind to one stable `PdfErrorCodes` constant

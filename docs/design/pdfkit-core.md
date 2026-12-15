@@ -243,8 +243,8 @@ The system exposes the following public API to external consumers:
   `StructureWrapper`, `CopyDocumentInfo` (which features travel with imported pages)
 - **PdfDocument**: `HeaderVersion`, `Version` (settable), `Trailer`, `Catalog`, `Info`, `Pages`, `PageCount`,
   `Revisions`, `IsEncrypted`, `IsRepaired`, `GetObject`, `Resolve`, `Resolve<T>`, `AddObject`, `SetObject`,
-  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (four overloads, two with `PdfImportOptions`),
-  `AppendDocument` (two overloads),
+  `AddPage`, `InsertPage`, `RemovePage`, `MovePage`, `ImportPages` (with optional `PdfImportOptions`, whose
+  `InsertIndex` chooses the position), `AppendDocument` (with optional options),
   `CreateFormXObject`, `Save(Stream)`,
   `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
   `RemoveXmpMetadata`, and `Dispose`
@@ -252,8 +252,8 @@ The system exposes the following public API to external consumers:
   `RemoveEncryption`, `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
   `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
-  `GetContentStreams()`, `GetContentData()` (also with a limit), `GetContentOperations` (four overloads: with or without
-  the `out` issues and the byte limit), `SetContent` (bytes or operations), `AppendContent`, `BeginContent`,
+  `GetContentStreams()`, `GetContentData(long? maxBytes = null)`, `GetContentOperations(long? maxBytes = null)` and
+  `ReadContentOperations(long? maxBytes = null)`, `SetContent` (bytes or operations), `AppendContent`, `BeginContent`,
   `DisplayTransform`, `DisplayWidth`, `DisplayHeight`, `ToDisplay` (a point, a rectangle, or a quadrilateral), and
   `GetAnnotations` (two overloads)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
@@ -375,7 +375,7 @@ The system exposes the following public API to external consumers:
 - **Embedded files**: `PdfDocument.EmbeddedFiles` (never null), `PdfEmbeddedFiles` (a read-only list of files with
   `Portfolio`, `IsTruncated`, `Issues`, and `Find`), `PdfEmbeddedFile` (source flags, name, tree name, page index,
   annotation, object identifier, file specification, stream, description, media type, relationship, stated and stored
-  size, dates, checksum, collection item, `GetBytes()`, `GetBytes(maxBytes)`, `OpenRead`, and `VerifyCheckSum`),
+  size, dates, checksum, collection item, `GetBytes(long? maxBytes = null)`, `OpenRead`, and `VerifyCheckSum`),
   `PdfPortfolio` (initial document, view, schema, and sort keys) with the record `PdfPortfolioField`, and the flags
   enumeration `PdfEmbeddedFileSource`; `PdfDocument.EmbeddedFileBuilder` with `PdfEmbeddedFileBuilder` (`Count`,
   `Names`, `Contains`, and `Add(fileName, data, options)`), `PdfEmbeddedFileOptions` (`MediaType`, `Description`,
@@ -401,9 +401,9 @@ The system exposes the following public API to external consumers:
 
 | Interface | Direction | Format | Constraints |
 | --- | --- | --- | --- |
-| `PdfDocument.Open(Stream, string?)` | Inbound | PDF bytes from the stream's position | Readable stream; left open |
-| `PdfDocument.Open(string, string?)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
-| `PdfDocument.Open(byte[] / ReadOnlyMemory<byte>, string?)` | Inbound | PDF file bytes | Not copied; must not change |
+| `PdfDocument.Open(Stream, string?, PdfOpenOptions?)` | Inbound | PDF bytes from the stream's position | Readable stream; left open |
+| `PdfDocument.Open(string, string?, PdfOpenOptions?)` | Inbound | PDF file on disk | Non-empty path; file closed on return |
+| `PdfDocument.Open(ReadOnlyMemory<byte>, string?, PdfOpenOptions?)` (a `byte[]` converts) | Inbound | PDF file bytes | Not copied; must not change |
 | `PdfDocument` members | Outbound | Object model, pages, information, revisions | Not thread-safe; disposable |
 | `PdfDocument.Save`, `ToArray` | Outbound | PDF file bytes; `PdfSaveResult` | Writable stream; left open |
 | `PdfPage.GetContentData()` | Outbound | Decoded content bytes | Document not disposed |
@@ -646,8 +646,8 @@ not segregated items.
 - **Output fidelity**: Saved files are read back by the library's own reader as a check; output is deterministic for
   the same document on the same runtime (only the platform compressor may differ between .NET versions)
 - **Diagnostics and cancellation**: Extraction never fails for malformed content, so it reports what it could not read
-  or had to cut short as `PdfIssue` values (bounded by an issue limit, with limits always reported); the
-  overloads that take a `CancellationToken` (interpreter runs, extraction, structure reading and linking) end a long
+  or had to cut short as `PdfIssue` values (bounded by an issue limit, with limits always reported); the methods that
+  take a trailing optional `CancellationToken` (interpreter runs, extraction, structure reading and linking) end a long
   run with `OperationCanceledException` and no partial result, and cancellation is never reported as an issue
 
 ### Platform Support

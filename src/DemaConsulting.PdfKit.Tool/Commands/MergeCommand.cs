@@ -29,7 +29,7 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 /// <remarks>
 ///     Each input is a file path, optionally followed by <c>:ranges</c> (a page-range list such as
 ///     <c>report.pdf:1-3,5</c>); an input without ranges contributes all its pages. The pages are copied into a new
-///     document with <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions)"/> in the
+///     document with <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions?)"/> in the
 ///     order given, with their bookmarks, form fields, and tag structure, and the document information of the first
 ///     input; the <c>--no-outlines</c>, <c>--no-forms</c>, <c>--no-structure</c>, and <c>--no-info</c> flags leave the
 ///     matching feature out. The output must differ from every input.

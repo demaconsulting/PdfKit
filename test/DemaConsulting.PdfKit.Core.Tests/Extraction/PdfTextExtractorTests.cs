@@ -293,7 +293,7 @@ public class PdfTextExtractorTests
 
     /// <summary>
     ///     Proves that an extractor run with an interpreter of the caller's gives the same result as
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>, and that the result is a snapshot.
+    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>, and that the result is a snapshot.
     /// </summary>
     [Fact]
     public void PdfTextExtractor_GetResult_OwnInterpreter_SnapshotOfRun()
@@ -305,7 +305,7 @@ public class PdfTextExtractorTests
         var before = extractor.GetResult();
 
         // Act: run the page and take the result
-        new PdfContentInterpreter(extractor).Run(page);
+        new PdfContentInterpreter(extractor).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var after = extractor.GetResult();
 
         // Assert: nothing before the run; the same text as Extract after it
@@ -373,7 +373,7 @@ public class PdfTextExtractorTests
         var extractor = new PdfTextExtractor(page);
 
         // Act: run the page
-        new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+        new PdfContentInterpreter(extractor, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var text = extractor.GetResult();
 
         // Assert: the three glyphs shown, marked truncated
@@ -395,8 +395,8 @@ public class PdfTextExtractorTests
 
         // Act: run the page into each with an interpreter whose operation limit the unknown operators would exceed
         var options = new PdfInterpreterOptions { MaxOperations = 500 };
-        new PdfContentInterpreter(limited, options).Run(page);
-        new PdfContentInterpreter(full, options).Run(page);
+        new PdfContentInterpreter(limited, options).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(full, options).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the limited extractor asked to stop, so the run ended before the operation limit (its result is
         // truncated by the text limit alone); the other ran into the operation limit
@@ -504,10 +504,10 @@ public class PdfTextExtractorTests
         var interpreter = new PdfContentInterpreter(device);
         var first = new PdfTextExtractor(page);
         device.Target = first;
-        interpreter.Run(page);
+        interpreter.Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var second = new PdfTextExtractor(page);
         device.Target = second;
-        interpreter.Run(page);
+        interpreter.Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: one font issue per warning of the font, in order, each once, with the font's names
         var font = text.Letters[0].Font;
@@ -572,8 +572,8 @@ public class PdfTextExtractorTests
         var byGlyphs = new PdfTextExtractor(page);
 
         // Act: run the page into each extractor
-        new PdfContentInterpreter(byOperations, new PdfInterpreterOptions { MaxOperations = 2 }).Run(page);
-        new PdfContentInterpreter(byGlyphs, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page);
+        new PdfContentInterpreter(byOperations, new PdfInterpreterOptions { MaxOperations = 2 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(byGlyphs, new PdfInterpreterOptions { MaxGlyphs = 3 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: each is truncated, explained by one limit error naming the option and the configured value
         var operations = byOperations.GetResult();
@@ -678,7 +678,7 @@ public class PdfTextExtractorTests
 
         // Act: extract with the limit of 3, and run into the extractor with no issue allowed and a stopping operation limit
         var limited = PdfTextExtractor.Extract(page, new PdfTextExtractionOptions { MaxIssues = 3 }, TestContext.Current.CancellationToken);
-        new PdfContentInterpreter(none, new PdfInterpreterOptions { MaxOperations = 8 }).Run(page);
+        new PdfContentInterpreter(none, new PdfInterpreterOptions { MaxOperations = 8 }).Run(page, cancellationToken: TestContext.Current.CancellationToken);
         var stopped = none.GetResult();
 
         // Assert: three issues kept, then one that names the budget; the text is complete

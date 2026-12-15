@@ -102,7 +102,7 @@ public sealed record PdfTextExtractionOptions
     public double MinimumVisibleFontSize { get; init; } = 1.0;
 
     /// <summary>
-    ///     Gets the context optional content is evaluated in by <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions)"/>,
+    ///     Gets the context optional content is evaluated in by <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>,
     ///     or null for <see cref="PdfOptionalContentContext.Default"/>. Use <see cref="PdfOptionalContentContext.ForPrint"/>
     ///     to extract the text of the printed page.
     /// </summary>

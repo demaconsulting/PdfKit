@@ -6,14 +6,14 @@ namespace DemaConsulting.PdfKit;
 /// <remarks>
 ///     <para>
 ///         The pages themselves, and everything they draw, are always copied (see
-///         <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int}, int, PdfImportOptions?)"/>). These options
+///         <see cref="PdfDocument.ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions?)"/>). These options
 ///         decide what else of the source is carried to the target for those pages: the outline items that lead to
 ///         them, the form fields whose widgets are on them, the logical structure of their tagged content, and the
 ///         document information. The defaults import outlines, form fields, and structure, and leave the target's own
 ///         document information alone.
 ///     </para>
 ///     <para>
-///         Instances are immutable once initialized and safe to share between threads.
+///         An immutable record, safe to share between threads; use <see langword="with"/> to change a copy.
 ///     </para>
 /// </remarks>
 /// <example>
@@ -34,7 +34,7 @@ namespace DemaConsulting.PdfKit;
 ///     });
 ///
 ///     // Import chosen pages (zero-based, in the order given) before the last page, with the defaults
-///     var inserted = target.ImportPages(chapter, [2, 0], target.PageCount - 1);
+///     var inserted = target.ImportPages(chapter, [2, 0], new PdfImportOptions { InsertIndex = target.PageCount - 1 });
 ///     Console.WriteLine($"Inserted {inserted.Count} pages; the target now has {target.PageCount}");
 ///
 ///     // Import only the page content: no bookmarks, form fields, or structure
@@ -46,12 +46,32 @@ namespace DemaConsulting.PdfKit;
 ///     target.Save("merged.pdf");
 ///     </code>
 /// </example>
-public sealed class PdfImportOptions
+public sealed record PdfImportOptions
 {
+    /// <summary>
+    ///     The position the imported pages are inserted at.
+    /// </summary>
+    private int? _insertIndex;
+
     /// <summary>
     ///     Gets the options with every default value, which is what an import without options uses.
     /// </summary>
     public static PdfImportOptions Default { get; } = new();
+
+    /// <summary>
+    ///     Gets the position of the first imported page in the target, from 0 to the targets page count, or
+    ///     <see langword="null"/> (the default) to add the pages at the end.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="PdfDocument.AppendDocument"/> always appends and ignores this value. A value beyond the page
+    ///     count of the target makes the import throw <see cref="ArgumentOutOfRangeException"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a negative value.</exception>
+    public int? InsertIndex
+    {
+        get => _insertIndex;
+        init => _insertIndex = value is < 0 ? throw new ArgumentOutOfRangeException(nameof(value), value, "The insert index must not be negative.") : value;
+    }
 
     /// <summary>
     ///     Gets a value indicating whether the outline (bookmark) items of the source that lead to imported pages are

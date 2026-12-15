@@ -68,6 +68,14 @@ public readonly record struct PdfQuadrilateral
             : throw new ArgumentOutOfRangeException(nameof(transform), "The transformed rectangle has a coordinate that is not finite.");
 
     /// <summary>
+    ///     Converts a rectangle to the quadrilateral with the same corners, so that a <see cref="PdfRectangle"/> can be
+    ///     passed wherever a region is a quadrilateral (for example <see cref="PdfPageText.GetTextIn(PdfQuadrilateral, PdfOverlapRule)"/>).
+    /// </summary>
+    /// <param name="rectangle">The rectangle.</param>
+    /// <returns>The quadrilateral of the rectangle; see <see cref="FromRectangle"/>.</returns>
+    public static implicit operator PdfQuadrilateral(PdfRectangle rectangle) => FromRectangle(rectangle, PdfMatrix.Identity);
+
+    /// <summary>
     ///     Gets the smallest axis-aligned rectangle that contains the four corners.
     /// </summary>
     /// <returns>The bounding rectangle.</returns>

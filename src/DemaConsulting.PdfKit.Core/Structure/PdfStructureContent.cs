@@ -11,7 +11,7 @@ namespace DemaConsulting.PdfKit;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions?)"/> extracts the page's letters and
+///         <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions, CancellationToken)"/> extracts the page's letters and
 ///         images (or takes the caller's results) and reads its annotations, then matches them with the tree's
 ///         references to the page:
 ///     </para>
@@ -255,39 +255,22 @@ public sealed class PdfStructureContent
     internal IReadOnlyList<PdfStructureNode> References { get; }
 
     /// <summary>
-    ///     Links a structure tree to a page's content, extracting the page's text and images.
-    /// </summary>
-    /// <remarks>
-    ///     Runs the page through <see cref="PdfTextExtractor"/> and <see cref="PdfImageExtractor"/> (two interpreter
-    ///     passes, each within the interpreter's limits) and reads its annotations. To reuse extraction results the
-    ///     caller already has, use the other overload.
-    /// </remarks>
-    /// <param name="tree">The document's structure tree; must not be null.</param>
-    /// <param name="page">A page of the tree's document; must not be null.</param>
-    /// <param name="options">The extraction options, or null for <see cref="PdfStructureContentOptions.Default"/>.</param>
-    /// <returns>The linked content.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="tree"/> or <paramref name="page"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    ///     Thrown when <paramref name="page"/> is not a page of the tree's document, or the text options are invalid
-    ///     (see <see cref="PdfTextExtractor"/>).
-    /// </exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown when the text options' length limit is negative.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null) =>
-        Link(tree, page, options, CancellationToken.None);
-
-    /// <summary>
     ///     Links a structure tree to a page's content, extracting the page's text and images, honoring a
     ///     cancellation token.
     /// </summary>
     /// <remarks>
-    ///     The token is passed to both extraction passes (see
-    ///     <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>), polled
-    ///     before the page is touched and after each pass, and polled by every loop that groups the content and matches
-    ///     the references. Cancellation throws <see cref="OperationCanceledException"/> and returns no
-    ///     partial result. Everything else is as in
-    ///     <see cref="Link(PdfStructureTree, PdfPage, PdfStructureContentOptions)"/>; the extraction issues of the
-    ///     page are in <see cref="Issues"/>.
+    ///     <para>
+    ///         Runs the page through <see cref="PdfTextExtractor"/> and <see cref="PdfImageExtractor"/> (two
+    ///         interpreter passes, each within the interpreter's limits) and reads its annotations. To reuse
+    ///         extraction results the caller already has, use the overload that takes them.
+    ///     </para>
+    ///     <para>
+    ///         The token is passed to both extraction passes (see
+    ///         <see cref="PdfTextExtractor.Extract(PdfPage, PdfTextExtractionOptions, CancellationToken)"/>), polled
+    ///         before the page is touched and after each pass, and polled by every loop that groups the content and
+    ///         matches the references. Cancellation throws <see cref="OperationCanceledException"/> and returns no
+    ///         partial result. The extraction issues of the page are in <see cref="Issues"/>.
+    ///     </para>
     /// </remarks>
     /// <param name="tree">The document's structure tree; must not be null.</param>
     /// <param name="page">A page of the tree's document; must not be null.</param>
@@ -302,7 +285,7 @@ public sealed class PdfStructureContent
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the text options' length limit is negative.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options, CancellationToken cancellationToken)
+    public static PdfStructureContent Link(PdfStructureTree tree, PdfPage page, PdfStructureContentOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(page);
@@ -328,55 +311,33 @@ public sealed class PdfStructureContent
     }
 
     /// <summary>
-    ///     Links a structure tree to a page's content the caller has already extracted.
+    ///     Links a structure tree to a page's content the caller has already extracted, honoring a cancellation
+    ///     token in the grouping and matching.
     /// </summary>
     /// <remarks>
-    ///     The text rules are those of <see cref="PdfTextExtractionOptions.Default"/>. The results must come from
-    ///     <paramref name="page"/>; content from another page simply finds no references.
+    ///     It has its own name because it does not extract: the results must come from <paramref name="page"/>
+    ///     (content from another page simply finds no references), and the text rules are those of
+    ///     <see cref="PdfTextExtractionOptions.Default"/>. Use <see cref="Link"/> to extract the page's content too.
+    ///     Cancellation throws <see cref="OperationCanceledException"/> and returns no partial result.
     /// </remarks>
     /// <param name="tree">The document's structure tree; must not be null.</param>
     /// <param name="page">A page of the tree's document; must not be null.</param>
     /// <param name="text">The page's text from <see cref="PdfTextExtractor"/>; must not be null.</param>
     /// <param name="images">The page's images from <see cref="PdfImageExtractor"/>; must not be null.</param>
     /// <param name="annotations">The page's annotations from <see cref="PdfPage.GetAnnotations()"/>; must not be null.</param>
-    /// <returns>The linked content.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="page"/> is not a page of the tree's document.</exception>
-    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    public static PdfStructureContent Link(
-        PdfStructureTree tree,
-        PdfPage page,
-        PdfPageText text,
-        IReadOnlyList<PdfPageImage> images,
-        IReadOnlyList<PdfAnnotation> annotations) =>
-        LinkExtracted(tree, page, text, images, annotations, CancellationToken.None);
-
-    /// <summary>
-    ///     Links a structure tree to a page's content the caller has already extracted, honoring a cancellation token
-    ///     in the grouping and matching.
-    /// </summary>
-    /// <remarks>
-    ///     Internal so that the cancellation of the linking phases after extraction can be tested without an
-    ///     extraction pass to cancel.
-    /// </remarks>
-    /// <param name="tree">The document's structure tree; must not be null.</param>
-    /// <param name="page">A page of the tree's document; must not be null.</param>
-    /// <param name="text">The page's text; must not be null.</param>
-    /// <param name="images">The page's images; must not be null.</param>
-    /// <param name="annotations">The page's annotations; must not be null.</param>
     /// <param name="cancellationToken">The token that cancels the linking.</param>
     /// <returns>The linked content.</returns>
     /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="page"/> is not a page of the tree's document.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is cancelled.</exception>
-    internal static PdfStructureContent LinkExtracted(
+    public static PdfStructureContent LinkExtracted(
         PdfStructureTree tree,
         PdfPage page,
         PdfPageText text,
         IReadOnlyList<PdfPageImage> images,
         IReadOnlyList<PdfAnnotation> annotations,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tree);
         ArgumentNullException.ThrowIfNull(page);

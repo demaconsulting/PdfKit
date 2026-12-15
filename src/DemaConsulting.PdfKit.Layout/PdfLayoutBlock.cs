@@ -131,7 +131,7 @@ public sealed class PdfLayoutBlock : PdfLayoutItem
     ///     <para>
     ///         The two parts of a broken paragraph are two blocks (the text of a block is the text of one column or page
     ///         part). Layout links them, in reading order, when
-    ///         <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions)"/> or the other analysis methods find
+    ///         <see cref="PdfLayoutAnalyzer.Analyze(PdfDocument, PdfLayoutOptions, CancellationToken)"/> or the other analysis methods find
     ///         them: <see cref="PreviousPart"/> and <see cref="NextPart"/> reach the partner (its page is
     ///         <see cref="PdfLayoutItem.PageIndex"/>), and <see cref="ContinuesFromPrevious"/> and
     ///         <see cref="ContinuesOnNext"/> say whether there is one. A paragraph that is broken twice is three

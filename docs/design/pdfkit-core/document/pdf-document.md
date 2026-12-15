@@ -67,17 +67,17 @@ before the header. The two lists let signature verification tell which objects a
 **Open(Stream, password)**: checks that the stream is readable, copies it from its current position to its end into a
 memory buffer, and opens the buffer. The stream is never closed.
 
-**Open(Stream, password, PdfOpenOptions)** with `ShareMemoryStreamBuffer`: an opt-in; the existing overloads are
-unchanged. With the option false it is `Open(Stream, password)`. With the option true and a readable `MemoryStream`
-whose `TryGetBuffer` succeeds, it opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to
-its length, without copying, and leaves the stream's position alone. Ownership: the caller must not write to the stream,
-change its length, or otherwise modify its buffer while the document is in use (the same rule as
-`Open(ReadOnlyMemory<byte>)`), and may close the stream; the document never does. Any other stream, or a `MemoryStream`
-with a hidden buffer (created over a byte array without `publiclyVisible`), is copied as usual.
+**Open(Stream, password, options)** with `ShareMemoryStreamBuffer`: an opt-in. With the option false (or null options)
+it copies the stream as above. With the option true and a readable `MemoryStream` whose `TryGetBuffer` succeeds, it
+opens a `ReadOnlyMemory<byte>` over the stream's buffer from its current position to its length, without copying, and
+leaves the stream's position alone. Ownership: the caller must not write to the stream, change its length, or otherwise
+modify its buffer while the document is in use (the same rule as `Open(ReadOnlyMemory<byte>)`), and may close the
+stream; the document never does. Any other stream, or a `MemoryStream` with a hidden buffer (created over a byte array
+without `publiclyVisible`), is copied as usual.
 
 **Open(string path, password)**: reads the file with `File.ReadAllBytes`, which closes it, and opens the bytes.
 
-**Open(byte[], password)** and **Open(ReadOnlyMemory&lt;byte&gt;, password)**: open the data without copying.
+**Open(ReadOnlyMemory&lt;byte&gt;, password, options)** (a `byte[]` converts): opens the data without copying.
 
 1. Find the `%PDF-` header with `CrossReferenceReader.FindHeaderOffset` (first 1024 bytes) and parse the `major.minor`
    version after it.
@@ -120,25 +120,24 @@ keeps the `InvalidPageContents` issues, at most 1000 and then one `IssueLimitRea
 (idempotent), and `Issues` includes them afterwards; `SetObject` and page operations discard the result. It returns
 `Issues`.
 
-**Open(string, password, PdfOpenOptions)**, **Open(byte[], ...)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and
-**Open(Stream, ...)** (options overloads, all additive): each rejects null options, opens the data like the matching
-overload without options but with the limits of the options (see below), and when `PdfOpenOptions.ValidatePages` is set
-calls `ValidatePages` before returning, so `Issues` is
-complete at once. The `Stream` overload also honors `PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the other
-overloads ignore it, since they already read their data without a further copy. There are no two-argument overloads with
-options: `Open(path, null)` would become ambiguous with the existing `Open(string, string?)`. The first release has
-only the overloads with an optional password, so no call shape of it binds to a three-argument overload, and a test
-compiles every first-release call shape.
+**Open(string, password, options)**, **Open(ReadOnlyMemory&lt;byte&gt;, ...)**, and **Open(Stream, ...)**: the three
+methods have the same optional tail, `password` and `options`; a `byte[]` converts implicitly to the memory form (a null
+array is then empty data, which is a `PdfFormatException`). Null options mean `PdfOpenOptions.Default`. Each opens the
+data with the limits of the options (see below), and when `PdfOpenOptions.ValidatePages` is set calls `ValidatePages`
+before returning, so `Issues` is complete at once. The `Stream` method also honors
+`PdfOpenOptions.ShareMemoryStreamBuffer` (see above); the others ignore it, since they already read their data without a
+further copy. The three carry a justified suppression of the analyzer rules RS0026 and RS0027, because the sources
+differ in the type of their first parameter and a call can never match two of them.
 
 **Resource limits (`PdfOpenOptions`).** The record holds the document-level object-model limits, each an `init` property
 whose setter validates the documented range and throws `ArgumentOutOfRangeException`; the defaults are the values of the
-library, so the overloads without options and options that set none behave as before. `MaxParsedValues` (16,777,216
+library, so the default options and options that set none behave as before. `MaxParsedValues` (16,777,216
 units; 1 to 1,073,741,824), `MaxObjectStreamCacheBytes` (512 MiB; 0 to 16 GiB), `MaxDecodedObjectStreamBytes` (4 GiB; 0
 to 256 GiB), `MaxObjectStreamBytes` (512 MiB; 1 to 2,000,000,000), and `MaxCrossReferenceEntries` (8,388,608; 1 to
 67,108,864). The maximums are what the library can honor safely: the decoded data of one stream is held in one array,
-and the budgets stay bounded so that a mistaken value cannot ask for unbounded memory. Internally every options overload
-calls the private `OpenWithLimits(data, password, limits)`, the body the plain `Open(ReadOnlyMemory&lt;byte&gt;)` also
-uses with `ObjectStore.Limits.Default`, so the path, array, memory, and stream overloads apply the limits alike;
+and the budgets stay bounded so that a mistaken value cannot ask for unbounded memory. Internally every `Open`
+ends in the private `OpenWithLimits(data, password, limits)`, so the path, memory, and stream methods apply the limits
+alike;
 `CopyToMemory` is the stream copy of `Open(Stream)`. The nesting depth of arrays and dictionaries (64), the depth of
 nested loads (32), and the limits of the individual readers (forms, optional content, structure, and so on) stay fixed:
 they bound the stack or are not document-level, and the content limits are chosen per call. A limit that is exceeded is
@@ -154,19 +153,17 @@ rebuild the page list. `RemovePage` first calls `PageFeatureEditor.RemovePage` f
 that lead to it, its widgets in the form, and the structure content that refers to it leave the document with it (see
 *PageFeatureEditor*); `MovePage` needs no such change, because the page keeps its identity.
 
-**ImportPages(source, indexes, insertIndex, options)**: checks the arguments (null, the same document, disposal through
-the source's `Pages`, each source index, and the insertion point) before copying anything; returns an empty list for no
-indexes. It then completes the source's embedded fonts (`CompleteEmbeddedFonts` of the source), so that the copies
-hold font programs rather than placeholders, gets or creates the mapping for the source, creates an `ObjectImporter`
-and runs it with the chosen source pages, inserts the copies with `PageEditor.InsertAt`, rebuilds the page list, calls
-`PageFeatureEditor.Import` with the importer, the new page list, and the options (`PdfImportOptions.Default` when the
-options are null) to bring the outline items, form fields, structure, and (when asked) document information of the
-pages, and returns the new pages. Text the source shows with an embedded font after its pages were imported does not
-reach the copies already made of that font, because later imports reuse those copies.
-**ImportPages(source, indexes, insertIndex)** passes no options, **ImportPages(source, indexes)** inserts at the end,
-**ImportPages(source, indexes, options)** inserts at the end with options that must not be null,
-**AppendDocument(source)** imports every source page in order, and **AppendDocument(source, options)** does so with
-options that must not be null.
+**ImportPages(source, indexes, options)**: checks the arguments (null, the same document, disposal through the source's
+`Pages`, each source index, and the insertion point, which is `PdfImportOptions.InsertIndex` or the end) before copying
+anything; returns an empty list for no indexes. It then completes the source's embedded fonts (`CompleteEmbeddedFonts`
+of the source), so that the copies hold font programs rather than placeholders, gets or creates the mapping for the
+source, creates an `ObjectImporter` and runs it with the chosen source pages, inserts the copies with
+`PageEditor.InsertAt`, rebuilds the page list, calls `PageFeatureEditor.Import` with the importer, the new page list,
+and the options (`PdfImportOptions.Default` when the options are null) to bring the outline items, form fields,
+structure, and (when asked) document information of the pages, and returns the new pages. Text the source shows with an
+embedded font after its pages were imported does not reach the copies already made of that font, because later imports
+reuse those copies. **AppendDocument(source, options)** imports every source page in order at the end (it ignores
+`PdfImportOptions.InsertIndex`). Null options mean `PdfImportOptions.Default` for both methods.
 
 **CreateFormXObject(boundingBox, matrix, group)**: checks disposal and returns a new `PdfFormXObject` bound to the
 resource cache, with the identity matrix when none is given. Nothing is added to the document until the form's content
@@ -382,7 +379,7 @@ catalog's `/Metadata` is not a stream; otherwise decodes the stream with `GetDec
 - The destination lookups throw only what `Pages` and `Catalog` throw; their callers treat `PdfException` as an
   unresolved destination.
 - `Issues` and `ValidatePages` throw `ObjectDisposedException` after `Dispose` and otherwise never throw for damage;
-  the `Open` overloads with options add `ArgumentNullException` for null options.
+  a null `options` argument of `Open` is the defaults.
 
 The class is not thread-safe: object loading updates shared caches.
 

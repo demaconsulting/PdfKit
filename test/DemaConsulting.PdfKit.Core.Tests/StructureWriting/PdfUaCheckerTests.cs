@@ -135,12 +135,12 @@ public class PdfUaCheckerTests
         // Arrange: one page with a link that is not in the structure and no tab order, one with the link in the structure
         using var loose = Build((document, page, _) =>
         {
-            page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", "Example");
+            page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), "Example");
             document.StructureBuilder.TabOrderFollowsStructure = false;
         });
         using var structured = Build((_, page, element) =>
         {
-            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", "Example");
+            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), "Example");
             var holder = element.Builder.BeginElement(PdfStandardStructureType.Link);
             holder.AddAnnotation(page, link);
             holder.End();
@@ -249,7 +249,7 @@ public class PdfUaCheckerTests
         // Arrange: a structured link without a description, with Contents, and with an alternate description on the element
         static PdfDocument LinkDocument(string? contents, string? alternateDescription) => Build((_, page, element) =>
         {
-            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), "https://example.com/", contents);
+            var link = page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://example.com/"), contents);
             var holder = element.Builder.BeginElement(PdfStandardStructureType.Link);
             holder.AlternateDescription = alternateDescription;
             holder.AddAnnotation(page, link);

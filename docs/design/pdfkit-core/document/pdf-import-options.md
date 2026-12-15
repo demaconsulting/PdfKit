@@ -46,6 +46,6 @@ N/A - no property validates its value: every combination is meaningful, and a nu
 
 #### Callers
 
-- **PdfDocument** — the `ImportPages` and `AppendDocument` overloads that take options, and `ImportPages` without
-  options, which uses `Default`.
+- **PdfDocument** — `ImportPages` and `AppendDocument`, which take the options (null means `Default`) and read
+  `InsertIndex` for the position.
 - **PageFeatureEditor** — reads the options to decide which features to import.

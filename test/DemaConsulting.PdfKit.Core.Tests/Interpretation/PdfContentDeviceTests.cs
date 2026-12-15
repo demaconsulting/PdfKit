@@ -89,7 +89,7 @@ public class PdfContentDeviceTests
         var collector = new ImageCollector();
 
         // Act: run the page into the collector, and list the same images with the extractor
-        new PdfContentInterpreter(collector).Run(document.Pages[0]);
+        new PdfContentInterpreter(collector).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var listed = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
         var first = collector.Images[0].GetImage();
 

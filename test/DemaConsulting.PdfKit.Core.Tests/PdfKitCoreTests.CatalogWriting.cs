@@ -160,7 +160,7 @@ public partial class PdfKitCoreTests
         {
             using var paragraph = document.BeginChild(PdfStandardStructureType.P);
             using var link = paragraph.BeginChild(PdfStandardStructureType.Link);
-            var annotation = contents.AddNamedDestinationLink(new PdfRectangle(72, 700, 160, 714), "chapter-1", "Chapter 1");
+            var annotation = contents.AddLinkAnnotation(new PdfRectangle(72, 700, 160, 714), PdfDestinationTarget.Named("chapter-1"), "Chapter 1");
             using (first.Tag(link))
             {
                 DrawLine(first, 72, 702, "Chapter 1");

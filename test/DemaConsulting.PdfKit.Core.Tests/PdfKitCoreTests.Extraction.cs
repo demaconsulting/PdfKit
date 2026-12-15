@@ -331,7 +331,7 @@ public partial class PdfKitCoreTests
         var device = new RecordingContentDevice();
 
         // Act: interpret the page
-        new PdfContentInterpreter(device).Run(document.Pages[0]);
+        new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the form's text, doubled, inside the optional content group, located in the form drawn by operation 3
         Assert.Equal("Hia", device.Text);
@@ -399,7 +399,7 @@ public partial class PdfKitCoreTests
         var device = new TextAndOperatorDevice();
 
         // Act: interpret the page
-        new PdfContentInterpreter(device).Run(page);
+        new PdfContentInterpreter(device).Run(page, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the text, and every operation in order with its path (the form's under the Do)
         Assert.Equal("Hello", device.Text.ToString());
@@ -432,7 +432,7 @@ public partial class PdfKitCoreTests
         var device = new RecordingContentDevice();
 
         // Act: interpret the page with the default options
-        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0]));
+        var exception = Record.Exception(() => new PdfContentInterpreter(device).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken));
 
         // Assert: no exception, no operation, and one unreadable-content issue
         Assert.Null(exception);
@@ -550,9 +550,9 @@ public partial class PdfKitCoreTests
         // text, with a glyph limit of 10,000
         var exception = Record.Exception(() =>
         {
-            new PdfContentInterpreter(device, options).Run(document.Pages[0]);
-            new PdfContentInterpreter(fanOutDevice, options).Run(document.Pages[1]);
-            new PdfContentInterpreter(extractor, options).Run(document.Pages[1]);
+            new PdfContentInterpreter(device, options).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
+            new PdfContentInterpreter(fanOutDevice, options).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
+            new PdfContentInterpreter(extractor, options).Run(document.Pages[1], cancellationToken: TestContext.Current.CancellationToken);
         });
 
         // Assert: no exception; 32 nested forms ran; the fan-out stopped at the limit; every limit was reported

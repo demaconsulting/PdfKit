@@ -20,7 +20,7 @@ namespace DemaConsulting.PdfKit;
 ///         space, origin at the lower left of the unrotated page). For an upright image that is not mirrored drawn with
 ///         <c>w 0 0 h x y cm</c>, <see cref="Bounds"/> is the rectangle from (x, y) to (x + w, y + h). To get display
 ///         space (origin at the upper left, after the page's crop box and rotation), pass the quadrilateral or the
-///         rectangle to <see cref="PdfPage.ToDisplay(PdfRectangle)"/>. An immutable value.
+///         rectangle to <see cref="PdfPage.ToDisplay(PdfQuadrilateral)"/>. An immutable value.
 ///     </para>
 /// </remarks>
 public readonly record struct PdfImageEvent

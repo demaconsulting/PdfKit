@@ -1553,7 +1553,7 @@ public partial class PdfKitCoreTests
 
         // Act: append the fixture, import the second shared page first and the first one later, and save
         merged.AppendDocument(mixed);
-        merged.ImportPages(fonts, [1], 0);
+        merged.ImportPages(fonts, [1], new PdfImportOptions { InsertIndex = 0 });
         merged.ImportPages(fonts, [0]);
         using var saved = PdfDocument.Open(merged.ToArray());
 
@@ -1806,7 +1806,7 @@ public partial class PdfKitCoreTests
         var page = document.AddPage(PdfPageSize.Letter);
 
         // Act: create the images, draw them, then save and reopen
-        var images = files.Select(PdfImage.FromPng).ToArray();
+        var images = files.Select(file => PdfImage.FromPng(file)).ToArray();
         page.BeginContent()
             .DrawImage(images[0], 72, 500, 90, 70)
             .DrawImage(images[1], 200, 500, 90, 70)

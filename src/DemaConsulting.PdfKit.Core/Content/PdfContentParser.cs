@@ -111,7 +111,7 @@ public sealed partial class PdfContentParser
     ///     Initializes a new instance of the <see cref="PdfContentParser"/> class.
     /// </summary>
     /// <param name="content">
-    ///     The decoded content-stream data, for example <see cref="PdfPage.GetContentData()"/>; may be empty. The
+    ///     The decoded content-stream data, for example <see cref="PdfPage.GetContentData(long?)"/>; may be empty. The
     ///     memory is not copied and must not change while it is read.
     /// </param>
     public PdfContentParser(ReadOnlyMemory<byte> content)
@@ -201,7 +201,7 @@ public sealed partial class PdfContentParser
     /// </summary>
     /// <remarks>
     ///     The limit applies to the output of each filter and is checked while decoding, as for
-    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long)"/>.
+    ///     <see cref="PdfStream.GetDecodedData(IPdfObjectResolver?, long?)"/>.
     /// </remarks>
     /// <param name="stream">The content stream; must not be null.</param>
     /// <param name="resolver">

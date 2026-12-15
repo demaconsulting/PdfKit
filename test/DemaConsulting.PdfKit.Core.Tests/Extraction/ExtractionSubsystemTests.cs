@@ -602,7 +602,7 @@ public class ExtractionSubsystemTests
 
         // Act: list the images through the extractor and read its issues
         var extractor = new PdfImageExtractor(document.Pages[0]);
-        new PdfContentInterpreter(extractor).Run(document.Pages[0]);
+        new PdfContentInterpreter(extractor).Run(document.Pages[0], cancellationToken: TestContext.Current.CancellationToken);
         var images = extractor.GetResult();
 
         // Assert: the CMYK image's parameters as stored
