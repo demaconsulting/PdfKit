@@ -151,6 +151,9 @@ internal static class PdfNames
     /// <summary>Gets the name <c>/Title</c> (document information).</summary>
     internal static PdfName Title { get; } = new("Title");
 
+    /// <summary>Gets the name <c>/Trapped</c> (document information).</summary>
+    internal static PdfName Trapped { get; } = new("Trapped");
+
     /// <summary>Gets the name <c>/Type</c> (object type).</summary>
     internal static PdfName Type { get; } = new("Type");
 
@@ -175,7 +178,7 @@ internal static class PdfNames
         A, Annots, ASCII85Decode, ASCIIHexDecode, Author, B, Catalog, Contents, Count, CreationDate, Creator, CropBox, D,
         DecodeParms, Dest, Encrypt, Extends, Filter, First, FlateDecode, ID, Index, Info, Keywords, Kids, Length,
         MediaBox, Metadata, ModDate, N, ObjStm, P, Page, Pages, Parent, Prev, Producer, Resources, Root, Rotate, Size,
-        StructParent, StructParents, Subject, Subtype, Title, Type, Version, W, XRef, XRefStm,
+        StructParent, StructParents, Subject, Subtype, Title, Trapped, Type, Version, W, XRef, XRefStm,
     }.ToFrozenDictionary(name => name.Value, StringComparer.Ordinal);
 
     /// <summary>

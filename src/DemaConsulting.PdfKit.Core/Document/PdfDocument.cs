@@ -52,6 +52,19 @@ namespace DemaConsulting.PdfKit;
 ///         See <see cref="PdfImportOptions"/> for an example.
 ///     </para>
 ///     <para>
+///         <strong>Raw object access.</strong> <see cref="Catalog"/>, <see cref="Trailer"/>, <see cref="GetObject"/>,
+///         <see cref="Resolve(PdfObject?)"/>, <see cref="AddObject"/>, and <see cref="SetObject"/> give access to the
+///         object graph for everything the typed model does not cover (for example <c>/ViewerPreferences</c>,
+///         <c>/OutputIntents</c>, or the security store of a signed file). The library guarantees that a document
+///         returns its own cached instance for an object number, that every edit made in place to an array or a
+///         dictionary is saved, that a stream is immutable and is replaced with <see cref="SetObject"/>, and that a
+///         save never changes the document in memory. The caller owns the validity of what it writes (the library
+///         does not check conformance to ISO 32000), keeps typed read models in step (a model such as
+///         <see cref="PdfForm"/> is a snapshot unless its documentation says it is live), does not edit the entries a
+///         document-feature builder owns after using it, and does not put an object of one document into another.
+///         See the user guide chapter "Working with the Raw Object Graph".
+///     </para>
+///     <para>
 ///         <strong>Ownership and disposal.</strong> The document keeps the file data in memory and holds no file
 ///         handle or stream. <see cref="Dispose"/> releases the data and the cached objects; afterwards every
 ///         member, and the content methods of the document's pages, throw <see cref="ObjectDisposedException"/>.
@@ -287,11 +300,18 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     the catalog).
     /// </summary>
     /// <remarks>
-    ///     A save writes the document entries of the trailer (<c>/Root</c>, <c>/Info</c>, and the permanent part of
-    ///     <c>/ID</c>) and builds the structural entries itself.
+    ///     <para>
+    ///         A save persists the document entries of the trailer (<c>/Root</c>, <c>/Info</c>, and the permanent part
+    ///         of <c>/ID</c>) and builds the structural entries (<c>/Size</c>, <c>/Prev</c>, and the others) itself, so
+    ///         other trailer keys, and edits to the structural ones, are read-mostly: they describe the file that was
+    ///         opened and are not written back. Use it to inspect <c>/ID</c>, <c>/Encrypt</c>, or <c>/Info</c>; use
+    ///         <see cref="Catalog"/>, <see cref="Info"/>, and <see cref="SetObject"/> to change the document.
+    ///     </para>
+    ///     <para>
+    ///         The trailer of an earlier revision is <see cref="PdfRevision.Trailer"/>.
+    ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfDictionary Trailer
     {
         get
@@ -305,13 +325,24 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Gets the document catalog: the root of the document's object hierarchy.
     /// </summary>
     /// <remarks>
-    ///     The catalog is the dictionary the trailer's <c>/Root</c> leads to, so replacing the catalog object
-    ///     with <see cref="SetObject"/> is reflected here; when <c>/Root</c> no longer leads to a dictionary, the
-    ///     catalog found when the document was opened is returned.
+    ///     <para>
+    ///         The catalog is the dictionary the trailer's <c>/Root</c> leads to, so replacing the catalog object
+    ///         with <see cref="SetObject"/> is reflected here; when <c>/Root</c> no longer leads to a dictionary, the
+    ///         catalog found when the document was opened is returned.
+    ///     </para>
+    ///     <para>
+    ///         It is the live dictionary: an edit is saved, and it does not refresh a typed read model that was
+    ///         already read. The form, the page labels, and the optional content are read once per document instance,
+    ///         so after an edit to their entries (<c>/AcroForm</c>, <c>/PageLabels</c>, <c>/OCProperties</c>), save
+    ///         and open the result to read the model again. The entries of the
+    ///         features that have a builder (<c>/Outlines</c>, <c>/Names</c>, <c>/StructTreeRoot</c>,
+    ///         <c>/PageLabels</c>, <c>/Metadata</c>, and <c>/AF</c>) belong to that builder once it is used. Use it for
+    ///         the entries PdfKit does not type, for example <c>/Lang</c>, <c>/ViewerPreferences</c>,
+    ///         <c>/OutputIntents</c>, <c>/OpenAction</c>, and <c>/DSS</c>.
+    ///     </para>
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a replaced catalog reference cannot be resolved.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfDictionary Catalog => Resolve(Trailer.Get(PdfNames.Root)) as PdfDictionary ?? _catalog;
 
     /// <summary>
@@ -591,8 +622,11 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     Loads an indirect object.
     /// </summary>
     /// <remarks>
+    ///     This is the <see cref="IPdfObjectResolver.GetObject"/> member of the document, so the document can be passed
+    ///     wherever a resolver is expected (<c>stream.Decode(document)</c>, <c>dictionary.Get&lt;T&gt;(key, document)</c>).
     ///     An object added with <see cref="AddObject"/> or set with <see cref="SetObject"/> takes precedence over
-    ///     the object with the same number in the file.
+    ///     the object with the same number in the file. The instance is the document's own: an edit made to a
+    ///     returned array or dictionary is saved, and an object of this document must not be added to another one.
     /// </remarks>
     /// <param name="id">The object identifier.</param>
     /// <returns>
@@ -604,7 +638,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream or crypt filter is not supported.
     /// </exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfObject GetObject(PdfObjectId id)
     {
         ThrowIfDisposed();

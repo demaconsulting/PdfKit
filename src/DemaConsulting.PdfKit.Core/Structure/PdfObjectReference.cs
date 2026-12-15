@@ -45,6 +45,10 @@ public sealed class PdfObjectReference : PdfStructureNode
     /// <summary>
     ///     Gets the object reference dictionary.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this snapshot, read once, does not change with
+    ///     it. Once a structure builder has been used, the structure entries belong to it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

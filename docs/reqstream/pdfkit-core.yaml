@@ -2110,18 +2110,65 @@ sections:
         tests:
           - PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes
 
-      - id: PdfKitCore-ExperimentalLowLevelAccess
+      - id: PdfKitCore-LowLevelObjectAccess
         title: >-
-          The library shall mark the low-level access to the objects, revisions, and saved bytes of a document (the
-          catalog, trailer, and object members of a document, the tracked objects of the save options, the save result,
-          revisions and byte ranges, and the serialization of content operations) as experimental with one diagnostic
-          identifier, so that a caller that uses them acknowledges that they may change.
+          The library shall give documented, stable access to the object graph of a document, with a stated contract of
+          what the library guarantees and what the caller owns: the catalog, trailer, and object members of a document
+          (identity, edits in place, replaced streams, what a full and an incremental save persist), the revisions and
+          their byte ranges, and the serialization of content operations.
         tags: [system]
         justification: |
-          Signing and other tools that work on the file itself need these seams, but their shape is not settled; the
-          compiler diagnostic tells a caller that the call depends on an API that is not stable yet.
+          Signing, renderers, and tools that edit what the library does not type yet depend on this access. It is
+          public API like every other, so its contract (identity of objects, edits saved in place, immutable streams,
+          what a save persists, how revisions are sliced) is written down and verified, not left implicit.
         tests:
-          - PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId
+          - PdfKitCore_RawObjectGraph_SetObject_ReplacedStreamSurvivesFullAndIncrementalSave
+          - PdfKitCore_RawObjectGraph_CatalogEditInPlace_WrittenByIncrementalSave
+          - PdfKitCore_RawObjectGraph_GetObject_SameInstanceEveryCallAndNullForMissing
+          - PdfKitCore_RawObjectGraph_AddObject_ReachabilityDecidesWhatAFullSaveWrites
+          - PdfKitCore_RawObjectGraph_SerializeEditedOperations_ReplaceFormXObjectContent
+          - PdfKitCore_RawObjectGraph_Trailer_CustomEntryIsNotPersisted
+          - PdfKitCore_RawObjectGraph_FormSnapshot_RawEditAppearsAfterSaveAndOpen
+          - PdfKitCore_RawObjectGraph_RevisionEndOffset_SlicesTheDocumentAsItWas
+          - PdfKitCore_RawObjectGraph_CustomResolver_DecodesStreamWithIndirectFilter
+
+      - id: PdfKitCore-TrackedObjectPositions
+        title: >-
+          The library shall report, for each value of the tracked objects of the save options, the byte ranges it was
+          written at as positions in the output of a full save and of an incremental save, and no range for a value
+          that was not written.
+        tags: [system]
+        justification: |
+          Placeholders of fixed length, such as a signature's contents and byte range, can only be patched after the
+          save when the caller knows where they were written, and a value that was not written must not point at
+          unrelated bytes.
+        tests:
+          - PdfKitCore_RawObjectGraph_TrackedObjects_RangesInFullAndIncrementalSaves
+          - PdfKitCore_RawObjectGraph_TrackedObjects_UnchangedDocumentIncrementalSave_ReportsNothing
+          - PdfKitCore_WrittenPositions_PatchedPlaceholders_ReadBack
+
+      - id: PdfKitCore-BuilderCompletionBesideRawEdits
+        title: >-
+          The library shall complete a document-feature builder when the document is saved, with no further call, and
+          save raw edits of other catalog entries made around it.
+        tags: [system]
+        justification: |
+          The raw object graph and the builders write to the same catalog; the contract that tells the caller to leave
+          the builder-owned entries alone is only usable when an untouched builder and a raw edit of another entry
+          both reach the saved file.
+        tests:
+          - PdfKitCore_RawObjectGraph_OutlineBuilder_CompletedBySaveBesideRawCatalogEdit
+
+      - id: PdfKitCore-NoExperimentalTier
+        title: >-
+          The library shall have no experimental or preview tier: every public and protected type and member is stable
+          API that is documented with its correct use, and carries neither an experimental nor an obsolete mark.
+        tags: [system]
+        justification: |
+          A mark that says "may change" was a symptom of an undocumented use case. A member is either public, with a
+          downstream use case and a written contract, or internal; a test keeps a middle tier from returning.
+        tests:
+          - PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found
 
       - id: PdfKitCore-OptionalFeatureModels
         title: >-

@@ -363,6 +363,8 @@ sections:
               - PdfKitCore-PdfDocumentInfo-RemoveEntry
               - PdfKitCore-PdfDocumentInfo-TextEncoding
               - PdfKitCore-PdfDocumentInfo-DeferredAttach
+              - PdfKitCore-PdfDocumentInfo-CustomEntries
+              - PdfKitCore-PdfDocumentInfo-Trapped
               - PdfKitCore-PdfDate-Write
               - PdfKitCore-PdfDocument-AddInformation
               - PdfKitCore-PdfDocument-PromoteInformation

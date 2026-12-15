@@ -107,9 +107,14 @@ are:
 - **Architecture**: the source files of the library (read as text, with no compiler) and the compiled assembly
   (read by reflection). The layering test compares the dependencies between the source folders with the layers and the
   accepted upward dependencies and cycles listed in the test; a checker test runs the same scan on a few generated
-  source files with a known back edge and a known cycle; the namespace and experimental tests read the public types and
+  source files with a known back edge and a known cycle; the namespace and tier-mark tests read the public types and
   the attributes of the assembly. The tests reside in `PdfKitCoreTests.Architecture.cs`, with the scan in the
   `FolderDependencyGraph` test helper.
+- **Raw object graph**: documents created and saved with the public API, opened again, edited through `Catalog`,
+  `Trailer`, `GetObject`, `AddObject`, `SetObject`, and `PdfContentOperation.Serialize`, saved in full and as
+  incremental updates, and compared with the original bytes; revisions are cut at their end offset and opened. A table
+  resolver of the test helpers stands in for a document where only the resolver contract is verified. The tests reside
+  in `PdfKitCoreTests.RawObjectGraph.cs`; no hand-written files are needed.
 Robustness is verified by opening every truncation of three fixtures and requiring that only PDF exceptions occur,
 and by timeouts on the tests whose input could make a careless reader loop.
 
@@ -1452,13 +1457,54 @@ and the cycle, and no dependency for the other names, so that the layering test 
 Lists the public types of the assembly. Asserts that each is in the root namespace or in the object model namespace
 (and that the object model namespace has some), so the namespaces of the source folders hold only internal types.
 
-### Experimental Low-Level Access: The Seams Carry the Diagnostic
+### Low-Level Object Access: The Contract Holds
 
-**Test**: `PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`
+**Tests**: `PdfKitCore_RawObjectGraph_SetObject_ReplacedStreamSurvivesFullAndIncrementalSave`,
+`PdfKitCore_RawObjectGraph_CatalogEditInPlace_WrittenByIncrementalSave`,
+`PdfKitCore_RawObjectGraph_GetObject_SameInstanceEveryCallAndNullForMissing`,
+`PdfKitCore_RawObjectGraph_AddObject_ReachabilityDecidesWhatAFullSaveWrites`,
+`PdfKitCore_RawObjectGraph_SerializeEditedOperations_ReplaceFormXObjectContent`,
+`PdfKitCore_RawObjectGraph_Trailer_CustomEntryIsNotPersisted`,
+`PdfKitCore_RawObjectGraph_FormSnapshot_RawEditAppearsAfterSaveAndOpen`,
+`PdfKitCore_RawObjectGraph_RevisionEndOffset_SlicesTheDocumentAsItWas`, and
+`PdfKitCore_RawObjectGraph_CustomResolver_DecodesStreamWithIndirectFilter`
 
-Reads the attributes of the byte range, revision, and save result types, of the catalog, trailer, `GetObject`,
-`SetObject`, and `AddObject` members of the document, of `PdfSaveOptions.TrackedObjects`, and of
-`PdfContentOperation.Serialize`. Asserts that each carries the experimental attribute with the diagnostic `PDFKIT0001`.
+Each test is one guarantee of the contract that the documentation of the raw object members states, using the public API
+only. A replaced stream is what a full save and an incremental update hold, and the update keeps the original bytes. An
+edit in place to the catalog is saved without a further call. The document returns the same instance for an object
+number and the null object for one it lacks. An object nothing refers to is dropped by a full save and written by an
+incremental save, and a stream stored directly in a dictionary is refused by the save. The operations of a form XObject
+are parsed, edited, serialized, and stored in place of the stream, and the saved form keeps its dictionary. A custom
+trailer entry is not written back. A form that was read once does not follow a raw edit of the catalog, and the saved
+file shows it. The end offset of a revision cuts the original file out of an update, and the cut opens as the document
+of that revision. A resolver over an in-memory table decodes a stream whose filter is an indirect object.
+
+### Tracked Object Positions: Ranges in Full and Incremental Saves
+
+**Tests**: `PdfKitCore_RawObjectGraph_TrackedObjects_RangesInFullAndIncrementalSaves`,
+`PdfKitCore_RawObjectGraph_TrackedObjects_UnchangedDocumentIncrementalSave_ReportsNothing`, and
+`PdfKitCore_WrittenPositions_PatchedPlaceholders_ReadBack`
+
+Tracks a placeholder reachable from the catalog and a value that is never written. Asserts that a full save and an
+incremental save each report one range whose bytes are the written placeholder, that the range of an update lies in the
+new bytes, that the value that was not written has no range, and that an update of an unchanged document writes no
+revision and reports no range for a tracked catalog. Patching the reported ranges with values of equal length reads
+back as the patched values.
+
+### Builder Completion Beside Raw Edits: A Save Completes the Builder
+
+**Test**: `PdfKitCore_RawObjectGraph_OutlineBuilder_CompletedBySaveBesideRawCatalogEdit`
+
+Adds a bookmark through the outline builder and edits another catalog entry directly, then saves with no further call.
+Asserts that the reopened file has the `/Outlines` entry and the bookmark, and the raw edit.
+
+### No Experimental Tier: No Public Member Carries a Tier Mark
+
+**Test**: `PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`
+
+Reads the attributes of every exported type of the assembly and of every public or protected member of those types.
+Asserts that none carries the experimental or the obsolete attribute, so a public member is stable and documented, and
+anything else is internal.
 
 ### Optional Features: Absent Models Are Never Null
 

@@ -44,14 +44,14 @@ removed without `[Obsolete]` stubs.
   set carries a `[SuppressMessage]` for both rules with a justification. Any other overload set is reduced to one method
   with optional parameters, or the extra overload has no optional parameters.
 - **No `InternalsVisibleTo` for libraries**: Layout, Signing, and the tool use only the public API of Core, so the
-  public surface is the single contract. `InternalsVisibleTo` is allowed only for the test assemblies. A low-level seam
-  that must be public is marked `[Experimental]` and grouped in the documentation rather than hidden behind
-  `InternalsVisibleTo`.
-- **Pre-stable API** carries `[Experimental]` until the next minor release. The low-level access members
-  (`PdfDocument.Catalog`, `Trailer`, `GetObject`, `AddObject`, `SetObject`, `PdfSaveOptions.TrackedObjects`,
-  `PdfContentOperation.Serialize`, and the types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`) carry
-  `[Experimental(ExperimentalIds.LowLevelAccess)]`, the diagnostic `PDFKIT0001`; each project that uses them (the
-  libraries, the tool, and the tests) lists it in `NoWarn` with a comment. A test checks the marks.
+  public surface is the single contract. `InternalsVisibleTo` is allowed only for the test assemblies.
+- **Two categories, no middle tier**: a type or member is either public or internal (or private). A public member has
+  a use case for a downstream project, real or clearly foreseeable, and is documented in the XML documentation and in
+  the user guide with its correct use. A member that only another PdfKit assembly needs is not public for that reason
+  alone. There is no experimental or preview tier: `[Experimental]` and `[Obsolete]` are never applied to the public
+  API (a test in each library checks this), because a mark that says "may change" is a symptom of an undocumented use
+  case. Where a seam is public, the documentation states its contract: what the library guarantees and what the caller
+  owns.
 
 # Naming
 
@@ -209,8 +209,10 @@ thread-safe. An immutable snapshot never has a growing `Issues` list.
 # Quality Checks
 
 - [ ] `PublicAPI.Unshipped.txt` of each changed library lists every public change, and the diff was reviewed
-- [ ] No `[Obsolete]` stub or `InternalsVisibleTo` for a library was added, and an RS0026/RS0027 suppression only on an
-      overload set the standard names as an exception
+- [ ] No `[Experimental]` or `[Obsolete]` mark, stub, or `InternalsVisibleTo` for a library was added, and an
+      RS0026/RS0027 suppression only on an overload set the standard names as an exception
+- [ ] Every new public member has a downstream use case and is documented (XML documentation and user guide) with its
+      correct use; otherwise it is internal
 - [ ] Names follow the verb, boolean, index, date, and raw/parsed rules
 - [ ] Failures follow the failure model; absent optional features return a never-null read model
 - [ ] Diagnostics implement `IPdfIssue` and map every kind to one stable `PdfErrorCodes` constant

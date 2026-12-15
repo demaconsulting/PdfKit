@@ -27,7 +27,8 @@ sections:
                   file, require --output for a modification, and reject --output without a
                   modification and invalid assignments or dates.
                 justification: |
-                  Standard keys are matched without regard to case, dates are given in ISO 8601, and
+                  Standard keys, including Trapped (True, False, or Unknown), are matched without regard to case,
+                  dates are given in ISO 8601, and
                   any other key becomes a custom text entry. Removals run before assignments so a key
                   in both ends with the new value. A modification always goes to a new file, and
                   mistaken arguments are rejected before any output is written.
@@ -39,6 +40,7 @@ sections:
                   - MetadataCommand_ParseAssignment_ValueWithEquals_SplitsAtFirst
                   - MetadataCommand_Run_IsoDate_IsAccepted
                   - MetadataCommand_Run_NonIsoDate_ThrowsArgumentException
+                  - MetadataCommand_Run_Trapped_SetShownRemovedAndInvalidRejected
 
               - id: PdfKitTool-MetadataCommand-Xmp
                 title: >-

@@ -1920,7 +1920,7 @@ public class PdfContentInterpreterTests
         var device = new RecordingContentDevice();
 
         // Act: run it with an initial translation
-        new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Translation(100, 0), TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Translation(100, 0), cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the form is the root, clipped, and its path transformed by both matrices
         Assert.Equal(["begin Form", "clip FormBoundingBox", "path s", "end Form"], device.Log);
@@ -1948,7 +1948,7 @@ public class PdfContentInterpreterTests
 
         // Act / Assert: each run method throws the cancellation, without a single event
         Assert.Throws<OperationCanceledException>(() => interpreter.Run(operations, world.Resources, world.Resolver, PdfMatrix.Identity, source.Token));
-        Assert.Throws<OperationCanceledException>(() => interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, source.Token));
+        Assert.Throws<OperationCanceledException>(() => interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: source.Token));
         Assert.Empty(device.Log);
 
         // Act: run again with a token that is not cancelled
@@ -2018,7 +2018,7 @@ public class PdfContentInterpreterTests
 
     /// <summary>
     ///     Proves that a form run on its own and cancelled inside a form it draws ends both scopes before the exception
-    ///     leaves <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/>.
+    ///     leaves <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, PdfDictionary?, CancellationToken)"/>.
     /// </summary>
     [Fact]
     public void PdfContentInterpreter_RunForm_CancelledInsideNestedForm_EndsEveryScope()
@@ -2032,7 +2032,7 @@ public class PdfContentInterpreterTests
         var device = new ScopeTrackingDevice(source, 100);
 
         // Act: run the form with the token
-        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Identity, source.Token));
+        Assert.Throws<OperationCanceledException>(() => new PdfContentInterpreter(device).RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: source.Token));
 
         // Assert: both scopes ended, innermost first
         Assert.Equal(["begin Form", "begin Form", "end Form", "end Form"], device.Scopes);
@@ -2264,8 +2264,8 @@ public class PdfContentInterpreterTests
         Assert.Throws<ArgumentNullException>(() => interpreter.Run(null!, null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentNullException>(() => interpreter.Run([], null, null!, PdfMatrix.Identity, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => interpreter.Run([null!], null, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(null!, resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentNullException>(() => interpreter.RunForm(new PdfStream([], ReadOnlyMemory<byte>.Empty), null!, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken));
         Assert.Same(PdfInterpreterOptions.Default, interpreter.Options);
         var options = interpreter.Options;
         Assert.Equal((50_000_000L, 1_000_000L), (options.MaxOperations, options.MaxGlyphs));
@@ -2585,7 +2585,7 @@ public class PdfContentInterpreterTests
         var device = world.Run("/Fm1 Do /Plain Do /ByRef Do");
         var direct = new RecordingContentDevice();
         var form = Assert.IsType<PdfStream>(world.Resolver.Resolve(((PdfDictionary)world.Resources.Get("XObject")!)["Fm1"]));
-        new PdfContentInterpreter(direct).RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(direct).RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the flags and the color space as written; absent entries are false and null
         var full = device.ContentBegun[1].Scope;
@@ -2728,7 +2728,7 @@ public class PdfContentInterpreterTests
         var results = new[] { uncolored, colored, plain }.Select(stream =>
         {
             var device = new RecordingContentDevice();
-            new PdfContentInterpreter(device).RunForm(stream, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+            new PdfContentInterpreter(device).RunForm(stream, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
             return device;
         }).ToArray();
 

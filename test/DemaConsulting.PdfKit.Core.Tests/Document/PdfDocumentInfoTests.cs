@@ -67,6 +67,104 @@ public class PdfDocumentInfoTests
     }
 
     /// <summary>
+    ///     Proves that the Trapped entry reads from the three names.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedNames_ReadsState()
+    {
+        // Act and assert: each name reads as its state, and an absent entry as null
+        Assert.Equal(PdfTrapped.True, TrappedOf(new PdfName("True")));
+        Assert.Equal(PdfTrapped.False, TrappedOf(new PdfName("False")));
+        Assert.Equal(PdfTrapped.Unknown, TrappedOf(new PdfName("Unknown")));
+        Assert.Null(new PdfDocumentInfo([], new TestObjectResolver()).Trapped);
+    }
+
+    /// <summary>
+    ///     Proves that the Trapped entry reads from the boolean and text string values older writers produced.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedLegacyValues_ReadsState()
+    {
+        // Act and assert: booleans, text strings in any case, and an indirect name
+        Assert.Equal(PdfTrapped.True, TrappedOf(PdfBoolean.True));
+        Assert.Equal(PdfTrapped.False, TrappedOf(PdfBoolean.False));
+        Assert.Equal(PdfTrapped.True, TrappedOf(Text("True")));
+        Assert.Equal(PdfTrapped.Unknown, TrappedOf(Text("unknown")));
+        Assert.Equal(PdfTrapped.False, TrappedOf(new PdfName("FALSE")));
+        var resolver = new TestObjectResolver();
+        var indirect = new PdfDictionary { [PdfNames.Trapped] = resolver.Add(8, new PdfName("True")) };
+        Assert.Equal(PdfTrapped.True, new PdfDocumentInfo(indirect, resolver).Trapped);
+    }
+
+    /// <summary>
+    ///     Proves that an unrecognized Trapped value reads as null without failing, and stays out of the custom
+    ///     entries.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedUnrecognized_ReadsNull()
+    {
+        // Act and assert: an unknown name, an unknown text, and a number all read as null
+        Assert.Null(TrappedOf(new PdfName("Maybe")));
+        Assert.Null(TrappedOf(Text("Maybe")));
+        Assert.Null(TrappedOf(new PdfInteger(1)));
+        Assert.Empty(new PdfDocumentInfo(new PdfDictionary { [PdfNames.Trapped] = Text("Maybe") }, new TestObjectResolver()).GetCustomEntries());
+    }
+
+    /// <summary>
+    ///     Proves that setting Trapped writes a name, a null removes the entry, and the dictionary attaches once.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Trapped_SetAndRemove_WritesName()
+    {
+        // Arrange: a detached dictionary
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
+
+        // Act and assert: the state is written as a name and read back
+        info.Trapped = PdfTrapped.Unknown;
+        Assert.Equal(PdfTrapped.Unknown, info.Trapped);
+        Assert.Equal("Unknown", Assert.IsType<PdfName>(info.Dictionary[PdfNames.Trapped]).Value);
+        info.Trapped = PdfTrapped.False;
+        Assert.Equal("False", Assert.IsType<PdfName>(info.Dictionary[PdfNames.Trapped]).Value);
+        Assert.Same(info.Dictionary, Assert.Single(attached));
+
+        // Act and assert: null removes the entry
+        info.Trapped = null;
+        Assert.Null(info.Trapped);
+        Assert.False(info.Dictionary.ContainsKey(PdfNames.Trapped));
+    }
+
+    /// <summary>
+    ///     Proves that setting Trapped refuses an undefined enumeration value and a closed owner, changing nothing.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Trapped_UndefinedValueOrClosedOwner_Throws()
+    {
+        // Arrange: one open and one closed owner
+        var open = new PdfDocumentInfo([], new TestObjectResolver());
+        var closed = new PdfDocumentInfo(
+            new PdfDictionary { [PdfNames.Trapped] = new PdfName("True") },
+            new TestObjectResolver(),
+            ensureOpen: () => throw new ObjectDisposedException("PdfDocument"));
+
+        // Act and assert: both are refused and nothing changes
+        Assert.Throws<ArgumentOutOfRangeException>(() => open.Trapped = (PdfTrapped)7);
+        Assert.Null(open.Trapped);
+        Assert.Empty(open.Dictionary);
+        Assert.Throws<ObjectDisposedException>(() => closed.Trapped = PdfTrapped.False);
+        Assert.Throws<ObjectDisposedException>(() => closed.Trapped = null);
+        Assert.Equal(PdfTrapped.True, closed.Trapped);
+    }
+
+    /// <summary>
+    ///     Reads the Trapped state of an information dictionary that holds one value.
+    /// </summary>
+    /// <param name="value">The value of the <c>/Trapped</c> entry.</param>
+    /// <returns>The state.</returns>
+    private static PdfTrapped? TrappedOf(PdfObject value) =>
+        new PdfDocumentInfo(new PdfDictionary { [PdfNames.Trapped] = value }, new TestObjectResolver()).Trapped;
+
+    /// <summary>
     ///     Proves that entries written as indirect references are resolved.
     /// </summary>
     [Fact]
@@ -280,6 +378,117 @@ public class PdfDocumentInfoTests
         Assert.Equal(0, callsBeforeChange);
         Assert.Same(info.Dictionary, Assert.Single(attached));
         Assert.Equal(2, info.Dictionary.Count);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfDocumentInfo.FindText"/> reads a standard or custom text entry, including a date as
+    ///     the text it is stored as, through an indirect reference, and gives null for an absent entry or one that is not
+    ///     a string.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull()
+    {
+        // Arrange: a date that cannot be parsed, a custom entry stored indirectly, and a custom entry that is a number
+        var resolver = new TestObjectResolver();
+        var info = new PdfDocumentInfo(
+            new PdfDictionary
+            {
+                [PdfNames.Title] = Text("Report"),
+                [PdfNames.CreationDate] = Text("D:not-a-date"),
+                ["Department"] = resolver.Add(7, Text("Legal")),
+                ["Count"] = new PdfInteger(3),
+            },
+            resolver);
+
+        // Act and assert: the text as stored; null when absent or not a string
+        Assert.Equal("Report", info.FindText("Title"));
+        Assert.Null(info.CreationDate);
+        Assert.Equal("D:not-a-date", info.FindText("CreationDate"));
+        Assert.Equal("Legal", info.FindText("Department"));
+        Assert.Null(info.FindText("Count"));
+        Assert.Null(info.FindText("Absent"));
+        Assert.Throws<ArgumentException>(() => info.FindText(string.Empty));
+        Assert.Throws<ArgumentNullException>(() => info.FindText(null!));
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfDocumentInfo.GetCustomEntries"/> lists the text entries that have no property, in
+    ///     dictionary order, and leaves out the standard entries and the entries that are not strings.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder()
+    {
+        // Arrange: custom entries around standard ones, with a name and a nested dictionary between
+        var info = new PdfDocumentInfo(
+            new PdfDictionary
+            {
+                ["Zeta"] = Text("last in the alphabet, first in the file"),
+                [PdfNames.Title] = Text("Report"),
+                ["Kind"] = new PdfName("Draft"),
+                ["Alpha"] = Text("second"),
+                ["Trapped"] = Text("True"),
+                ["Nested"] = new PdfDictionary(),
+                [PdfNames.ModDate] = Text("D:2020"),
+            },
+            new TestObjectResolver());
+
+        // Act: take the snapshot
+        var entries = info.GetCustomEntries();
+
+        // Assert: only the custom text, in file order
+        Assert.Equal(["Zeta", "Alpha"], entries.Keys);
+        Assert.Equal("second", entries["Alpha"]);
+        Assert.Empty(new PdfDocumentInfo([], new TestObjectResolver()).GetCustomEntries());
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfDocumentInfo.SetCustomEntry"/> sets and removes a custom entry (attaching the
+    ///     dictionary once), and refuses a standard entry and an empty name.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry()
+    {
+        // Arrange: a detached dictionary with an attach action that records its calls
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
+
+        // Act: set, replace, and remove entries
+        info.SetCustomEntry("Department", "Legal \u00DC");
+        info.SetCustomEntry("Department", "Finance");
+        info.SetCustomEntry("Project", "X");
+        info.SetCustomEntry("Project", null);
+
+        // Assert: the text is written as a PDF text string, one attach, and the removed entry is gone
+        Assert.Equal("Finance", info.FindText("Department"));
+        Assert.Equal("Finance", info.Dictionary.Get<PdfString>("Department")!.ToText());
+        Assert.Null(info.FindText("Project"));
+        Assert.Same(info.Dictionary, Assert.Single(attached));
+
+        // Assert: the standard entries are set through their properties, and a bad name is refused
+        Assert.Throws<ArgumentException>(() => info.SetCustomEntry("Title", "Nope"));
+        Assert.Throws<ArgumentException>(() => info.SetCustomEntry("ModDate", null));
+        Assert.Throws<ArgumentException>(() => info.SetCustomEntry("Trapped", "True"));
+        Assert.Null(info.FindText("Trapped"));
+        Assert.Throws<ArgumentException>(() => info.SetCustomEntry(string.Empty, "Nope"));
+        Assert.Null(info.Title);
+    }
+
+    /// <summary>
+    ///     Proves that <see cref="PdfDocumentInfo.SetCustomEntry"/> refuses with ObjectDisposedException once the owning
+    ///     document is closed, and changes nothing.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException()
+    {
+        // Arrange: an information object whose owner is closed
+        var info = new PdfDocumentInfo(
+            [],
+            new TestObjectResolver(),
+            ensureOpen: () => throw new ObjectDisposedException("PdfDocument"));
+
+        // Act and assert: the set is refused and the dictionary is unchanged
+        Assert.Throws<ObjectDisposedException>(() => info.SetCustomEntry("Department", "Legal"));
+        Assert.Empty(info.Dictionary);
     }
 
     /// <summary>

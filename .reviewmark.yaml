@@ -90,6 +90,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.StructureWriting.cs"  # tagged writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.CatalogWriting.cs"  # catalog writing system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.Architecture.cs"  # layering and namespace system tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/PdfKitCoreTests.RawObjectGraph.cs"  # raw object graph system tests
       - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/**/*.cs"         # shared test doubles and builders
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
       - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation
@@ -144,7 +145,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
-      - "src/DemaConsulting.PdfKit.Core/Foundation/ExperimentalIds.cs"      # unit source (diagnostic ids)
       - "src/DemaConsulting.PdfKit.Core/IPdfIssue.cs"                       # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfReadResult.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests

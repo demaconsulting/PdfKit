@@ -135,6 +135,10 @@ public sealed class PdfFormField
     /// <summary>
     ///     Gets the field dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and the properties of this field, a snapshot read
+    ///     once, do not change with it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

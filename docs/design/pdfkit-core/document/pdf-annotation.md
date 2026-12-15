@@ -54,7 +54,9 @@ and `PdfAnnotationFlags.cs`. The defects found while reading are `PdfIssue` valu
   kept.
 - **Annotation issues** are `PdfIssue` values (no type of their own): kind `AnnotationDefect`, code `annotation.defect`,
   severity warning, `PageIndex` the page, `ObjectId` the entry when it is a reference, and the context entry
-  `annotationIndex` (the position in `/Annots`; absent for the array itself). An appearance defect is an
+  `annotationIndex` (the position in `/Annots`; absent for the array itself) and, for an entry that is a dictionary with
+  a `/Subtype` name, `annotationSubtype` (the name without the slash, which lets a caller tell a skipped comment from a
+  skipped link). An appearance defect is an
   `AnnotationAppearance` issue with the annotation's `ObjectId` and `annotationIndex`, and no page index.
 - **PdfAppearance** (public sealed class, internal constructor): `Stream` and `StreamId` (the appearance form XObject),
   `Kind` and `IsFallback` (the kind the stream was taken from, and whether it stands in for a missing rollover or

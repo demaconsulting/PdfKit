@@ -64,6 +64,10 @@ public sealed class PdfStructureNamespace
     /// <summary>
     ///     Gets the namespace dictionary, including <c>/Schema</c> and <c>/RoleMapNS</c>.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this snapshot, read once, does not change with
+    ///     it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

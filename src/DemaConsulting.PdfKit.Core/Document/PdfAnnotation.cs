@@ -177,6 +177,10 @@ public partial class PdfAnnotation
     /// <summary>
     ///     Gets the annotation dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary, for the entries that have no typed member: a direct edit is saved, and the
+    ///     properties of this read model, which was read once, do not change with it (read the annotations again).
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>
@@ -357,13 +361,29 @@ public partial class PdfAnnotation
             }
             else
             {
-                found.Add(IssueFactory.CreateAnnotationEntryDefect(page.Index, index, (array[index] as PdfReference)?.Id, problem));
+                found.Add(IssueFactory.CreateAnnotationEntryDefect(
+                    page.Index,
+                    index,
+                    (array[index] as PdfReference)?.Id,
+                    problem,
+                    FindSubtype(array[index], resolver)));
             }
         }
 
         LinkRelationships(annotations);
         return Result(annotations.AsReadOnly(), found);
     }
+
+    /// <summary>
+    ///     Finds the <c>/Subtype</c> of an <c>/Annots</c> entry that was skipped, so that its issue can name it.
+    /// </summary>
+    /// <param name="entry">The entry of the array.</param>
+    /// <param name="resolver">The resolver for references.</param>
+    /// <returns>The subtype name without the slash, or null when the entry is not a dictionary that has one.</returns>
+    private static string? FindSubtype(PdfObject entry, IPdfObjectResolver resolver) =>
+        NameTreeReader.TryResolve(entry, resolver) is PdfDictionary dictionary
+            ? (NameTreeReader.TryResolve(dictionary.Get(PdfNames.Subtype), resolver) as PdfName)?.Value
+            : null;
 
     /// <summary>
     ///     Packs the annotations and the issues of a page read.

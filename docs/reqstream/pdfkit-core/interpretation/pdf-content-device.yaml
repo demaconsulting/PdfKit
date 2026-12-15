@@ -69,6 +69,7 @@ sections:
                 tests:
                   - PdfContentScope_Resources_PageFormType3Operations_EffectiveWithInheritance
                   - PdfContentScope_Resources_PageAndRunFormRoots_PageOrFormResources
+                  - PdfContentScope_Resources_RunFormInheritedResources_UsedOnlyWhenFormHasNone
                   - PdfContentScope_GetResource_FoundMissingUnreadable_ReturnsObjectOrNull
                   - PdfContentScope_GetResource_NullArguments_ThrowsArgumentNullException
 

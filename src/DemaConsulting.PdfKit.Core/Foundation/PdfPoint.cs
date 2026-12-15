@@ -40,19 +40,6 @@ public readonly record struct PdfPoint(double X, double Y)
     public static implicit operator (double X, double Y)(PdfPoint point) => (point.X, point.Y);
 
     /// <summary>
-    ///     Converts a tuple of two coordinates to a point.
-    /// </summary>
-    /// <param name="point">The tuple.</param>
-    /// <returns>The point.</returns>
-    public static PdfPoint FromTuple((double X, double Y) point) => new(point.X, point.Y);
-
-    /// <summary>
-    ///     Converts the point to a tuple of two coordinates.
-    /// </summary>
-    /// <returns>The tuple.</returns>
-    public (double X, double Y) ToTuple() => (X, Y);
-
-    /// <summary>
     ///     Returns the point as <c>(X, Y)</c> with the invariant culture.
     /// </summary>
     /// <returns>The text.</returns>

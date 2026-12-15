@@ -352,6 +352,11 @@ scenario is tested by `PdfKitLayout_Cancellation_Analyze_Honored`.
 A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.Layout`. This scenario
 is tested by `PdfKitLayout_PublicNamespaces_AllPublicTypes_InTheLayoutNamespace`.
 
+### No Experimental Tier: No Public Member Carries a Tier Mark
+
+A scan of the exported types of the assembly and of their public members finds none that carries the experimental or the
+obsolete attribute. This scenario is tested by `PdfKitLayout_PublicApi_NoExperimentalOrObsoleteTier_Found`.
+
 ### Platform Support
 
 The single-column and two-column scenarios also provide the platform evidence (`windows@`, `ubuntu@`, `macos@`, and

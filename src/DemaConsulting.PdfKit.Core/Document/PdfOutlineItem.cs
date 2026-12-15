@@ -111,6 +111,11 @@ public sealed class PdfOutlineItem
     /// <summary>
     ///     Gets the outline item dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and the properties of this item, a snapshot read
+    ///     once, do not change with it. Once an <see cref="PdfOutlineBuilder"/> has been used, the outline entries
+    ///     belong to it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

@@ -59,8 +59,8 @@ the parameter.
 
 `PdfPoint` is a public readonly record struct of two `double` values, `X` and `Y`, in the space of the member that
 returns it (page space in points, display space, or glyph space units for the offsets of a glyph run). It has value
-equality, deconstructs as a positional record, and converts implicitly from and to the tuple `(double X, double Y)`
-(`FromTuple` and `ToTuple` are the named forms), so code that builds or names the tuple keeps working. `ToString`
+equality, deconstructs as a positional record, and converts implicitly from and to the tuple `(double X, double Y)`,
+so code that builds or names the tuple keeps working (there are no named conversion methods). `ToString`
 returns `(X, Y)` with the invariant culture. Nothing is checked: the members that accept a point say what they
 require. The default value is the origin.
 

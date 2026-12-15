@@ -253,6 +253,42 @@ public class MetadataCommandTests
     }
 
     /// <summary>
+    ///     Test that Trapped is set, shown, and removed through the typed property, in any case, and that an invalid
+    ///     value is a clear error.
+    /// </summary>
+    [Fact]
+    public void MetadataCommand_Run_Trapped_SetShownRemovedAndInvalidRejected()
+    {
+        // Arrange: a document
+        using var folder = ScratchDirectory.Create("pdfkit_test_");
+        var path = folder.Write("a.pdf", CreateDocument(1));
+        var trapped = folder.PathOf("trapped.pdf");
+        var cleared = folder.PathOf("cleared.pdf");
+
+        // Act: set the state in another case, show it, then remove it
+        Run(folder, MetadataCommand.Run, path, "-o", trapped, "--set", "trapped=unKNOWN");
+        var (shown, _) = Run(folder, MetadataCommand.Run, trapped);
+        Run(folder, MetadataCommand.Run, trapped, "-o", cleared, "--remove", "TRAPPED");
+
+        // Assert: a name was written and shown, and removing it leaves none
+        using (var document = PdfDocument.Open(trapped))
+        {
+            Assert.Equal(PdfTrapped.Unknown, document.Info.Trapped);
+            Assert.Equal("Unknown", Assert.IsType<Objects.PdfName>(document.Info.Dictionary["Trapped"]).Value);
+        }
+
+        Assert.Contains("  Trapped: Unknown", shown, StringComparison.Ordinal);
+        using var removed = PdfDocument.Open(cleared);
+        Assert.Null(removed.Info.Trapped);
+
+        // Assert: an invalid value names the choices and writes nothing
+        var output = folder.PathOf("bad.pdf");
+        var error = Assert.Throws<ArgumentException>(() => Run(folder, MetadataCommand.Run, path, "-o", output, "--set", "Trapped=maybe"));
+        Assert.Contains("True, False, or Unknown", error.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(output));
+    }
+
+    /// <summary>
     ///     Test that an assignment splits at the first equals sign.
     /// </summary>
     [Fact]

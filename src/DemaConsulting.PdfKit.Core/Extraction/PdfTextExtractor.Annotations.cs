@@ -276,7 +276,7 @@ public sealed partial class PdfTextExtractor
         try
         {
             // The interpreter applies the form's own matrix after the fit, which places the glyphs in the rectangle
-            interpreter.RunForm(appearance.Stream, _page.Resolver, appearance.FitMatrix, cancellationToken);
+            interpreter.RunForm(appearance.Stream, _page.Resolver, appearance.FitMatrix, cancellationToken: cancellationToken);
         }
         catch (PdfException exception)
         {

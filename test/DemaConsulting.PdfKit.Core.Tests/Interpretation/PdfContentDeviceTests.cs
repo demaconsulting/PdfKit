@@ -411,8 +411,8 @@ public class PdfContentDeviceTests
 
         // Act: run the page, then each form on its own
         new PdfContentInterpreter(pageDevice).Run(page, PdfMatrix.Identity, TestContext.Current.CancellationToken);
-        new PdfContentInterpreter(formDevice).RunForm(withResources, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
-        new PdfContentInterpreter(bareDevice).RunForm(without, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(formDevice).RunForm(withResources, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(bareDevice).RunForm(without, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page's resources and document; the form's own resources; none for the bare form
         var pageScope = pageDevice.ContentBegun[0].Scope;
@@ -423,6 +423,42 @@ public class PdfContentDeviceTests
         Assert.Same(world.Resolver, formScope.Resolver);
         Assert.Equal(new PdfName("DeviceRGB"), formScope.GetResource("ColorSpace", new PdfName("CS1")));
         Assert.Null(bareDevice.ContentBegun[0].Scope.Resources);
+    }
+
+    /// <summary>
+    ///     Proves that a form run on its own without resources uses the inherited resources it is given, that the form's
+    ///     own resources win over them, and that a resource named by the form's content is found through them.
+    /// </summary>
+    [Fact]
+    public void PdfContentScope_Resources_RunFormInheritedResources_UsedOnlyWhenFormHasNone()
+    {
+        // Arrange: the invoking content's resources with a color space, a form that uses it, and a form with its own
+        var world = new ContentTestWorld();
+        var inherited = new PdfDictionary();
+        world.AddResource(inherited, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
+        var ownResources = new PdfDictionary();
+        world.AddResource(ownResources, "ColorSpace", "CS1", new PdfName("DeviceGray"));
+        var bare = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/CS1 cs");
+        var withOwn = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
+        withOwn.Dictionary[PdfNames.Resources] = ownResources;
+        var bareDevice = new RecordingContentDevice();
+        var ownDevice = new RecordingContentDevice();
+        var noneDevice = new RecordingContentDevice();
+
+        // Act: run each form with the inherited resources, and the bare form without
+        new PdfContentInterpreter(bareDevice).RunForm(bare, world.Resolver, inheritedResources: inherited, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(ownDevice).RunForm(withOwn, world.Resolver, inheritedResources: inherited, cancellationToken: TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(noneDevice).RunForm(bare, world.Resolver, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the bare form takes the inherited resources and finds the color space; the other form keeps its own;
+        // without inherited resources the name is not found
+        var bareScope = bareDevice.ContentBegun[0].Scope;
+        Assert.Same(inherited, bareScope.Resources);
+        Assert.Equal(new PdfName("DeviceRGB"), bareScope.GetResource("ColorSpace", new PdfName("CS1")));
+        Assert.Same(ownResources, ownDevice.ContentBegun[0].Scope.Resources);
+        Assert.Null(noneDevice.ContentBegun[0].Scope.Resources);
+        Assert.Empty(bareDevice.Issues);
+        Assert.NotEmpty(noneDevice.Issues);
     }
 
     /// <summary>

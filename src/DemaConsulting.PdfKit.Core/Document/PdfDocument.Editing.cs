@@ -48,7 +48,13 @@ public sealed partial class PdfDocument
     ///     </para>
     ///     <para>
     ///         Streams must be indirect objects: create one with <see cref="PdfStream.Create"/>, add it here, and
-    ///         refer to it, because a stream written as a direct value cannot be saved.
+    ///         refer to it, because a stream written as a direct value cannot be saved (the save throws
+    ///         <see cref="InvalidOperationException"/>).
+    ///     </para>
+    ///     <para>
+    ///         The object must be new to this document: do not add an object that came from another document (copy
+    ///         pages with <see cref="ImportPages(PdfDocument, IEnumerable{int}, PdfImportOptions?)"/> instead). The
+    ///         library does not check that what is added is valid PDF.
     ///     </para>
     /// </remarks>
     /// <param name="value">The object; must not be null.</param>
@@ -59,7 +65,6 @@ public sealed partial class PdfDocument
     ///     Thrown when no object number below <see cref="int.MaxValue"/> is left past every number the document
     ///     uses or declares (for example when the file uses object number <see cref="int.MaxValue"/>).
     /// </exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfReference AddObject(PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -81,7 +86,11 @@ public sealed partial class PdfDocument
     ///     <para>
     ///         Edits made in place to a loaded object need no call: they are found when the document is saved. The
     ///         page list and document information are built again on their next access, so that they reflect the
-    ///         replacement.
+    ///         replacement; other typed read models that were read earlier (the form, the page labels, and the optional
+    ///         content are read once per document instance) keep what they read, so save and open the result to read
+    ///         them again. A new value of the same kind as the old one is the common case
+    ///         (a stream for a stream); the library does not check that the replacement fits the places that refer to
+    ///         the object. The value must be new to this document, like the value of <see cref="AddObject"/>.
     ///     </para>
     /// </remarks>
     /// <param name="id">The identity; its object number must be at least 1 and below <see cref="int.MaxValue"/>.</param>
@@ -89,7 +98,6 @@ public sealed partial class PdfDocument
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the object number is 0 or <see cref="int.MaxValue"/>.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public void SetObject(PdfObjectId id, PdfObject value)
     {
         ArgumentNullException.ThrowIfNull(value);

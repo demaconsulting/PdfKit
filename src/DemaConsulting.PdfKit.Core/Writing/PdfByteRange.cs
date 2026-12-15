@@ -4,11 +4,17 @@ namespace DemaConsulting.PdfKit;
 ///     A range of bytes in a saved file: where it starts and how many bytes it covers.
 /// </summary>
 /// <remarks>
-///     Reported by <see cref="PdfSaveResult.GetPositions"/> for tracked values, delimiters included, so that a
-///     caller can replace exactly those bytes with a value of the same length. Experimental (the diagnostic
-///     <c>PDFKIT0001</c>, low-level access): it may change before 1.0. Immutable and thread-safe.
+///     <para>
+///         Reported by <see cref="PdfSaveResult.GetPositions"/> for tracked values, delimiters included, so that a
+///         caller can replace exactly those bytes with a value of the same length. The signing library also reports
+///         the two covered ranges of a signature as <see cref="PdfByteRange"/> values
+///         (<c>PdfSignatureInfo.ByteRange</c>); a verifier concatenates the bytes of the ranges to get the data that
+///         the signature digest covers.
+///     </para>
+///     <para>
+///         The end of the range is <c>Offset + Length</c> (exclusive). Immutable and thread-safe.
+///     </para>
 /// </remarks>
 /// <param name="Offset">The offset of the first byte, counted from the first byte the save wrote.</param>
 /// <param name="Length">The number of bytes.</param>
-[System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
 public readonly record struct PdfByteRange(long Offset, long Length);

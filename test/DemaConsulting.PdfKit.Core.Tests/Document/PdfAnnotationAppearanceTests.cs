@@ -411,7 +411,7 @@ public class PdfAnnotationAppearanceTests
         var extractor = new PdfTextExtractor(document.Pages[0]);
 
         // Act: run the appearance into an extractor with the fit matrix as the initial transformation
-        new PdfContentInterpreter(extractor).RunForm(appearance.Stream, document, appearance.FitMatrix, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(extractor).RunForm(appearance.Stream, document, appearance.FitMatrix, cancellationToken: TestContext.Current.CancellationToken);
         var letters = extractor.GetResult().Letters;
 
         // Assert: the glyphs run up the rectangle: "a" at the bottom (page y 50 to 60), "b" above it, 20 wide, inside

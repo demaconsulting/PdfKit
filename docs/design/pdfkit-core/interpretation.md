@@ -44,7 +44,7 @@ identity, the page's default user space (y up, crop box and rotation not applied
   shared `PdfInterpreterCache`.
 - *Role*: Provider, consumed by applications and by the devices of the Extraction subsystem.
 - *Contract*: `Run(PdfPage, PdfMatrix? = null, CancellationToken = default)`,
-  `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
+  `RunForm(PdfStream, IPdfObjectResolver, PdfMatrix? = null, PdfDictionary? inheritedResources = null, CancellationToken = default)`,
   `Run(IReadOnlyList<PdfContentOperation>, PdfDictionary?, IPdfObjectResolver, PdfMatrix? = null, CancellationToken = default)`,
   and `Options`; a null transformation is the identity. Issues the interpreter creates carry context for consumers: a
   limit issue names its limit (`PdfContentIssue.LimitName` and `LimitValue`), and a font issue carries the font and its

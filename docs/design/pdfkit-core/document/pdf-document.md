@@ -13,9 +13,10 @@ destinations for the annotation readers. It gives the builder of tagged PDF stru
 wrote every time the document is saved. It reports the damage it tolerates (a damaged page tree, page content entries
 that are not streams, objects a repaired file defines twice) as `PdfIssue` values in `Issues`, with
 `ValidatePages` and the `Open` overloads that take `PdfOpenOptions`. It also contains `PdfRevision`,
-the public description of one revision of the file. `PdfRevision`, the members that expose the trailer, the catalog, and
-the objects (`Trailer`, `Catalog`, `GetObject`, `AddObject`, and `SetObject`) are the low-level seams
-of the library and carry `[Experimental("PDFKIT0001")]`. The open pattern was ported from the CanvasNet reader (same
+the public description of one revision of the file. `PdfRevision` and the members that expose the trailer, the catalog,
+and the objects (`Trailer`, `Catalog`, `GetObject`, `AddObject`, and `SetObject`) are the documented low-level access to
+the object graph; they are ordinary public API with a written contract (see *Low-Level Object Access* in the PdfKitCore
+system design). The open pattern was ported from the CanvasNet reader (same
 owner, MIT); the memory overloads, the versions, the revisions, the public object access, creating, editing, and
 saving are new.
 

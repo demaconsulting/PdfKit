@@ -78,6 +78,10 @@ public class PdfAction
     /// <summary>
     ///     Gets the action dictionary as stored in the document.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and the properties of this read model, which was
+    ///     read once, do not change with it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

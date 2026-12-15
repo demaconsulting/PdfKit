@@ -159,7 +159,7 @@ with another, deconstructs into its two coordinates, and the default value is th
 `PdfPoint_Equality_SameCoordinates_EqualAndDeconstructs`.
 
 **PdfPoint_TupleConversion_BothDirections_KeepsCoordinates**: a tuple converts implicitly to a point and a point to a
-tuple with the same coordinates, and `FromTuple` and `ToTuple` agree with the conversions. This scenario is tested by
+tuple with the same coordinates. This scenario is tested by
 `PdfPoint_TupleConversion_BothDirections_KeepsCoordinates`.
 
 **PdfPoint_ToString_AnyCulture_UsesInvariantFormat** (boundary): under a culture with a decimal comma, the point

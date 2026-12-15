@@ -12,8 +12,8 @@ a modification it writes a new file. It is a thin layer over the PdfKitCore libr
 `Name` (`"metadata"`) and the private array `ValueOptions` (`--output|-o`, `--set`, `--remove`,
 `--xmp`, `--xmp-out`, `--password`) that lists the options taking a value. `--set` and `--remove` may
 repeat. The entries `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`,
-and `ModDate` (or `ModificationDate`) are matched without regard to case; any other key is a custom
-text entry of the information dictionary.
+`ModDate` (or `ModificationDate`), and `Trapped` are matched without regard to case; any other key is a custom
+text entry of the information dictionary. `Trapped` takes `True`, `False`, or `Unknown` in any case.
 
 #### Key Methods
 
@@ -52,8 +52,10 @@ mark, replacing the file in one step).
 
 **Set** and **Remove**: Change or clear one `PdfDocumentInfo` entry. The standard keys map to the
 `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and
-`ModificationDate` properties; any other key is stored in or removed from `PdfDocumentInfo.Dictionary`
-as a `PdfString` text entry.
+`ModificationDate` properties, and `Trapped` to the `Trapped` property (`ParseTrapped` accepts `True`, `False`, or
+`Unknown` in any case and otherwise throws `ArgumentException`; `--remove Trapped` sets it to null); any other key is
+stored in or removed from the document information with
+`PdfDocumentInfo.SetCustomEntry` as a text entry, and the listing of the custom entries is `GetCustomEntries`.
 
 **ParseDate**: Parses a date with `DateTimeOffset.TryParseExact`, the invariant culture, and an explicit set of ISO 8601
 formats: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm`, `yyyy-MM-ddTHH:mm:ss`, or `yyyy-MM-ddTHH:mm:ss.FFFFFFF`, each with no zone
@@ -64,7 +66,8 @@ a month name) is rejected, so the result never depends on the current culture.
 
 `Run` throws `ArgumentException` for invalid arguments: no input or more than one, `--output`
 without a modification, a modification without an output, an output equal to the input, a `--set`
-value without a key or an equals sign, and a date that is not ISO 8601. It throws
+value without a key or an equals sign, a date that is not ISO 8601, and a `Trapped` value that is not `True`, `False`,
+or `Unknown`. It throws
 `InvalidOperationException` when `--xmp-out` is requested for a document without XMP metadata. It
 propagates `InvalidDataException` when a file cannot be read or written as a PDF document, and the
 BCL exceptions of reading the `--xmp` file or writing the `--xmp-out` file. `MetadataCommand` does

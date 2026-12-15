@@ -5,12 +5,12 @@
 #### Purpose
 
 The `PdfSaveResult` unit reports what a save wrote. Its single responsibility is to expose the layout of the output —
-lengths, offsets, identities, and the positions of tracked values — so that callers, in particular a signing library,
-can locate and patch what was written.
+lengths, offsets, and the positions of tracked values — so that callers, in particular a signing library, can locate
+and patch what was written.
 
 Source files: `src/DemaConsulting.PdfKit.Core/Writing/PdfSaveResult.cs` and
-`src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs` (namespace `DemaConsulting.PdfKit`). Both types carry
-`[Experimental("PDFKIT0001")]`, as does `PdfSaveOptions.TrackedObjects`.
+`src/DemaConsulting.PdfKit.Core/Writing/PdfByteRange.cs` (namespace `DemaConsulting.PdfKit`). Both types, like
+`PdfSaveOptions.TrackedObjects`, are ordinary public API with a written contract.
 
 #### Data Model
 
@@ -22,10 +22,10 @@ Source files: `src/DemaConsulting.PdfKit.Core/Writing/PdfSaveResult.cs` and
 - **StartOffset**: `long` — the first new byte: 0 for a full save, the original length for an update.
 - **CrossReferenceOffset**: `long` — the new section's offset, or 0 without a new revision.
 - **HasNewRevision**: `bool` — `false` only for an update without changes.
-- **ObjectOffsets**: `IReadOnlyDictionary<PdfObjectId, long>` — the header offset of every object written directly,
-  by written identity (objects inside object streams have none).
-- **ObjectIds**: `IReadOnlyDictionary<PdfObjectId, PdfObjectId>` — the written identity of each in-memory object that
-  was written.
+- **ObjectOffsets** (internal): `IReadOnlyDictionary<PdfObjectId, long>` — the header offset of every object written
+  directly, by written identity (objects inside object streams have none); for the tests of the writers.
+- **ObjectIds** (internal): `IReadOnlyDictionary<PdfObjectId, PdfObjectId>` — the written identity of each in-memory
+  object that was written; for the tests of the writers. A caller who needs the layout of a saved file opens it.
 - **_positions**: a dictionary by reference identity from each tracked value to its ranges.
 
 All offsets count from the first byte written to the output. The collections are copied when the result is created,

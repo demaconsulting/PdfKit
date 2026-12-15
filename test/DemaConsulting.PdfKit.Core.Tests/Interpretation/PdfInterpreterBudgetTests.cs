@@ -248,13 +248,13 @@ public class PdfInterpreterBudgetTests
         // Act: run the form twice against each budget
         var bytesDevice = new RecordingContentDevice();
         var byteInterpreter = new PdfContentInterpreter(bytesDevice, new PdfInterpreterOptions { SharedBudget = byBytes });
-        byteInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        byteInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
         var firstBytes = byteInterpreter.Statistics;
-        byteInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        byteInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
         var valuesDevice = new RecordingContentDevice();
         var valueInterpreter = new PdfContentInterpreter(valuesDevice, new PdfInterpreterOptions { SharedBudget = byValues });
-        valueInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
-        valueInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        valueInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
+        valueInterpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the first run decoded 100 bytes; the second found 50 left and skipped the form naming the total
         Assert.Equal(100, firstBytes.ContentBytes);
@@ -289,11 +289,11 @@ public class PdfInterpreterBudgetTests
 
         // Act: read the statistics before, after the first run, and after a second run
         var before = interpreter.Statistics;
-        interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
         var first = interpreter.Statistics;
         var segments = device.Paths.Sum(path => path.Path.Segments.Count) + device.Clips.Sum(clip => clip.Path.Segments.Count);
         var firstGlyphs = device.Glyphs.Count;
-        interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
         var second = interpreter.Statistics;
         var glyphs = device.Glyphs.Count;
 
@@ -410,7 +410,7 @@ public class PdfInterpreterBudgetTests
                 var interpreter = new PdfContentInterpreter(new RecordingContentDevice(), options, new PdfInterpreterCache());
                 for (var repeat = 0; repeat < 20; repeat++)
                 {
-                    interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+                    interpreter.RunForm(form, world.Resolver, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
                     operations[index] += interpreter.Statistics.Operations;
                     bytes[index] += interpreter.Statistics.ContentBytes;
                 }

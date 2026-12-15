@@ -202,6 +202,11 @@ tested by `PdfKitSigning_Sign_SignatureTimestamp_EmbedsValidToken`,
 A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.Signing`. This scenario
 is tested by `PdfKitSigning_PublicNamespaces_AllPublicTypes_InTheSigningNamespace`.
 
+### No Experimental Tier: No Public Member Carries a Tier Mark
+
+A scan of the exported types of the assembly and of their public members finds none that carries the experimental or the
+obsolete attribute. This scenario is tested by `PdfKitSigning_PublicApi_NoExperimentalOrObsoleteTier_Found`.
+
 ### Platform Support
 
 The incremental signing and sequential workflow tests run on Windows, Linux, and macOS and on every target framework;

@@ -115,6 +115,10 @@ public sealed class PdfFormWidget
     ///     Gets the widget annotation dictionary as stored in the document; for a field and widget merged into one
     ///     dictionary this is the same dictionary as <see cref="PdfFormField.Dictionary"/>.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this widget, a snapshot read once, does not
+    ///     change with it.
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

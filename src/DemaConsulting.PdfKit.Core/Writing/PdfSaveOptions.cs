@@ -147,12 +147,21 @@ public sealed record PdfSaveOptions
     ///     compared by reference identity; empty by default.
     /// </summary>
     /// <remarks>
-    ///     Shared singleton values (such as <see cref="PdfNull.Instance"/> or the predefined names) match every
-    ///     place they occur, so track distinct instances, for example a new <see cref="PdfString"/> placeholder.
+    ///     <para>
+    ///         Use it to find the bytes of a value that is written with a fixed length, so that a caller can patch it
+    ///         after the save (the placeholders of a digital signature, or a stamped fingerprint). Shared singleton
+    ///         values (such as <see cref="PdfNull.Instance"/> or the predefined names) match every place they
+    ///         occur, so track distinct, direct instances, for example a new <see cref="PdfString"/> placeholder. A
+    ///         value that is not written, or that is only inside an object stream, has no position, and a save with
+    ///         tracked values writes the objects that contain them directly.
+    ///     </para>
+    ///     <para>
+    ///         The signing library does this for signatures; use the option directly only for a value it does not
+    ///         cover. The reported offsets are positions in the output (see <see cref="PdfSaveResult"/>).
+    ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when set to null.</exception>
     /// <exception cref="ArgumentException">Thrown when the collection holds null.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public IReadOnlyCollection<PdfObject> TrackedObjects
     {
         get => _trackedObjects;

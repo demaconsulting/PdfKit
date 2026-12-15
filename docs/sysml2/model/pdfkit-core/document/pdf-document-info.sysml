@@ -10,7 +10,7 @@ package PdfKitCore_PdfDocumentInfo {
         doc /* The document information dictionary with its text entries decoded and its creation and modification dates parsed, and setters that write or remove them, attaching a new dictionary to the document on the first change. */
 
         metadata info : SoftwareInfo {
-            sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs");
+            sourceFiles = ("src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs", "src/DemaConsulting.PdfKit.Core/Document/PdfTrapped.cs");
             testFiles = ("test/DemaConsulting.PdfKit.Core.Tests/Document/PdfDocumentInfoTests.cs");
             designFiles = ("docs/design/pdfkit-core/document/pdf-document-info.md");
             verificationFiles = ("docs/verification/pdfkit-core/document/pdf-document-info.md");

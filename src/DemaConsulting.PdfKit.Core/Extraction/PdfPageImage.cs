@@ -97,6 +97,11 @@ public sealed partial class PdfPageImage
     ///     Gets the image dictionary: the XObject's stream dictionary, or the inline image's parameters with every
     ///     abbreviation expanded to its full key and name.
     /// </summary>
+    /// <remarks>
+    ///     For an image XObject this is the document's live stream dictionary (a direct edit is saved; to replace the
+    ///     pixels, replace the stream with <see cref="PdfDocument.SetObject"/>). For an inline image it is a new
+    ///     dictionary that is not part of the document.
+    /// </remarks>
     public PdfDictionary Dictionary { get; internal init; } = [];
 
     /// <summary>

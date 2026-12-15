@@ -202,9 +202,9 @@ public class PdfContentInterpreterOptionalContentTests
         // Act: run the page and the form directly, with and without skipping
         var page = Run(document, options);
         var direct = new RecordingContentDevice();
-        new PdfContentInterpreter(direct, options).RunForm(form, document, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(direct, options).RunForm(form, document, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
         var flagged = new RecordingContentDevice();
-        new PdfContentInterpreter(flagged).RunForm(form, document, PdfMatrix.Identity, TestContext.Current.CancellationToken);
+        new PdfContentInterpreter(flagged).RunForm(form, document, PdfMatrix.Identity, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: only the page scope for the page; nothing for the skipped form; the flagged form runs when not skipping
         Assert.Single(page.ContentBegun);

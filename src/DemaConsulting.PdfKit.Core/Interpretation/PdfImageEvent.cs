@@ -40,6 +40,10 @@ public readonly record struct PdfImageEvent
     ///     Gets the image dictionary: the XObject's stream dictionary, or the inline image's parameters with every
     ///     abbreviation expanded (<see cref="PdfContentOperation.GetExpandedInlineImageParameters"/>).
     /// </summary>
+    /// <remarks>
+    ///     For an image XObject this is the document's live stream dictionary; for an inline image it is a new
+    ///     dictionary that is not part of the document.
+    /// </remarks>
     public required PdfDictionary Dictionary { get; init; }
 
     /// <summary>

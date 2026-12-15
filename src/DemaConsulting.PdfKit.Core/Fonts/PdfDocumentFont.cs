@@ -151,6 +151,10 @@ public sealed partial class PdfDocumentFont
     /// <summary>
     ///     Gets the font dictionary the font was loaded from.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary (the font is decoded once when it is loaded, so a direct edit is saved but
+    ///     does not change this decoded font).
+    /// </remarks>
     public PdfDictionary Dictionary { get; }
 
     /// <summary>

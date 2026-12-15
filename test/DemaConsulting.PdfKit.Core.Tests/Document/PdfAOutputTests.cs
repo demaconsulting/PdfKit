@@ -268,6 +268,7 @@ public class PdfAOutputTests
         built.Info.Keywords = "a, b";
         built.Info.Creator = "Writer";
         built.Info.CreationDate = created;
+        built.Info.Trapped = PdfTrapped.Unknown;
         using var document = PdfDocument.Open(built.ToArray());
         var xmp = Assert.IsType<PdfXmpInfo>(document.GetXmpInfo());
         var text = document.GetXmpMetadata()!;
@@ -277,6 +278,7 @@ public class PdfAOutputTests
         Assert.Equal(created, xmp.CreationDate);
         Assert.Contains("2026-02-03T04:05:06-05:00", text);
         Assert.Contains("xmp:Rating=\"4\"", text);
+        Assert.Contains("<pdf:Trapped>Unknown</pdf:Trapped>", text);
         Assert.Contains("dc:format=\"application/pdf\"", text);
         Assert.DoesNotContain("Old title", text);
         Assert.Single(Assert.IsType<PdfArray>(document.Resolve(document.Catalog["OutputIntents"])));
@@ -304,6 +306,7 @@ public class PdfAOutputTests
         source.Info.Producer = "Producer";
         source.Info.CreationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
         source.Info.ModificationDate = new DateTimeOffset(2026, 1, 2, 3, 4, 6, TimeSpan.Zero);
+        source.Info.Trapped = PdfTrapped.True;
         source.EnablePdfA(PdfAConformance.A3b);
         using var document = PdfDocument.Open(source.ToArray());
         document.EnablePdfA(PdfAConformance.A3b);
@@ -316,6 +319,7 @@ public class PdfAOutputTests
         document.Info.Subject = null;
         document.Info.Keywords = null;
         document.Info.Creator = null;
+        document.Info.Trapped = null;
         using var reopened = PdfDocument.Open(document.ToArray(options));
         var xmp = Assert.IsType<PdfXmpInfo>(reopened.GetXmpInfo());
         var text = reopened.GetXmpMetadata()!;
@@ -328,6 +332,7 @@ public class PdfAOutputTests
         Assert.DoesNotContain("Title", text);
         Assert.DoesNotContain("Author", text);
         Assert.DoesNotContain("Subject", text);
+        Assert.DoesNotContain("Trapped", text);
         Assert.Equal("Producer", xmp.Producer);
         Assert.NotNull(xmp.CreationDate);
     }

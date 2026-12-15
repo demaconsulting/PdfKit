@@ -5,10 +5,9 @@
 The `PdfException` unit is verified with unit tests in `PdfExceptionTests.cs`. The exception types depend only on
 the .NET base class library, so no mocking or test doubles are used. Tests construct each type, throw it where the
 catch behavior matters, and assert on the message, the inner exception, the offset, and the type relationships. The
-stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper. The diagnostic identifier of
-the experimental members (`ExperimentalIds`) is verified by the system test
-`PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`, which reads it from the attributes of the marked
-members.
+The stack check is run with the stack nearly exhausted by the `StackTestRunner` test helper. The absence of any
+experimental or obsolete tier on the public API is verified by the system test
+`PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`.
 
 ### Test Environment
 
@@ -115,6 +114,10 @@ maps to `issue.other`. This scenario is tested by `PdfSignatureIssue_EveryKind_H
 **PdfErrorCodes_Constants_ListedInUserGuideCatalog**: the codes in the table of the *Error Codes* section of the user
 guide are exactly the constants of `PdfErrorCodes`, each listed once. This scenario is tested by
 `PdfErrorCodes_Constants_ListedInUserGuideCatalog`.
+
+**PdfErrorCodes_Constants_NamedInUserGuideConstantsTable**: the table *Constants of PdfErrorCodes* of the user guide
+names exactly the constants of `PdfErrorCodes`, each once and with its code. This scenario is tested by
+`PdfErrorCodes_Constants_NamedInUserGuideConstantsTable`.
 
 **PdfErrorCodes_LimitFamily_OnlyBudgetCodes**: the codes that start with `limit.` are exactly `limit.decoded-size`,
 `limit.exceeded`, `limit.issues-exceeded`, and `limit.nesting-depth`, and the predictor row size has the code

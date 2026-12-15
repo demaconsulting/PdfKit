@@ -13,7 +13,7 @@ for every command, and every output file is checked and prepared the same way.
 
 `PdfFile` holds no instance state. The class is `internal static`. **StandardInfoKeys**: `string[]`
 constant — the document information entries that `DescribeInfo` lists first, in the order `Title`,
-`Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate`. **ImportFlags**:
+`Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate`, `Trapped`. **ImportFlags**:
 `string[]` constant — the flags `--no-outlines`, `--no-forms`, and `--no-structure` of the commands that
 import pages.
 

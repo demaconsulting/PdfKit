@@ -154,6 +154,10 @@ public sealed class PdfStructureTree
     /// <summary>
     ///     Gets the structure tree root dictionary, or null when the document has no structure tree.
     /// </summary>
+    /// <remarks>
+    ///     The document's live dictionary: a direct edit is saved, and this snapshot, read once, does not change with
+    ///     it. Once a structure builder has been used, the structure entries belong to it.
+    /// </remarks>
     public PdfDictionary? Dictionary { get; }
 
     /// <summary>

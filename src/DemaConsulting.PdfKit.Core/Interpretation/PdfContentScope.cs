@@ -159,7 +159,7 @@ public sealed class PdfContentScope
     ///     page, the <c>resources</c> argument for an operation list run by
     ///     <see cref="PdfContentInterpreter.Run(IReadOnlyList{PdfContentOperation}, PdfDictionary, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/>,
     ///     a form's own <c>/Resources</c> else those of the invoking content (none for a form run directly by
-    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, CancellationToken)"/> that has none), and a
+    ///     <see cref="PdfContentInterpreter.RunForm(PdfStream, IPdfObjectResolver, PdfMatrix?, PdfDictionary?, CancellationToken)"/> that has none), and a
     ///     Type 3 font's <c>/Resources</c> else those of the invoking content for a glyph procedure. Null when the
     ///     content has no resources.
     /// </summary>
