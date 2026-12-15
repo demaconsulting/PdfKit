@@ -162,6 +162,8 @@ here.
     - **JpegReader (Unit)** — JPEG frame header and Adobe marker reader for unchanged embedding
     - **PngReader (Unit)** — PNG chunk reader that passes gray, RGB, and palette image data through undecoded
     - **RawImageEncoder (Unit)** — pixel and alpha buffer checks, alpha separation, and sample compression
+    - **ImageContainerMap (Unit)** — the one mapping between image file containers and PDF image dictionaries shared by
+      the lossless export and import, with the PNG and TIFF container writers
   - **Content (Subsystem)** — content streams of pages and form XObjects, their resources, transparency, and glyph
     runs, and the parsing and writing of content operations
     - **PdfContentBuilder (Unit)** — public checked, fluent builder of content-stream operators, with colors and text
@@ -187,6 +189,7 @@ here.
   - **Extraction (Subsystem)** — text and image extraction devices run by the interpreter
     - **PdfTextExtractor (Unit)** — public text extraction device, its letters, page text result, and options
     - **PdfImageExtractor (Unit)** — public image listing device, its page images, and options
+    - **ImageFileExporter (Unit)** — lossless export of an extracted image to a JPEG, JPEG 2000, PNG, or TIFF file
   - **Structure (Subsystem)** — reading the logical structure of tagged documents
     - **PdfStructureTree (Unit)** — public entry point: mark information, bounded tree walk, lookups, usability, and
       issues
@@ -421,7 +424,8 @@ src/
 │   │   └── thirdparty/           — unmodified third-party font data: Adobe Core14 AFM files with Adobe's notice,
 │   │                               and the Adobe glyph lists (embedded in the assembly; see its README)
 │   ├── Images/                   — Images subsystem (PdfImage.cs, PdfPixelFormat.cs, PdfImageColorSpace.cs,
-│   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs)
+│   │                               JpegReader.cs, PngReader.cs, RawImageEncoder.cs, ImageContainerMap.cs,
+│   │                               PngWriter.cs, TiffWriter.cs)
 │   ├── Content/                  — Content subsystem (PdfContentBuilder.cs and its .Paths, .Text, .Glyphs,
 │   │                               .XObjects, and .Tagging parts, PdfMarkedContentScope.cs, PdfArtifactEnums.cs,
 │   │                               IContentTarget.cs, PdfGraphicsEnums.cs,
@@ -448,7 +452,8 @@ src/
 │   │                               ExtractionVisibility.cs,
 │   │                               PdfHiddenReasons.cs, PdfHiddenTextHandling.cs, PdfOverlapRule.cs,
 │   │                               PdfRegionGeometry.cs, PdfImageExtractor.cs,
-│   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs)
+│   │                               PdfPageImage.cs, PdfPageImageSource.cs, PdfImageExtractionOptions.cs,
+│   │                               PdfPageImage.Export.cs, PdfExportedImage.cs, ImageFileExporter.cs)
 │   ├── Structure/                — Structure subsystem (PdfStructureTree.cs, StructureTreeReader.cs,
 │   │                               ContentOwnerKey.cs, PdfMarkInfo.cs, PdfStructureReadOptions.cs,
 │   │                               StructureIssueKind.cs, StructureIssueMapper.cs, PdfStructureNode.cs,

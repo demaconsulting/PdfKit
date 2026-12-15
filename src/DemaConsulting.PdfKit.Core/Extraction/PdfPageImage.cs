@@ -30,7 +30,7 @@ namespace DemaConsulting.PdfKit;
 ///         so <see cref="Decode"/> needs the document to be open. Not thread-safe while the document is being changed.
 ///     </para>
 /// </remarks>
-public sealed class PdfPageImage
+public sealed partial class PdfPageImage
 {
     /// <summary>
     ///     The document that resolves the references of the image dictionary.

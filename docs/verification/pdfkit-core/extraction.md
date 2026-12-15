@@ -21,6 +21,9 @@ of the `SyntheticFontBuilder` test helper, and JPEG data from the `TestJpegBuild
 ### Acceptance Criteria
 
 - All subsystem tests pass with zero failures on every target framework.
+- Images whose compressed data needs no decoding (a PNG predictor, JPEG, JPEG 2000, and CCITT data) are exported as
+  files with the stream data unchanged; images that need decoding or would lose a mask are refused with an `export.*`
+  code.
 - A built page's text in a standard and an embedded subset font extracts in content order without inserted spaces,
   with the standard font's AFM positions, and its images with the soft mask and the JPEG's bytes.
 - A shaped glyph run that does not map back extracts as its text once, its glyphs still letters in one span.
@@ -157,3 +160,9 @@ matte `[0 0 0]` while the image itself has none. This scenario is tested by
 (exponential tint transform to CMYK), an indexed RGB image, and an ICC based image; the separation space gives a typed
 function of type 2, and a 50 % tint, the index 1, and an ICC sample convert to the expected CMYK, RGB, and ICC
 components. This scenario is tested by `ExtractionSubsystem_SeparationIndexedAndIccImages_ConvertedToAlternate`.
+
+**ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons**: a built and saved page draws a PNG, a JPEG, a pixel
+image (Flate without a predictor), and a pixel image with an alpha channel; after opening the saved file and extracting,
+the PNG and JPEG export as files with the original data inside, the pixel image is refused with `export.needs-decode`,
+and the one with alpha with `export.soft-mask`. This scenario is tested by
+`ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons`.

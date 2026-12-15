@@ -4607,6 +4607,65 @@ if (document.Version < needed)
 }
 ```
 
+### Exporting Embedded Images to Files
+
+`PdfPageImage.TryExportFile` (an image listed by `PdfImageExtractor`) writes an embedded image as a standard image file
+**without decoding any pixel**: the image's compressed data goes into the file unchanged, and only the container
+(headers, dictionaries, and chunks) is written. It succeeds only when the stream needs no decoding; otherwise it returns
+`false` with a reason code, so you can fall back to an imaging library such as CanvasNet.
+
+```csharp
+foreach (var image in PdfImageExtractor.Extract(page))
+{
+    if (image.TryExportFile(out var file, out var reason))
+    {
+        File.WriteAllBytes($"image{file.Extension}", file.Data.ToArray());   // file.MediaType: image/png, ...
+    }
+    else
+    {
+        // reason is a PdfErrorCodes.Export* constant, for example "export.soft-mask":
+        // decode the image with your imaging library instead
+    }
+}
+```
+
+The container mapping (the same table the import factories use; see *Container Mapping* below):
+
+| Embedded image | File | Conditions |
+| --- | --- | --- |
+| `DCTDecode` | `.jpg` (`image/jpeg`), stream unchanged | Default `/Decode`, or `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker (the file carries the same marker, so viewers invert it too); device or ICC-based color space with the JPEG's component count (the ICC profile is not added to the file); a `/ColorTransform` parameter that agrees with the JPEG data. |
+| `JPXDecode` | `.jp2` (`image/jp2`) when the stream starts with the JP2 signature box, otherwise `.j2k` (`image/x-jp2-codestream`), stream unchanged | Always; an alpha channel of the data (`/SMaskInData`) stays in the file. |
+| `FlateDecode` with `/Predictor` 10 to 15 | `.png` (`image/png`): `IHDR`, `iCCP`, `PLTE`, `tRNS`, the stream as `IDAT`, `IEND` | `/Colors`, `/BitsPerComponent`, and `/Columns` match the image; default `/Decode`; no `/SMask`, `/SMaskInData`, or stencil mask; Flate alone or after ASCII hex or ASCII 85 filters. DeviceGray at 1, 2, 4, 8, or 16 bits; DeviceRGB at 8 or 16 bits; `Indexed` over an 8-bit DeviceGray or DeviceRGB base at 1, 2, 4, or 8 bits (the palette becomes `PLTE`, a gray palette written as RGB and extended with black to 2^depth entries); `ICCBased` with one or three components (the profile is decoded and compressed again as `iCCP`). |
+| color key `/Mask` on the above | adds `tRNS` | A gray or RGB key with equal minimum and maximum for each component, or an index range for an indexed image. |
+| `CCITTFaxDecode` | `.tif` (`image/tiff`): a baseline little-endian TIFF with one strip holding the stream unchanged | `/K` below 0 is Compression 4; otherwise Compression 3 with `T4Options` bit 0 for `/K` above 0 and bit 2 for `/EncodedByteAlign`. The photometric interpretation is 0 (white is zero) when `/BlackIs1` equals the inversion of `/Decode` (`[1 0]`) and 1 otherwise. The width is `/Columns` (which must equal `/Width`), the length is `/Height` or `/Rows`. The resolution is the displayed size of an image that is drawn (72 pixels per inch otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are refused. |
+
+Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, JBIG2, CMYK (as PNG),
+Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
+`export.image-mask`, `export.soft-mask`, `export.mask`, `export.decode-array`, `export.unsupported-color-space`,
+`export.unsupported-bit-depth`, `export.filter-chain`, `export.needs-decode`, `export.parameter-mismatch`,
+`export.unknown-size`, `export.unsupported-ccitt`, and `export.invalid-data` (see the error-code catalog).
+`TryExportFile` never throws for malformed data. The compressed data is not inflated, so damage inside it is not
+detected; viewers show such an image damaged.
+
+The exported PNG has the producer's exact compressed data, with no decoder size limit, and is much faster than decoding
+and encoding the picture again. How often real files take this path depends on their producers, because some write Flate
+without predictors or split PNG alpha into soft masks.
+
+### Container Mapping
+
+The export above and the import factories describe the same correspondence between image files and PDF image
+dictionaries, from one table:
+
+| File | PDF image dictionary |
+| --- | --- |
+| JPEG | `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe CMYK JPEG |
+| PNG (gray, RGB, palette; no alpha, no interlacing) | `/Filter /FlateDecode`, `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or `[/Indexed /DeviceRGB n <palette>]`; `tRNS` as `/Mask` |
+| CCITT-compressed TIFF | `/Filter /CCITTFaxDecode` with the parameters of the table above |
+| JPEG 2000 (`.jp2` or `.j2k`) | `/Filter /JPXDecode` |
+
+Round trips verify the table: exporting an image made with `PdfImage.FromPng` or `FromJpeg` gives a file whose
+compressed data is identical to the original's (the PNG with an equivalent `IHDR`, `PLTE`, and `tRNS`).
+
 ## Form XObjects and Transparency
 
 A form XObject is a piece of content drawn once and then painted any number of times, on any page or other form of its
@@ -5834,6 +5893,18 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
 | `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
 | `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
+| `export.image-mask` | reason of `TryExportFile` | The image is a stencil mask, which no image file represents. |
+| `export.soft-mask` | reason of `TryExportFile` | The image has a soft mask (`/SMask`, or `/SMaskInData` outside JPEG 2000) that a file would lose. |
+| `export.mask` | reason of `TryExportFile` | An explicit mask, or a color key mask the file cannot carry. |
+| `export.decode-array` | reason of `TryExportFile` | A `/Decode` array other than the default (or the Adobe CMYK or CCITT inversion). |
+| `export.unsupported-color-space` | reason of `TryExportFile` | A color space with no equivalent in the file (CMYK PNG, Lab, Separation, DeviceN, CalRGB, a mismatching ICC profile). |
+| `export.unsupported-bit-depth` | reason of `TryExportFile` | A bit depth the file format cannot hold for the color space. |
+| `export.filter-chain` | reason of `TryExportFile` | A filter chain other than the image filter, preceded only by ASCII filters. |
+| `export.needs-decode` | reason of `TryExportFile` | The data needs decoding: unfiltered data, Flate without a PNG predictor, LZW, run length, or JBIG2. |
+| `export.parameter-mismatch` | reason of `TryExportFile` | Decode parameters that disagree with the image dictionary (predictor, CCITT size, JPEG color transform). |
+| `export.unknown-size` | reason of `TryExportFile` | The number of rows of a CCITT image is not known. |
+| `export.unsupported-ccitt` | reason of `TryExportFile` | CCITT data a TIFF cannot describe: Group 4 with byte-aligned rows, or Group 3 without end-of-line codes. |
+| `export.invalid-data` | reason of `TryExportFile` | Malformed parameters or data, or data that does not start like its file format. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |

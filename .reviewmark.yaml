@@ -1564,6 +1564,25 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/Images/RawImageEncoder.cs"          # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/Images/RawImageEncoderTests.cs"  # unit tests
 
+  # PdfKitCore-Images-ImageContainerMap Review (one per unit)
+  - id: PdfKitCore-Images-ImageContainerMap
+    title: Review that PdfKitCore Images ImageContainerMap Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/images.md"
+      - "docs/reqstream/pdfkit-core/images.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/images/image-container-map.yaml"        # unit requirements
+      - "docs/design/pdfkit-core/images/image-container-map.md"             # unit design
+      - "docs/verification/pdfkit-core/images/image-container-map.md"      # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Images/ImageContainerMap.cs"        # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/PngWriter.cs"                # unit source
+      - "src/DemaConsulting.PdfKit.Core/Images/TiffWriter.cs"               # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/ImageContainerMapTests.cs"  # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/PngWriterTests.cs"    # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/Images/TiffWriterTests.cs"   # unit tests
+      - "test/DemaConsulting.PdfKit.Core.Tests/TestSupport/TestTiffReader.cs"  # test support
   # PdfKitCore-Content Review (one per subsystem)
   - id: PdfKitCore-Content
     title: Review that PdfKitCore Content Satisfies Subsystem Requirements
@@ -1943,6 +1962,22 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfImageExtractorHiddenTests.cs"  # unit tests (hidden images)
       - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/PdfColorSpaceTests.cs"  # unit tests (color spaces, masks)
 
+  # PdfKitCore-Extraction-ImageFileExporter Review (one per unit)
+  - id: PdfKitCore-Extraction-ImageFileExporter
+    title: Review that PdfKitCore Extraction ImageFileExporter Implementation is Correct
+    context:
+      - "docs/design/pdfkit-core.md"
+      - "docs/reqstream/pdfkit-core.yaml"
+      - "docs/design/pdfkit-core/extraction.md"
+      - "docs/reqstream/pdfkit-core/extraction.yaml"
+    paths:
+      - "docs/reqstream/pdfkit-core/extraction/image-file-exporter.yaml"    # unit requirements
+      - "docs/design/pdfkit-core/extraction/image-file-exporter.md"         # unit design
+      - "docs/verification/pdfkit-core/extraction/image-file-exporter.md"   # unit verification
+      - "src/DemaConsulting.PdfKit.Core/Extraction/ImageFileExporter.cs"    # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfExportedImage.cs"     # unit source
+      - "src/DemaConsulting.PdfKit.Core/Extraction/PdfPageImage.Export.cs"  # unit source
+      - "test/DemaConsulting.PdfKit.Core.Tests/Extraction/ImageFileExporterTests.cs"  # unit tests
   # PdfKitCore-Structure Review (one per subsystem)
   - id: PdfKitCore-Structure
     title: Review that PdfKitCore Structure Satisfies Subsystem Requirements

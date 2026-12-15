@@ -341,15 +341,26 @@ internal static class PngReader
     /// <exception cref="PdfFormatException">Thrown when the image data does not start with a valid zlib header.</exception>
     private static void CheckZlibHeader(ReadOnlySpan<byte> imageData, int offset)
     {
-        if (imageData.Length < 2 ||
-            (imageData[0] & 0x0F) != 8 ||
-            imageData[0] >> 4 > 7 ||
-            ((imageData[0] << 8) | imageData[1]) % 31 != 0 ||
-            (imageData[1] & 0x20) != 0)
+        if (!HasZlibHeader(imageData))
         {
             throw new PdfFormatException("The PNG image data does not start with a valid zlib header.", offset) { Code = PdfErrorCodes.FormatImageInvalid };
         }
     }
+
+    /// <summary>
+    ///     Determines whether data starts with a valid two-byte zlib header as PNG requires it.
+    /// </summary>
+    /// <param name="data">The data.</param>
+    /// <returns>
+    ///     <see langword="true"/> when the data has at least 2 bytes, deflate compression, a window of at most 32 KiB,
+    ///     a correct header check value, and no preset dictionary.
+    /// </returns>
+    internal static bool HasZlibHeader(ReadOnlySpan<byte> data) =>
+        data.Length >= 2 &&
+        (data[0] & 0x0F) == 8 &&
+        data[0] >> 4 <= 7 &&
+        ((data[0] << 8) | data[1]) % 31 == 0 &&
+        (data[1] & 0x20) == 0;
 
     /// <summary>
     ///     Extends a palette with black entries to one entry per index value the bit depth can express.

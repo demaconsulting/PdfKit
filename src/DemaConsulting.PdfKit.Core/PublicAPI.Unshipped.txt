@@ -399,6 +399,18 @@
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.Operation(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 *REMOVED*virtual DemaConsulting.PdfKit.PdfContentDevice.OperationExecuted(in DemaConsulting.PdfKit.PdfOperationEvent e) -> void
 const DemaConsulting.PdfKit.PdfErrorCodes.AnnotationDefect = "annotation.defect" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportDecodeArray = "export.decode-array" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportFilterChain = "export.filter-chain" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportImageMask = "export.image-mask" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportInvalidData = "export.invalid-data" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportMask = "export.mask" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportNeedsDecode = "export.needs-decode" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportParameterMismatch = "export.parameter-mismatch" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportSoftMask = "export.soft-mask" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnknownSize = "export.unknown-size" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnsupportedBitDepth = "export.unsupported-bit-depth" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnsupportedCcitt = "export.unsupported-ccitt" -> string!
+const DemaConsulting.PdfKit.PdfErrorCodes.ExportUnsupportedColorSpace = "export.unsupported-color-space" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FontCMapUnavailable = "font.cmap-unavailable" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.FormatPredictorRowSize = "format.predictor-row-size" -> string!
 const DemaConsulting.PdfKit.PdfErrorCodes.LimitDecodedSize = "limit.decoded-size" -> string!
@@ -537,6 +549,14 @@ DemaConsulting.PdfKit.PdfEmbeddedFileSources.Annotation = 2 -> DemaConsulting.Pd
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.Associated = 4 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.NameTree = 1 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
 DemaConsulting.PdfKit.PdfEmbeddedFileSources.None = 0 -> DemaConsulting.PdfKit.PdfEmbeddedFileSources
+DemaConsulting.PdfKit.PdfExportedImage
+DemaConsulting.PdfKit.PdfExportedImage.Data.get -> System.ReadOnlyMemory<byte>
+DemaConsulting.PdfKit.PdfExportedImage.Data.init -> void
+DemaConsulting.PdfKit.PdfExportedImage.Extension.get -> string!
+DemaConsulting.PdfKit.PdfExportedImage.Extension.init -> void
+DemaConsulting.PdfKit.PdfExportedImage.MediaType.get -> string!
+DemaConsulting.PdfKit.PdfExportedImage.MediaType.init -> void
+DemaConsulting.PdfKit.PdfExportedImage.PdfExportedImage(System.ReadOnlyMemory<byte> Data, string! MediaType, string! Extension) -> void
 DemaConsulting.PdfKit.PdfForm.IsPresent.get -> bool
 DemaConsulting.PdfKit.PdfForm.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfFormField.Flags.get -> DemaConsulting.PdfKit.PdfFormFieldFlags
@@ -691,6 +711,7 @@ DemaConsulting.PdfKit.PdfPageImage.HiddenReasons.get -> DemaConsulting.PdfKit.Pd
 DemaConsulting.PdfKit.PdfPageImage.IsInterpolated.get -> bool
 DemaConsulting.PdfKit.PdfPageImage.IsOptionalContentHidden.get -> bool
 DemaConsulting.PdfKit.PdfPageImage.RawColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
+DemaConsulting.PdfKit.PdfPageImage.TryExportFile(out DemaConsulting.PdfKit.PdfExportedImage? file, out string? reason) -> bool
 DemaConsulting.PdfKit.PdfPageLabels.IsPresent.get -> bool
 DemaConsulting.PdfKit.PdfPageLabels.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfPageText.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!

@@ -1,0 +1,100 @@
+---
+# ImageContainerMap Unit Requirements
+#
+# PURPOSE:
+# - Define requirements for the ImageContainerMap unit of the Images subsystem: the one mapping between image file
+#   containers (JPEG, JPEG 2000, PNG, and TIFF) and PDF image dictionaries that the lossless export and import of
+#   images share, and the writers of the PNG and TIFF containers
+# - PdfKit embeds images; it does not decode pixels: compressed image data passes through unchanged and only headers,
+#   dictionaries, and container chunks are written
+
+sections:
+  - title: PdfKitCore Requirements
+    sections:
+      - title: Images Subsystem Requirements
+        sections:
+          - title: ImageContainerMap Unit Requirements
+            requirements:
+              - id: PdfKitCore-ImageContainerMap-PngColorModel
+                title: >-
+                  The ImageContainerMap unit shall map the PNG color types and bit depths that PDF describes with
+                  PNG predictors and no other transformation (gray at 1, 2, 4, 8, and 16 bits, RGB at 8 and 16 bits,
+                  and palette at 1, 2, 4, and 8 bits) to their samples per pixel and image color space, and refuse
+                  every other combination.
+                justification: |
+                  Export and import must agree on which PNG images are a pure container around PDF image data, or
+                  an export would produce a file that import rejects or the reverse.
+                tests:
+                  - ImageContainerMap_IsPngBitDepth_ColorTypeAndDepth_OnlyTheSubset
+                  - ImageContainerMap_PngColorTypes_ColorsAndColorSpace
+
+              - id: PdfKitCore-ImageContainerMap-PngTransparency
+                title: >-
+                  The ImageContainerMap unit shall map a color key mask to the data of a PNG tRNS chunk: one key
+                  color for a gray or RGB image whose ranges each hold one value, and the entries of one index range
+                  for a palette image (opaque before the range, clamped to the palette); a key beyond the bit depth
+                  shall need no chunk, and a range of several values, an empty range, or a mask of the wrong length
+                  shall be refused.
+                justification: |
+                  A PNG key color is a single value per component; a wider range cannot be written without examining
+                  the pixels, which the export never does.
+                tests:
+                  - ImageContainerMap_TryCreatePngTransparency_Masks_ChunkOrRefusal
+
+              - id: PdfKitCore-ImageContainerMap-PngWriter
+                title: >-
+                  The ImageContainerMap unit shall write a PNG file from its header values, palette, transparency,
+                  and compressed color profile in the order IHDR, iCCP, PLTE, tRNS, IDAT, IEND with correct lengths
+                  and CRC-32 values, write at most 2^depth palette entries, and write the compressed image data
+                  unchanged, split into IDAT chunks of at most 64 KiB, so that the joined chunk data is
+                  byte-identical to the input.
+                justification: |
+                  The point of the export is that the producer's exact compressed data survives; any change to it,
+                  or a chunk a PNG reader rejects, would defeat it.
+                tests:
+                  - PngWriter_Write_GrayImage_HeaderAndImageData
+                  - PngWriter_Write_PaletteAndTransparency_ChunksInOrder
+                  - PngWriter_Write_Profile_ChunkBeforeImageData
+                  - PngWriter_Write_LargeImageData_SplitIntoChunks
+
+              - id: PdfKitCore-ImageContainerMap-TiffWriter
+                title: >-
+                  The ImageContainerMap unit shall write a baseline little-endian TIFF file with one image file
+                  directory in ascending tag order (width, length, one bit per sample, compression, photometric
+                  interpretation, strip offset and byte count, one sample per pixel, rows per strip, resolution in
+                  inches, and T4Options for Group 3 or T6Options for Group 4) around one strip that holds the
+                  compressed data unchanged.
+                justification: |
+                  A baseline TIFF with a single strip is the container every TIFF reader understands for CCITT data;
+                  the strip is the stream bytes, so no pixel is touched.
+                tests:
+                  - TiffWriter_Write_Group4_BaselineStructure
+                  - TiffWriter_Write_Group3_T4OptionsAndDefaultResolution
+
+              - id: PdfKitCore-ImageContainerMap-TiffMapping
+                title: >-
+                  The ImageContainerMap unit shall map the CCITT parameters of a PDF image to the tags of a TIFF file
+                  and back with one table: /K below 0 is Compression 4, otherwise Compression 3 with T4Options bit 0
+                  for /K above 0 and bit 2 for /EncodedByteAlign, and the photometric interpretation is 0 when
+                  /BlackIs1 equals the inversion of /Decode and 1 otherwise; it shall refuse Group 4 data with
+                  byte-aligned rows and Group 3 data without end-of-line codes, which a TIFF cannot describe.
+                justification: |
+                  Export and import share this table, so a file exported from an imported image has the tags it was
+                  imported from; the refused variants would be misread by TIFF readers.
+                tests:
+                  - ImageContainerMap_TiffMapping_ParametersToTags
+                  - ImageContainerMap_TiffMapping_TagsToParametersAndBack
+                  - ImageContainerMap_TryToTiff_UnexpressibleParameters_Refused
+                  - ImageContainerMap_StartsWithEndOfLine_ZeroBitsBeforeFirstOne
+
+              - id: PdfKitCore-ImageContainerMap-Signatures
+                title: >-
+                  The ImageContainerMap unit shall recognize JPEG data by its start-of-image marker, JP2 files by their
+                  signature box, and raw JPEG 2000 codestreams by their SOC and SIZ markers, and shall define the media
+                  type and file extension of each exported format (image/jpeg .jpg, image/jp2 .jp2,
+                  image/x-jp2-codestream .j2k, image/png .png, and image/tiff .tif).
+                justification: |
+                  A JPX stream is a JP2 file or a raw codestream, and the file extension depends on which; the media
+                  types and extensions are part of the documented export contract.
+                tests:
+                  - ImageContainerMap_Signatures_TellFormatsApart

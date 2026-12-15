@@ -3,6 +3,7 @@ package PdfKitCore_ImagesSubsystem {
     public import PdfKitCore_JpegReader::*;
     public import PdfKitCore_PngReader::*;
     public import PdfKitCore_RawImageEncoder::*;
+    public import PdfKitCore_ImageContainerMap::*;
     private import SoftwareItemMetadata::*;
 
     part def ImagesSubsystem {
@@ -19,5 +20,6 @@ package PdfKitCore_ImagesSubsystem {
         part jpegReader : JpegReader;
         part pngReader : PngReader;
         part rawImageEncoder : RawImageEncoder;
+        part imageContainerMap : ImageContainerMap;
     }
 }

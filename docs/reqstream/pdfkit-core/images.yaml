@@ -139,3 +139,23 @@ sections:
               - PdfKitCore-RawImageEncoder-Pixels
             tests:
               - ImagesSubsystem_InvalidInput_CorruptAndUnsupported_Rejected
+
+          - id: PdfKitCore-Images-ContainerMapping
+            title: >-
+              The Images subsystem shall describe, in one mapping shared by the export of images to files and the
+              import of image files, how the file containers (JPEG, JPEG 2000, PNG, and TIFF) correspond to PDF image
+              dictionaries, and write the PNG and TIFF containers around compressed data that passes through
+              unchanged, so that an image created from a file and exported again has compressed data identical to the
+              file's.
+            justification: |
+              Only headers, dictionaries, and container chunks are written; the compressed data is never touched. One
+              documented table for both directions keeps import and export consistent, and round-trip tests verify it.
+            children:
+              - PdfKitCore-ImageContainerMap-PngColorModel
+              - PdfKitCore-ImageContainerMap-PngTransparency
+              - PdfKitCore-ImageContainerMap-PngWriter
+              - PdfKitCore-ImageContainerMap-TiffWriter
+              - PdfKitCore-ImageContainerMap-TiffMapping
+              - PdfKitCore-ImageContainerMap-Signatures
+            tests:
+              - ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport

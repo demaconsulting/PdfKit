@@ -14,7 +14,7 @@ need their pixels decoded, and adds the image XObject (and its soft mask) to a d
 
 The subsystem lives in the `Images/` source folder. Its consumer-facing types (`PdfImage`, `PdfPixelFormat`, and
 `PdfImageColorSpace`) are in the root namespace `DemaConsulting.PdfKit`; its internals are in
-`DemaConsulting.PdfKit.Images`. It contains four units:
+`DemaConsulting.PdfKit.Images`. It contains five units:
 
 - **PdfImage** — the public image: the factories `FromJpeg`, `FromPng`, and `FromPixels`, the reported size, depth,
   color space, and masks, and the internal hook that adds the image XObject to a document.
@@ -24,6 +24,10 @@ The subsystem lives in the `Images/` source folder. Its consumer-facing types (`
   including every PNG that would need its pixels decoded.
 - **RawImageEncoder** — checks raw pixel and alpha buffers, moves interleaved alpha into its own array, and
   compresses samples.
+- **ImageContainerMap** — the one mapping between image file containers (JPEG, JPEG 2000, PNG, and TIFF) and PDF image
+  dictionaries that the lossless export (`PdfPageImage.TryExportFile`, see the Extraction subsystem) and import share,
+  with the writers of the PNG and TIFF containers; compressed data passes through unchanged and only headers,
+  dictionaries, and container chunks are written.
 
 The subsystem contains no pixel codec: it never decodes JPEG data, never inflates PNG image data or reverses its row
 filters, never de-interlaces, and never reads palette indices. Pixel decoding belongs to imaging libraries such as

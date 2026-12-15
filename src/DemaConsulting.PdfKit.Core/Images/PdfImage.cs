@@ -409,13 +409,7 @@ public sealed class PdfImage
     {
         // Read the container only; the compressed image data is embedded as it is
         var png = PngReader.Read(data);
-        var colorSpace = png.ColorType switch
-        {
-            PngReader.Gray => PdfImageColorSpace.DeviceGray,
-            PngReader.Rgb => PdfImageColorSpace.DeviceRgb,
-            _ => PdfImageColorSpace.Indexed,
-        };
-
+        var colorSpace = ImageContainerMap.GetImageColorSpace(png.ColorType);
         return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfNames.FlateDecode, png.ImageData)
         {
             Palette = png.Palette,

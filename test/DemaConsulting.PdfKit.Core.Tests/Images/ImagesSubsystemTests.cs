@@ -196,6 +196,59 @@ public class ImagesSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that images made from a PNG, a 16-bit RGB PNG, and a JPEG file come back from a saved and reopened
+    ///     document as files whose compressed data is identical to the originals', with equivalent header, palette, and
+    ///     transparency chunks: the mapping between containers and image dictionaries is one table for both
+    ///     directions.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport()
+    {
+        // Arrange: a 2-bit palette PNG with three entries and a transparent index, a 16-bit RGB PNG with a key color,
+        // and a JPEG, drawn on a page that is saved and opened again
+        byte[] palette = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        var paletteFile = TestPngWriter.Write(6, 5, 3, 2, TestPngWriter.CreatePattern(6, 5, 1, 2), palette: palette, transparency: [255, 0], imageDataChunks: 3);
+        var rgbFile = TestPngWriter.Write(7, 4, 2, 16, TestPngWriter.CreatePattern(7, 4, 3, 16), transparency: [0, 1, 0, 2, 0, 3], imageDataChunks: 2);
+        var jpeg = TestJpegBuilder.Create(8, 4, 3);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(paletteFile), 10, 10, 60, 50)
+            .DrawImage(PdfImage.FromPng(rgbFile), 100, 10, 70, 40)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 200, 10, 80, 40)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: export every image of the page
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var files = images.Select(image =>
+        {
+            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            return file;
+        }).ToArray();
+
+        // Assert: the palette PNG has the original header and transparency, its palette extended with black, and the
+        // original compressed data
+        var palettePng = TestPngWriter.ReadChunks(files[0].Data.ToArray());
+        var paletteOriginal = TestPngWriter.ReadChunks(paletteFile);
+        Assert.Equal(("image/png", ".png"), (files[0].MediaType, files[0].Extension));
+        Assert.Equal(paletteOriginal[0].Data, palettePng[0].Data);
+        Assert.Equal([.. palette, 0, 0, 0], palettePng.Single(chunk => chunk.Type == "PLTE").Data);
+        Assert.Equal([255, 0], palettePng.Single(chunk => chunk.Type == "tRNS").Data);
+        Assert.Equal(TestPngWriter.ReadImageData(paletteFile), TestPngWriter.ReadImageData(files[0].Data.ToArray()));
+
+        // Assert: the RGB PNG has the original header, key color, and compressed data, and no palette
+        var rgbPng = TestPngWriter.ReadChunks(files[1].Data.ToArray());
+        Assert.Equal(TestPngWriter.ReadChunks(rgbFile)[0].Data, rgbPng[0].Data);
+        Assert.Equal([0, 1, 0, 2, 0, 3], rgbPng.Single(chunk => chunk.Type == "tRNS").Data);
+        Assert.DoesNotContain(rgbPng, chunk => chunk.Type == "PLTE");
+        Assert.Equal(TestPngWriter.ReadImageData(rgbFile), TestPngWriter.ReadImageData(files[1].Data.ToArray()));
+
+        // Assert: the JPEG file is the original
+        Assert.Equal(("image/jpeg", ".jpg"), (files[2].MediaType, files[2].Extension));
+        Assert.Equal(jpeg, files[2].Data.ToArray());
+    }
+
+    /// <summary>
     ///     Proves that corrupt image data is rejected as malformed and unsupported variants as unsupported, when the
     ///     image is created.
     /// </summary>

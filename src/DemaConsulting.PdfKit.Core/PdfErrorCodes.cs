@@ -203,6 +203,87 @@ public static class PdfErrorCodes
     public const string ImagePngPaletteTransparency = "image.png-palette-transparency";
 
     /// <summary>
+    ///     The image is stored as a stencil mask (<c>/ImageMask true</c>), which no image file represents; the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportImageMask = "export.image-mask";
+
+    /// <summary>
+    ///     The image has a soft mask (<c>/SMask</c>, or <c>/SMaskInData</c> on an image that is not JPEG 2000), which
+    ///     the file would lose; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/>
+    ///     gives.
+    /// </summary>
+    public const string ExportSoftMask = "export.soft-mask";
+
+    /// <summary>
+    ///     The image has an explicit mask stream, a color key mask the file format cannot express (a range of more than
+    ///     one value for a gray or RGB image), or a color key mask on a lossy or CCITT image; the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportMask = "export.mask";
+
+    /// <summary>
+    ///     The image has a <c>/Decode</c> array other than the default (and other than the inversion of an Adobe CMYK
+    ///     JPEG, or of a CCITT image), which the file would not carry; the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportDecodeArray = "export.decode-array";
+
+    /// <summary>
+    ///     The color space has no equivalent in the file format of the stream (for example CMYK, Lab, Separation,
+    ///     DeviceN, or CalRGB for PNG, or an ICC profile that does not match the component count); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportUnsupportedColorSpace = "export.unsupported-color-space";
+
+    /// <summary>
+    ///     The bit depth is absent or not one the file format can hold for the color space; the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportUnsupportedBitDepth = "export.unsupported-bit-depth";
+
+    /// <summary>
+    ///     The filter chain is not the image filter alone, preceded only by ASCII filters; the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportFilterChain = "export.filter-chain";
+
+    /// <summary>
+    ///     The image data needs decoding to become a file: unfiltered data, Flate without a PNG predictor, LZW, run
+    ///     length, or JBIG2; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/>
+    ///     gives, so the caller can fall back to an imaging library.
+    /// </summary>
+    public const string ExportNeedsDecode = "export.needs-decode";
+
+    /// <summary>
+    ///     The decode parameters do not match the image dictionary (<c>/Colors</c>, <c>/BitsPerComponent</c>, or
+    ///     <c>/Columns</c> of a predictor, <c>/Columns</c> or <c>/Rows</c> of a CCITT image, or a JPEG color transform
+    ///     that differs from what the JPEG data implies); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportParameterMismatch = "export.parameter-mismatch";
+
+    /// <summary>
+    ///     The number of rows of a CCITT image is not known (neither <c>/Rows</c> nor <c>/Height</c>); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportUnknownSize = "export.unknown-size";
+
+    /// <summary>
+    ///     The CCITT data cannot be described by a TIFF file: Group 4 with byte-aligned rows, or Group 3 without
+    ///     end-of-line codes; the reason <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/>
+    ///     gives.
+    /// </summary>
+    public const string ExportUnsupportedCcitt = "export.unsupported-ccitt";
+
+    /// <summary>
+    ///     The stream, its parameters, or a profile it needs is malformed or does not start like the file format it
+    ///     claims (not a JPEG, JPEG 2000, or zlib stream); the reason
+    ///     <see cref="PdfPageImage.TryExportFile(out PdfExportedImage?, out string?)"/> gives.
+    /// </summary>
+    public const string ExportInvalidData = "export.invalid-data";
+
+    /// <summary>
     ///     A font format or font outline type that PdfKit does not support (web fonts, CFF2, bitmap-only fonts).
     /// </summary>
     public const string FontUnsupported = "font.unsupported";

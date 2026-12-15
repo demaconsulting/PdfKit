@@ -347,6 +347,38 @@ public class ExtractionSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that the images of a built, saved, and reopened page are exported as files when their compressed data
+    ///     needs no decoding and are refused with their reason otherwise.
+    /// </summary>
+    [Fact]
+    public void ExtractionSubsystem_ImageExport_BuiltImages_FilesOrReasons()
+    {
+        // Arrange: a PNG, a JPEG, a pixel image (Flate without predictor), and a pixel image with an alpha channel
+        var png = TestPngWriter.Write(5, 4, 0, 8, TestPngWriter.CreatePattern(5, 4, 1, 8));
+        var jpeg = TestJpegBuilder.Create(4, 4, 3);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromPng(png), 10, 10, 50, 40)
+            .DrawImage(PdfImage.FromJpeg(jpeg), 100, 10, 40, 40)
+            .DrawImage(PdfImage.FromPixels([1, 2, 3], 1, 1, PdfPixelFormat.Rgb24), 200, 10, 40, 40)
+            .DrawImage(PdfImage.FromPixels([255, 0, 0, 255, 0, 0, 255, 128], 2, 1, PdfPixelFormat.Rgba32), 300, 10, 40, 40)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+
+        // Act
+        var results = images.Select(image => (Ok: image.TryExportFile(out var file, out var reason), File: file, Reason: reason)).ToArray();
+
+        // Assert: the PNG and the JPEG with the original data inside; the others with the reason a decoder is needed
+        Assert.True(results[0].Ok);
+        Assert.Equal(TestPngWriter.ReadImageData(png), TestPngWriter.ReadImageData(results[0].File!.Data.ToArray()));
+        Assert.True(results[1].Ok);
+        Assert.Equal(jpeg, results[1].File!.Data.ToArray());
+        Assert.Equal((false, PdfErrorCodes.ExportNeedsDecode), (results[2].Ok, results[2].Reason));
+        Assert.Equal((false, PdfErrorCodes.ExportSoftMask), (results[3].Ok, results[3].Reason));
+    }
+
+    /// <summary>
     ///     Proves that a shaped glyph run whose glyphs do not map back to its text extracts as the run's text once,
     ///     while each glyph keeps its own letter, position, and the run's replacement text.
     /// </summary>

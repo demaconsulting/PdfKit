@@ -13,7 +13,7 @@ or off-page content), because text extracted from such content can mislead whoev
 extractor also reads the text of annotations from their appearance streams.
 
 The subsystem lives in the `Extraction/` source folder; every type is public and in the root namespace
-`DemaConsulting.PdfKit`. It contains two units:
+`DemaConsulting.PdfKit`. It contains three units:
 
 - **PdfTextExtractor** — the text extraction device (`PdfTextExtractor`), its letters (`PdfLetter`), its result
   (`PdfPageText`), its options (`PdfTextExtractionOptions`), and the diagnostics types both extractors share
@@ -23,6 +23,9 @@ The subsystem lives in the `Extraction/` source folder; every type is public and
   `ExtractionVisibility`, which the image extractor shares).
 - **PdfImageExtractor** — the image listing device (`PdfImageExtractor`), its page images (`PdfPageImage` with
   `PdfPageImageSource`), and its options (`PdfImageExtractionOptions`).
+- **ImageFileExporter** — `PdfPageImage.TryExportFile` and its result `PdfExportedImage`: a complete JPEG, JPEG 2000,
+  PNG, or TIFF file made from an image whose compressed data needs no decoding, or a stable `export.*` reason code
+  (the internal `ImageFileExporter` decides and assembles through the Images subsystem's `ImageContainerMap`).
 
 **Coordinate spaces.** Every position is given in page space, the page's default user space (y upward, crop box and
 rotation not applied, the space the interpreter reports when a page runs with the identity transformation), and the
@@ -95,8 +98,23 @@ structure tree is not applied (marked-content `/ActualText` is).
   `PdfUnsupportedFeatureException` for data that cannot be decoded (undecodable images are not reported as issues);
   an unusable `/Decode` array is an `ImageDefect` warning in `Issues` and `DecodeArray` is null.
 
+**PdfPageImage.TryExportFile**: the lossless export of an extracted image to a file.
+
+- *Type*: Public instance method `bool TryExportFile(out PdfExportedImage? file, out string? reason)` of `PdfPageImage`
+  (a partial class); `PdfExportedImage` is a public sealed record with `Data` (`ReadOnlyMemory<byte>`), `MediaType`,
+  and `Extension`.
+- *Role*: Provider, consumed by applications that write embedded images to files (for example DocDown).
+- *Contract*: Returns a complete JPEG, JPEG 2000, PNG, or TIFF file when the image's compressed data needs no decoding,
+  and otherwise false with the `PdfErrorCodes.Export*` constant of the reason. The container mapping is documented in
+  *ImageContainerMap* (Images subsystem) and in the user guide.
+- *Constraints*: Never throws for malformed data (`export.invalid-data`); `ObjectDisposedException` when the document is
+  disposed and a reference must be resolved. Thread safety as `PdfPageImage` (immutable; not thread-safe while the
+  document changes).
+
 **Consumed interfaces**:
 
+- `ImageContainerMap`, `JpegReader`, `PngReader`, and `RawImageEncoder` (Images subsystem), and `FilterPipeline`
+  (Filters subsystem) for the export.
 - `PdfContentInterpreter`, `PdfContentDevice`, and the events `PdfGlyphEvent`, `PdfImageEvent`,
   `PdfMarkedContentEvent`, and `PdfContentScopeEvent` with `PdfContentScope`, `PdfContentLocation`,
   `PdfMarkedContent`, `PdfGraphicsState`, and `PdfColorState` (Interpretation subsystem), and the issues they
@@ -269,6 +287,16 @@ inline image) and shared by every draw (references resolved, unreadable entries 
 remembered by stream and object identifier. With `IncludeUndrawnImages`, `GetResult` then
 walks the `/XObject` resources of the page and of the forms drawn (in the order first drawn, known forms tracked in a
 set so a form run costs constant time) and adds each image stream not drawn, once.
+
+**Image export.** `PdfPageImage.TryExportFile` decides from the image dictionary alone and never decodes a pixel. It
+refuses stencil masks, soft masks, and explicit masks (a file would lose them), removes ASCII filters in front of the
+one image or Flate filter, and then maps the filter to a container: `DCTDecode` to a JPEG (the stream unchanged; default
+`/Decode`, or the inversion of an Adobe CMYK JPEG, whose marker the file carries too), `JPXDecode` to a JP2 file or a
+codestream (unchanged), `FlateDecode` with a PNG predictor to a PNG (the stream is the `IDAT` payload; the palette is
+rewritten as `PLTE`, an ICC profile recompressed as `iCCP`, a color key as `tRNS`), and `CCITTFaxDecode` to a TIFF with
+one strip (unchanged). Everything else, or an image whose parameters do not match its dictionary, is a reason code the
+caller maps to a fallback decoder. The mapping table is the one of `ImageContainerMap`, shared with the import
+factories. The compressed data is never inflated, so a damaged stream is exported as damaged.
 
 ```mermaid
 flowchart LR

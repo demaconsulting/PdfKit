@@ -1,0 +1,103 @@
+### ImageFileExporter
+
+#### Verification Approach
+
+The `ImageFileExporter` unit is verified with unit tests in `Extraction/ImageFileExporterTests.cs`. Each test opens a
+hand-written one-page document (`TestSupport/ExtractionTestFile.cs`) with the image XObject (or inline image) of its
+case, extracts the image with `PdfImageExtractor`, and exports it, so the unit runs with its real dependencies: the
+image extractor, the typed color spaces, `JpegReader`, `PngReader`, `ImageContainerMap`, the writers, and the filter
+pipeline. The exported files are read back with independent code: a PNG chunk walk with its own CRC-32
+(`TestPngWriter`), and `TestTiffReader` for TIFF files; the PNG files are also read by PdfKit's `PngReader`. Image data
+is a zlib stream compressed with the .NET compressor, JPEG data comes from `TestJpegBuilder`, and nothing inflates the
+data: the compressed data in the exported files is compared byte for byte with the stream data.
+
+PdfKit embeds images; it does not decode pixels. The tests verify the boundary in two ways: the exported compressed data
+is byte-identical to the stream data (so no inflating, unfiltering, or recompression of pixel data happened), and images
+that would need pixel access are refused with a reason code instead of being exported.
+
+#### Test Environment
+
+N/A - standard test environment.
+
+#### Acceptance Criteria
+
+- All unit tests pass with zero failures on every target framework.
+- Every supported combination of color space and bit depth gives a PNG whose `IDAT` payload is the stream data and whose
+  header matches the image; `PngReader` accepts it.
+- Palette, color key, and ICC profile chunks are right; a gray palette is padded to RGB; the palette is extended with
+  black.
+- JPEG and JPEG 2000 streams are exported unchanged, with the documented decode-array and color-transform rules.
+- CCITT streams become a baseline TIFF with one unchanged strip and the tags of the mapping table.
+- Every refusal has the documented `export.*` code, and malformed data never throws.
+
+#### Test Scenarios
+
+**ImageFileExporter_TryExportFile_PredictedFlate_PngWithUnchangedImageData**: eleven combinations (DeviceGray at 1, 2,
+4, 8, and 16 bits; DeviceRGB at 8 and 16 bits; Indexed at 1, 2, 4, and 8 bits) give a PNG with the header values and the
+stream data as `IDAT` data, accepted by `PngReader`. This scenario is tested by
+`ImageFileExporter_TryExportFile_PredictedFlate_PngWithUnchangedImageData`.
+
+**ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks** (boundary): 200 000 bytes become `IDAT` chunks
+of 65 536, 65 536, 65 536, and 3 392 bytes that join to the stream. This scenario is tested by
+`ImageFileExporter_TryExportFile_LargeStream_SplitIntoImageDataChunks`.
+
+**ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded**: an RGB palette and a gray palette of
+three entries at 2 bits give four `PLTE` entries, the gray ones as RGB, the fourth black. This scenario is tested by
+`ImageFileExporter_TryExportFile_IndexedPalette_PlteExtendedAndGrayBasePadded`.
+
+**ImageFileExporter_TryExportFile_ColorKeyMask_TransparencyChunk**: gray, 16-bit gray, RGB, and indexed masks give their
+`tRNS` data, and a key beyond the depth gives none. This scenario is tested by
+`ImageFileExporter_TryExportFile_ColorKeyMask_TransparencyChunk`.
+
+**ImageFileExporter_TryExportFile_IccBased_ProfileChunk**: one- and three-component profiles (stored Flate-compressed)
+give an `iCCP` chunk named `ICC` before the image data that inflates to the profile. This scenario is tested by
+`ImageFileExporter_TryExportFile_IccBased_ProfileChunk`.
+
+**ImageFileExporter_TryExportFile_AsciiFilters_RemovedBeforeExport**: ASCII hex and ASCII 85 (abbreviated names) in
+front of the Flate filter are removed. This scenario is tested by
+`ImageFileExporter_TryExportFile_AsciiFilters_RemovedBeforeExport`.
+
+**ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode** (error path): 30 variants (Flate without a
+predictor, TIFF predictor, LZW, run length, JBIG2, unfiltered, ASCII only, filter chains, stencil, soft mask,
+`/SMaskInData`, masks, decode arrays, CMYK, Lab, CalRGB, bad Indexed bases, no color space, bit depths, mismatching
+parameters, malformed parameters, malformed ASCII 85 data) give their reason code and no file. This scenario is tested
+by `ImageFileExporter_TryExportFile_NeedsDecodeOrLosesInformation_ReasonCode`.
+
+**ImageFileExporter_TryExportFile_IccBasedMismatches_Refused** (error path): four components, a profile for another
+color space, a short profile, and a non-default range are refused. This scenario is tested by
+`ImageFileExporter_TryExportFile_IccBasedMismatches_Refused`.
+
+**ImageFileExporter_TryExportFile_NotZlibData_InvalidData** (error path): data without a zlib header is refused. This
+scenario is tested by `ImageFileExporter_TryExportFile_NotZlibData_InvalidData`.
+
+**ImageFileExporter_TryExportFile_Jpeg_StreamUnchanged**: a JPEG is exported as the stream bytes, also behind ASCII hex.
+This scenario is tested by `ImageFileExporter_TryExportFile_Jpeg_StreamUnchanged`.
+
+**ImageFileExporter_TryExportFile_JpegDecodeArray_OnlyAdobeInversionAccepted**: the inverting decode array is accepted
+for an Adobe CMYK JPEG only. This scenario is tested by
+`ImageFileExporter_TryExportFile_JpegDecodeArray_OnlyAdobeInversionAccepted`.
+
+**ImageFileExporter_TryExportFile_JpegMismatches_Refused** (error path): a calibrated color space, a wrong component
+count, a disagreeing color transform, a color key mask, and data that is not a JPEG are refused; an agreeing transform
+and an Adobe marker are accepted. This scenario is tested by `ImageFileExporter_TryExportFile_JpegMismatches_Refused`.
+
+**ImageFileExporter_TryExportFile_Jpeg2000_StreamUnchanged**: JP2 data (with `/SMaskInData`) and codestream data are
+exported unchanged with their extensions; unknown data, a soft mask, and a color key mask are refused. This scenario is
+tested by `ImageFileExporter_TryExportFile_Jpeg2000_StreamUnchanged`.
+
+**ImageFileExporter_TryExportFile_Ccitt_TiffWithUnchangedStrip**: nine parameter combinations give a little-endian TIFF
+with the compression, option tag, photometric interpretation, size, one unchanged strip, and a resolution from the drawn
+size. This scenario is tested by `ImageFileExporter_TryExportFile_Ccitt_TiffWithUnchangedStrip`.
+
+**ImageFileExporter_TryExportFile_CcittDefaults_LengthFromRowsAndDefaultResolution** (boundary): Group 3 data starting
+with an end-of-line code without the `/EndOfLine` flag, a length from `/Rows`, and an image that is not drawn (72 pixels
+per inch). This scenario is tested by
+`ImageFileExporter_TryExportFile_CcittDefaults_LengthFromRowsAndDefaultResolution`.
+
+**ImageFileExporter_TryExportFile_CcittThatTiffCannotDescribe_ReasonCode** (error path): thirteen variants (byte-aligned
+Group 4, Group 3 without end-of-line codes, size mismatches, unknown length, other color spaces and depths, decode
+array, mask, malformed parameters) give their reason code. This scenario is tested by
+`ImageFileExporter_TryExportFile_CcittThatTiffCannotDescribe_ReasonCode`.
+
+**ImageFileExporter_TryExportFile_InlineImage_Exported**: an inline image with abbreviated keys and an abbreviated
+filter is exported like an XObject. This scenario is tested by `ImageFileExporter_TryExportFile_InlineImage_Exported`.
