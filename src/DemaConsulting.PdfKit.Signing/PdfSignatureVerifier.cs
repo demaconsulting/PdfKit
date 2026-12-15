@@ -403,7 +403,7 @@ public static class PdfSignatureVerifier
                 Certificates = crypto.Certificates,
                 DigestAlgorithmOid = crypto.DigestAlgorithmOid,
                 SignatureAlgorithmOid = crypto.SignatureAlgorithmOid,
-                ByteRange = range.Values,
+                ByteRange = SignatureByteRange.ToRanges(range.Values),
                 IsByteRangeValid = range.IsValid,
                 CoveredRevisionIndex = range.CoveredRevisionIndex,
                 CoversWholeFile = range.CoversWholeFile,
@@ -712,7 +712,7 @@ public static class PdfSignatureVerifier
         /// <returns><see langword="true"/> for the <c>ETSI.RFC3161</c> encoding or the <c>/DocTimeStamp</c> type.</returns>
         private static bool IsDocumentTimestamp(PdfDictionary signature, PdfDocument owner) =>
             signature.Get<PdfName>(SignatureNames.SubFilter, owner) == SignatureNames.Rfc3161 ||
-            signature.Get<PdfName>(PdfName.Type, owner) == SignatureNames.DocTimeStamp;
+            signature.Get<PdfName>(SignatureNames.Type, owner) == SignatureNames.DocTimeStamp;
 
         /// <summary>
         ///     Lists the revisions that define or free an object number, oldest first.
@@ -787,7 +787,7 @@ public static class PdfSignatureVerifier
                 return true;
             }
 
-            if (signature.Get(PdfName.Contents) is not PdfString direct)
+            if (signature.Get(SignatureNames.Contents) is not PdfString direct)
             {
                 issues.Add(new PdfSignatureIssue(
                     PdfSignatureIssueKind.ContentsMismatch,

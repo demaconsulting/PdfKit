@@ -106,17 +106,17 @@ public sealed class PdfStream : PdfObject
 
         // Describe exactly the filters applied: one name, an array of names, or no entry at all
         dictionary ??= [];
-        dictionary.Remove(PdfName.DecodeParms);
+        dictionary.Remove(PdfNames.DecodeParms);
         switch (filters.Count)
         {
             case 0:
-                dictionary.Remove(PdfName.Filter);
+                dictionary.Remove(PdfNames.Filter);
                 break;
             case 1:
-                dictionary[PdfName.Filter] = filters[0];
+                dictionary[PdfNames.Filter] = filters[0];
                 break;
             default:
-                dictionary[PdfName.Filter] = new PdfArray(filters);
+                dictionary[PdfNames.Filter] = new PdfArray(filters);
                 break;
         }
 

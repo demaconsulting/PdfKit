@@ -54,7 +54,7 @@ public sealed partial class PdfDocument
     public string? GetXmpMetadata()
     {
         ThrowIfDisposed();
-        if (Resolve(Catalog.Get(PdfName.Metadata)) is not PdfStream stream)
+        if (Resolve(Catalog.Get(PdfNames.Metadata)) is not PdfStream stream)
         {
             return null;
         }
@@ -170,7 +170,7 @@ public sealed partial class PdfDocument
         ThrowIfDisposed();
         try
         {
-            if (Resolve(Catalog.Get(PdfName.Metadata)) is not PdfStream stream)
+            if (Resolve(Catalog.Get(PdfNames.Metadata)) is not PdfStream stream)
             {
                 return null;
             }
@@ -295,9 +295,9 @@ public sealed partial class PdfDocument
     {
         ThrowIfDisposed();
         var catalog = Catalog;
-        if (catalog.ContainsKey(PdfName.Metadata))
+        if (catalog.ContainsKey(PdfNames.Metadata))
         {
-            catalog.Remove(PdfName.Metadata);
+            catalog.Remove(PdfNames.Metadata);
         }
     }
 
@@ -311,11 +311,11 @@ public sealed partial class PdfDocument
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = MetadataType,
-            [PdfName.Subtype] = XmlSubtype,
+            [PdfNames.Type] = MetadataType,
+            [PdfNames.Subtype] = XmlSubtype,
         };
         var stream = PdfStream.Create(data, null, dictionary);
-        Catalog[PdfName.Metadata] = AddObject(stream);
+        Catalog[PdfNames.Metadata] = AddObject(stream);
     }
 
     /// <summary>

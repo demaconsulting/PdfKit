@@ -38,8 +38,8 @@ public class PageEditorTests
 
         // Assert: the new pages 1000 to 1002 at their positions, under the root, with the count updated
         Assert.Equal([1000, 10, 1001, 11, 1002], result.Select(page => page.ObjectId!.Value.Number));
-        Assert.All(result.Where(page => page.ObjectId!.Value.Number >= 1000), page => Assert.Equal(new PdfReference(1, 0), page.Dictionary[PdfName.Parent]));
-        Assert.Equal(5, Assert.IsType<PdfInteger>(Root(resolver)[PdfName.Count]).Value);
+        Assert.All(result.Where(page => page.ObjectId!.Value.Number >= 1000), page => Assert.Equal(new PdfReference(1, 0), page.Dictionary[PdfNames.Parent]));
+        Assert.Equal(5, Assert.IsType<PdfInteger>(Root(resolver)[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -50,7 +50,7 @@ public class PageEditorTests
     {
         // Arrange: an empty tree whose root has no kids array
         var resolver = new TrackingTestResolver();
-        var catalog = Catalog(resolver, new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Count] = new PdfInteger(0) });
+        var catalog = Catalog(resolver, new PdfDictionary { [PdfNames.Type] = PdfNames.Pages, [PdfNames.Count] = new PdfInteger(0) });
 
         // Act: insert a page
         var point = PageEditor.FindInsertionPoint(catalog, resolver, PageTree.Build(catalog, resolver), 0);
@@ -60,9 +60,9 @@ public class PageEditorTests
 
         // Assert: one page under the root, with explicit empty resources
         Assert.Single(result);
-        Assert.Equal(new PdfReference(1, 0), page[PdfName.Parent]);
-        Assert.Empty(Assert.IsType<PdfDictionary>(page[PdfName.Resources]));
-        Assert.Equal(1, Assert.IsType<PdfInteger>(Root(resolver)[PdfName.Count]).Value);
+        Assert.Equal(new PdfReference(1, 0), page[PdfNames.Parent]);
+        Assert.Empty(Assert.IsType<PdfDictionary>(page[PdfNames.Resources]));
+        Assert.Equal(1, Assert.IsType<PdfInteger>(Root(resolver)[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -75,8 +75,8 @@ public class PageEditorTests
         // Arrange: a root that crops and rotates its page
         var resolver = new TrackingTestResolver();
         var root = Node(Page(resolver, 10));
-        root[PdfName.CropBox] = Box(5, 5, 50, 50);
-        root[PdfName.Rotate] = new PdfInteger(90);
+        root[PdfNames.CropBox] = Box(5, 5, 50, 50);
+        root[PdfNames.Rotate] = new PdfInteger(90);
         var catalog = Catalog(resolver, root);
 
         // Act: append a page of 200 by 300
@@ -126,8 +126,8 @@ public class PageEditorTests
 
         // Assert: node 3 is gone, and the root counts two pages
         Assert.Equal([10, 11], result.Select(page => page.ObjectId!.Value.Number));
-        Assert.Equal(new PdfObject[] { new PdfReference(2, 0) }, Root(resolver).Get<PdfArray>(PdfName.Kids)!);
-        Assert.Equal(2, Assert.IsType<PdfInteger>(Root(resolver)[PdfName.Count]).Value);
+        Assert.Equal(new PdfObject[] { new PdfReference(2, 0) }, Root(resolver).Get<PdfArray>(PdfNames.Kids)!);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(Root(resolver)[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -146,8 +146,8 @@ public class PageEditorTests
 
         // Assert: no pages, an empty root with a zero count
         Assert.Empty(result);
-        Assert.Empty(Root(resolver).Get<PdfArray>(PdfName.Kids)!);
-        Assert.Equal(0, Assert.IsType<PdfInteger>(Root(resolver)[PdfName.Count]).Value);
+        Assert.Empty(Root(resolver).Get<PdfArray>(PdfNames.Kids)!);
+        Assert.Equal(0, Assert.IsType<PdfInteger>(Root(resolver)[PdfNames.Count]).Value);
         Assert.Throws<ArgumentOutOfRangeException>(() => PageEditor.Remove(result, 0, resolver));
     }
 
@@ -175,10 +175,10 @@ public class PageEditorTests
         Assert.Equal(before.CropBox, moved.CropBox);
         Assert.Equal(before.Rotation, moved.Rotation);
         Assert.Same(before.Resources, moved.Resources);
-        Assert.Equal(new PdfReference(50, 0), moved.Dictionary[PdfName.Resources]);
-        Assert.Equal(new PdfReference(3, 0), moved.Dictionary[PdfName.Parent]);
-        Assert.Equal(1, Assert.IsType<PdfInteger>(Resolved(resolver, 2)[PdfName.Count]).Value);
-        Assert.Equal(2, Assert.IsType<PdfInteger>(Resolved(resolver, 3)[PdfName.Count]).Value);
+        Assert.Equal(new PdfReference(50, 0), moved.Dictionary[PdfNames.Resources]);
+        Assert.Equal(new PdfReference(3, 0), moved.Dictionary[PdfNames.Parent]);
+        Assert.Equal(1, Assert.IsType<PdfInteger>(Resolved(resolver, 2)[PdfNames.Count]).Value);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(Resolved(resolver, 3)[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -190,7 +190,7 @@ public class PageEditorTests
         // Arrange: a flat tree whose root defines the media box
         var resolver = new TrackingTestResolver();
         var root = Node(Page(resolver, 10), Page(resolver, 11), Page(resolver, 12));
-        root[PdfName.MediaBox] = Box(0, 0, 100, 100);
+        root[PdfNames.MediaBox] = Box(0, 0, 100, 100);
         var catalog = Catalog(resolver, root);
 
         // Act: move the last page to the front
@@ -199,7 +199,7 @@ public class PageEditorTests
 
         // Assert: reordered, still inheriting
         Assert.Equal([12, 10, 11], result.Select(page => page.ObjectId!.Value.Number));
-        Assert.False(result[0].Dictionary.ContainsKey(PdfName.MediaBox));
+        Assert.False(result[0].Dictionary.ContainsKey(PdfNames.MediaBox));
         Assert.Equal(new PdfRectangle(0, 0, 100, 100), result[0].MediaBox);
     }
 
@@ -212,14 +212,14 @@ public class PageEditorTests
     {
         // Arrange: a root holding an indirect and a direct page
         var resolver = new TrackingTestResolver();
-        var catalog = Catalog(resolver, Node(Page(resolver, 10), new PdfDictionary { [PdfName.Type] = PdfName.Page }));
+        var catalog = Catalog(resolver, Node(Page(resolver, 10), new PdfDictionary { [PdfNames.Type] = PdfNames.Page }));
         var pages = PageTree.Build(catalog, resolver);
 
         // Act: move a page to its own position
         PageEditor.Move(pages, 0, 0, resolver);
 
         // Assert: nothing changed, and invalid moves are refused
-        Assert.Equal(2, Root(resolver).Get<PdfArray>(PdfName.Kids)!.Count);
+        Assert.Equal(2, Root(resolver).Get<PdfArray>(PdfNames.Kids)!.Count);
         Assert.Throws<ArgumentOutOfRangeException>(() => PageEditor.Move(pages, -1, 0, resolver));
         Assert.Throws<ArgumentOutOfRangeException>(() => PageEditor.Move(pages, 0, 2, resolver));
         Assert.Throws<PdfUnsupportedFeatureException>(() => PageEditor.Move(pages, 1, 0, resolver));
@@ -235,8 +235,8 @@ public class PageEditorTests
         var resolver = new TrackingTestResolver();
         var catalog = TwoLevelTree(resolver);
         var node = Resolved(resolver, 2);
-        node[PdfName.Count] = new PdfInteger(2);
-        Root(resolver)[PdfName.Count] = new PdfInteger(99);
+        node[PdfNames.Count] = new PdfInteger(2);
+        Root(resolver)[PdfNames.Count] = new PdfInteger(99);
         ChangeTracker.MarkUnmodified(node);
         ChangeTracker.MarkUnmodified(Root(resolver));
 
@@ -245,7 +245,7 @@ public class PageEditorTests
 
         // Assert: node 2 untouched, the root corrected
         Assert.False(ChangeTracker.IsModified(node));
-        Assert.Equal(3, Assert.IsType<PdfInteger>(Root(resolver)[PdfName.Count]).Value);
+        Assert.Equal(3, Assert.IsType<PdfInteger>(Root(resolver)[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -257,12 +257,12 @@ public class PageEditorTests
     private static PdfDictionary TwoLevelTree(TrackingTestResolver resolver)
     {
         var left = Node(Page(resolver, 10), Page(resolver, 11));
-        left[PdfName.MediaBox] = Box(0, 0, 300, 400);
-        left[PdfName.Resources] = resolver.Add(50, new PdfDictionary { ["Font"] = new PdfDictionary() });
+        left[PdfNames.MediaBox] = Box(0, 0, 300, 400);
+        left[PdfNames.Resources] = resolver.Add(50, new PdfDictionary { ["Font"] = new PdfDictionary() });
         var right = Node(Page(resolver, 12));
-        right[PdfName.CropBox] = Box(10, 10, 20, 20);
+        right[PdfNames.CropBox] = Box(10, 10, 20, 20);
         var root = Node(resolver.Add(2, left), resolver.Add(3, right));
-        root[PdfName.Rotate] = new PdfInteger(90);
+        root[PdfNames.Rotate] = new PdfInteger(90);
         return Catalog(resolver, root);
     }
 
@@ -271,7 +271,7 @@ public class PageEditorTests
     /// </summary>
     /// <returns>The page dictionary.</returns>
     private static PdfDictionary NewPage() =>
-        new() { [PdfName.Type] = PdfName.Page, [PdfName.MediaBox] = Box(0, 0, 200, 300) };
+        new() { [PdfNames.Type] = PdfNames.Page, [PdfNames.MediaBox] = Box(0, 0, 200, 300) };
 
     /// <summary>
     ///     Adds a page object to the resolver.
@@ -280,7 +280,7 @@ public class PageEditorTests
     /// <param name="number">The object number.</param>
     /// <returns>A reference to the page.</returns>
     private static PdfReference Page(TrackingTestResolver resolver, int number) =>
-        resolver.Add(number, new PdfDictionary { [PdfName.Type] = PdfName.Page });
+        resolver.Add(number, new PdfDictionary { [PdfNames.Type] = PdfNames.Page });
 
     /// <summary>
     ///     Creates a <c>/Pages</c> node.
@@ -288,7 +288,7 @@ public class PageEditorTests
     /// <param name="kids">The kids.</param>
     /// <returns>The node dictionary.</returns>
     private static PdfDictionary Node(params PdfObject[] kids) =>
-        new() { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfArray(kids) };
+        new() { [PdfNames.Type] = PdfNames.Pages, [PdfNames.Kids] = new PdfArray(kids) };
 
     /// <summary>
     ///     Creates a rectangle array.
@@ -308,7 +308,7 @@ public class PageEditorTests
     /// <param name="root">The root node.</param>
     /// <returns>The catalog dictionary.</returns>
     private static PdfDictionary Catalog(TrackingTestResolver resolver, PdfDictionary root) =>
-        new() { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = resolver.Add(1, root) };
+        new() { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = resolver.Add(1, root) };
 
     /// <summary>
     ///     Returns the root node, object 1.

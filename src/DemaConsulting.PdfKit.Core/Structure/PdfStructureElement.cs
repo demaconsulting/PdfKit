@@ -138,9 +138,13 @@ public sealed class PdfStructureElement : PdfStructureNode
     public IReadOnlyList<PdfStructureNode> Kids { get; }
 
     /// <summary>
-    ///     Gets the child elements in logical order (the kids that are elements).
+    ///     Enumerates the child elements in logical order (the kids that are elements).
     /// </summary>
-    public IEnumerable<PdfStructureElement> Elements => _kids.OfType<PdfStructureElement>();
+    /// <remarks>
+    ///     The sequence is lazy: it is evaluated as it is enumerated, and each call starts a new enumeration.
+    /// </remarks>
+    /// <returns>The child elements.</returns>
+    public IEnumerable<PdfStructureElement> EnumerateElements() => _kids.OfType<PdfStructureElement>();
 
     /// <summary>
     ///     Gets the element identifier (<c>/ID</c>, a byte string), which the tree's ID tree maps back to the element

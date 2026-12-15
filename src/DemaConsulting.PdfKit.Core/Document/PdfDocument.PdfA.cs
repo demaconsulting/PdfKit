@@ -139,16 +139,16 @@ public sealed partial class PdfDocument
 
         var profile = PdfStream.Create(
             PdfIccProfiles.SRgb.Span,
-            [PdfName.FlateDecode],
+            [PdfNames.FlateDecode],
             new PdfDictionary { ["N"] = new PdfInteger(3) });
         var intentDictionary = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("OutputIntent"),
+            [PdfNames.Type] = new PdfName("OutputIntent"),
             [OutputIntentSubtypeKey] = PdfAOutputIntentSubtype,
             ["OutputConditionIdentifier"] = AsciiString(PdfIccProfiles.SRgbName),
             ["OutputCondition"] = AsciiString(PdfIccProfiles.SRgbName),
             ["RegistryName"] = AsciiString("http://www.color.org"),
-            [PdfName.Info] = AsciiString(PdfIccProfiles.SRgbName),
+            [PdfNames.Info] = AsciiString(PdfIccProfiles.SRgbName),
             ["DestOutputProfile"] = AddObject(profile),
         };
         if (intents is null)

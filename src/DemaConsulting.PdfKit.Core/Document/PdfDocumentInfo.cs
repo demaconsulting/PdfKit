@@ -84,14 +84,14 @@ public sealed class PdfDocumentInfo
         Dictionary = dictionary;
         _resolver = resolver;
         _ensureOpen = ensureOpen;
-        _title = ReadText(PdfName.Title);
-        _author = ReadText(PdfName.Author);
-        _subject = ReadText(PdfName.Subject);
-        _keywords = ReadText(PdfName.Keywords);
-        _creator = ReadText(PdfName.Creator);
-        _producer = ReadText(PdfName.Producer);
-        _creationDate = ReadDate(PdfName.CreationDate);
-        _modificationDate = ReadDate(PdfName.ModDate);
+        _title = ReadText(PdfNames.Title);
+        _author = ReadText(PdfNames.Author);
+        _subject = ReadText(PdfNames.Subject);
+        _keywords = ReadText(PdfNames.Keywords);
+        _creator = ReadText(PdfNames.Creator);
+        _producer = ReadText(PdfNames.Producer);
+        _creationDate = ReadDate(PdfNames.CreationDate);
+        _modificationDate = ReadDate(PdfNames.ModDate);
 
         // A dictionary that does not belong to the document yet is added on its first real change, however made
         if (attach is not null)
@@ -108,7 +108,7 @@ public sealed class PdfDocumentInfo
     public string? Title
     {
         get => _title;
-        set => _title = WriteText(PdfName.Title, value);
+        set => _title = WriteText(PdfNames.Title, value);
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public sealed class PdfDocumentInfo
     public string? Author
     {
         get => _author;
-        set => _author = WriteText(PdfName.Author, value);
+        set => _author = WriteText(PdfNames.Author, value);
     }
 
     /// <summary>
@@ -129,7 +129,7 @@ public sealed class PdfDocumentInfo
     public string? Subject
     {
         get => _subject;
-        set => _subject = WriteText(PdfName.Subject, value);
+        set => _subject = WriteText(PdfNames.Subject, value);
     }
 
     /// <summary>
@@ -139,7 +139,7 @@ public sealed class PdfDocumentInfo
     public string? Keywords
     {
         get => _keywords;
-        set => _keywords = WriteText(PdfName.Keywords, value);
+        set => _keywords = WriteText(PdfNames.Keywords, value);
     }
 
     /// <summary>
@@ -150,7 +150,7 @@ public sealed class PdfDocumentInfo
     public string? Creator
     {
         get => _creator;
-        set => _creator = WriteText(PdfName.Creator, value);
+        set => _creator = WriteText(PdfNames.Creator, value);
     }
 
     /// <summary>
@@ -161,7 +161,7 @@ public sealed class PdfDocumentInfo
     public string? Producer
     {
         get => _producer;
-        set => _producer = WriteText(PdfName.Producer, value);
+        set => _producer = WriteText(PdfNames.Producer, value);
     }
 
     /// <summary>
@@ -172,7 +172,7 @@ public sealed class PdfDocumentInfo
     public DateTimeOffset? CreationDate
     {
         get => _creationDate;
-        set => _creationDate = WriteDate(PdfName.CreationDate, value);
+        set => _creationDate = WriteDate(PdfNames.CreationDate, value);
     }
 
     /// <summary>
@@ -183,7 +183,7 @@ public sealed class PdfDocumentInfo
     public DateTimeOffset? ModificationDate
     {
         get => _modificationDate;
-        set => _modificationDate = WriteDate(PdfName.ModDate, value);
+        set => _modificationDate = WriteDate(PdfNames.ModDate, value);
     }
 
     /// <summary>

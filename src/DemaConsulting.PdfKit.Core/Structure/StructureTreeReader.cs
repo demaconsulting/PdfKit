@@ -640,7 +640,7 @@ internal sealed class StructureTreeReader
         {
             StandardType = standard,
             Namespace = ns,
-            Id = Resolve(dictionary.Get(PdfName.ID), id) as PdfString,
+            Id = Resolve(dictionary.Get(PdfNames.ID), id) as PdfString,
             Title = ReadText(dictionary, TitleKey, id),
             Language = language,
             EffectiveLanguage = language ?? parent?.EffectiveLanguage ?? _catalogLanguage,
@@ -803,7 +803,7 @@ internal sealed class StructureTreeReader
     /// <param name="dictionary">The dictionary.</param>
     /// <returns><see langword="true"/> for <c>/Type /MCR</c>, or an <c>/MCID</c> without <c>/S</c>.</returns>
     private bool IsMarkedContentReference(PdfDictionary dictionary) =>
-        NameTreeReader.TryResolve(dictionary.Get(PdfName.Type), _document) is PdfName type
+        NameTreeReader.TryResolve(dictionary.Get(PdfNames.Type), _document) is PdfName type
             ? type == McrType
             : dictionary.ContainsKey(McidKey) && !dictionary.ContainsKey(TypeKey);
 
@@ -813,7 +813,7 @@ internal sealed class StructureTreeReader
     /// <param name="dictionary">The dictionary.</param>
     /// <returns><see langword="true"/> for <c>/Type /OBJR</c>, or an <c>/Obj</c> without <c>/S</c>.</returns>
     private bool IsObjectReference(PdfDictionary dictionary) =>
-        NameTreeReader.TryResolve(dictionary.Get(PdfName.Type), _document) is PdfName type
+        NameTreeReader.TryResolve(dictionary.Get(PdfNames.Type), _document) is PdfName type
             ? type == ObjrType
             : dictionary.ContainsKey(ObjectKey) && !dictionary.ContainsKey(TypeKey);
 
@@ -823,7 +823,7 @@ internal sealed class StructureTreeReader
     /// <param name="dictionary">The dictionary.</param>
     /// <returns><see langword="true"/> for a dictionary with <c>/S</c> or <c>/Type /StructElem</c>.</returns>
     private bool IsElement(PdfDictionary dictionary) =>
-        dictionary.ContainsKey(TypeKey) || NameTreeReader.TryResolve(dictionary.Get(PdfName.Type), _document) is PdfName type && type == ElementType;
+        dictionary.ContainsKey(TypeKey) || NameTreeReader.TryResolve(dictionary.Get(PdfNames.Type), _document) is PdfName type && type == ElementType;
 
     /// <summary>
     ///     Describes a parent for issue messages.

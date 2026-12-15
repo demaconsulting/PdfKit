@@ -24,7 +24,7 @@ public class ObjectStreamWriterTests
         // Arrange: three objects of different kinds
         (int, byte[])[] objects =
         [
-            (4, Body(new PdfDictionary { { PdfName.Type, PdfName.Page } })),
+            (4, Body(new PdfDictionary { { PdfNames.Type, PdfNames.Page } })),
             (7, Body(new PdfArray { new PdfInteger(1), new PdfInteger(2) })),
             (9, Body(new PdfString("text"u8.ToArray()))),
         ];
@@ -34,10 +34,10 @@ public class ObjectStreamWriterTests
         var reader = new ObjectStreamReader(new PdfObjectId(20, 0), stream);
 
         // Assert: the dictionary entries and every object at its index
-        Assert.Equal(PdfName.ObjStm, stream.Dictionary[PdfName.Type]);
-        Assert.Equal(3L, ((PdfInteger)stream.Dictionary[PdfName.N]).Value);
+        Assert.Equal(PdfNames.ObjStm, stream.Dictionary[PdfNames.Type]);
+        Assert.Equal(3L, ((PdfInteger)stream.Dictionary[PdfNames.N]).Value);
         Assert.Equal(3, reader.Count);
-        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(reader.ReadObject(0, 4))[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(reader.ReadObject(0, 4))[PdfNames.Type]);
         Assert.Equal(2, Assert.IsType<PdfArray>(reader.ReadObject(1, 7)).Count);
         Assert.Equal("text", Assert.IsType<PdfString>(reader.ReadObject(2, 9)).ToText());
     }
@@ -69,15 +69,15 @@ public class ObjectStreamWriterTests
     public void ObjectStreamWriter_Build_Compress_AddsFlateFilterWithSameContent()
     {
         // Arrange: a few repetitive objects
-        var objects = Enumerable.Range(1, 20).Select(i => (i, Body(new PdfDictionary { { PdfName.Type, PdfName.Page }, { "N", new PdfInteger(i) } }))).ToList();
+        var objects = Enumerable.Range(1, 20).Select(i => (i, Body(new PdfDictionary { { PdfNames.Type, PdfNames.Page }, { "N", new PdfInteger(i) } }))).ToList();
 
         // Act: build compressed and uncompressed streams
         var compressed = ObjectStreamWriter.Build(objects, compress: true);
         var plain = ObjectStreamWriter.Build(objects, compress: false);
 
         // Assert: only the compressed one has a filter, it is smaller, and both decode to the same data
-        Assert.Equal(PdfName.FlateDecode, compressed.Dictionary[PdfName.Filter]);
-        Assert.False(plain.Dictionary.ContainsKey(PdfName.Filter));
+        Assert.Equal(PdfNames.FlateDecode, compressed.Dictionary[PdfNames.Filter]);
+        Assert.False(plain.Dictionary.ContainsKey(PdfNames.Filter));
         Assert.True(compressed.EncodedData.Length < plain.EncodedData.Length);
         Assert.Equal(plain.EncodedData.ToArray(), compressed.GetDecodedData());
     }
@@ -96,7 +96,7 @@ public class ObjectStreamWriterTests
 
         // Assert: the exact data and /First
         Assert.Equal("3 0 8 5\ntrue\nnull\n", Encoding.ASCII.GetString(stream.EncodedData.Span));
-        Assert.Equal(8L, ((PdfInteger)stream.Dictionary[PdfName.First]).Value);
+        Assert.Equal(8L, ((PdfInteger)stream.Dictionary[PdfNames.First]).Value);
     }
 
     /// <summary>

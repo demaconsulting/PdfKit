@@ -109,7 +109,7 @@ public sealed partial class PdfContentBuilder
     /// <remarks>
     ///     ISO 32000-2 §9.3.3 applies word spacing only to the single-byte code 32, so it has no effect on text in an
     ///     embedded font (<see cref="PdfEmbeddedFont"/>), whose codes are two bytes long; space such text with
-    ///     <see cref="ShowText(PdfTextItem[])"/> adjustments or character spacing instead.
+    ///     <see cref="ShowText(ReadOnlySpan{PdfTextItem})"/> adjustments or character spacing instead.
     /// </remarks>
     /// <param name="spacing">The word spacing in unscaled text space units; must be finite.</param>
     /// <returns>This builder.</returns>
@@ -331,9 +331,8 @@ public sealed partial class PdfContentBuilder
     ///         character in a text item for readers that use the replacement text to see the gap.
     ///     </para>
     /// </remarks>
-    /// <param name="items">The texts and adjustments, for example <c>"A", 70, "V"</c>; must not be null.</param>
+    /// <param name="items">The texts and adjustments, for example <c>"A", 70, "V"</c>; a text converts implicitly to an item, and so does a number.</param>
     /// <returns>This builder.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="items"/> is null.</exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when a text item holds a null text, or a character cannot be encoded and
     ///     <see cref="UnmappableCharacters"/> is <see cref="PdfUnmappableCharacterHandling.Throw"/>.
@@ -342,9 +341,8 @@ public sealed partial class PdfContentBuilder
     /// <exception cref="InvalidOperationException">
     ///     Thrown outside a text object, when no font has been set, or after <see cref="Finish"/>.
     /// </exception>
-    public PdfContentBuilder ShowText(params PdfTextItem[] items)
+    public PdfContentBuilder ShowText(params ReadOnlySpan<PdfTextItem> items)
     {
-        ArgumentNullException.ThrowIfNull(items);
         var font = RequireFont("TJ");
 
         // Check every item and map its text first, so a bad item changes nothing
@@ -369,7 +367,7 @@ public sealed partial class PdfContentBuilder
                    BeginActualText(
                        font,
                        mapped.OfType<PdfGlyph[]>().SelectMany(itemGlyphs => itemGlyphs).ToArray(),
-                       string.Concat(items.Where(item => item.IsText).Select(item => item.Text)));
+                       JoinTexts(items));
 
         // [(text) adjustment …] TJ
         _writer.BeginArray();
@@ -389,6 +387,25 @@ public sealed partial class PdfContentBuilder
         _writer.Operator("TJ");
         EndActualText(span);
         return this;
+    }
+
+    /// <summary>
+    ///     Joins the texts of the items that are texts, in order.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    /// <returns>The joined text; empty when there is none.</returns>
+    private static string JoinTexts(ReadOnlySpan<PdfTextItem> items)
+    {
+        var joined = new System.Text.StringBuilder();
+        foreach (var item in items)
+        {
+            if (item.IsText)
+            {
+                joined.Append(item.Text);
+            }
+        }
+
+        return joined.ToString();
     }
 
     /// <summary>

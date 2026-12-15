@@ -41,7 +41,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_NullFilter_ReturnsDataUnchanged()
     {
         // Arrange: a /Filter entry holding the null object
-        var dictionary = new PdfDictionary { { PdfName.Filter, PdfNull.Instance } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, PdfNull.Instance } };
 
         // Act: decode
         var result = FilterPipeline.Decode(dictionary, Original, null);
@@ -70,7 +70,7 @@ public class FilterPipelineTests
     {
         // Arrange: data encoded for the filter
         var encoded = Encode(filterName, Original);
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName(filterName) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName(filterName) } };
 
         // Act: decode it
         var result = FilterPipeline.Decode(dictionary, encoded, null);
@@ -90,7 +90,7 @@ public class FilterPipelineTests
         var encoded = Encoding.ASCII.GetBytes(Convert.ToHexString(TestEncoders.ZlibCompress(Original)) + ">");
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) },
         };
 
         // Act: decode it
@@ -110,8 +110,8 @@ public class FilterPipelineTests
         var encoded = TestEncoders.Ascii85Encode(TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 2)));
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("FlateDecode")]) },
-            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, PngParameters(colors: 3, columns: 2)]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("ASCII85Decode"), new PdfName("FlateDecode")]) },
+            { PdfNames.DecodeParms, new PdfArray([PdfNull.Instance, PngParameters(colors: 3, columns: 2)]) },
         };
 
         // Act: decode it
@@ -131,8 +131,8 @@ public class FilterPipelineTests
         var encoded = TestEncoders.Ascii85Encode(TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 4)));
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("A85"), new PdfName("Fl")]) },
-            { PdfName.DecodeParms, PngParameters(colors: 3, columns: 2) },
+            { PdfNames.Filter, new PdfArray([new PdfName("A85"), new PdfName("Fl")]) },
+            { PdfNames.DecodeParms, PngParameters(colors: 3, columns: 2) },
         };
 
         // Act: decode it
@@ -152,8 +152,8 @@ public class FilterPipelineTests
         var encoded = Encoding.ASCII.GetBytes(Convert.ToHexString(TestEncoders.ZlibCompress(Original)));
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("AHx"), new PdfName("Fl")]) },
-            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("AHx"), new PdfName("Fl")]) },
+            { PdfNames.DecodeParms, new PdfArray([PdfNull.Instance]) },
         };
 
         // Act: decode it
@@ -180,7 +180,7 @@ public class FilterPipelineTests
             { "Colors", new PdfInteger(3) },
             { "Columns", columns },
         });
-        var dictionary = new PdfDictionary { { PdfName.Filter, filters }, { PdfName.DecodeParms, parms } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, filters }, { PdfNames.DecodeParms, parms } };
         var encoded = TestEncoders.ZlibCompress(TestEncoders.PngPredict(Original, 6, 3, 1));
 
         // Act: decode with the resolver
@@ -197,7 +197,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_IndirectEntryWithoutResolver_ThrowsInvalidOperationException()
     {
         // Arrange: a /Filter entry that is a reference
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfReference(1, 0) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfReference(1, 0) } };
 
         // Act / Assert: decoding without a resolver is refused
         Assert.Throws<InvalidOperationException>(() => FilterPipeline.Decode(dictionary, Original, null));
@@ -219,9 +219,9 @@ public class FilterPipelineTests
         var encoded = TestEncoders.LzwEncode(predicted, earlyChange: false);
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("LZWDecode") },
+            { PdfNames.Filter, new PdfName("LZWDecode") },
             {
-                PdfName.DecodeParms,
+                PdfNames.DecodeParms,
                 new PdfDictionary
                 {
                     { "Predictor", new PdfInteger(2) },
@@ -250,8 +250,8 @@ public class FilterPipelineTests
         parms["Columns"] = new PdfReal(2.0);
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("FlateDecode") },
-            { PdfName.DecodeParms, parms },
+            { PdfNames.Filter, new PdfName("FlateDecode") },
+            { PdfNames.DecodeParms, parms },
         };
 
         // Act: decode it
@@ -271,8 +271,8 @@ public class FilterPipelineTests
         var imageParms = new PdfDictionary { { "ColorTransform", new PdfInteger(0) } };
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("FlateDecode"), new PdfName("DCTDecode")]) },
-            { PdfName.DecodeParms, new PdfArray([PdfNull.Instance, imageParms]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("FlateDecode"), new PdfName("DCTDecode")]) },
+            { PdfNames.DecodeParms, new PdfArray([PdfNull.Instance, imageParms]) },
         };
 
         // Act: decode it
@@ -300,7 +300,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_ImageFilters_StopBeforeThem(string filterName, string fullName)
     {
         // Arrange: a stream whose only filter is an image filter
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName(filterName) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName(filterName) } };
 
         // Act: decode it
         var result = FilterPipeline.Decode(dictionary, Original, null);
@@ -321,7 +321,7 @@ public class FilterPipelineTests
         // Arrange: an image filter followed by a filter PdfKit does not know
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("JPXDecode"), new PdfName("FutureDecode")]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("JPXDecode"), new PdfName("FutureDecode")]) },
         };
 
         // Act: decode it
@@ -341,9 +341,9 @@ public class FilterPipelineTests
         // Arrange: an Identity crypt filter followed by compression
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
+            { PdfNames.Filter, new PdfArray([new PdfName("Crypt"), new PdfName("FlateDecode")]) },
             {
-                PdfName.DecodeParms,
+                PdfNames.DecodeParms,
                 new PdfArray([new PdfDictionary { { "Name", new PdfName("Identity") } }, PdfNull.Instance])
             },
         };
@@ -365,9 +365,9 @@ public class FilterPipelineTests
     {
         // Arrange: crypt parameters, Flate parameters, and the filter arrays used below
         var crypt = new PdfName("Crypt");
-        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var cryptParameters = new PdfDictionary { { PdfNames.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
-        var cryptThenFlate = new PdfArray { crypt, PdfName.FlateDecode };
+        var cryptThenFlate = new PdfArray { crypt, PdfNames.FlateDecode };
         var alignedParameters = new PdfArray { cryptParameters, flateParameters };
 
         // Act: a lone crypt filter with its parameters
@@ -394,13 +394,13 @@ public class FilterPipelineTests
         Assert.Null(aloneParameters);
 
         // Assert: in an array, the parameters stay aligned with the remaining filters
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(alignedFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(alignedFilter));
         Assert.Same(flateParameters, Assert.Single(Assert.IsType<PdfArray>(alignedParms)));
 
         // Assert: parameters left with only nulls, and a single dictionary of the crypt filter, are dropped
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(nullsFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(nullsFilter));
         Assert.Null(nullsParameters);
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(singleFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(singleFilter));
         Assert.Null(singleParameters);
 
         // Assert: a filter array that becomes empty is omitted
@@ -408,7 +408,7 @@ public class FilterPipelineTests
         Assert.Null(onlyParameters);
 
         // Assert: the inputs are unchanged
-        Assert.Equal([crypt, PdfName.FlateDecode], cryptThenFlate);
+        Assert.Equal([crypt, PdfNames.FlateDecode], cryptThenFlate);
         Assert.Equal(2, alignedParameters.Count);
     }
 
@@ -422,18 +422,18 @@ public class FilterPipelineTests
         // Arrange: no filter, a Flate filter with parameters, a filter array without crypt, and indirect entries
         // the resolver holds indirect entries that name no crypt filter
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) } };
-        var filterArray = new PdfArray { PdfName.ASCIIHexDecode, PdfName.FlateDecode };
+        var filterArray = new PdfArray { PdfNames.ASCIIHexDecode, PdfNames.FlateDecode };
         var indirectFilter = new PdfReference(new PdfObjectId(5, 0));
         var indirectParameters = new PdfReference(new PdfObjectId(6, 0));
         var resolver = new TestObjectResolver();
-        var resolvedFilter = resolver.Add(7, new PdfArray { PdfName.ASCIIHexDecode, PdfName.FlateDecode });
+        var resolvedFilter = resolver.Add(7, new PdfArray { PdfNames.ASCIIHexDecode, PdfNames.FlateDecode });
         var resolvedParameters = resolver.Add(8, new PdfArray { PdfNull.Instance, flateParameters });
-        var resolvedName = resolver.Add(9, PdfName.FlateDecode);
-        var elementArray = new PdfArray { resolvedName, PdfName.ASCIIHexDecode };
+        var resolvedName = resolver.Add(9, PdfNames.FlateDecode);
+        var elementArray = new PdfArray { resolvedName, PdfNames.ASCIIHexDecode };
         (PdfObject? Filter, PdfObject? Parameters, IPdfObjectResolver? Resolver)[] cases =
         [
             (null, null, null),
-            (PdfName.FlateDecode, flateParameters, null),
+            (PdfNames.FlateDecode, flateParameters, null),
             (filterArray, null, null),
             (indirectFilter, indirectParameters, null),
             (resolvedFilter, resolvedParameters, resolver),
@@ -468,20 +468,20 @@ public class FilterPipelineTests
     {
         // Arrange: indirect filters, filter elements, and parameters in a resolver
         var crypt = new PdfName("Crypt");
-        var cryptParameters = new PdfDictionary { { PdfName.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
+        var cryptParameters = new PdfDictionary { { PdfNames.Type, new PdfName("CryptFilterDecodeParms") }, { "Name", new PdfName("StdCF") } };
         var flateParameters = new PdfDictionary { { "Predictor", new PdfInteger(12) }, { "Columns", new PdfInteger(4) } };
         var resolver = new TestObjectResolver();
         var cryptName = resolver.Add(8, crypt);
         var cryptParametersReference = resolver.Add(9, cryptParameters);
-        var cryptThenFlate = new PdfArray { crypt, PdfName.FlateDecode };
+        var cryptThenFlate = new PdfArray { crypt, PdfNames.FlateDecode };
         var cryptThenFlateReference = resolver.Add(10, cryptThenFlate);
         var alignedParameters = new PdfArray { cryptParameters, flateParameters };
         var alignedParametersReference = resolver.Add(11, alignedParameters);
         var nullParametersReference = resolver.Add(12, new PdfArray { cryptParameters, PdfNull.Instance });
         var singleParametersReference = resolver.Add(13, flateParameters);
-        var directCryptThenFlate = new PdfArray { crypt, PdfName.FlateDecode };
-        var elementCryptThenFlate = new PdfArray { cryptName, PdfName.FlateDecode };
-        var flateThenElementCrypt = new PdfArray { PdfName.FlateDecode, cryptName };
+        var directCryptThenFlate = new PdfArray { crypt, PdfNames.FlateDecode };
+        var elementCryptThenFlate = new PdfArray { cryptName, PdfNames.FlateDecode };
+        var flateThenElementCrypt = new PdfArray { PdfNames.FlateDecode, cryptName };
 
         // Act: a lone indirect crypt filter, with direct and with indirect parameters
         var aloneDirect = FilterPipeline.TryRemoveCryptFilters(cryptName, cryptParameters, resolver, out var aloneDirectFilter, out var aloneDirectParameters);
@@ -513,27 +513,27 @@ public class FilterPipelineTests
         Assert.Null(aloneIndirectParameters);
 
         // Assert: indirect lists become direct lists without the crypt filter, still aligned
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(alignedFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(alignedFilter));
         Assert.Same(flateParameters, Assert.Single(Assert.IsType<PdfArray>(alignedParameterValue)));
 
         // Assert: indirect parameters left with only nulls are omitted
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(nullsFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(nullsFilter));
         Assert.Null(nullsParameters);
 
         // Assert: an indirect crypt element is removed from the array
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(elementFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(elementFilter));
         Assert.Null(elementParameters);
 
         // Assert: a single parameter dictionary of the kept first filter stays the same reference
-        Assert.Equal([PdfName.FlateDecode], Assert.IsType<PdfArray>(singleFilter));
+        Assert.Equal([PdfNames.FlateDecode], Assert.IsType<PdfArray>(singleFilter));
         Assert.Same(singleParametersReference, singleParameters);
 
         // Assert: the inputs and the resolved objects are unchanged
-        Assert.Equal([crypt, PdfName.FlateDecode], cryptThenFlate);
+        Assert.Equal([crypt, PdfNames.FlateDecode], cryptThenFlate);
         Assert.Equal(2, alignedParameters.Count);
-        Assert.Equal([crypt, PdfName.FlateDecode], directCryptThenFlate);
-        Assert.Equal([cryptName, PdfName.FlateDecode], elementCryptThenFlate);
-        Assert.Equal([PdfName.FlateDecode, cryptName], flateThenElementCrypt);
+        Assert.Equal([crypt, PdfNames.FlateDecode], directCryptThenFlate);
+        Assert.Equal([cryptName, PdfNames.FlateDecode], elementCryptThenFlate);
+        Assert.Equal([PdfNames.FlateDecode, cryptName], flateThenElementCrypt);
     }
 
     /// <summary>
@@ -543,7 +543,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_UnknownFilter_ThrowsPdfUnsupportedFeatureException()
     {
         // Arrange: a filter name that is not defined
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("FutureDecode") } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName("FutureDecode") } };
 
         // Act / Assert: the filter is unsupported
         Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Decode(dictionary, Original, null));
@@ -556,8 +556,8 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_FilterNotName_ThrowsPdfFormatException()
     {
         // Arrange: an integer filter, and an array holding an integer
-        var integerFilter = new PdfDictionary { { PdfName.Filter, new PdfInteger(5) } };
-        var arrayFilter = new PdfDictionary { { PdfName.Filter, new PdfArray([new PdfInteger(5)]) } };
+        var integerFilter = new PdfDictionary { { PdfNames.Filter, new PdfInteger(5) } };
+        var arrayFilter = new PdfDictionary { { PdfNames.Filter, new PdfArray([new PdfInteger(5)]) } };
 
         // Act / Assert: both are malformed
         Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(integerFilter, Original, null));
@@ -573,8 +573,8 @@ public class FilterPipelineTests
         // Arrange: a /Predictor written as a string
         var dictionary = new PdfDictionary
         {
-            { PdfName.Filter, new PdfName("FlateDecode") },
-            { PdfName.DecodeParms, new PdfDictionary { { "Predictor", new PdfString("12"u8.ToArray()) } } },
+            { PdfNames.Filter, new PdfName("FlateDecode") },
+            { PdfNames.DecodeParms, new PdfDictionary { { "Predictor", new PdfString("12"u8.ToArray()) } } },
         };
 
         // Act / Assert: the parameter is malformed
@@ -589,7 +589,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_OutputBeyondLimit_ThrowsPdfFormatException()
     {
         // Arrange: 1,000 zero bytes, compressed
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") } };
         var encoded = TestEncoders.ZlibCompress(new byte[1000]);
 
         // Act / Assert: a limit one byte too small is reported as malformed input
@@ -604,7 +604,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_AsciiHexBeyondLimit_ThrowsPdfFormatException()
     {
         // Arrange: 22 hexadecimal digits, which decode to eleven bytes
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfName("ASCIIHexDecode") } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfName("ASCIIHexDecode") } };
         var encoded = "0102030405060708090A0B"u8.ToArray();
 
         // Act / Assert: a limit of ten bytes is reported as malformed input
@@ -619,8 +619,8 @@ public class FilterPipelineTests
     public void FilterPipeline_Decode_FilterChainBeyondLimit_ThrowsPdfFormatException()
     {
         // Arrange: chains of 16 and 17 Crypt filters, which pass the data through
-        var atLimit = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters)) } };
-        var beyond = new PdfDictionary { { PdfName.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters + 1)) } };
+        var atLimit = new PdfDictionary { { PdfNames.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters)) } };
+        var beyond = new PdfDictionary { { PdfNames.Filter, new PdfArray(Enumerable.Repeat<PdfObject>(new PdfName("Crypt"), FilterPipeline.MaxFilters + 1)) } };
 
         // Act / Assert: 16 filters decode; 17 are reported as malformed, naming the count
         Assert.Equal(Original, FilterPipeline.Decode(atLimit, Original, null).Data.ToArray());
@@ -639,7 +639,7 @@ public class FilterPipelineTests
         // Arrange: 1,000 zero bytes, Flate-compressed then hex-encoded, and unfiltered data of 100 bytes
         var compressed = TestEncoders.ZlibCompress(new byte[1000]);
         var hex = Encoding.ASCII.GetBytes(Convert.ToHexString(compressed) + ">");
-        var chain = new PdfDictionary { { PdfName.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) } };
+        var chain = new PdfDictionary { { PdfNames.Filter, new PdfArray([new PdfName("ASCIIHexDecode"), new PdfName("FlateDecode")]) } };
         var budget = new FilterPipeline.DecodeBudget(10_000);
 
         // Act: decode the chain and the unfiltered data with a shared budget
@@ -664,7 +664,7 @@ public class FilterPipelineTests
         // Act / Assert: a hex filter that fails on a bad digit is charged its input, not the whole budget
         var bad = new FilterPipeline.DecodeBudget(1_000);
         Assert.Throws<PdfFormatException>(() => FilterPipeline.Decode(
-            new PdfDictionary { { PdfName.Filter, new PdfName("ASCIIHexDecode") } }, "0G>"u8.ToArray(), null, bad));
+            new PdfDictionary { { PdfNames.Filter, new PdfName("ASCIIHexDecode") } }, "0G>"u8.ToArray(), null, bad));
         Assert.Equal(3, bad.Used);
     }
 
@@ -704,8 +704,8 @@ public class FilterPipelineTests
     public void FilterPipeline_Encode_TwoFilterChain_DecodesThroughDictionary()
     {
         // Arrange: ASCII base-85 over Flate, as a /Filter array lists them
-        PdfName[] filters = [PdfName.ASCII85Decode, PdfName.FlateDecode];
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+        PdfName[] filters = [PdfNames.ASCII85Decode, PdfNames.FlateDecode];
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfArray(filters) } };
 
         // Act: encode, then decode through the dictionary
         var encoded = FilterPipeline.Encode(Original, filters);
@@ -725,7 +725,7 @@ public class FilterPipelineTests
     {
         // Arrange: the abbreviated names of the three encodable filters
         PdfName[] filters = [new("AHx"), new("A85"), new("Fl")];
-        var dictionary = new PdfDictionary { { PdfName.Filter, new PdfArray(filters) } };
+        var dictionary = new PdfDictionary { { PdfNames.Filter, new PdfArray(filters) } };
 
         // Act: encode, then decode through the dictionary
         var encoded = FilterPipeline.Encode(Original, filters);
@@ -766,7 +766,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Encode_UnsupportedFilter_ThrowsPdfUnsupportedFeatureException(string filterName)
     {
         // Arrange: a chain whose second filter has no encoder
-        PdfName[] filters = [PdfName.FlateDecode, new(filterName)];
+        PdfName[] filters = [PdfNames.FlateDecode, new(filterName)];
 
         // Act / Assert: the filter is refused
         Assert.Throws<PdfUnsupportedFeatureException>(() => FilterPipeline.Encode(Original, filters));
@@ -779,7 +779,7 @@ public class FilterPipelineTests
     public void FilterPipeline_Encode_NullFilters_ThrowsArgumentNullException()
     {
         // Arrange: a list with a null name
-        PdfName[] filters = [PdfName.FlateDecode, null!];
+        PdfName[] filters = [PdfNames.FlateDecode, null!];
 
         // Act / Assert: both the null list and the null name are rejected
         Assert.Throws<ArgumentNullException>(() => FilterPipeline.Encode(Original, null!));

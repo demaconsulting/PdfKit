@@ -156,7 +156,7 @@ public sealed partial class PdfDocumentFont
             return null;
         }
 
-        Kind = descendant.Get<PdfName>(PdfName.Subtype, _resolver)?.Value switch
+        Kind = descendant.Get<PdfName>(PdfNames.Subtype, _resolver)?.Value switch
         {
             "CIDFontType0" => PdfDocumentFontKind.Type0CidFontType0,
             "CIDFontType2" => PdfDocumentFontKind.Type0CidFontType2,

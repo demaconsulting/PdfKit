@@ -19,14 +19,14 @@ public class PdfDictionaryTests
         var value = new PdfInteger(3);
 
         // Act: add by predefined name and by text
-        dictionary.Add(PdfName.Count, value);
-        dictionary.Add("Type", PdfName.Pages);
+        dictionary.Add(PdfNames.Count, value);
+        dictionary.Add("Type", PdfNames.Pages);
 
         // Assert: both entries are readable through every lookup form
         Assert.Equal(2, dictionary.Count);
         Assert.Same(value, dictionary["Count"]);
-        Assert.Same(value, dictionary[PdfName.Count]);
-        Assert.Same(PdfName.Pages, dictionary.Get(PdfName.Type));
+        Assert.Same(value, dictionary[PdfNames.Count]);
+        Assert.Same(PdfNames.Pages, dictionary.Get(PdfNames.Type));
         Assert.True(dictionary.ContainsKey("Type"));
         Assert.True(dictionary.TryGetValue("Count", out var found));
         Assert.Same(value, found);
@@ -44,7 +44,7 @@ public class PdfDictionaryTests
 
         // Act: look it up by text and by predefined name
         var byText = dictionary.ContainsKey("MediaBox");
-        var byName = dictionary.TryGetValue(PdfName.MediaBox, out _);
+        var byName = dictionary.TryGetValue(PdfNames.MediaBox, out _);
 
         // Assert: both lookups find the entry
         Assert.True(byText);
@@ -58,12 +58,12 @@ public class PdfDictionaryTests
     public void PdfDictionary_Add_DuplicateKey_ThrowsArgumentException()
     {
         // Arrange: a dictionary with one entry
-        var dictionary = new PdfDictionary { { "Type", PdfName.Page } };
+        var dictionary = new PdfDictionary { { "Type", PdfNames.Page } };
 
         // Act / Assert: the duplicate is rejected and the original value remains
-        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfName.Type, PdfName.Pages));
+        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfNames.Type, PdfNames.Pages));
         Assert.Single(dictionary);
-        Assert.Same(PdfName.Page, dictionary["Type"]);
+        Assert.Same(PdfNames.Page, dictionary["Type"]);
     }
 
     /// <summary>
@@ -79,9 +79,9 @@ public class PdfDictionaryTests
         // Act / Assert: each lookup form reports the absence in its own way
         Assert.Throws<KeyNotFoundException>(() => dictionary["Missing"]);
         Assert.Null(dictionary.Get("Missing"));
-        Assert.False(dictionary.TryGetValue(PdfName.Root, out var value));
+        Assert.False(dictionary.TryGetValue(PdfNames.Root, out var value));
         Assert.Null(value);
-        Assert.False(dictionary.ContainsKey(PdfName.Root));
+        Assert.False(dictionary.ContainsKey(PdfNames.Root));
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ public class PdfDictionaryTests
         // Arrange: entries added in a deliberately non-alphabetical order
         var dictionary = new PdfDictionary
         {
-            { "Type", PdfName.Page },
+            { "Type", PdfNames.Page },
             { "Parent", new PdfReference(1, 0) },
             { "Contents", new PdfReference(4, 0) },
         };
@@ -101,7 +101,7 @@ public class PdfDictionaryTests
 
         // Act: replace the middle value and add a new key
         dictionary["Parent"] = replacement;
-        dictionary[PdfName.MediaBox] = new PdfArray();
+        dictionary[PdfNames.MediaBox] = new PdfArray();
 
         // Assert: the order is insertion order with the replaced value in place
         Assert.Equal(
@@ -127,7 +127,7 @@ public class PdfDictionaryTests
 
         // Act: remove the middle entry, and try to remove a missing one
         var removed = dictionary.Remove("B");
-        var missing = dictionary.Remove(PdfName.Type);
+        var missing = dictionary.Remove(PdfNames.Type);
 
         // Assert: the remaining entries keep their order
         Assert.True(removed);
@@ -162,7 +162,7 @@ public class PdfDictionaryTests
         var dictionary = new PdfDictionary();
 
         // Act / Assert: every write path rejects null
-        Assert.Throws<ArgumentNullException>(() => dictionary.Add(PdfName.Type, null!));
+        Assert.Throws<ArgumentNullException>(() => dictionary.Add(PdfNames.Type, null!));
         Assert.Throws<ArgumentNullException>(() => dictionary.Add((PdfName)null!, PdfNull.Instance));
         Assert.Throws<ArgumentNullException>(() => dictionary["Type"] = null!);
         PdfName nullName = null!;
@@ -199,13 +199,13 @@ public class PdfDictionaryTests
     public void PdfDictionary_Get_TypedAccess_ReturnsMatchingTypeOnly()
     {
         // Arrange: a dictionary with a number entry
-        var dictionary = new PdfDictionary { { PdfName.Rotate, new PdfInteger(90) } };
+        var dictionary = new PdfDictionary { { PdfNames.Rotate, new PdfInteger(90) } };
 
         // Act: read it as a number, as an integer, and as a name, plus a missing key
-        var asNumber = dictionary.Get<PdfNumber>(PdfName.Rotate);
+        var asNumber = dictionary.Get<PdfNumber>(PdfNames.Rotate);
         var asInteger = dictionary.Get<PdfInteger>("Rotate");
-        var asName = dictionary.Get<PdfName>(PdfName.Rotate);
-        var missing = dictionary.Get<PdfNumber>(PdfName.Count);
+        var asName = dictionary.Get<PdfName>(PdfNames.Rotate);
+        var missing = dictionary.Get<PdfNumber>(PdfNames.Count);
 
         // Assert: only matching types are returned
         Assert.NotNull(asNumber);
@@ -223,12 +223,12 @@ public class PdfDictionaryTests
     {
         // Arrange: an entry referring to a dictionary in the resolver
         var resolver = new TestObjectResolver();
-        var pages = new PdfDictionary { { PdfName.Type, PdfName.Pages } };
+        var pages = new PdfDictionary { { PdfNames.Type, PdfNames.Pages } };
         var reference = resolver.Add(2, pages);
-        var catalog = new PdfDictionary { { PdfName.Pages, reference } };
+        var catalog = new PdfDictionary { { PdfNames.Pages, reference } };
 
         // Act: read with and without the resolver, and read a missing entry with the resolver
-        var resolved = catalog.Get<PdfDictionary>(PdfName.Pages, resolver);
+        var resolved = catalog.Get<PdfDictionary>(PdfNames.Pages, resolver);
         var unresolved = catalog.Get<PdfReference>("Pages");
         var missing = catalog.Get<PdfDictionary>(new PdfName("Outlines"), resolver);
 
@@ -249,23 +249,23 @@ public class PdfDictionaryTests
         var value = new PdfInteger(1);
 #pragma warning disable IDE0028 // The collection interface is the point: its Add is the path under test, not a collection initializer
         ICollection<KeyValuePair<PdfName, PdfObject>> collection = new PdfDictionary();
-        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
-        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfName.Root, PdfNull.Instance));
+        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfNames.Size, value));
+        collection.Add(new KeyValuePair<PdfName, PdfObject>(PdfNames.Root, PdfNull.Instance));
 #pragma warning restore IDE0028
         var buffer = new KeyValuePair<PdfName, PdfObject>[3];
 
         // Act: test containment, copy, and remove pairs
-        var containsExact = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
-        var containsOtherValue = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, new PdfInteger(1)));
+        var containsExact = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfNames.Size, value));
+        var containsOtherValue = collection.Contains(new KeyValuePair<PdfName, PdfObject>(PdfNames.Size, new PdfInteger(1)));
         collection.CopyTo(buffer, 1);
-        var removedOther = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, PdfNull.Instance));
-        var removedExact = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfName.Size, value));
+        var removedOther = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfNames.Size, PdfNull.Instance));
+        var removedExact = collection.Remove(new KeyValuePair<PdfName, PdfObject>(PdfNames.Size, value));
 
         // Assert: only exact pairs match, and the copy follows insertion order
         Assert.True(containsExact);
         Assert.False(containsOtherValue);
-        Assert.Equal(PdfName.Size, buffer[1].Key);
-        Assert.Equal(PdfName.Root, buffer[2].Key);
+        Assert.Equal(PdfNames.Size, buffer[1].Key);
+        Assert.Equal(PdfNames.Root, buffer[2].Key);
         Assert.False(removedOther);
         Assert.True(removedExact);
         Assert.Single(collection);
@@ -308,23 +308,23 @@ public class PdfDictionaryTests
     {
         // Arrange: a one-entry dictionary marked as the unchanged baseline
         var value = new PdfInteger(1);
-        var dictionary = new PdfDictionary { { PdfName.Count, value } };
+        var dictionary = new PdfDictionary { { PdfNames.Count, value } };
         dictionary.MarkUnmodified();
         var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
 
         // Act: change the dictionary through the member
         switch (mutator)
         {
-            case "AddName": dictionary.Add(PdfName.Type, PdfName.Page); break;
-            case "AddText": dictionary.Add("Type", PdfName.Page); break;
-            case "IndexerName": dictionary[PdfName.Type] = PdfName.Page; break;
-            case "IndexerText": dictionary["Type"] = PdfName.Page; break;
-            case "IndexerReplace": dictionary[PdfName.Count] = new PdfInteger(2); break;
-            case "RemoveName": dictionary.Remove(PdfName.Count); break;
+            case "AddName": dictionary.Add(PdfNames.Type, PdfNames.Page); break;
+            case "AddText": dictionary.Add("Type", PdfNames.Page); break;
+            case "IndexerName": dictionary[PdfNames.Type] = PdfNames.Page; break;
+            case "IndexerText": dictionary["Type"] = PdfNames.Page; break;
+            case "IndexerReplace": dictionary[PdfNames.Count] = new PdfInteger(2); break;
+            case "RemoveName": dictionary.Remove(PdfNames.Count); break;
             case "RemoveText": dictionary.Remove("Count"); break;
             case "Clear": dictionary.Clear(); break;
-            case "CollectionAdd": collection.Add(new(PdfName.Type, PdfName.Page)); break;
-            default: collection.Remove(new(PdfName.Count, value)); break;
+            case "CollectionAdd": collection.Add(new(PdfNames.Type, PdfNames.Page)); break;
+            default: collection.Remove(new(PdfNames.Count, value)); break;
         }
 
         // Assert: the change is flagged
@@ -339,19 +339,19 @@ public class PdfDictionaryTests
     public void PdfDictionary_ModificationFlag_ReadsAndNoOpChanges_LeaveFlagClear()
     {
         // Arrange: a new dictionary with one entry, and a new empty dictionary
-        var dictionary = new PdfDictionary { { PdfName.Count, new PdfInteger(1) } };
+        var dictionary = new PdfDictionary { { PdfNames.Count, new PdfInteger(1) } };
         var empty = new PdfDictionary();
         var collection = (ICollection<KeyValuePair<PdfName, PdfObject>>)dictionary;
         var createdModified = dictionary.IsModified;
 
         // Act: mark the baseline, then read and make changes that change nothing
         dictionary.MarkUnmodified();
-        _ = dictionary[PdfName.Count];
+        _ = dictionary[PdfNames.Count];
         _ = dictionary.Get<PdfInteger>("Count");
-        _ = dictionary.ContainsKey(PdfName.Type);
+        _ = dictionary.ContainsKey(PdfNames.Type);
         _ = dictionary.TryGetValue("Count", out _);
-        _ = dictionary.Remove(PdfName.Type);
-        _ = collection.Remove(new(PdfName.Count, PdfNull.Instance));
+        _ = dictionary.Remove(PdfNames.Type);
+        _ = collection.Remove(new(PdfNames.Count, PdfNull.Instance));
         _ = dictionary.ToList();
         empty.Clear();
 
@@ -370,22 +370,22 @@ public class PdfDictionaryTests
     {
         // Arrange: two one-entry dictionaries holding the same value, marked as the unchanged baseline
         var value = new PdfName("Page");
-        var same = new PdfDictionary { { PdfName.Type, value } };
-        var replaced = new PdfDictionary { { PdfName.Type, value } };
+        var same = new PdfDictionary { { PdfNames.Type, value } };
+        var replaced = new PdfDictionary { { PdfNames.Type, value } };
         same.MarkUnmodified();
         replaced.MarkUnmodified();
         var equal = new PdfName("Page");
 
         // Act: assign the same instance through both indexers, and an equal but different instance to the other
-        same[PdfName.Type] = value;
+        same[PdfNames.Type] = value;
         same["Type"] = value;
-        replaced[PdfName.Type] = equal;
+        replaced[PdfNames.Type] = equal;
 
         // Assert: the same instance changed nothing; the different instance is a change and is stored
         Assert.False(same.IsModified);
         Assert.Equal(value, equal);
         Assert.True(replaced.IsModified);
-        Assert.Same(equal, replaced[PdfName.Type]);
+        Assert.Same(equal, replaced[PdfNames.Type]);
     }
 
     /// <summary>
@@ -398,23 +398,23 @@ public class PdfDictionaryTests
         // Arrange: a one-entry dictionary whose handler records the entry count it sees, and one whose handler
         // refuses every change
         var value = new PdfInteger(1);
-        var dictionary = new PdfDictionary { { PdfName.Count, value } };
+        var dictionary = new PdfDictionary { { PdfNames.Count, value } };
         var seenCounts = new List<int>();
         dictionary.Changing = () => seenCounts.Add(dictionary.Count);
-        var guarded = new PdfDictionary { { PdfName.Count, value } };
+        var guarded = new PdfDictionary { { PdfNames.Count, value } };
         guarded.MarkUnmodified();
         guarded.Changing = () => throw new InvalidOperationException("refused");
 
         // Act: reads and no-op changes, then one of each real change
-        _ = dictionary.Get(PdfName.Count);
-        _ = dictionary.Remove(PdfName.Type);
-        dictionary[PdfName.Count] = value;
-        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfName.Count, PdfNull.Instance));
+        _ = dictionary.Get(PdfNames.Count);
+        _ = dictionary.Remove(PdfNames.Type);
+        dictionary[PdfNames.Count] = value;
+        Assert.Throws<ArgumentException>(() => dictionary.Add(PdfNames.Count, PdfNull.Instance));
         var callsForNoOps = seenCounts.Count;
-        dictionary.Add(PdfName.Type, PdfName.Page);
+        dictionary.Add(PdfNames.Type, PdfNames.Page);
         dictionary["Extra"] = PdfNull.Instance;
-        dictionary[PdfName.Count] = new PdfInteger(2);
-        dictionary.Remove(PdfName.Type);
+        dictionary[PdfNames.Count] = new PdfInteger(2);
+        dictionary.Remove(PdfNames.Type);
         dictionary.Clear();
 
         // Assert: no calls for the no-ops, one call per real change, each seeing the entries before the change
@@ -422,10 +422,10 @@ public class PdfDictionaryTests
         Assert.Equal([1, 2, 3, 3, 2], seenCounts);
 
         // Act / Assert: every change to the guarded dictionary is refused by its handler
-        Assert.Throws<InvalidOperationException>(() => guarded.Add(PdfName.Type, PdfName.Page));
+        Assert.Throws<InvalidOperationException>(() => guarded.Add(PdfNames.Type, PdfNames.Page));
         Assert.Throws<InvalidOperationException>(() => guarded["Extra"] = PdfNull.Instance);
-        Assert.Throws<InvalidOperationException>(() => guarded[PdfName.Count] = new PdfInteger(2));
-        Assert.Throws<InvalidOperationException>(() => guarded.Remove(PdfName.Count));
+        Assert.Throws<InvalidOperationException>(() => guarded[PdfNames.Count] = new PdfInteger(2));
+        Assert.Throws<InvalidOperationException>(() => guarded.Remove(PdfNames.Count));
         Assert.Throws<InvalidOperationException>(() => guarded.Clear());
 
         // Assert: the guarded dictionary kept its entry and its clear flag

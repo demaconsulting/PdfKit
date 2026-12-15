@@ -545,7 +545,7 @@ public static class PdfDocumentSigner
         // The placeholders are written directly into the signature dictionary, so their positions are reported
         var contents = SignatureByteRange.CreateContentsPlaceholder(size);
         var byteRange = SignatureByteRange.CreateByteRangePlaceholder();
-        prepared.Signature[PdfName.Contents] = contents;
+        prepared.Signature[SignatureNames.Contents] = contents;
         prepared.Signature[SignatureNames.ByteRange] = byteRange;
 
         using var buffer = new MemoryStream();
@@ -709,7 +709,7 @@ public static class PdfDocumentSigner
     {
         var signature = new PdfDictionary
         {
-            [PdfName.Type] = SignatureNames.Sig,
+            [SignatureNames.Type] = SignatureNames.Sig,
             [SignatureNames.Filter] = SignatureNames.AdobePpkLite,
             [SignatureNames.SubFilter] = options.SubFilter == PdfSubFilter.Pkcs7Detached
                 ? SignatureNames.Pkcs7Detached
@@ -823,7 +823,7 @@ public static class PdfDocumentSigner
             if (SignatureFieldReader.GetDocMdpId(covered) != id ||
                 covered.GetObject(id) is not PdfDictionary signed ||
                 signed.Get<PdfName>(SignatureNames.SubFilter, covered) == SignatureNames.Rfc3161 ||
-                signed.Get<PdfName>(PdfName.Type, covered) == SignatureNames.DocTimeStamp ||
+                signed.Get<PdfName>(SignatureNames.Type, covered) == SignatureNames.DocTimeStamp ||
                 SignatureFieldReader.GetDeclaredCertificationLevel(covered, signed) is not { } level)
             {
                 return null;
@@ -880,7 +880,7 @@ public static class PdfDocumentSigner
         var target = SignatureFieldBuilder.Resolve(document, fields, options.FieldName, "Timestamp", 0, null);
         var timestamp = new PdfDictionary
         {
-            [PdfName.Type] = SignatureNames.DocTimeStamp,
+            [SignatureNames.Type] = SignatureNames.DocTimeStamp,
             [SignatureNames.Filter] = SignatureNames.AdobePpkLite,
             [SignatureNames.SubFilter] = SignatureNames.Rfc3161,
         };

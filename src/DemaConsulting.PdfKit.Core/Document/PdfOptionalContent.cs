@@ -307,7 +307,7 @@ public sealed partial class PdfOptionalContent
         }
 
         // An OCMD is told by its type, or by its entries when it has no (or a wrong) type and is not a listed group
-        var isMembership = ReadName(dictionary.Get(PdfName.Type), _resolver) == "OCMD";
+        var isMembership = ReadName(dictionary.Get(PdfNames.Type), _resolver) == "OCMD";
         if (!isMembership && FindGroup(oc ?? dictionary) is { } group)
         {
             return IsGroupVisible(group, context);
@@ -536,7 +536,7 @@ public sealed partial class PdfOptionalContent
         {
             case PdfDictionary group:
                 // A dictionary that is not a group of the document can only be tolerated when it says it is one
-                if (FindGroup(node) is null && FindGroup(group) is null && ReadName(group.Get(PdfName.Type), _resolver) != "OCG")
+                if (FindGroup(node) is null && FindGroup(group) is null && ReadName(group.Get(PdfNames.Type), _resolver) != "OCG")
                 {
                     walk.Problem ??= "A visibility expression (/VE) has an operand that is not an optional content group; the content is treated as visible.";
                     return null;

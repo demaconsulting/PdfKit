@@ -74,7 +74,7 @@ public sealed record PdfTransparencyGroup
         // The defaults (no color space, not isolated, not knockout) are left out, as readers assume them
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = GroupType,
+            [PdfNames.Type] = GroupType,
             [new PdfName("S")] = TransparencySubtype,
         };
         if (_colorSpace is { } space)

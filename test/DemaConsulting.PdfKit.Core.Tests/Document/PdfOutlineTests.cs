@@ -419,7 +419,7 @@ public class PdfOutlineTests
     {
         var root = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Outlines"),
+            [PdfNames.Type] = new PdfName("Outlines"),
             ["First"] = first.Reference,
             ["Last"] = last.Reference,
         };

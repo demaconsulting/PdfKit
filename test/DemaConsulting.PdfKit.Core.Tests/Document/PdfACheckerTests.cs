@@ -99,8 +99,8 @@ public class PdfACheckerTests
         {
             AddToCatalog(built, "Probe", new PdfDictionary
             {
-                [PdfName.Type] = new PdfName("Font"),
-                [PdfName.Subtype] = new PdfName("Type1"),
+                [PdfNames.Type] = new PdfName("Font"),
+                [PdfNames.Subtype] = new PdfName("Type1"),
                 ["BaseFont"] = new PdfName("Probe"),
             });
         });
@@ -296,7 +296,7 @@ public class PdfACheckerTests
         // Arrange: a document with every kind of forbidden content added to objects the catalog reaches
         using var document = Build(configure: built =>
         {
-            var lzw = new PdfStream(new PdfDictionary { [PdfName.Filter] = new PdfName("LZWDecode") }, new byte[] { 1 });
+            var lzw = new PdfStream(new PdfDictionary { [PdfNames.Filter] = new PdfName("LZWDecode") }, new byte[] { 1 });
             var external = new PdfStream(new PdfDictionary { ["F"] = PdfString.FromText("file.bin") }, new byte[] { 1 });
             AddToCatalog(built, "Probe", new PdfArray
             {
@@ -306,11 +306,11 @@ public class PdfACheckerTests
                 new PdfDictionary { ["S"] = new PdfName("Launch") },
                 new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("Print") },
                 new PdfDictionary { ["S"] = new PdfName("Named"), ["N"] = new PdfName("NextPage") },
-                new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR"] = new PdfDictionary() },
-                new PdfDictionary { [PdfName.Type] = new PdfName("ExtGState"), ["TR2"] = new PdfName("Default") },
-                new PdfDictionary { [PdfName.Type] = new PdfName("Annot"), [PdfName.Subtype] = new PdfName("Movie") },
-                new PdfDictionary { [PdfName.Type] = new PdfName("Annot"), [PdfName.Subtype] = new PdfName("Link") },
-                new PdfDictionary { [PdfName.Type] = new PdfName("Annot") },
+                new PdfDictionary { [PdfNames.Type] = new PdfName("ExtGState"), ["TR"] = new PdfDictionary() },
+                new PdfDictionary { [PdfNames.Type] = new PdfName("ExtGState"), ["TR2"] = new PdfName("Default") },
+                new PdfDictionary { [PdfNames.Type] = new PdfName("Annot"), [PdfNames.Subtype] = new PdfName("Movie") },
+                new PdfDictionary { [PdfNames.Type] = new PdfName("Annot"), [PdfNames.Subtype] = new PdfName("Link") },
+                new PdfDictionary { [PdfNames.Type] = new PdfName("Annot") },
             });
             built.Catalog["AA"] = new PdfDictionary();
             built.Catalog["AcroForm"] = new PdfDictionary { ["NeedAppearances"] = PdfBoolean.True, ["XFA"] = new PdfArray() };

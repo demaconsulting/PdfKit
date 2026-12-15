@@ -48,7 +48,7 @@ internal sealed class ParsedPdf : IPdfObjectResolver
     /// <summary>
     ///     Gets the document catalog.
     /// </summary>
-    public PdfDictionary Catalog => Trailer.Get<PdfDictionary>(PdfName.Root, this)!;
+    public PdfDictionary Catalog => Trailer.Get<PdfDictionary>(PdfNames.Root, this)!;
 
     /// <inheritdoc />
     public PdfObject GetObject(PdfObjectId id)

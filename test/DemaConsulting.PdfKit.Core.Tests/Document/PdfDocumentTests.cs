@@ -434,9 +434,9 @@ public class PdfDocumentTests
         var catalog = document.Catalog;
 
         // Assert: the trailer names the catalog
-        Assert.Equal(new PdfReference(1, 0), trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), trailer[PdfNames.Root]);
         Assert.Same(catalog, document.GetObject(new PdfObjectId(1, 0)));
-        Assert.Equal(PdfName.Catalog, catalog[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, catalog[PdfNames.Type]);
     }
 
     /// <summary>
@@ -474,7 +474,7 @@ public class PdfDocumentTests
         Assert.Null(revisions[0].HybridStreamOffset);
         Assert.Equal(hybridStreamOffset, revisions[2].HybridStreamOffset);
         Assert.Equal(data.Length, revisions[2].EndOffset);
-        Assert.Equal(revisions[1].CrossReferenceOffset, Assert.IsType<PdfInteger>(revisions[2].Trailer[PdfName.Prev]).Value);
+        Assert.Equal(revisions[1].CrossReferenceOffset, Assert.IsType<PdfInteger>(revisions[2].Trailer[PdfNames.Prev]).Value);
         Assert.Equal("second update", Assert.IsType<PdfString>(document.GetObject(new PdfObjectId(5, 0))).ToText());
         Assert.Contains("ends at", revisions[0].ToString(), StringComparison.Ordinal);
     }
@@ -738,7 +738,7 @@ public class PdfDocumentTests
         // Assert: refused, with the entry and the property unchanged
         Assert.IsType<ObjectDisposedException>(error);
         Assert.Equal("Old", info.Title);
-        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfName.Title]).ToText());
+        Assert.Equal("Old", Assert.IsType<PdfString>(info.Dictionary[PdfNames.Title]).ToText());
     }
 
     /// <summary>
@@ -754,16 +754,16 @@ public class PdfDocumentTests
         // Assert: the minimal structure
         Assert.Equal(new Version(1, 7), document.Version);
         Assert.Equal(new Version(1, 7), document.HeaderVersion);
-        Assert.Equal(new PdfReference(1, 0), document.Trailer[PdfName.Root]);
-        Assert.Equal(PdfName.Catalog, document.Catalog[PdfName.Type]);
-        Assert.Equal(new PdfReference(2, 0), document.Catalog[PdfName.Pages]);
+        Assert.Equal(new PdfReference(1, 0), document.Trailer[PdfNames.Root]);
+        Assert.Equal(PdfNames.Catalog, document.Catalog[PdfNames.Type]);
+        Assert.Equal(new PdfReference(2, 0), document.Catalog[PdfNames.Pages]);
         var root = Assert.IsType<PdfDictionary>(document.GetObject(new PdfObjectId(2, 0)));
-        Assert.Equal(new PdfInteger(0).Value, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        Assert.Equal(new PdfInteger(0).Value, Assert.IsType<PdfInteger>(root[PdfNames.Count]).Value);
         Assert.Equal(0, document.PageCount);
         Assert.Empty(document.Revisions);
         Assert.False(document.IsEncrypted);
         Assert.False(document.IsRepaired);
-        Assert.False(document.Trailer.ContainsKey(PdfName.Info));
+        Assert.False(document.Trailer.ContainsKey(PdfNames.Info));
     }
 
     /// <summary>
@@ -848,9 +848,9 @@ public class PdfDocumentTests
         var before = document.Pages;
         var replacement = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Parent] = new PdfReference(2, 0),
-            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(200)]),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Parent] = new PdfReference(2, 0),
+            [PdfNames.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(100), new PdfInteger(200)]),
         };
 
         // Act: replace the page object
@@ -875,7 +875,7 @@ public class PdfDocumentTests
     {
         // Arrange: an opened file with an edited page and a temporary path
         using var document = PdfDocument.Open(SimpleFile());
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
         using var workspace = ScratchDirectory.Create("pdfkit-test-");
         var path = workspace.PathOf("save.pdf");
         using var stream = new MemoryStream();
@@ -924,7 +924,7 @@ public class PdfDocumentTests
     {
         // Arrange: an edited document and a stream already holding three bytes, positioned after them
         using var document = PdfDocument.Open(SimpleFile());
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
         using var stream = new MemoryStream();
         stream.Write([1, 2, 3]);
 
@@ -949,7 +949,7 @@ public class PdfDocumentTests
         // Arrange: the single-page file with an edited page
         var original = SimpleFile();
         using var document = PdfDocument.Open(original);
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(180);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(180);
 
         // Act: save incrementally
         using var stream = new MemoryStream();
@@ -1034,7 +1034,7 @@ public class PdfDocumentTests
         // Assert: the created header, and the raised effective version of the update
         Assert.Equal(new Version(1, 4), created.HeaderVersion);
         Assert.Equal(new Version(1, 4), savedCreated.HeaderVersion);
-        Assert.Equal(new PdfName("2.0"), opened.Catalog[PdfName.Version]);
+        Assert.Equal(new PdfName("2.0"), opened.Catalog[PdfNames.Version]);
         Assert.Equal(new Version(1, 7), updated.HeaderVersion);
         Assert.Equal(new Version(2, 0), updated.Version);
     }
@@ -1054,7 +1054,7 @@ public class PdfDocumentTests
         document.Version = new Version(1, 7);
 
         // Assert: no catalog version, and invalid versions refused
-        Assert.False(document.Catalog.ContainsKey(PdfName.Version));
+        Assert.False(document.Catalog.ContainsKey(PdfNames.Version));
         Assert.Equal(new Version(1, 7), document.Version);
         Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(1, 8));
         Assert.Throws<ArgumentOutOfRangeException>(() => document.Version = new Version(2, 1));
@@ -1073,7 +1073,7 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
+        var trailerHadInfo = document.Trailer.Get(PdfNames.Info) is not null;
 
         // Act: set the title and save
         info.Title = "Created";
@@ -1081,7 +1081,7 @@ public class PdfDocumentTests
 
         // Assert: reading did not add /Info, the change did, and the saved file has the title
         Assert.False(trailerHadInfo);
-        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Info]);
         Assert.Same(info.Dictionary, document.GetObject(reference.Id));
         Assert.Equal("Created", saved.Info.Title);
     }
@@ -1113,14 +1113,14 @@ public class PdfDocumentTests
         // Assert: reading wrote no update; the change made /Info a reference to the same dictionary
         Assert.Equal("Direct", title);
         Assert.Equal(data, unchanged);
-        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfName.Info]);
+        var reference = Assert.IsType<PdfReference>(document.Trailer[PdfNames.Info]);
         Assert.Same(document.Info.Dictionary, document.GetObject(reference.Id));
 
         // Assert: both saves keep the title and add the author; the update is a new revision
         Assert.Equal(("Direct", "Me"), (full.Info.Title, full.Info.Author));
         Assert.Equal(("Direct", "Me"), (incremental.Info.Title, incremental.Info.Author));
         Assert.Equal(2, incremental.Revisions.Count);
-        Assert.IsType<PdfReference>(incremental.Trailer[PdfName.Info]);
+        Assert.IsType<PdfReference>(incremental.Trailer[PdfNames.Info]);
     }
 
     /// <summary>
@@ -1133,11 +1133,11 @@ public class PdfDocumentTests
         // Arrange: a created document, whose information was read
         using var document = PdfDocument.Create();
         var info = document.Info;
-        var trailerHadInfo = document.Trailer.Get(PdfName.Info) is not null;
+        var trailerHadInfo = document.Trailer.Get(PdfNames.Info) is not null;
 
         // Act: set a custom entry directly in the dictionary, then save
         info.Dictionary["Custom"] = PdfString.FromText("Value");
-        var trailerEntry = document.Trailer.Get(PdfName.Info);
+        var trailerEntry = document.Trailer.Get(PdfNames.Info);
         using var saved = PdfDocument.Open(document.ToArray());
 
         // Assert: the change named the dictionary in the trailer at once, and the saved file has the entry
@@ -1171,7 +1171,7 @@ public class PdfDocumentTests
         // Assert: a new revision whose information object has both entries
         Assert.True(result.HasNewRevision);
         Assert.Equal(2, updated.Revisions.Count);
-        Assert.IsType<PdfReference>(updated.Trailer[PdfName.Info]);
+        Assert.IsType<PdfReference>(updated.Trailer[PdfNames.Info]);
         Assert.Equal("Direct", updated.Info.Title);
         Assert.Equal("Value", updated.Info.Dictionary.Get<PdfString>("Custom")!.ToText());
     }
@@ -1198,7 +1198,7 @@ public class PdfDocumentTests
         Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, document.Pages.Select(page => page.MediaBox));
         Assert.Equal(new[] { PdfPageSize.Letter, PdfPageSize.A5 }, saved.Pages.Select(page => page.MediaBox));
         Assert.Equal("0 0 m 1 1 l S", Encoding.ASCII.GetString(saved.Pages[0].GetContentData()));
-        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])![PdfName.Count]).Value);
+        Assert.Equal(2, Assert.IsType<PdfInteger>(saved.Resolve<PdfDictionary>(saved.Catalog[PdfNames.Pages])![PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -1513,7 +1513,7 @@ public class PdfDocumentTests
         };
         var xml = XmpPacket("€uro");
         using var document = PdfDocument.Create();
-        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]));
+        document.Catalog[PdfNames.Metadata] = document.AddObject(PdfStream.Create([.. encoding.GetPreamble(), .. encoding.GetBytes(xml)]));
 
         // Act: read the metadata
         var text = document.GetXmpMetadata();
@@ -1531,7 +1531,7 @@ public class PdfDocumentTests
         // Arrange: a created document, and one whose /Metadata is a dictionary
         using var missing = PdfDocument.Create();
         using var notStream = PdfDocument.Create();
-        notStream.Catalog[PdfName.Metadata] = new PdfDictionary();
+        notStream.Catalog[PdfNames.Metadata] = new PdfDictionary();
 
         // Act / Assert: no text and no XML document for either
         Assert.Null(missing.GetXmpMetadata());
@@ -1571,7 +1571,7 @@ public class PdfDocumentTests
     {
         // Arrange: a document whose metadata stream holds the text
         using var document = PdfDocument.Create();
-        document.Catalog[PdfName.Metadata] = document.AddObject(PdfStream.Create(Encoding.UTF8.GetBytes(xml)));
+        document.Catalog[PdfNames.Metadata] = document.AddObject(PdfStream.Create(Encoding.UTF8.GetBytes(xml)));
 
         // Act / Assert: the text reads, the document does not
         Assert.Equal(xml, document.GetXmpMetadata());
@@ -1596,10 +1596,10 @@ public class PdfDocumentTests
 
         // Assert: the UTF-8 text is in the file as is; the stream is typed and unfiltered; the text reads back
         Assert.True(bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(xml)) >= 0);
-        var stream = saved.Resolve<PdfStream>(saved.Catalog.Get(PdfName.Metadata))!;
-        Assert.Equal(new PdfName("Metadata"), stream.Dictionary.Get(PdfName.Type));
-        Assert.Equal(new PdfName("XML"), stream.Dictionary.Get(PdfName.Subtype));
-        Assert.False(stream.Dictionary.ContainsKey(PdfName.Filter));
+        var stream = saved.Resolve<PdfStream>(saved.Catalog.Get(PdfNames.Metadata))!;
+        Assert.Equal(new PdfName("Metadata"), stream.Dictionary.Get(PdfNames.Type));
+        Assert.Equal(new PdfName("XML"), stream.Dictionary.Get(PdfNames.Subtype));
+        Assert.False(stream.Dictionary.ContainsKey(PdfNames.Filter));
         Assert.Equal(xml, saved.GetXmpMetadata());
     }
 
@@ -1688,7 +1688,7 @@ public class PdfDocumentTests
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata("<!DOCTYPE x><x/>"));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XDocumentType("x", null, null, "<!ENTITY e 'v'>"), new XElement("x"))));
         Assert.Throws<ArgumentException>(() => document.SetXmpMetadata(new XDocument(new XElement("x", "\u0001"))));
-        Assert.False(document.Catalog.ContainsKey(PdfName.Metadata));
+        Assert.False(document.Catalog.ContainsKey(PdfNames.Metadata));
     }
 
     /// <summary>
@@ -2477,8 +2477,8 @@ public class PdfDocumentTests
             new PdfObjectId(2, 0),
             new PdfDictionary
             {
-                [PdfName.Type] = PdfName.Pages,
-                [PdfName.Kids] = new PdfArray([new PdfReference(99, 0), new PdfReference(3, 0)]),
+                [PdfNames.Type] = PdfNames.Pages,
+                [PdfNames.Kids] = new PdfArray([new PdfReference(99, 0), new PdfReference(3, 0)]),
             });
         var after = document.Issues;
 

@@ -44,7 +44,7 @@ public class PageTreeTests
         var inner = Node(direct);
         var innerReference = resolver.Add(20, inner);
         var root = Node(Page(resolver, 10), innerReference);
-        root[PdfName.CropBox] = Box(-10, -10, 1000, 1000);
+        root[PdfNames.CropBox] = Box(-10, -10, 1000, 1000);
 
         // Act: walk the tree and shrink the second page's media box
         var pages = PageTree.Build(Catalog(resolver, root), resolver);
@@ -68,21 +68,21 @@ public class PageTreeTests
         var resolver = new TestObjectResolver();
         var rootResources = new PdfDictionary { ["Font"] = new PdfDictionary() };
         var ownResources = new PdfDictionary { ["XObject"] = new PdfDictionary() };
-        var plain = resolver.Add(11, new PdfDictionary { [PdfName.Type] = PdfName.Page });
+        var plain = resolver.Add(11, new PdfDictionary { [PdfNames.Type] = PdfNames.Page });
         var own = resolver.Add(12, new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Resources] = ownResources,
-            [PdfName.CropBox] = Box(10, 10, 50, 50),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Resources] = ownResources,
+            [PdfNames.CropBox] = Box(10, 10, 50, 50),
         });
         var inner = Node(plain, own);
-        inner[PdfName.MediaBox] = Box(0, 0, 300, 400);
-        inner[PdfName.Rotate] = new PdfInteger(90);
+        inner[PdfNames.MediaBox] = Box(0, 0, 300, 400);
+        inner[PdfNames.Rotate] = new PdfInteger(90);
         var root = Node(resolver.Add(20, inner));
-        root[PdfName.MediaBox] = Box(0, 0, 100, 200);
-        root[PdfName.CropBox] = Box(5, 5, 95, 195);
-        root[PdfName.Rotate] = new PdfInteger(180);
-        root[PdfName.Resources] = rootResources;
+        root[PdfNames.MediaBox] = Box(0, 0, 100, 200);
+        root[PdfNames.CropBox] = Box(5, 5, 95, 195);
+        root[PdfNames.Rotate] = new PdfInteger(180);
+        root[PdfNames.Resources] = rootResources;
 
         // Act: walk the tree
         var pages = PageTree.Build(Catalog(resolver, root), resolver);
@@ -126,16 +126,16 @@ public class PageTreeTests
         var resolver = new TestObjectResolver();
         var overlapping = resolver.Add(10, new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.CropBox] = Box(-50, 50, 50, 500),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.CropBox] = Box(-50, 50, 50, 500),
         });
         var outside = resolver.Add(11, new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.CropBox] = Box(1000, 1000, 1100, 1100),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.CropBox] = Box(1000, 1000, 1100, 1100),
         });
         var root = Node(overlapping, outside);
-        root[PdfName.MediaBox] = Box(0, 0, 100, 200);
+        root[PdfNames.MediaBox] = Box(0, 0, 100, 200);
 
         // Act: walk the tree
         var pages = PageTree.Build(Catalog(resolver, root), resolver);
@@ -166,7 +166,7 @@ public class PageTreeTests
         PdfObject rotate = double.IsInteger(value) && Math.Abs(value) < 1e9
             ? new PdfInteger((long)value)
             : new PdfReal(value);
-        var page = new PdfDictionary { [PdfName.Type] = PdfName.Page, [PdfName.Rotate] = rotate };
+        var page = new PdfDictionary { [PdfNames.Type] = PdfNames.Page, [PdfNames.Rotate] = rotate };
         var root = Node(resolver.Add(10, page));
 
         // Act: walk the tree
@@ -187,17 +187,17 @@ public class PageTreeTests
         var resolver = new TestObjectResolver();
         var page = resolver.Add(10, new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(10)]),
-            [PdfName.CropBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfName("X"), new PdfInteger(10)]),
-            [PdfName.Rotate] = new PdfName("Ninety"),
-            [PdfName.Resources] = new PdfArray(),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(10)]),
+            [PdfNames.CropBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfName("X"), new PdfInteger(10)]),
+            [PdfNames.Rotate] = new PdfName("Ninety"),
+            [PdfNames.Resources] = new PdfArray(),
         });
         var resources = new PdfDictionary();
         var root = Node(page);
-        root[PdfName.MediaBox] = Box(0, 0, 200, 300);
-        root[PdfName.Rotate] = new PdfInteger(270);
-        root[PdfName.Resources] = resources;
+        root[PdfNames.MediaBox] = Box(0, 0, 200, 300);
+        root[PdfNames.Rotate] = new PdfInteger(270);
+        root[PdfNames.Resources] = resources;
 
         // Act: walk the tree
         var result = Assert.Single(PageTree.Build(Catalog(resolver, root), resolver));
@@ -217,9 +217,9 @@ public class PageTreeTests
     {
         // Arrange: an untyped node with kids holding an untyped direct page and a typed indirect page
         var resolver = new TestObjectResolver();
-        var directPage = new PdfDictionary { [PdfName.MediaBox] = Box(0, 0, 10, 10) };
-        var untypedNode = new PdfDictionary { [PdfName.Kids] = new PdfArray([directPage, Page(resolver, 11)]) };
-        var root = new PdfDictionary { [PdfName.Kids] = new PdfArray([resolver.Add(20, untypedNode)]) };
+        var directPage = new PdfDictionary { [PdfNames.MediaBox] = Box(0, 0, 10, 10) };
+        var untypedNode = new PdfDictionary { [PdfNames.Kids] = new PdfArray([directPage, Page(resolver, 11)]) };
+        var root = new PdfDictionary { [PdfNames.Kids] = new PdfArray([resolver.Add(20, untypedNode)]) };
 
         // Act: walk the tree
         var pages = PageTree.Build(Catalog(resolver, root), resolver);
@@ -239,7 +239,7 @@ public class PageTreeTests
     {
         // Arrange: kids with a number, a dangling reference, a null, and a /Pages node whose /Kids is a name
         var resolver = new TestObjectResolver();
-        var emptyNode = new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfName("None") };
+        var emptyNode = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages, [PdfNames.Kids] = new PdfName("None") };
         var root = Node(
             new PdfInteger(7),
             new PdfReference(99, 0),
@@ -264,12 +264,12 @@ public class PageTreeTests
         // Arrange: a node that lists itself and its parent, and a page listed twice
         var resolver = new TestObjectResolver();
         var page = Page(resolver, 10);
-        var node = new PdfDictionary { [PdfName.Type] = PdfName.Pages };
+        var node = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages };
         var nodeReference = resolver.Add(20, node);
         var root = Node(nodeReference, page);
         var rootReference = resolver.Add(1, root);
-        node[PdfName.Kids] = new PdfArray([nodeReference, rootReference, page]);
-        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = rootReference };
+        node[PdfNames.Kids] = new PdfArray([nodeReference, rootReference, page]);
+        var catalog = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = rootReference };
 
         // Act: walk the tree on a worker, so a hang fails the test instead of the run
         var pages = await Task.Run(() => PageTree.Build(catalog, resolver), TestContext.Current.CancellationToken);
@@ -335,8 +335,8 @@ public class PageTreeTests
     {
         // Arrange: a catalog whose /Pages is missing, and one whose /Pages is a number
         var resolver = new TestObjectResolver();
-        var missing = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
-        var number = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = new PdfInteger(3) };
+        var missing = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog };
+        var number = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = new PdfInteger(3) };
 
         // Act / Assert: both are refused
         Assert.Throws<PdfFormatException>(() => PageTree.Build(missing, resolver));
@@ -364,12 +364,12 @@ public class PageTreeTests
         // Arrange: a node that lists itself and the root, and a page listed twice
         var resolver = new TestObjectResolver();
         var page = Page(resolver, 10);
-        var node = new PdfDictionary { [PdfName.Type] = PdfName.Pages };
+        var node = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages };
         var nodeReference = resolver.Add(20, node);
         var root = Node(nodeReference, page);
         var rootReference = resolver.Add(1, root);
-        node[PdfName.Kids] = new PdfArray([nodeReference, rootReference, page]);
-        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = rootReference };
+        node[PdfNames.Kids] = new PdfArray([nodeReference, rootReference, page]);
+        var catalog = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = rootReference };
         var issues = new List<PdfIssue>();
 
         // Act: walk the tree on a worker, so a hang fails the test instead of the run
@@ -394,7 +394,7 @@ public class PageTreeTests
     {
         // Arrange: kids with a number, a dangling reference, a null, a /Pages node whose /Kids is a name, and a page
         var resolver = new TestObjectResolver();
-        var emptyNode = new PdfDictionary { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfName("None") };
+        var emptyNode = new PdfDictionary { [PdfNames.Type] = PdfNames.Pages, [PdfNames.Kids] = new PdfName("None") };
         var root = Node(
             new PdfInteger(7),
             new PdfReference(99, 0),
@@ -454,19 +454,19 @@ public class PageTreeTests
         var resources = new PdfDictionary();
         var page = resolver.Add(10, new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.MediaBox] = new PdfReference(30, 0),
-            [PdfName.CropBox] = new PdfReference(30, 0),
-            [PdfName.Rotate] = new PdfReference(30, 0),
-            [PdfName.Resources] = new PdfReference(30, 0),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.MediaBox] = new PdfReference(30, 0),
+            [PdfNames.CropBox] = new PdfReference(30, 0),
+            [PdfNames.Rotate] = new PdfReference(30, 0),
+            [PdfNames.Resources] = new PdfReference(30, 0),
         });
         resolver.Add(30, new PdfReference(31, 0));
         resolver.Add(31, new PdfReference(30, 0));
         var root = Node(page, Page(resolver, 11));
-        root[PdfName.MediaBox] = Box(0, 0, 200, 300);
-        root[PdfName.CropBox] = Box(0, 0, 100, 100);
-        root[PdfName.Rotate] = new PdfInteger(270);
-        root[PdfName.Resources] = resources;
+        root[PdfNames.MediaBox] = Box(0, 0, 200, 300);
+        root[PdfNames.CropBox] = Box(0, 0, 100, 100);
+        root[PdfNames.Rotate] = new PdfInteger(270);
+        root[PdfNames.Resources] = resources;
         var catalog = Catalog(resolver, root);
         var issues = new List<PdfIssue>();
 
@@ -537,9 +537,9 @@ public class PageTreeTests
     {
         // Arrange: a catalog whose /Pages is missing, one whose /Pages is a number, and one whose /Pages is a cycle
         var resolver = new TestObjectResolver();
-        var missing = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
-        var number = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = new PdfInteger(3) };
-        var cycle = new PdfDictionary { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = resolver.Add(30, new PdfReference(31, 0)) };
+        var missing = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog };
+        var number = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = new PdfInteger(3) };
+        var cycle = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = resolver.Add(30, new PdfReference(31, 0)) };
         resolver.Add(31, new PdfReference(30, 0));
 
         foreach (var catalog in new[] { missing, number, cycle })
@@ -620,7 +620,7 @@ public class PageTreeTests
     /// <param name="number">The object number.</param>
     /// <returns>A reference to the page.</returns>
     private static PdfReference Page(TestObjectResolver resolver, int number) =>
-        resolver.Add(number, new PdfDictionary { [PdfName.Type] = PdfName.Page });
+        resolver.Add(number, new PdfDictionary { [PdfNames.Type] = PdfNames.Page });
 
     /// <summary>
     ///     Creates a <c>/Pages</c> node.
@@ -628,7 +628,7 @@ public class PageTreeTests
     /// <param name="kids">The kids.</param>
     /// <returns>The node dictionary.</returns>
     private static PdfDictionary Node(params PdfObject[] kids) =>
-        new() { [PdfName.Type] = PdfName.Pages, [PdfName.Kids] = new PdfArray(kids) };
+        new() { [PdfNames.Type] = PdfNames.Pages, [PdfNames.Kids] = new PdfArray(kids) };
 
     /// <summary>
     ///     Creates a rectangle array.
@@ -648,7 +648,7 @@ public class PageTreeTests
     /// <param name="root">The root node.</param>
     /// <returns>The catalog dictionary.</returns>
     private static PdfDictionary Catalog(TestObjectResolver resolver, PdfDictionary root) =>
-        new() { [PdfName.Type] = PdfName.Catalog, [PdfName.Pages] = resolver.Add(1, root) };
+        new() { [PdfNames.Type] = PdfNames.Catalog, [PdfNames.Pages] = resolver.Add(1, root) };
 
     /// <summary>
     ///     Creates a chain of nodes, each the only kid of the previous one, ending in a page.

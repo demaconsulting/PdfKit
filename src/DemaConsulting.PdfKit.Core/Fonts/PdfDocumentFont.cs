@@ -451,8 +451,8 @@ public sealed partial class PdfDocumentFont
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Font"),
-            [PdfName.Subtype] = new PdfName("Type1"),
+            [PdfNames.Type] = new PdfName("Font"),
+            [PdfNames.Subtype] = new PdfName("Type1"),
             ["BaseFont"] = new PdfName("Helvetica"),
         };
         return Load(dictionary, NoReferences.Instance);
@@ -489,7 +489,7 @@ public sealed partial class PdfDocumentFont
     /// </summary>
     private void LoadKindAndName()
     {
-        var subtype = Dictionary.Get<PdfName>(PdfName.Subtype, _resolver)?.Value;
+        var subtype = Dictionary.Get<PdfName>(PdfNames.Subtype, _resolver)?.Value;
         IsComposite = subtype == "Type0" || (subtype is null && Dictionary.ContainsKey("DescendantFonts"));
         Kind = subtype switch
         {

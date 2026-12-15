@@ -45,8 +45,8 @@ public class CrossReferenceReaderTests
         Assert.Equal(CrossReferenceEntry.Free(65535), table.Entries[0]);
         Assert.Equal(CrossReferenceEntry.InUse(builder.ObjectOffsets[1], 0), table.Entries[1]);
         Assert.Equal(CrossReferenceEntry.InUse(builder.ObjectOffsets[3], 2), table.Entries[3]);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(4L, Assert.IsType<PdfInteger>(table.Trailer[PdfName.Size]).Value);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(4L, Assert.IsType<PdfInteger>(table.Trailer[PdfNames.Size]).Value);
         Assert.False(table.IsRepaired);
         var section = Assert.Single(table.Sections);
         Assert.False(section.IsStream);
@@ -122,7 +122,7 @@ public class CrossReferenceReaderTests
         Assert.Equal(CrossReferenceEntry.Compressed(3, 1), table.Entries[5]);
         Assert.Equal(CrossReferenceEntry.InUse(builder.ObjectOffsets[6], 0), table.Entries[6]);
         Assert.Equal(CrossReferenceEntryType.Free, table.Entries[0].Type);
-        Assert.Equal(PdfName.XRef, table.Trailer[PdfName.Type]);
+        Assert.Equal(PdfNames.XRef, table.Trailer[PdfNames.Type]);
         Assert.True(Assert.Single(table.Sections).IsStream);
     }
 
@@ -166,7 +166,7 @@ public class CrossReferenceReaderTests
         var section = Assert.Single(table.Sections);
         Assert.False(section.IsStream);
         Assert.Equal(IndexOf(data, "5 0 obj"), section.HybridStreamOffset);
-        Assert.Equal(section.HybridStreamOffset, Assert.IsType<PdfInteger>(table.Trailer[PdfName.XRefStm]).Value);
+        Assert.Equal(section.HybridStreamOffset, Assert.IsType<PdfInteger>(table.Trailer[PdfNames.XRefStm]).Value);
     }
 
     /// <summary>
@@ -260,7 +260,7 @@ public class CrossReferenceReaderTests
         Assert.Null(table.Sections[0].PreviousOffset);
         Assert.Equal(builder.CrossReferenceOffsets[0], table.Sections[1].PreviousOffset);
         Assert.Same(table.Trailer, table.Sections[1].Trailer);
-        Assert.False(table.Sections[0].Trailer.ContainsKey(PdfName.Prev));
+        Assert.False(table.Sections[0].Trailer.ContainsKey(PdfNames.Prev));
     }
 
     /// <summary>

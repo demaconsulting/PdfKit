@@ -99,14 +99,14 @@ internal sealed class ObjectStreamReader
 
         // Check the stream type and read the header parameters
         var dictionary = stream.Dictionary;
-        if (dictionary.Get(PdfName.Type) is PdfName type && type != PdfName.ObjStm)
+        if (dictionary.Get(PdfNames.Type) is PdfName type && type != PdfNames.ObjStm)
         {
             throw new PdfFormatException($"Object {id} is a {type} stream, not an object stream.") { Code = PdfErrorCodes.FormatObjectStreamInvalid };
         }
 
-        var count = ReadInteger(dictionary, PdfName.N, resolver, id);
-        _first = ReadInteger(dictionary, PdfName.First, resolver, id);
-        Extends = dictionary.Get(PdfName.Extends) as PdfReference;
+        var count = ReadInteger(dictionary, PdfNames.N, resolver, id);
+        _first = ReadInteger(dictionary, PdfNames.First, resolver, id);
+        Extends = dictionary.Get(PdfNames.Extends) as PdfReference;
 
         // The header entries are held for the life of the reader, so the document's budget must have room for
         // them before any memory is spent on decoding

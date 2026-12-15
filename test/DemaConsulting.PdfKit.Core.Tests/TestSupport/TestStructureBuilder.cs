@@ -47,7 +47,7 @@ internal sealed class TestStructureBuilder
     public TestStructureBuilder(PdfDocument document)
     {
         _document = document;
-        Root = new PdfDictionary { [PdfName.Type] = new PdfName("StructTreeRoot"), ["K"] = _rootKids };
+        Root = new PdfDictionary { [PdfNames.Type] = new PdfName("StructTreeRoot"), ["K"] = _rootKids };
         RootReference = document.AddObject(Root);
     }
 
@@ -72,9 +72,9 @@ internal sealed class TestStructureBuilder
     public PdfReference Element(PdfReference? parent, string type, PdfPage? page = null, PdfDictionary? entries = null)
     {
         var element = entries ?? [];
-        element[PdfName.Type] = new PdfName("StructElem");
+        element[PdfNames.Type] = new PdfName("StructElem");
         element["S"] = new PdfName(type);
-        element[PdfName.P] = parent ?? RootReference;
+        element[PdfNames.P] = parent ?? RootReference;
         element["K"] = new PdfArray();
         if (page is not null)
         {
@@ -109,7 +109,7 @@ internal sealed class TestStructureBuilder
     /// <returns>This builder.</returns>
     public TestStructureBuilder Mcr(PdfReference element, int mcid, PdfPage? page = null, PdfReference? stream = null)
     {
-        var mcr = new PdfDictionary { [PdfName.Type] = new PdfName("MCR"), ["MCID"] = new PdfInteger(mcid) };
+        var mcr = new PdfDictionary { [PdfNames.Type] = new PdfName("MCR"), ["MCID"] = new PdfInteger(mcid) };
         if (page is not null)
         {
             mcr["Pg"] = PageReference(page);
@@ -133,7 +133,7 @@ internal sealed class TestStructureBuilder
     /// <returns>This builder.</returns>
     public TestStructureBuilder Objr(PdfReference element, PdfReference target, PdfPage? page = null)
     {
-        var objr = new PdfDictionary { [PdfName.Type] = new PdfName("OBJR"), ["Obj"] = target };
+        var objr = new PdfDictionary { [PdfNames.Type] = new PdfName("OBJR"), ["Obj"] = target };
         if (page is not null)
         {
             objr["Pg"] = PageReference(page);

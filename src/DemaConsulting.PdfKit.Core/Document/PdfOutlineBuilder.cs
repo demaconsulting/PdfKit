@@ -279,10 +279,10 @@ public sealed class PdfOutlineBuilder
         var visible = WriteLevel(_items, _ownRoot, null);
         _set(_ownRoot.Id, new PdfDictionary
         {
-            [PdfName.Type] = OutlinesType,
-            [PdfName.First] = _items[0].Reference!,
+            [PdfNames.Type] = OutlinesType,
+            [PdfNames.First] = _items[0].Reference!,
             [LastKey] = _items[^1].Reference!,
-            [PdfName.Count] = new PdfInteger(visible),
+            [PdfNames.Count] = new PdfInteger(visible),
         });
         catalog[OutlinesKey] = _ownRoot;
     }
@@ -311,11 +311,11 @@ public sealed class PdfOutlineBuilder
         }
         else
         {
-            root[PdfName.First] = _items[0].Reference!;
+            root[PdfNames.First] = _items[0].Reference!;
         }
 
         root[LastKey] = _items[^1].Reference!;
-        root[PdfName.Count] = new PdfInteger(existing.VisibleCount + visible);
+        root[PdfNames.Count] = new PdfInteger(existing.VisibleCount + visible);
     }
 
     /// <summary>
@@ -331,11 +331,11 @@ public sealed class PdfOutlineBuilder
         }
         else
         {
-            root.Remove(PdfName.First);
+            root.Remove(PdfNames.First);
             root.Remove(LastKey);
         }
 
-        root[PdfName.Count] = new PdfInteger(existing.VisibleCount);
+        root[PdfNames.Count] = new PdfInteger(existing.VisibleCount);
     }
 
     /// <summary>
@@ -371,11 +371,11 @@ public sealed class PdfOutlineBuilder
             var dictionary = CreateDictionary(item, parent);
             if (index > 0)
             {
-                dictionary[PdfName.Prev] = siblings[index - 1].Reference!;
+                dictionary[PdfNames.Prev] = siblings[index - 1].Reference!;
             }
             else if (before is not null)
             {
-                dictionary[PdfName.Prev] = before;
+                dictionary[PdfNames.Prev] = before;
             }
 
             if (index < siblings.Count - 1)
@@ -387,9 +387,9 @@ public sealed class PdfOutlineBuilder
             if (item.Children.Count > 0)
             {
                 below = WriteLevel(item.Children, item.Reference!, null);
-                dictionary[PdfName.First] = item.Children[0].Reference!;
+                dictionary[PdfNames.First] = item.Children[0].Reference!;
                 dictionary[LastKey] = item.Children[^1].Reference!;
-                dictionary[PdfName.Count] = new PdfInteger(item.IsOpen ? below : -below);
+                dictionary[PdfNames.Count] = new PdfInteger(item.IsOpen ? below : -below);
             }
 
             _set(item.Reference!.Id, dictionary);
@@ -410,9 +410,9 @@ public sealed class PdfOutlineBuilder
     {
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = PdfString.FromText(item.Title),
-            [PdfName.Parent] = parent,
-            [PdfName.Dest] = item.Destination.ToObject(_document),
+            [PdfNames.Title] = PdfString.FromText(item.Title),
+            [PdfNames.Parent] = parent,
+            [PdfNames.Dest] = item.Destination.ToObject(_document),
         };
         if (item.Color is { } color)
         {
@@ -453,7 +453,7 @@ public sealed class PdfOutlineBuilder
         PdfReference? lastReference = null;
         PdfDictionary? lastItem = null;
         var visited = new HashSet<PdfDictionary>(ReferenceEqualityComparer.Instance);
-        var current = root.Get(PdfName.First);
+        var current = root.Get(PdfNames.First);
         while (current is PdfReference reference &&
                _document.Resolve(reference) is PdfDictionary item &&
                visited.Add(item) &&
@@ -465,7 +465,7 @@ public sealed class PdfOutlineBuilder
             current = item.Get(NextKey);
         }
 
-        var visible = _document.Resolve(root.Get(PdfName.Count)) is PdfInteger { Value: >= 0 and <= int.MaxValue } count
+        var visible = _document.Resolve(root.Get(PdfNames.Count)) is PdfInteger { Value: >= 0 and <= int.MaxValue } count
             ? (int)count.Value
             : topLevel;
         return new ExistingOutline(root, rootReference, lastReference, lastItem, visible);

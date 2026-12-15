@@ -24,7 +24,7 @@ public class ObjectsSubsystemTests
             { "Integer", new PdfInteger(7) },
             { "Real", new PdfReal(0.25) },
             { "String", new PdfString("text"u8.ToArray()) },
-            { "Name", PdfName.Page },
+            { "Name", PdfNames.Page },
             { "Array", new PdfArray { new PdfInteger(1) } },
             { "Dictionary", new PdfDictionary() },
             { "Stream", stream },
@@ -58,7 +58,7 @@ public class ObjectsSubsystemTests
     public void ObjectsSubsystem_DictionaryLookup_ParsedNameBytes_MatchesPredefinedName()
     {
         // Arrange: a page dictionary built with predefined names
-        var page = new PdfDictionary { { PdfName.Type, PdfName.Page }, { PdfName.Rotate, new PdfInteger(90) } };
+        var page = new PdfDictionary { { PdfNames.Type, PdfNames.Page }, { PdfNames.Rotate, new PdfInteger(90) } };
 
         // Act: look up with names created from bytes, as a parser creates them
         var type = page.Get<PdfName>(PdfName.FromBytes("Type"u8));
@@ -78,15 +78,15 @@ public class ObjectsSubsystemTests
         // Arrange: "Café €" in PDFDocEncoding, UTF-16BE, and UTF-8
         var info = new PdfDictionary
         {
-            { PdfName.Title, new PdfString(new byte[] { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xA0 }) },
+            { PdfNames.Title, new PdfString(new byte[] { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xA0 }) },
             {
-                PdfName.Author,
+                PdfNames.Author,
                 new PdfString(
                     new byte[] { 0xFE, 0xFF, 0x00, 0x43, 0x00, 0x61, 0x00, 0x66, 0x00, 0xE9, 0x00, 0x20, 0x20, 0xAC },
                     PdfStringFormat.Hexadecimal)
             },
             {
-                PdfName.Subject,
+                PdfNames.Subject,
                 new PdfString(new byte[] { 0xEF, 0xBB, 0xBF, 0x43, 0x61, 0x66, 0xC3, 0xA9, 0x20, 0xE2, 0x82, 0xAC })
             },
         };
@@ -106,15 +106,15 @@ public class ObjectsSubsystemTests
     {
         // Arrange: catalog -> pages (by reference) -> kids array -> page (by reference)
         var resolver = new TestObjectResolver();
-        var page = new PdfDictionary { { PdfName.Type, PdfName.Page } };
+        var page = new PdfDictionary { { PdfNames.Type, PdfNames.Page } };
         var pageReference = resolver.Add(3, page);
-        var pages = new PdfDictionary { { PdfName.Kids, new PdfArray { pageReference } } };
-        var catalog = new PdfDictionary { { PdfName.Pages, resolver.Add(2, pages) } };
+        var pages = new PdfDictionary { { PdfNames.Kids, new PdfArray { pageReference } } };
+        var catalog = new PdfDictionary { { PdfNames.Pages, resolver.Add(2, pages) } };
 
         // Act: walk the graph through the typed accessors
         var firstPage = catalog
-            .Get<PdfDictionary>(PdfName.Pages, resolver)?
-            .Get<PdfArray>(PdfName.Kids, resolver)?
+            .Get<PdfDictionary>(PdfNames.Pages, resolver)?
+            .Get<PdfArray>(PdfNames.Kids, resolver)?
             .Get<PdfDictionary>(0, resolver);
 
         // Assert: the walk reaches the page dictionary
@@ -146,19 +146,19 @@ public class ObjectsSubsystemTests
         var mediaBox = new PdfArray { new PdfInteger(0), new PdfInteger(0), new PdfInteger(612), new PdfInteger(792) };
         var page = new PdfDictionary
         {
-            { PdfName.Type, PdfName.Page },
-            { PdfName.MediaBox, mediaBox },
-            { PdfName.Resources, new PdfDictionary() },
+            { PdfNames.Type, PdfNames.Page },
+            { PdfNames.MediaBox, mediaBox },
+            { PdfNames.Resources, new PdfDictionary() },
         };
 
         // Act: edit the nested array and dictionary, and replace a top-level value
-        page.Get<PdfArray>(PdfName.MediaBox)![3] = new PdfReal(842.5);
-        page.Get<PdfDictionary>(PdfName.Resources)!.Add("ProcSet", new PdfArray());
-        page[PdfName.Type] = PdfName.Page;
+        page.Get<PdfArray>(PdfNames.MediaBox)![3] = new PdfReal(842.5);
+        page.Get<PdfDictionary>(PdfNames.Resources)!.Add("ProcSet", new PdfArray());
+        page[PdfNames.Type] = PdfNames.Page;
 
         // Assert: every edit is visible and the key order is unchanged
-        Assert.Equal(842.5, page.Get<PdfArray>(PdfName.MediaBox)!.Get<PdfNumber>(3)!.ToDouble());
-        Assert.True(page.Get<PdfDictionary>(PdfName.Resources)!.ContainsKey("ProcSet"));
+        Assert.Equal(842.5, page.Get<PdfArray>(PdfNames.MediaBox)!.Get<PdfNumber>(3)!.ToDouble());
+        Assert.True(page.Get<PdfDictionary>(PdfNames.Resources)!.ContainsKey("ProcSet"));
         Assert.Equal(["Type", "MediaBox", "Resources"], page.Keys.Select(key => key.Value).ToList());
     }
 
@@ -171,16 +171,16 @@ public class ObjectsSubsystemTests
         // Arrange: a content stream referenced from a page through a resolver
         var resolver = new TestObjectResolver();
         var content = new PdfStream(
-            new PdfDictionary { { PdfName.Length, new PdfInteger(5) } },
+            new PdfDictionary { { PdfNames.Length, new PdfInteger(5) } },
             "0 0 m"u8.ToArray());
-        var page = new PdfDictionary { { PdfName.Contents, resolver.Add(4, content) } };
+        var page = new PdfDictionary { { PdfNames.Contents, resolver.Add(4, content) } };
 
         // Act: reach the stream through the page
-        var stream = page.Get<PdfStream>(PdfName.Contents, resolver);
+        var stream = page.Get<PdfStream>(PdfNames.Contents, resolver);
 
         // Assert: dictionary and data travel together
         Assert.NotNull(stream);
-        Assert.Equal(5, stream.Dictionary.Get<PdfInteger>(PdfName.Length)?.Value);
+        Assert.Equal(5, stream.Dictionary.Get<PdfInteger>(PdfNames.Length)?.Value);
         Assert.Equal("0 0 m"u8.ToArray(), stream.EncodedData.ToArray());
     }
 
@@ -196,12 +196,12 @@ public class ObjectsSubsystemTests
         var text = "BT /F1 24 Tf (Decoded) Tj ET"u8.ToArray();
         var parms = resolver.Add(5, new PdfDictionary { { "Predictor", new PdfInteger(1) } });
         var content = new PdfStream(
-            new PdfDictionary { { PdfName.Filter, new PdfName("FlateDecode") }, { PdfName.DecodeParms, parms } },
+            new PdfDictionary { { PdfNames.Filter, new PdfName("FlateDecode") }, { PdfNames.DecodeParms, parms } },
             TestEncoders.ZlibCompress(text));
-        var page = new PdfDictionary { { PdfName.Contents, resolver.Add(4, content) } };
+        var page = new PdfDictionary { { PdfNames.Contents, resolver.Add(4, content) } };
 
         // Act: reach the stream through the page and decode it
-        var decoded = page.Get<PdfStream>(PdfName.Contents, resolver)?.GetDecodedData(resolver);
+        var decoded = page.Get<PdfStream>(PdfNames.Contents, resolver)?.GetDecodedData(resolver);
 
         // Assert: the content text is returned
         Assert.Equal(text, decoded);
@@ -217,16 +217,16 @@ public class ObjectsSubsystemTests
         // Arrange: a page that refers to a newly created, encoded content stream, with a text title
         var content = "BT /F1 12 Tf 72 712 Td (Hello) Tj ET\n"u8.ToArray();
         var resolver = new TestObjectResolver();
-        var contents = resolver.Add(5, PdfStream.Create(content, [PdfName.ASCII85Decode, PdfName.FlateDecode]));
+        var contents = resolver.Add(5, PdfStream.Create(content, [PdfNames.ASCII85Decode, PdfNames.FlateDecode]));
         var page = new PdfDictionary
         {
-            { PdfName.Title, PdfString.FromText("Café 日本") },
-            { PdfName.Contents, contents },
+            { PdfNames.Title, PdfString.FromText("Café 日本") },
+            { PdfNames.Contents, contents },
         };
 
         // Act: read the title and the content back through the graph
-        var title = page.Get<PdfString>(PdfName.Title)!.ToText();
-        var stream = page.Get<PdfStream>(PdfName.Contents, resolver)!;
+        var title = page.Get<PdfString>(PdfNames.Title)!.ToText();
+        var stream = page.Get<PdfStream>(PdfNames.Contents, resolver)!;
 
         // Assert: the text and the decoded data equal what was created
         Assert.Equal("Café 日本", title);
@@ -241,9 +241,9 @@ public class ObjectsSubsystemTests
     {
         // Arrange: a page with a nested resources dictionary and annotation array, all marked unmodified
         var fonts = new PdfDictionary { { "F1", new PdfReference(new PdfObjectId(7, 0)) } };
-        var resources = new PdfDictionary { { PdfName.Resources, fonts } };
+        var resources = new PdfDictionary { { PdfNames.Resources, fonts } };
         var annotations = new PdfArray { new PdfReference(new PdfObjectId(8, 0)) };
-        var page = new PdfDictionary { { PdfName.Resources, resources }, { PdfName.Annots, annotations } };
+        var page = new PdfDictionary { { PdfNames.Resources, resources }, { PdfNames.Annots, annotations } };
         foreach (var container in new PdfObject[] { fonts, resources, annotations, page })
         {
             if (container is PdfDictionary dictionary)

@@ -123,7 +123,7 @@ internal static class StructureAttributeReader
     internal static bool Read(PdfStructureElement element, StructureTreeReader reader)
     {
         // Own attribute objects
-        if (element.Dictionary.Get(PdfName.A) is { } own &&
+        if (element.Dictionary.Get(PdfNames.A) is { } own &&
             !ReadObjects(reader.Resolve(own, element.ObjectId), null, element.OwnAttributes, reader, element.ObjectId, keepRevisions: true))
         {
             return false;

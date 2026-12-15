@@ -163,8 +163,8 @@ public class PdfStructureContentTests
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the page's MCID 0 and the form's MCID 0 are told apart; both draws of the form are linked
-        Assert.Equal("Page", content.GetText(root.Elements.First()));
-        Assert.Equal("FormForm", content.GetText(root.Elements.Last()));
+        Assert.Equal("Page", content.GetText(root.EnumerateElements().First()));
+        Assert.Equal("FormForm", content.GetText(root.EnumerateElements().Last()));
         Assert.Empty(content.UnreferencedLetters);
     }
 
@@ -205,7 +205,7 @@ public class PdfStructureContentTests
             formContent: "BT /F1 12 Tf 72 600 Td (Note) Tj ET\n",
             annotations: true);
         var tree = PdfStructureTree.Read(document, null, cancellationToken: TestContext.Current.CancellationToken);
-        var (link, figure, note) = (tree.Children[0].Elements.ElementAt(0), tree.Children[0].Elements.ElementAt(1), tree.Children[0].Elements.ElementAt(2));
+        var (link, figure, note) = (tree.Children[0].EnumerateElements().ElementAt(0), tree.Children[0].EnumerateElements().ElementAt(1), tree.Children[0].EnumerateElements().ElementAt(2));
 
         // Act: link the page
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
@@ -355,8 +355,8 @@ public class PdfStructureContentTests
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: A and C tagged, B an artifact
-        Assert.Equal("A", content.GetText(tree.Children[0].Elements.First()));
-        Assert.Equal("C", content.GetText(tree.Children[0].Elements.Last()));
+        Assert.Equal("A", content.GetText(tree.Children[0].EnumerateElements().First()));
+        Assert.Equal("C", content.GetText(tree.Children[0].EnumerateElements().Last()));
         Assert.Equal("B", Assert.Single(content.Artifacts).Text);
         Assert.Empty(content.UnreferencedLetters);
     }
@@ -434,8 +434,8 @@ public class PdfStructureContentTests
 
         // Assert: the rules
         Assert.Equal("DoctorFIX", content.GetText(root));
-        Assert.Equal("Doctor", content.GetText(root.Elements.First()));
-        Assert.Equal("X", content.GetText(root.Elements.Last()));
+        Assert.Equal("Doctor", content.GetText(root.EnumerateElements().First()));
+        Assert.Equal("X", content.GetText(root.EnumerateElements().Last()));
         Assert.Equal("Doctor" + "fi" + "X", raw.GetText(root));
         Assert.Equal(("Doc", true), (cut, truncated));
         content.GetText(root, out var notTruncated);

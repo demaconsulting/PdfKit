@@ -4297,7 +4297,7 @@ page.BeginContent()
   when `UnmappableCharacters` is `Throw`. A substituted character stays extractable through the `/ActualText` of the
   span around its text (a lone surrogate appears there as U+FFFD).
 - **Word spacing.** `SetWordSpacing` (`Tw`) applies only to one-byte codes, so it has no effect on embedded fonts;
-  space words with `ShowText(params PdfTextItem[])` adjustments or `SetCharacterSpacing` instead. Adjustments add no
+  space words with `ShowText(params ReadOnlySpan<PdfTextItem>)` adjustments or `SetCharacterSpacing` instead. Adjustments add no
   text to a replacement-text span, so keep the space character in a text item when an adjustment widens a word gap.
 - **No shaping.** Text is mapped one character to one glyph, with no ligatures, contextual forms, mark positioning,
   or reordering. Latin, Greek, Cyrillic, and similar scripts draw correctly this way; Arabic, Hebrew, Indic and other
@@ -6171,7 +6171,7 @@ from `PdfPage.BeginContent` or `PdfFormXObject.BeginContent`. Every drawing meth
 - Text: `BeginText()`, `EndText()`, `SetFont(PdfFont font, double size)`, `SetCharacterSpacing`, `SetWordSpacing`,
   `SetHorizontalScaling(percent)`, `SetTextLeading`, `SetTextRenderingMode(PdfTextRenderingMode)`, `SetTextRise`,
   `MoveText(tx, ty)`, `MoveTextAndSetLeading(tx, ty)`, `SetTextMatrix(PdfMatrix)`, `NextLine()`,
-  `ShowText(string text, bool kerning = false)`, `ShowText(params PdfTextItem[] items)`, `NextLineShowText(string)`,
+  `ShowText(string text, bool kerning = false)`, `ShowText(params ReadOnlySpan<PdfTextItem> items)`, `NextLineShowText(string)`,
   `NextLineShowText(double wordSpacing, double characterSpacing, string text)`, and `ShowGlyphs(PdfGlyphRun run)`
   (embedded fonts only).
 - Images and forms: `DrawImage(PdfImage)`, `DrawImage(PdfImage, x, y, width, height)`, `DrawForm(PdfFormXObject)`,
@@ -6204,7 +6204,7 @@ The enumerations: `PdfLineCap` (`Butt`, `Round`, `ProjectingSquare`), `PdfLineJo
 - `static PdfMatrix Identity`, `Translation(tx, ty)`, `Scaling(sx, sy)`, and `Rotation(degrees)`.
 - `PdfMatrix Multiply(PdfMatrix other)`: this matrix, then the other; `(double X, double Y) Transform(x, y)`.
 
-`public readonly record struct PdfTextItem`: a text or an adjustment of `ShowText(params PdfTextItem[])`, converted
+`public readonly record struct PdfTextItem`: a text or an adjustment of `ShowText(params ReadOnlySpan<PdfTextItem>)`, converted
 from a `string` or a `double`; `bool IsText`, `string? Text`, and `double Adjustment`.
 
 ### PdfFont and PdfStandardFont

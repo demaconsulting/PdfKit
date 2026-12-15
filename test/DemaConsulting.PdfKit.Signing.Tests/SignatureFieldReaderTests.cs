@@ -20,12 +20,12 @@ public class SignatureFieldReaderTests
     {
         // Arrange: a parent "approvals" of type /Sig with kids "qa" (signed, with two widgets) and "lead" (empty)
         using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
-        var signature = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("Sig") });
-        var widgetA = document.AddObject(new PdfDictionary { [PdfName.Subtype] = new PdfName("Widget") });
-        var widgetB = document.AddObject(new PdfDictionary { [PdfName.Subtype] = new PdfName("Widget") });
-        var qa = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("qa"), ["V"] = signature, [PdfName.Kids] = new PdfArray([widgetA, widgetB]) });
+        var signature = document.AddObject(new PdfDictionary { [SignatureNames.Type] = new PdfName("Sig") });
+        var widgetA = document.AddObject(new PdfDictionary { [SignatureNames.Subtype] = new PdfName("Widget") });
+        var widgetB = document.AddObject(new PdfDictionary { [SignatureNames.Subtype] = new PdfName("Widget") });
+        var qa = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("qa"), ["V"] = signature, [SignatureNames.Kids] = new PdfArray([widgetA, widgetB]) });
         var lead = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("lead") });
-        var parent = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("approvals"), ["FT"] = new PdfName("Sig"), [PdfName.Kids] = new PdfArray([qa, lead]) });
+        var parent = document.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("approvals"), ["FT"] = new PdfName("Sig"), [SignatureNames.Kids] = new PdfArray([qa, lead]) });
         document.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([parent]) };
 
         // Act: read the fields
@@ -69,7 +69,7 @@ public class SignatureFieldReaderTests
 
         kids.Catalog["AcroForm"] = new PdfDictionary
         {
-            ["Fields"] = new PdfArray([new PdfDictionary { ["T"] = PdfString.FromText("p"), [PdfName.Kids] = kidFields }]),
+            ["Fields"] = new PdfArray([new PdfDictionary { ["T"] = PdfString.FromText("p"), [SignatureNames.Kids] = kidFields }]),
         };
 
         // Act: read both
@@ -96,14 +96,14 @@ public class SignatureFieldReaderTests
         using var cyclic = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
         var loop = new PdfDictionary { ["T"] = PdfString.FromText("loop") };
         var loopReference = cyclic.AddObject(loop);
-        loop[PdfName.Kids] = new PdfArray([loopReference]);
+        loop[SignatureNames.Kids] = new PdfArray([loopReference]);
         cyclic.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([loopReference]) };
 
         using var deep = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
         PdfObject node = deep.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("leaf") });
         for (var level = 0; level < 70; level++)
         {
-            node = deep.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("n" + level), [PdfName.Kids] = new PdfArray([node]) });
+            node = deep.AddObject(new PdfDictionary { ["T"] = PdfString.FromText("n" + level), [SignatureNames.Kids] = new PdfArray([node]) });
         }
 
         deep.Catalog["AcroForm"] = new PdfDictionary { ["Fields"] = new PdfArray([node]) };
@@ -134,12 +134,12 @@ public class SignatureFieldReaderTests
         using var document = PdfDocument.Open(SigningTestDocuments.SimpleDocument());
         var signature = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Sig"),
+            [SignatureNames.Type] = new PdfName("Sig"),
             ["Reference"] = new PdfArray([
                 new PdfDictionary
                 {
                     ["TransformMethod"] = new PdfName("DocMDP"),
-                    ["TransformParams"] = new PdfDictionary { [PdfName.P] = new PdfInteger(3) },
+                    ["TransformParams"] = new PdfDictionary { [SignatureNames.P] = new PdfInteger(3) },
                 },
                 new PdfDictionary
                 {
@@ -216,7 +216,7 @@ public class SignatureFieldReaderTests
         var parameters = new PdfDictionary();
         if (permissions is { } value)
         {
-            parameters[PdfName.P] = new PdfInteger(value);
+            parameters[SignatureNames.P] = new PdfInteger(value);
         }
 
         var signature = new PdfDictionary

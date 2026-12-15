@@ -111,7 +111,7 @@ public class PdfStructureTreeTests
         var root = Assert.Single(tree.Children);
         Assert.Equal("Document", root.Type.Value);
         Assert.Equal(new PdfObjectId(101, 0), root.ObjectId);
-        Assert.Equal(["H1", "P", "P"], root.Elements.Select(element => element.Type.Value));
+        Assert.Equal(["H1", "P", "P"], root.EnumerateElements().Select(element => element.Type.Value));
         var paragraph = (PdfStructureElement)root.Kids[1];
         Assert.Same(root, paragraph.Parent);
         Assert.Equal(1, paragraph.IndexInParent);
@@ -149,7 +149,7 @@ public class PdfStructureTreeTests
 
         // Assert: Sect, its direct P without an identifier, and the P's MCID
         var sect = Assert.Single(tree.Children);
-        var paragraph = Assert.Single(sect.Elements);
+        var paragraph = Assert.Single(sect.EnumerateElements());
         Assert.Null(paragraph.ObjectId);
         Assert.Equal(7, Assert.IsType<PdfMarkedContentReference>(Assert.Single(paragraph.Kids)).Mcid);
     }
@@ -329,8 +329,8 @@ public class PdfStructureTreeTests
         Assert.Equal(3, tree.ElementCount);
         Assert.Equal(2, tree.Issues.Count(issue => issue.Context["source"] == "CyclicElement"));
         Assert.All(tree.Issues, issue => Assert.Equal((PdfIssueKind.StructureDefect, PdfErrorCodes.StructureCyclicElement, PdfIssueSeverity.Information), (issue.Kind, issue.Code, issue.Severity)));
-        var div = Assert.Single(Assert.Single(tree.Children).Elements);
-        Assert.Equal("P", Assert.Single(div.Elements).Type.Value);
+        var div = Assert.Single(Assert.Single(tree.Children).EnumerateElements());
+        Assert.Equal("P", Assert.Single(div.EnumerateElements()).Type.Value);
         Assert.False(tree.IsTruncated);
     }
 
@@ -354,8 +354,8 @@ public class PdfStructureTreeTests
 
         // Assert: the P under the first Div only, a shared-element issue naming it
         Assert.Equal(3, tree.ElementCount);
-        Assert.Single(tree.Children[0].Elements);
-        Assert.Empty(tree.Children[1].Elements);
+        Assert.Single(tree.Children[0].EnumerateElements());
+        Assert.Empty(tree.Children[1].EnumerateElements());
         var issue = Assert.Single(tree.Issues);
         Assert.Equal(("SharedElement", new PdfObjectId(103, 0)), (issue.Context["source"], issue.ObjectId));
     }
@@ -447,7 +447,7 @@ public class PdfStructureTreeTests
 
         // Assert: the type-less element and the good MCID read; every defect reported
         var paragraph = Assert.Single(tree.Children);
-        Assert.Equal(["NonStruct"], paragraph.Elements.Select(element => element.Type.Value));
+        Assert.Equal(["NonStruct"], paragraph.EnumerateElements().Select(element => element.Type.Value));
         Assert.Equal(4, Assert.IsType<PdfMarkedContentReference>(paragraph.Kids[^1]).Mcid);
         Assert.Equal(7, tree.Issues.Count(issue => issue.Context["source"] == "InvalidKid"));
         Assert.Contains(tree.Issues, issue => issue.Context["source"] == "UnresolvedObject" && issue.ObjectId == new PdfObjectId(200, 0));

@@ -918,7 +918,6 @@ public class PdfContentBuilderTests
         Assert.Throws<ArgumentNullException>(() => builder.SetGraphicsState(null!));
         Assert.Throws<ArgumentNullException>(() => builder.BeginMarkedContent(null!));
         Assert.Throws<ArgumentNullException>(() => text.ShowText((string)null!));
-        Assert.Throws<ArgumentNullException>(() => text.ShowText((PdfTextItem[])null!));
         Assert.Throws<ArgumentException>(() => text.ShowText("a", PdfTextItem.FromString(null!)));
         Assert.Throws<ArgumentException>(() => builder.BeginMarkedContent(
             new PdfName("Span"),

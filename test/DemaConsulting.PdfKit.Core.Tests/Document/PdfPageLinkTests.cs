@@ -31,7 +31,7 @@ public class PdfPageLinkTests
 
         // Assert: both in order, with the entries
         var dictionary = Assert.IsType<PdfDictionary>(document.GetObject(first.Id));
-        Assert.Equal(("Annot", "Link", 4L), (((PdfName)dictionary[PdfName.Type]).Value, ((PdfName)dictionary[PdfName.Subtype]).Value, ((PdfInteger)dictionary["F"]).Value));
+        Assert.Equal(("Annot", "Link", 4L), (((PdfName)dictionary[PdfNames.Type]).Value, ((PdfName)dictionary[PdfNames.Subtype]).Value, ((PdfInteger)dictionary["F"]).Value));
         Assert.Equal(3, Assert.IsType<PdfArray>(dictionary["Border"]).Count);
         Assert.Equal([first, second], Assert.IsType<PdfArray>(page.Dictionary["Annots"]));
         Assert.Equal(2, links.Count);
@@ -129,9 +129,9 @@ public class PdfPageLinkTests
         var action = Assert.IsType<PdfDictionary>(dictionary["A"]);
         Assert.Equal("GoTo", ((PdfName)action["S"]).Value);
         Assert.Equal("target", Assert.IsType<PdfString>(action["D"]).ToText());
-        Assert.Equal(("Link", 4L), (((PdfName)dictionary[PdfName.Subtype]).Value, ((PdfInteger)dictionary["F"]).Value));
+        Assert.Equal(("Link", 4L), (((PdfName)dictionary[PdfNames.Subtype]).Value, ((PdfInteger)dictionary["F"]).Value));
         Assert.Equal(3, Assert.IsType<PdfArray>(dictionary["Border"]).Count);
-        Assert.False(dictionary.ContainsKey(PdfName.Contents));
+        Assert.False(dictionary.ContainsKey(PdfNames.Contents));
         Assert.Equal([plain, described, uri], Assert.IsType<PdfArray>(page.Dictionary["Annots"]));
 
         // Assert: the described link, read back

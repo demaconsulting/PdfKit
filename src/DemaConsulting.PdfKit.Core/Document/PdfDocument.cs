@@ -270,11 +270,11 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
             }
             else if (value > _headerVersion)
             {
-                Catalog[PdfName.Version] = new PdfName(value.ToString(2));
+                Catalog[PdfNames.Version] = new PdfName(value.ToString(2));
             }
-            else if (Catalog.ContainsKey(PdfName.Version))
+            else if (Catalog.ContainsKey(PdfNames.Version))
             {
-                Catalog.Remove(PdfName.Version);
+                Catalog.Remove(PdfNames.Version);
             }
 
             _version = value;
@@ -310,7 +310,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a replaced catalog reference cannot be resolved.</exception>
-    public PdfDictionary Catalog => Resolve(Trailer.Get(PdfName.Root)) as PdfDictionary ?? _catalog;
+    public PdfDictionary Catalog => Resolve(Trailer.Get(PdfNames.Root)) as PdfDictionary ?? _catalog;
 
     /// <summary>
     ///     Gets the document information: title, author, dates, and the other entries of the trailer's
@@ -337,7 +337,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
                 // An existing dictionary held directly in the trailer is promoted to an object on its first change,
                 // so that an incremental save can carry the change; a missing one is added on its first change.
                 // Every instance checks that the document is still open before a change
-                var entry = _trailer.Get(PdfName.Info);
+                var entry = _trailer.Get(PdfNames.Info);
                 var existing = Resolve(entry) as PdfDictionary;
                 _info = existing switch
                 {
@@ -464,18 +464,18 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     {
         // The catalog and the empty page tree root, as the first two objects
         var tracker = new ChangeTracker(1);
-        var catalog = new PdfDictionary { [PdfName.Type] = PdfName.Catalog };
+        var catalog = new PdfDictionary { [PdfNames.Type] = PdfNames.Catalog };
         var catalogReference = tracker.Add(catalog);
         var pages = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Pages,
-            [PdfName.Kids] = new PdfArray(),
-            [PdfName.Count] = new PdfInteger(0),
+            [PdfNames.Type] = PdfNames.Pages,
+            [PdfNames.Kids] = new PdfArray(),
+            [PdfNames.Count] = new PdfInteger(0),
         };
-        catalog[PdfName.Pages] = tracker.Add(pages);
+        catalog[PdfNames.Pages] = tracker.Add(pages);
 
         // The trailer names the catalog; the writers build the structural entries
-        var trailer = new PdfDictionary { [PdfName.Root] = catalogReference };
+        var trailer = new PdfDictionary { [PdfNames.Root] = catalogReference };
         return new PdfDocument(trailer, catalog, tracker);
     }
 
@@ -753,7 +753,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
         PdfObject value;
         try
         {
-            value = store.Resolve(store.Catalog.Get(PdfName.Version));
+            value = store.Resolve(store.Catalog.Get(PdfNames.Version));
         }
         catch (Exception exception) when (exception is PdfFormatException or PdfUnsupportedFeatureException)
         {
@@ -838,7 +838,7 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <returns>The first object number that is free in every revision of the file.</returns>
     private static long PreviousSize(ObjectStore store)
     {
-        var declared = store.Trailer.Get(PdfName.Size) is PdfInteger { Value: > 0 } size
+        var declared = store.Trailer.Get(PdfNames.Size) is PdfInteger { Value: > 0 } size
             ? Math.Min(size.Value, (long)int.MaxValue + 1)
             : 0L;
         return Math.Max(Math.Max(declared, store.HighestObjectNumber + 1L), 1L);
@@ -855,5 +855,5 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </summary>
     /// <param name="dictionary">The information dictionary: a new one, or the one held directly in the trailer.</param>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfName.Info] = AddObject(dictionary);
+    private void AttachInformation(PdfDictionary dictionary) => _trailer[PdfNames.Info] = AddObject(dictionary);
 }

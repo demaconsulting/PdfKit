@@ -56,7 +56,7 @@ internal sealed partial class PageFeatureEditor
     ///     to other elements.
     /// </summary>
     private static readonly HashSet<PdfName> ElementSkippedKeys =
-        [PdfName.Type, TypeKey, KidsKey, PdfName.P, PageKey, PdfName.ID, new("Ref"), ClassKey];
+        [PdfNames.Type, TypeKey, KidsKey, PdfNames.P, PageKey, PdfNames.ID, new("Ref"), ClassKey];
 
     /// <summary>
     ///     A source element that stays, with its kids in order.
@@ -159,9 +159,9 @@ internal sealed partial class PageFeatureEditor
         {
             var wrapper = new PdfDictionary
             {
-                [PdfName.Type] = new PdfName("StructElem"),
+                [PdfNames.Type] = new PdfName("StructElem"),
                 [TypeKey] = new PdfName(wrapperType.ToString()),
-                [PdfName.P] = rootReference,
+                [PdfNames.P] = rootReference,
             };
             parent = builder.AddElementObject(wrapper);
             rootKids.Add(parent);
@@ -256,7 +256,7 @@ internal sealed partial class PageFeatureEditor
     /// <param name="depth">The depth of the node's element.</param>
     private void AddDictionaryKid(StructureNode node, PdfDictionary dictionary, PdfObjectId? page, int depth)
     {
-        var type = (_source.Resolve(dictionary.Get(PdfName.Type)) as PdfName)?.Value;
+        var type = (_source.Resolve(dictionary.Get(PdfNames.Type)) as PdfName)?.Value;
         var kidPage = IdOf(dictionary.Get(PageKey)) ?? page;
         switch (type)
         {
@@ -305,9 +305,9 @@ internal sealed partial class PageFeatureEditor
         var type = _source.Resolve(source.Get(TypeKey)) as PdfName ?? new PdfName("NonStruct");
         var element = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("StructElem"),
+            [PdfNames.Type] = new PdfName("StructElem"),
             [TypeKey] = Retype(type),
-            [PdfName.P] = parent,
+            [PdfNames.P] = parent,
         };
         foreach (var (key, value) in source.Where(pair => !ElementSkippedKeys.Contains(pair.Key)))
         {
@@ -347,7 +347,7 @@ internal sealed partial class PageFeatureEditor
                         ? new PdfInteger(content.Mcid)
                         : new PdfDictionary
                         {
-                            [PdfName.Type] = new PdfName("MCR"),
+                            [PdfNames.Type] = new PdfName("MCR"),
                             [PageKey] = targetPage,
                             ["MCID"] = new PdfInteger(content.Mcid),
                         });
@@ -358,7 +358,7 @@ internal sealed partial class PageFeatureEditor
                     _annotationElements.Add((annotation, reference));
                     kids.Add(new PdfDictionary
                     {
-                        [PdfName.Type] = new PdfName("OBJR"),
+                        [PdfNames.Type] = new PdfName("OBJR"),
                         [PageKey] = _importer.ImportedPages[objectKid.Page],
                         ["Obj"] = annotation,
                     });
@@ -405,7 +405,7 @@ internal sealed partial class PageFeatureEditor
             var length = map.Keys.Max() + 1;
             var elements = Enumerable.Range(0, length)
                 .Select(mcid => map.TryGetValue(mcid, out var element) ? (PdfObject)element : PdfNull.Instance);
-            pageDictionary[PdfName.StructParents] = new PdfInteger(bookkeeper.AddPageEntry(elements));
+            pageDictionary[PdfNames.StructParents] = new PdfInteger(bookkeeper.AddPageEntry(elements));
             if (_targetPages.FirstOrDefault(page => page.ObjectId == pageId) is { } targetPage)
             {
                 builder.NotePage(targetPage);
@@ -416,7 +416,7 @@ internal sealed partial class PageFeatureEditor
         {
             if (_target.Resolve(annotation) is PdfDictionary annotationDictionary)
             {
-                annotationDictionary[PdfName.StructParent] = new PdfInteger(bookkeeper.AddAnnotation(element));
+                annotationDictionary[PdfNames.StructParent] = new PdfInteger(bookkeeper.AddAnnotation(element));
             }
         }
     }

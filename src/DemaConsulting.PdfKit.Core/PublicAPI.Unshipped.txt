@@ -45,6 +45,7 @@
 *REMOVED*DemaConsulting.PdfKit.PdfColorSpaceInfo.TryToAlternate(System.ReadOnlySpan<double> components, System.Span<double> alternate) -> bool
 *REMOVED*DemaConsulting.PdfKit.PdfColorState.ColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
 *REMOVED*DemaConsulting.PdfKit.PdfColorState.ColorSpace.init -> void
+*REMOVED*DemaConsulting.PdfKit.PdfContentBuilder.ShowText(params DemaConsulting.PdfKit.PdfTextItem[]! items) -> DemaConsulting.PdfKit.PdfContentBuilder!
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options = null) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options, DemaConsulting.PdfKit.PdfInterpreterCache! cache) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix initialTransform, System.Threading.CancellationToken cancellationToken) -> void
@@ -271,6 +272,7 @@
 *REMOVED*DemaConsulting.PdfKit.PdfStructureBuilder.Language.get -> string?
 *REMOVED*DemaConsulting.PdfKit.PdfStructureBuilder.Language.set -> void
 *REMOVED*DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
+*REMOVED*DemaConsulting.PdfKit.PdfStructureElement.Elements.get -> System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfStructureElement!>!
 *REMOVED*DemaConsulting.PdfKit.PdfStructureElementBuilder.SetBoundingBox(DemaConsulting.PdfKit.PdfRectangle boundingBox) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfStructureElementBuilder.SetListNumbering(DemaConsulting.PdfKit.PdfStructureListNumbering numbering) -> void
 *REMOVED*DemaConsulting.PdfKit.PdfStructureElementBuilder.SetPlacement(DemaConsulting.PdfKit.PdfStructurePlacement placement) -> void
@@ -305,7 +307,61 @@
 *REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfExtractionIssue!>!
 *REMOVED*DemaConsulting.PdfKit.PdfXmpInfo.ModifyDate.get -> System.DateTimeOffset?
 *REMOVED*override DemaConsulting.PdfKit.PdfColorSpaceInfo.ToString() -> string!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.A.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Annots.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.ASCII85Decode.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.ASCIIHexDecode.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Author.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.B.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Catalog.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Contents.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Count.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.CreationDate.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Creator.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.CropBox.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.D.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.DecodeParms.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Dest.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Encrypt.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Extends.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Filter.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.First.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.FlateDecode.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.ID.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Index.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Info.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Keywords.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Kids.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Length.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.MediaBox.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Metadata.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.ModDate.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.N.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.ObjStm.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.P.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Page.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Pages.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Parent.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Prev.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Producer.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Resources.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Root.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Rotate.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Size.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.StructParent.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.StructParents.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Subject.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Subtype.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Title.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Type.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.Version.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.W.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.XRef.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.Objects.PdfName.XRefStm.get -> DemaConsulting.PdfKit.Objects.PdfName!
+*REMOVED*static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver, long maxBytes) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
+*REMOVED*static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
 *REMOVED*static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content, out System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentIssue!>! issues) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
+*REMOVED*static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
 *REMOVED*static DemaConsulting.PdfKit.PdfDocument.Open(byte[]! data, string? password = null) -> DemaConsulting.PdfKit.PdfDocument!
 *REMOVED*static DemaConsulting.PdfKit.PdfDocument.Open(byte[]! data, string? password, DemaConsulting.PdfKit.PdfOpenOptions! options) -> DemaConsulting.PdfKit.PdfDocument!
 *REMOVED*static DemaConsulting.PdfKit.PdfDocument.Open(string! path, string? password = null) -> DemaConsulting.PdfKit.PdfDocument!
@@ -438,6 +494,7 @@ DemaConsulting.PdfKit.PdfColorSpace.Family.get -> DemaConsulting.PdfKit.PdfColor
 DemaConsulting.PdfKit.PdfColorSpace.TryToAlternate(System.ReadOnlySpan<double> components, System.Span<double> alternate) -> bool
 DemaConsulting.PdfKit.PdfColorState.RawColorSpace.get -> DemaConsulting.PdfKit.Objects.PdfObject?
 DemaConsulting.PdfKit.PdfColorState.RawColorSpace.init -> void
+DemaConsulting.PdfKit.PdfContentBuilder.ShowText(params System.ReadOnlySpan<DemaConsulting.PdfKit.PdfTextItem> items) -> DemaConsulting.PdfKit.PdfContentBuilder!
 DemaConsulting.PdfKit.PdfContentInterpreter.PdfContentInterpreter(DemaConsulting.PdfKit.PdfContentDevice! device, DemaConsulting.PdfKit.PdfInterpreterOptions? options = null, DemaConsulting.PdfKit.PdfInterpreterCache? cache = null) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
 DemaConsulting.PdfKit.PdfContentInterpreter.Run(System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>! operations, DemaConsulting.PdfKit.Objects.PdfDictionary? resources, DemaConsulting.PdfKit.Objects.IPdfObjectResolver! resolver, DemaConsulting.PdfKit.PdfMatrix? initialTransform = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
@@ -617,9 +674,9 @@ DemaConsulting.PdfKit.PdfOutlineBuilder.ReplacesExisting.get -> bool
 DemaConsulting.PdfKit.PdfPage.AddLinkAnnotation(DemaConsulting.PdfKit.PdfRectangle rectangle, DemaConsulting.PdfKit.PdfDestinationTarget! destination, string? contents = null, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>? quadPoints = null) -> DemaConsulting.PdfKit.Objects.PdfReference!
 DemaConsulting.PdfKit.PdfPage.AddLinkAnnotation(DemaConsulting.PdfKit.PdfRectangle rectangle, System.Uri! uri, string? contents = null, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfQuadrilateral>? quadPoints = null) -> DemaConsulting.PdfKit.Objects.PdfReference!
 DemaConsulting.PdfKit.PdfPage.GetContentData(long? maxBytes = null) -> byte[]!
-DemaConsulting.PdfKit.PdfPage.GetContentOperations(long? maxBytes = null) -> System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!
+DemaConsulting.PdfKit.PdfPage.GetContentOperations(long? maxBytes = null) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
 DemaConsulting.PdfKit.PdfPage.ReadAnnotations() -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfAnnotation!>!, DemaConsulting.PdfKit.PdfIssue!>!
-DemaConsulting.PdfKit.PdfPage.ReadContentOperations(long? maxBytes = null) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
+DemaConsulting.PdfKit.PdfPage.ReadContentOperations(long? maxBytes = null) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
 DemaConsulting.PdfKit.PdfPage.ReadContentStreams() -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.Objects.PdfStream!>!, DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfPage.ToDisplay(double x, double y) -> DemaConsulting.PdfKit.PdfPoint
 DemaConsulting.PdfKit.PdfPageImage.ColorSpace.get -> DemaConsulting.PdfKit.PdfColorSpace?
@@ -689,6 +746,7 @@ DemaConsulting.PdfKit.PdfStateEvent.IsApplied.init -> void
 DemaConsulting.PdfKit.PdfStateEvent.IsStored.get -> bool
 DemaConsulting.PdfKit.PdfStateEvent.IsStored.init -> void
 DemaConsulting.PdfKit.PdfStructureContent.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
+DemaConsulting.PdfKit.PdfStructureElement.EnumerateElements() -> System.Collections.Generic.IEnumerable<DemaConsulting.PdfKit.PdfStructureElement!>!
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.get -> DemaConsulting.PdfKit.PdfRectangle?
 DemaConsulting.PdfKit.PdfStructureElementBuilder.BoundingBox.set -> void
 DemaConsulting.PdfKit.PdfStructureElementBuilder.ListNumbering.get -> DemaConsulting.PdfKit.PdfStructureListNumbering?
@@ -712,7 +770,11 @@ DemaConsulting.PdfKit.PdfXmpInfo.Issues.get -> System.Collections.Generic.IReadO
 DemaConsulting.PdfKit.PdfXmpInfo.ModificationDate.get -> System.DateTimeOffset?
 override DemaConsulting.PdfKit.PdfColorSpace.ToString() -> string!
 override DemaConsulting.PdfKit.PdfPoint.ToString() -> string!
-static DemaConsulting.PdfKit.PdfContentParser.ParseWithIssues(System.ReadOnlyMemory<byte> content) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.List<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
+static DemaConsulting.PdfKit.Objects.PdfName.Of(string! value) -> DemaConsulting.PdfKit.Objects.PdfName!
+static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver, long maxBytes) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
+static DemaConsulting.PdfKit.PdfContentParser.Parse(DemaConsulting.PdfKit.Objects.PdfStream! stream, DemaConsulting.PdfKit.Objects.IPdfObjectResolver? resolver) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
+static DemaConsulting.PdfKit.PdfContentParser.Parse(System.ReadOnlyMemory<byte> content) -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!
+static DemaConsulting.PdfKit.PdfContentParser.ParseWithIssues(System.ReadOnlyMemory<byte> content) -> DemaConsulting.PdfKit.PdfReadResult<System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfContentOperation!>!, DemaConsulting.PdfKit.PdfContentIssue!>!
 static DemaConsulting.PdfKit.PdfDocument.Open(string! path, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.IO.Stream! stream, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
 static DemaConsulting.PdfKit.PdfDocument.Open(System.ReadOnlyMemory<byte> data, string? password = null, DemaConsulting.PdfKit.PdfOpenOptions? options = null) -> DemaConsulting.PdfKit.PdfDocument!
@@ -727,6 +789,7 @@ static DemaConsulting.PdfKit.PdfPoint.FromTuple((double X, double Y) point) -> D
 static DemaConsulting.PdfKit.PdfPoint.implicit operator (double X, double Y)(DemaConsulting.PdfKit.PdfPoint point) -> (double X, double Y)
 static DemaConsulting.PdfKit.PdfPoint.implicit operator DemaConsulting.PdfKit.PdfPoint((double X, double Y) point) -> DemaConsulting.PdfKit.PdfPoint
 static DemaConsulting.PdfKit.PdfQuadrilateral.implicit operator DemaConsulting.PdfKit.PdfQuadrilateral(DemaConsulting.PdfKit.PdfRectangle rectangle) -> DemaConsulting.PdfKit.PdfQuadrilateral
+static DemaConsulting.PdfKit.PdfRectangle.FromSize(double x, double y, double width, double height) -> DemaConsulting.PdfKit.PdfRectangle
 static DemaConsulting.PdfKit.PdfSaveOptions.Default.get -> DemaConsulting.PdfKit.PdfSaveOptions!
 static DemaConsulting.PdfKit.PdfStructureContent.Link(DemaConsulting.PdfKit.PdfStructureTree! tree, DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfStructureContentOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfStructureContent!
 static DemaConsulting.PdfKit.PdfStructureContent.LinkExtracted(DemaConsulting.PdfKit.PdfStructureTree! tree, DemaConsulting.PdfKit.PdfPage! page, DemaConsulting.PdfKit.PdfPageText! text, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfPageImage!>! images, System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfAnnotation!>! annotations, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> DemaConsulting.PdfKit.PdfStructureContent!

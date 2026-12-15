@@ -148,7 +148,7 @@ public class SignatureAppearanceBuilderTests
         var form = document.Resolve<PdfStream>(SignatureAppearanceBuilder.BuildInvisible(document))!;
 
         // Assert: an empty form
-        Assert.Equal(new PdfName("Form"), form.Dictionary[PdfName.Subtype]);
+        Assert.Equal(new PdfName("Form"), form.Dictionary[SignatureNames.Subtype]);
         Assert.All(form.Dictionary.Get<PdfArray>("BBox")!, item => Assert.Equal(0, ((PdfNumber)item).ToDouble()));
         Assert.Empty(form.GetDecodedData(document));
     }

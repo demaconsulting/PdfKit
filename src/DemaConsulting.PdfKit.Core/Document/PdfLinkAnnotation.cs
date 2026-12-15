@@ -67,8 +67,8 @@ public sealed class PdfLinkAnnotation : PdfAnnotation
     internal PdfLinkAnnotation(AnnotationSource source)
         : base(source)
     {
-        Action = PdfAction.Read(source.Dictionary.Get(PdfName.A), source.Resolver, source.Document);
-        Destination = PdfDestination.Read(source.Dictionary.Get(PdfName.Dest), source.Resolver, source.Document);
+        Action = PdfAction.Read(source.Dictionary.Get(PdfNames.A), source.Resolver, source.Document);
+        Destination = PdfDestination.Read(source.Dictionary.Get(PdfNames.Dest), source.Resolver, source.Document);
         QuadPoints = ReadQuadPoints(source);
     }
 

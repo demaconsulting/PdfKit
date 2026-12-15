@@ -45,8 +45,8 @@ public class CrossReferenceRepairTests
 
         // Assert: the three objects, the catalog as root, and the repaired flag
         Assert.Equal([9L, 58L, 139L], Enumerable.Range(1, 3).Select(number => table.Entries[number].Offset));
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(4L, Assert.IsType<PdfInteger>(table.Trailer[PdfName.Size]).Value);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(4L, Assert.IsType<PdfInteger>(table.Trailer[PdfNames.Size]).Value);
         Assert.True(table.IsRepaired);
         Assert.Empty(table.Sections);
     }
@@ -71,9 +71,9 @@ public class CrossReferenceRepairTests
 
         // Assert: the newest object 2 and a trailer combining both
         Assert.Equal(builder.ObjectOffsets[2], table.Entries[2].Offset);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(new PdfReference(3, 0), table.Trailer[PdfName.Info]);
-        Assert.Equal(3, Assert.IsType<PdfString>(Assert.IsType<PdfArray>(table.Trailer[PdfName.ID])[0]).Bytes.Span[0]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(new PdfReference(3, 0), table.Trailer[PdfNames.Info]);
+        Assert.Equal(3, Assert.IsType<PdfString>(Assert.IsType<PdfArray>(table.Trailer[PdfNames.ID])[0]).Bytes.Span[0]);
     }
 
     /// <summary>
@@ -95,7 +95,7 @@ public class CrossReferenceRepairTests
 
         // Assert: only the real objects, and the real catalog as root
         Assert.Equal([1, 2, 3], table.Entries.Keys.Order());
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public class CrossReferenceRepairTests
 
         // Assert: all four objects
         Assert.Equal([1, 2, 3, 4], table.Entries.Keys.Order());
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -157,8 +157,8 @@ public class CrossReferenceRepairTests
         var second = CrossReferenceRepair.Scan(missingRoot);
 
         // Assert: the last catalog, with its generation, and the existing catalog
-        Assert.Equal(new PdfReference(5, 1), first.Trailer[PdfName.Root]);
-        Assert.Equal(new PdfReference(1, 0), second.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(5, 1), first.Trailer[PdfNames.Root]);
+        Assert.Equal(new PdfReference(1, 0), second.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -177,8 +177,8 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(builder.Build());
 
         // Assert: the stream's trailer entries and the object stream
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(new PdfReference(9, 0), table.Trailer[PdfName.Info]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(new PdfReference(9, 0), table.Trailer[PdfNames.Info]);
         Assert.Equal([new PdfObjectId(3, 0)], table.ObjectStreamIds);
         Assert.False(table.Entries.ContainsKey(2));
     }
@@ -199,7 +199,7 @@ public class CrossReferenceRepairTests
         // Assert: object 3 is compressed in stream 5, the others are unchanged
         Assert.Equal(CrossReferenceEntry.Compressed(5, 0), table.Entries[3]);
         Assert.Equal(scanned.Entries[4], table.Entries[4]);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
         Assert.True(table.IsRepaired);
     }
 
@@ -219,8 +219,8 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.AddObjectStreams(scanned, id => OpenObjectStream(data, scanned, id));
 
         // Assert: the compressed catalog is the root; the scanned trailer is unchanged
-        Assert.False(scanned.Trailer.ContainsKey(PdfName.Root));
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.False(scanned.Trailer.ContainsKey(PdfNames.Root));
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
         Assert.Equal(CrossReferenceEntry.Compressed(3, 1), table.Entries[2]);
     }
 
@@ -260,7 +260,7 @@ public class CrossReferenceRepairTests
 
         // Assert: registration opens each stream once in file order; only the catalog search opens them again
         Assert.Equal([3, 5, 3, 5], compressedOpened);
-        Assert.Equal(new PdfReference(1, 0), compressedTable.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), compressedTable.Trailer[PdfNames.Root]);
         Assert.Equal([3, 5], directOpened);
     }
 
@@ -329,8 +329,8 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.AddObjectStreams(scanned, id => OpenObjectStream(data, scanned, id));
 
         // Assert: the compressed catalog replaces the non-catalog root; the scanned trailer is unchanged
-        Assert.Equal(new PdfReference(1, 0), scanned.Trailer[PdfName.Root]);
-        Assert.Equal(new PdfReference(2, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), scanned.Trailer[PdfNames.Root]);
+        Assert.Equal(new PdfReference(2, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -350,7 +350,7 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.AddObjectStreams(scanned, id => OpenObjectStream(data, scanned, id));
 
         // Assert: the named catalog stays the root
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -412,9 +412,9 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: the root and ID of the newest trailer, but no encryption
-        Assert.False(table.Trailer.ContainsKey(PdfName.Encrypt));
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.True(table.Trailer.ContainsKey(PdfName.ID));
+        Assert.False(table.Trailer.ContainsKey(PdfNames.Encrypt));
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.True(table.Trailer.ContainsKey(PdfNames.ID));
     }
 
     /// <summary>
@@ -434,8 +434,8 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: both come from the newest trailer
-        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfName.Encrypt]);
-        var id = Assert.IsType<PdfArray>(table.Trailer[PdfName.ID]);
+        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfNames.Encrypt]);
+        var id = Assert.IsType<PdfArray>(table.Trailer[PdfNames.ID]);
         Assert.Equal(0xBB, Assert.IsType<PdfString>(id[0]).Bytes.Span[0]);
     }
 
@@ -456,9 +456,9 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: encryption and ID come from the trailer that supplied the root
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
-        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfName.Encrypt]);
-        var id = Assert.IsType<PdfArray>(table.Trailer[PdfName.ID]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
+        Assert.Equal(new PdfReference(5, 0), table.Trailer[PdfNames.Encrypt]);
+        var id = Assert.IsType<PdfArray>(table.Trailer[PdfNames.ID]);
         Assert.Equal(0xAA, Assert.IsType<PdfString>(id[0]).Bytes.Span[0]);
     }
 
@@ -486,7 +486,7 @@ public class CrossReferenceRepairTests
         Assert.Equal(ReproObjects.IndexOf("3 0 obj", StringComparison.Ordinal), table.Entries[3].Offset);
         var dictionary = Assert.IsType<PdfDictionary>(page.Value);
         Assert.Equal(3, dictionary.Count);
-        Assert.Equal(PdfName.Page, dictionary.Get(PdfName.Type));
+        Assert.Equal(PdfNames.Page, dictionary.Get(PdfNames.Type));
         Assert.Empty(table.RepairNotes);
     }
 
@@ -508,7 +508,7 @@ public class CrossReferenceRepairTests
 
         // Assert: the real page, without a replacement note
         Assert.Equal(ReproObjects.IndexOf("3 0 obj", StringComparison.Ordinal), table.Entries[3].Offset);
-        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(page.Value).Get(PdfName.Type));
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page.Value).Get(PdfNames.Type));
         Assert.Empty(table.RepairNotes);
     }
 
@@ -528,7 +528,7 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: no ID is carried
-        Assert.False(table.Trailer.ContainsKey(PdfName.ID));
+        Assert.False(table.Trailer.ContainsKey(PdfNames.ID));
     }
 
     /// <summary>
@@ -564,7 +564,7 @@ public class CrossReferenceRepairTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: the real trailer's root
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -615,7 +615,7 @@ public class CrossReferenceRepairTests
             failedLookaheadBytes <= (3L * data.Length) + (2L * 1024 * 1024),
             $"{failedLookaheadBytes} bytes of failed look-ahead for {data.Length} bytes of data");
         Assert.Equal([1, 2, 3, 4], table.Entries.Keys.Order());
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>
@@ -634,7 +634,7 @@ public class CrossReferenceRepairTests
 
         // Assert: no look-ahead failed, and the root is the catalog
         Assert.Equal(0, failedLookaheadBytes);
-        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfName.Root]);
+        Assert.Equal(new PdfReference(1, 0), table.Trailer[PdfNames.Root]);
     }
 
     /// <summary>

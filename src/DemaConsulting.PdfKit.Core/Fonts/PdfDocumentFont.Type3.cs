@@ -76,7 +76,7 @@ public sealed partial class PdfDocumentFont
             AddWarning("The Type 3 font has no /CharProcs dictionary; its glyphs cannot be drawn.");
         }
 
-        Type3Resources = Dictionary.Get<PdfDictionary>(PdfName.Resources, _resolver);
+        Type3Resources = Dictionary.Get<PdfDictionary>(PdfNames.Resources, _resolver);
         Type3BoundingBox = PdfRectangle.TryRead(Dictionary.Get("FontBBox"), _resolver, out var box) ? box : null;
     }
 

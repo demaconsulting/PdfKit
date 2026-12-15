@@ -59,6 +59,14 @@ internal static class SignatureByteRange
     public const int MaxObjectScan = 1_048_576;
 
     /// <summary>
+    ///     Converts the four values of a <c>/ByteRange</c> to the two ranges they describe.
+    /// </summary>
+    /// <param name="values">The four values <c>[offset1, length1, offset2, length2]</c>, or an empty list for a malformed entry.</param>
+    /// <returns>The two ranges, or none when there are not exactly four values.</returns>
+    public static IReadOnlyList<PdfByteRange> ToRanges(IReadOnlyList<long> values) =>
+        values.Count == 4 ? [new PdfByteRange(values[0], values[1]), new PdfByteRange(values[2], values[3])] : [];
+
+    /// <summary>
     ///     Creates the zero-filled hexadecimal <c>/Contents</c> placeholder.
     /// </summary>
     /// <param name="size">The number of bytes to reserve; positive.</param>

@@ -37,6 +37,30 @@ public readonly record struct PdfRectangle
     }
 
     /// <summary>
+    ///     Creates a rectangle from its lower-left corner and its size.
+    /// </summary>
+    /// <remarks>
+    ///     This is the same shape as <see cref="PdfContentBuilder.Rectangle(double, double, double, double)"/> and
+    ///     <see cref="PdfDisplayRectangle"/> take (<c>x, y, width, height</c>), where the constructor takes the four
+    ///     edges. A negative width or height extends the rectangle to the left or down, like the constructor orders
+    ///     its edges.
+    /// </remarks>
+    /// <param name="x">The x coordinate of the corner; must be finite.</param>
+    /// <param name="y">The y coordinate of the corner; must be finite.</param>
+    /// <param name="width">The width; must be finite.</param>
+    /// <param name="height">The height; must be finite.</param>
+    /// <returns>The rectangle.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a value is NaN or infinite.</exception>
+    public static PdfRectangle FromSize(double x, double y, double width, double height)
+    {
+        ThrowIfNotFinite(x, nameof(x));
+        ThrowIfNotFinite(y, nameof(y));
+        ThrowIfNotFinite(width, nameof(width));
+        ThrowIfNotFinite(height, nameof(height));
+        return new PdfRectangle(x, y, x + width, y + height);
+    }
+
+    /// <summary>
     ///     Gets the smaller x coordinate.
     /// </summary>
     public double Left { get; }

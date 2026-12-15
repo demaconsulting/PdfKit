@@ -181,7 +181,7 @@ public class PdfContentBuilderTaggingTests
         Assert.Equal(3, kids.Count);
         Assert.Equal([0L, 2L], new[] { kids[0], kids[1] }.Select(kid => Assert.IsType<PdfInteger>(kid).Value));
         var reference = Assert.IsType<PdfDictionary>(kids[2]);
-        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfName.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
+        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfNames.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
         Assert.Equal(new PdfReference(second.ObjectId!.Value), reference["Pg"]);
         Assert.Equal(new PdfReference(first.ObjectId!.Value), one.Dictionary["Pg"]);
     }
@@ -242,7 +242,7 @@ public class PdfContentBuilderTaggingTests
 
         // Assert: a marked-content reference dictionary without page and stream yet
         var reference = Assert.IsType<PdfDictionary>(Assert.Single(Assert.IsType<PdfArray>(element.Dictionary["K"])));
-        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfName.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
+        Assert.Equal(("MCR", 0L), (((PdfName)reference[PdfNames.Type]).Value, ((PdfInteger)reference["MCID"]).Value));
         Assert.False(reference.ContainsKey("Stm"));
         Assert.False(element.Dictionary.ContainsKey("Pg"));
     }

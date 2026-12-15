@@ -146,7 +146,7 @@ public static class PdfAChecker
             issues.Add(new PdfAIssue(PdfAIssueKind.VersionNotSupported, $"The file header names PDF {document.HeaderVersion.ToString(2)}; PDF/A-3 is based on PDF 1.7."));
         }
 
-        if (document.Resolve(document.Trailer.Get(PdfName.ID)) is not PdfArray { Count: 2 } id || id[0] is not PdfString || id[1] is not PdfString)
+        if (document.Resolve(document.Trailer.Get(PdfNames.ID)) is not PdfArray { Count: 2 } id || id[0] is not PdfString || id[1] is not PdfString)
         {
             issues.Add(new PdfAIssue(PdfAIssueKind.MissingFileIdentifier, "The trailer has no file identifier (/ID) of two strings."));
         }

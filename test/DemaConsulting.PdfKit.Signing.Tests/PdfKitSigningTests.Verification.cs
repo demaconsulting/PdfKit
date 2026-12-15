@@ -159,7 +159,7 @@ public partial class PdfKitSigningTests
         // Arrange: a signed document changed in place to carry the hostile value
         var signed = await PdfDocumentSigner.SignAsync(
             SigningTestDocuments.SimpleDocument(), TestCertificates.Signer(), cancellationToken: TestContext.Current.CancellationToken);
-        var range = Assert.Single(PdfSignatureVerifier.Verify(signed).Signatures).ByteRange;
+        var range = Assert.Single(PdfSignatureVerifier.Verify(signed).Signatures).ByteRange.ToValues();
         var options = new PdfVerificationOptions();
         switch (attack)
         {
@@ -216,11 +216,11 @@ public partial class PdfKitSigningTests
                 case "CopiedSignature":
                     var copy = new PdfDictionary
                     {
-                        [PdfName.Type] = new PdfName("Sig"),
+                        [SignatureNames.Type] = new PdfName("Sig"),
                         ["Filter"] = dictionary["Filter"],
                         ["SubFilter"] = dictionary["SubFilter"],
                         ["ByteRange"] = dictionary["ByteRange"],
-                        [PdfName.Contents] = dictionary[PdfName.Contents],
+                        [SignatureNames.Contents] = dictionary[SignatureNames.Contents],
                         ["Reason"] = PdfString.FromText("APPROVED FOR RELEASE"),
                         ["Name"] = PdfString.FromText("Mallory"),
                         ["M"] = PdfString.FromText("D:20301231000000Z"),

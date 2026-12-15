@@ -60,7 +60,7 @@ public sealed partial class PdfPage
             ["S"] = new PdfName("URI"),
             ["URI"] = new PdfString(System.Text.Encoding.ASCII.GetBytes(text)),
         };
-        return AddLink(rectangle, PdfName.A, action, contents, quadPoints);
+        return AddLink(rectangle, PdfNames.A, action, contents, quadPoints);
     }
 
     /// <summary>
@@ -108,7 +108,7 @@ public sealed partial class PdfPage
             ["S"] = new PdfName("GoTo"),
             ["D"] = destination.ToObject(document),
         };
-        return AddLink(rectangle, PdfName.A, action, contents, quadPoints);
+        return AddLink(rectangle, PdfNames.A, action, contents, quadPoints);
     }
     /// <summary>
     ///     Adds a link annotation with an action to the page.
@@ -130,8 +130,8 @@ public sealed partial class PdfPage
         var tracker = RequireTracker();
         var annotation = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Link"),
+            [PdfNames.Type] = new PdfName("Annot"),
+            [PdfNames.Subtype] = new PdfName("Link"),
             ["Rect"] = rectangle.ToPdfArray(),
             ["Border"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]),
             ["F"] = new PdfInteger(PrintFlag),
@@ -139,7 +139,7 @@ public sealed partial class PdfPage
         };
         if (contents is not null)
         {
-            annotation[PdfName.Contents] = PdfString.FromText(contents);
+            annotation[PdfNames.Contents] = PdfString.FromText(contents);
         }
 
         if (quadPoints is { Count: > 0 })
@@ -152,14 +152,14 @@ public sealed partial class PdfPage
         }
 
         var reference = tracker.Add(annotation);
-        var existing = Dictionary.Get(PdfName.Annots);
+        var existing = Dictionary.Get(PdfNames.Annots);
         if (existing is not null && _resolver.Resolve(existing) is PdfArray annotations)
         {
             annotations.Add(reference);
         }
         else
         {
-            Dictionary[PdfName.Annots] = new PdfArray([reference]);
+            Dictionary[PdfNames.Annots] = new PdfArray([reference]);
         }
 
         return reference;

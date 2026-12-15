@@ -101,10 +101,10 @@ public partial class PdfKitCoreTests
             .Finish();
         var annotation = built.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Link"),
+            [PdfNames.Type] = new PdfName("Annot"),
+            [PdfNames.Subtype] = new PdfName("Link"),
             ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(695), new PdfInteger(100), new PdfInteger(712)]),
-            [PdfName.StructParent] = new PdfInteger(2),
+            [PdfNames.StructParent] = new PdfInteger(2),
         });
         first.Dictionary["Annots"] = new PdfArray([annotation]);
         var structure = new TestStructureBuilder(built);
@@ -122,7 +122,7 @@ public partial class PdfKitCoreTests
         // Act: link both pages
         var page1 = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
         var page2 = PdfStructureContent.Link(tree, document.Pages[1], null, cancellationToken: TestContext.Current.CancellationToken);
-        var elements = tree.Children[0].Elements.ToList();
+        var elements = tree.Children[0].EnumerateElements().ToList();
 
         // Assert: the paragraph on both pages, the link's text and annotation, the figure's image, the artifact
         Assert.Equal("Split ", page1.GetText(elements[0]));

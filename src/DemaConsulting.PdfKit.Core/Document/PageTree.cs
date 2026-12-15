@@ -74,7 +74,7 @@ internal static class PageTree
         ArgumentNullException.ThrowIfNull(resolver);
 
         // The root must exist; everything below it is read tolerantly
-        var rootEntry = catalog.Get(PdfName.Pages);
+        var rootEntry = catalog.Get(PdfNames.Pages);
         if (resolver.Resolve(rootEntry) is not PdfDictionary root)
         {
             throw new PdfFormatException("The document catalog has no /Pages dictionary.") { Code = PdfErrorCodes.FormatPageTreeInvalid };
@@ -118,7 +118,7 @@ internal static class PageTree
         ArgumentNullException.ThrowIfNull(issues);
 
         var walk = new Walk(resolver, issues);
-        var rootEntry = catalog.Get(PdfName.Pages);
+        var rootEntry = catalog.Get(PdfNames.Pages);
         var rootId = (rootEntry as PdfReference)?.Id;
         try
         {
@@ -159,7 +159,7 @@ internal static class PageTree
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(resolver);
-        var rootEntry = catalog.Get(PdfName.Pages);
+        var rootEntry = catalog.Get(PdfNames.Pages);
         return resolver.Resolve(rootEntry) is PdfDictionary root
             ? new PageTreeNode(root, (rootEntry as PdfReference)?.Id)
             : throw new PdfFormatException("The document catalog has no /Pages dictionary.") { Code = PdfErrorCodes.FormatPageTreeInvalid };
@@ -305,9 +305,9 @@ internal static class PageTree
             var current = ApplyAttributes(node, id, parent);
 
             // A /Pages node (or an untyped node with /Kids) has kids; anything else is a page
-            var type = resolver.Resolve(node.Get(PdfName.Type)) as PdfName;
-            var kids = resolver.Resolve(node.Get(PdfName.Kids)) as PdfArray;
-            var isNode = type == PdfName.Pages || (type != PdfName.Page && kids is not null);
+            var type = resolver.Resolve(node.Get(PdfNames.Type)) as PdfName;
+            var kids = resolver.Resolve(node.Get(PdfNames.Kids)) as PdfArray;
+            var isNode = type == PdfNames.Pages || (type != PdfNames.Page && kids is not null);
             if (!isNode)
             {
                 AddPage(node, id, current);
@@ -411,18 +411,18 @@ internal static class PageTree
         private Inherited ApplyAttributes(PdfDictionary node, PdfObjectId? id, Inherited parent)
         {
             // A tolerant walk keeps the page when one attribute cannot be loaded: the inherited value stands
-            var resources = Tolerate(() => resolver.Resolve(node.Get(PdfName.Resources)) as PdfDictionary ?? parent.Resources, parent.Resources, "/Resources", id);
+            var resources = Tolerate(() => resolver.Resolve(node.Get(PdfNames.Resources)) as PdfDictionary ?? parent.Resources, parent.Resources, "/Resources", id);
             var mediaBox = Tolerate(
-                () => PdfRectangle.TryRead(node.Get(PdfName.MediaBox), resolver, out var media) ? media : parent.MediaBox,
+                () => PdfRectangle.TryRead(node.Get(PdfNames.MediaBox), resolver, out var media) ? media : parent.MediaBox,
                 parent.MediaBox,
                 "/MediaBox",
                 id);
             var cropBox = Tolerate(
-                () => PdfRectangle.TryRead(node.Get(PdfName.CropBox), resolver, out var crop) ? crop : parent.CropBox,
+                () => PdfRectangle.TryRead(node.Get(PdfNames.CropBox), resolver, out var crop) ? crop : parent.CropBox,
                 parent.CropBox,
                 "/CropBox",
                 id);
-            var rotation = Tolerate(() => ReadRotation(node.Get(PdfName.Rotate), parent.Rotation), parent.Rotation, "/Rotate", id);
+            var rotation = Tolerate(() => ReadRotation(node.Get(PdfNames.Rotate), parent.Rotation), parent.Rotation, "/Rotate", id);
             return new Inherited(resources, mediaBox, cropBox, rotation);
         }
 

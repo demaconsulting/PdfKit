@@ -136,7 +136,7 @@ internal static class TreeWriter
                 var reference = addNode(new PdfDictionary
                 {
                     [LimitsKey] = limits,
-                    [PdfName.Kids] = new PdfArray(group.Select(node => (PdfObject)node.Reference)),
+                    [PdfNames.Kids] = new PdfArray(group.Select(node => (PdfObject)node.Reference)),
                 });
                 parents.Add(new TreeNode(reference, group[0].Low, group[^1].High));
             }
@@ -144,7 +144,7 @@ internal static class TreeWriter
             level = parents;
         }
 
-        return addNode(new PdfDictionary { [PdfName.Kids] = new PdfArray(level.Select(node => (PdfObject)node.Reference)) });
+        return addNode(new PdfDictionary { [PdfNames.Kids] = new PdfArray(level.Select(node => (PdfObject)node.Reference)) });
     }
 
     /// <summary>

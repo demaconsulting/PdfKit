@@ -332,7 +332,7 @@ public class PdfContentInterpreterTests
         var formResources = new PdfDictionary();
         world.AddResource(formResources, "Pattern", "Tile", formPattern);
         var form = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", "/Pattern cs /Tile scn 0 0 m f");
-        form.Dictionary[PdfName.Resources] = formResources;
+        form.Dictionary[PdfNames.Resources] = formResources;
         world.AddResource("Pattern", "Tile", tiling);
         world.AddResource("Pattern", "Shade", shading);
         world.AddResource("XObject", "Fm1", form);
@@ -962,7 +962,7 @@ public class PdfContentInterpreterTests
         var formResources = new PdfDictionary();
         world.AddResource(formResources, "Font", "F2", ContentTestWorld.TestFont(250));
         var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] >>", "BT /F2 10 Tf (A) Tj ET");
-        own.Dictionary[PdfName.Resources] = formResources;
+        own.Dictionary[PdfNames.Resources] = formResources;
         world.AddResource("XObject", "Own", own);
         world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 100 100] >>", "BT /F1 10 Tf (B) Tj ET"));
 
@@ -1775,7 +1775,7 @@ public class PdfContentInterpreterTests
         var world = new ContentTestWorld();
         var fontResources = new PdfDictionary();
         var font = Type3Font(world, "0 0 d0 BT /T3 1 Tf (a) Tj ET", "0 0 d0 BT /T3 1 Tf (a) Tj ET");
-        font[PdfName.Resources] = fontResources;
+        font[PdfNames.Resources] = fontResources;
         var reference = world.AddResource("Font", "T3", font);
         fontResources["Font"] = new PdfDictionary { ["T3"] = reference };
 

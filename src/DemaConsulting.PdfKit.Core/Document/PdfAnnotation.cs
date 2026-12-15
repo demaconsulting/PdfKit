@@ -143,11 +143,11 @@ public partial class PdfAnnotation
         Index = source.Index;
         Rectangle = source.Rectangle;
         DisplayRectangle = source.DisplayRectangle;
-        Subtype = source.Resolve(PdfName.Subtype) as PdfName;
+        Subtype = source.Resolve(PdfNames.Subtype) as PdfName;
         IsMarkup = Subtype is not null && MarkupSubtypes.Contains(Subtype.Value);
 
         // Common entries
-        Contents = source.ReadText(PdfName.Contents);
+        Contents = source.ReadText(PdfNames.Contents);
         Name = source.ReadText(UniqueNameKey);
         RawModificationDate = source.ReadText(ModifiedKey);
         ModificationDate = PdfDate.TryParse(RawModificationDate, out var modified) ? modified : null;
@@ -328,7 +328,7 @@ public partial class PdfAnnotation
         var resolver = page.Resolver;
 
         // /Annots is an array (or a reference to one); anything else means no annotations
-        var entry = page.Dictionary.Get(PdfName.Annots);
+        var entry = page.Dictionary.Get(PdfNames.Annots);
         var annots = NameTreeReader.TryResolve(entry, resolver);
         if (annots is null && entry is not null)
         {
@@ -454,7 +454,7 @@ public partial class PdfAnnotation
                 displayRectangle,
                 context.Resolver,
                 context.Document);
-            return (source.Resolve(PdfName.Subtype) as PdfName)?.Value switch
+            return (source.Resolve(PdfNames.Subtype) as PdfName)?.Value switch
             {
                 "Link" => new PdfLinkAnnotation(source),
                 "Popup" => new PdfPopupAnnotation(source),

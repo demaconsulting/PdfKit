@@ -87,7 +87,7 @@ the limited radius is exactly half a side, the comparison is exact.
 `SetFont` gets the font's resource from the document cache, names it with prefix `F`, writes `Tf`, and records the
 font state. `SetTextRise` writes `Ts` and records the rise.
 
-**ShowText(text, kerning)**, **ShowText(params PdfTextItem[])**, **NextLineShowText(text)**, and
+**ShowText(text, kerning)**, **ShowText(params ReadOnlySpan<PdfTextItem>)**, **NextLineShowText(text)**, and
 **NextLineShowText(wordSpacing, characterSpacing, text)**: require a text object and a font, map the text with
 `PdfFont.MapText`, record the glyphs with `PdfFontResource.RecordUse`, and write the codes from `PdfFont.GetCodeBytes`
 with `Tj`, `TJ`, `'`, or `"`. With kerning, the glyph indexes where `GetKerning` is non-zero split the text into runs
@@ -108,7 +108,7 @@ received the space as its text, so the text does not map back. The decisions are
   `.notdef`, which never has a recorded text, so such text is always wrapped, with the caller's original text as
   ActualText. Readers that support replacement text extract what the caller wrote; readers that ignore it extract
   nothing for `.notdef`, as before. A lone surrogate cannot be encoded and appears as U+FFFD in the ActualText.
-- **Item arrays.** `ShowText(params PdfTextItem[])` joins the texts of the items in order and the glyphs of the items
+- **Item arrays.** `ShowText(params ReadOnlySpan<PdfTextItem>)` joins the texts of the items in order and the glyphs of the items
   in order, and one span wraps the whole `TJ`. The joined glyphs and text are built only for an embedded font, so
   other fonts allocate nothing more.
 - **`'` and `"`.** The span wraps the whole operator, operands included (`BDC … (codes) ' EMC` and

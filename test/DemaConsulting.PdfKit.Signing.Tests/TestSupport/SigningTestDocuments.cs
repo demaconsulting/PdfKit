@@ -39,7 +39,7 @@ internal static class SigningTestDocuments
             var page = document.AddPage(PageSize);
             if (rotation != 0)
             {
-                page.Dictionary[PdfName.Rotate] = new PdfInteger(rotation);
+                page.Dictionary[new PdfName("Rotate")] = new PdfInteger(rotation);
             }
 
             var builder = page.BeginContent();
@@ -70,33 +70,33 @@ internal static class SigningTestDocuments
         var pageReference = new PdfReference(target.ObjectId!.Value);
         var comment = reopened.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Widget"),
+            [SignatureNames.Type] = new PdfName("Annot"),
+            [SignatureNames.Subtype] = new PdfName("Widget"),
             ["FT"] = new PdfName("Tx"),
             ["T"] = PdfString.FromText("Comment"),
             ["V"] = PdfString.FromText("draft"),
             ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(600), new PdfInteger(300), new PdfInteger(620)]),
-            [PdfName.P] = pageReference,
+            [SignatureNames.P] = pageReference,
             ["F"] = new PdfInteger(4),
         });
         var approval = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Widget"),
+            [SignatureNames.Type] = new PdfName("Annot"),
+            [SignatureNames.Subtype] = new PdfName("Widget"),
             ["FT"] = new PdfName("Sig"),
             ["T"] = PdfString.FromText("Approval"),
             ["Rect"] = new PdfArray([
                 new PdfInteger((long)ApprovalRectangle.Left), new PdfInteger((long)ApprovalRectangle.Bottom),
                     new PdfInteger((long)ApprovalRectangle.Right), new PdfInteger((long)ApprovalRectangle.Top),
                 ]),
-            [PdfName.P] = pageReference,
+            [SignatureNames.P] = pageReference,
             ["F"] = new PdfInteger(132),
         };
         if (approvalLock is not null)
         {
             approval["Lock"] = new PdfDictionary
             {
-                [PdfName.Type] = new PdfName("SigFieldLock"),
+                [SignatureNames.Type] = new PdfName("SigFieldLock"),
                 ["Action"] = new PdfName("Include"),
                 ["Fields"] = new PdfArray(approvalLock.Fields.Select(name => (PdfObject)PdfString.FromText(name))),
             };
@@ -107,7 +107,7 @@ internal static class SigningTestDocuments
         {
             ["Fields"] = new PdfArray([comment, approvalReference]),
         });
-        target.Dictionary[PdfName.Annots] = new PdfArray([comment, approvalReference]);
+        target.Dictionary[SignatureNames.Annots] = new PdfArray([comment, approvalReference]);
         return reopened.ToArray();
     }
 
@@ -176,18 +176,18 @@ internal static class SigningTestDocuments
         var page = document.Pages[0];
         var note = document.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Text"),
+            [SignatureNames.Type] = new PdfName("Annot"),
+            [SignatureNames.Subtype] = new PdfName("Text"),
             ["Rect"] = new PdfArray([new PdfInteger(400), new PdfInteger(700), new PdfInteger(420), new PdfInteger(720)]),
-            [PdfName.Contents] = PdfString.FromText("Reviewer note"),
+            [SignatureNames.Contents] = PdfString.FromText("Reviewer note"),
         });
-        if (page.Dictionary.Get<PdfArray>(PdfName.Annots, document) is { } annotations)
+        if (page.Dictionary.Get<PdfArray>(SignatureNames.Annots, document) is { } annotations)
         {
             annotations.Add(note);
         }
         else
         {
-            page.Dictionary[PdfName.Annots] = new PdfArray([note]);
+            page.Dictionary[SignatureNames.Annots] = new PdfArray([note]);
         }
 
         return document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
@@ -237,19 +237,19 @@ internal static class SigningTestDocuments
         var byteRange = SignatureByteRange.CreateByteRangePlaceholder();
         var signature = new PdfDictionary
         {
-            [PdfName.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
+            [SignatureNames.Type] = new PdfName(documentTimestamp ? "DocTimeStamp" : "Sig"),
             ["Filter"] = new PdfName("Adobe.PPKLite"),
             ["ByteRange"] = byteRange,
-            [PdfName.Contents] = indirectContents ? document.AddObject(contents) : contents,
+            [SignatureNames.Contents] = indirectContents ? document.AddObject(contents) : contents,
         };
         if (certifyLevel is { } level && docMdpTransform)
         {
             signature["Reference"] = new PdfArray([
                 new PdfDictionary
                 {
-                    [PdfName.Type] = new PdfName("SigRef"),
+                    [SignatureNames.Type] = new PdfName("SigRef"),
                     ["TransformMethod"] = new PdfName("DocMDP"),
-                    ["TransformParams"] = new PdfDictionary { [PdfName.P] = new PdfInteger(level) },
+                    ["TransformParams"] = new PdfDictionary { [SignatureNames.P] = new PdfInteger(level) },
                 },
             ]);
         }
@@ -290,13 +290,13 @@ internal static class SigningTestDocuments
         var page = document.Pages[0];
         var widget = document.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Widget"),
+            [SignatureNames.Type] = new PdfName("Annot"),
+            [SignatureNames.Subtype] = new PdfName("Widget"),
             ["FT"] = new PdfName("Sig"),
             ["T"] = PdfString.FromText(fieldName),
             ["V"] = value,
             ["Rect"] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(0), new PdfInteger(0)]),
-            [PdfName.P] = new PdfReference(page.ObjectId!.Value),
+            [SignatureNames.P] = new PdfReference(page.ObjectId!.Value),
         });
 
         // The form, created when missing, and the page's annotations
@@ -313,13 +313,13 @@ internal static class SigningTestDocuments
             });
         }
 
-        if (page.Dictionary.Get<PdfArray>(PdfName.Annots, document) is { } annotations)
+        if (page.Dictionary.Get<PdfArray>(SignatureNames.Annots, document) is { } annotations)
         {
             annotations.Add(widget);
         }
         else
         {
-            page.Dictionary[PdfName.Annots] = new PdfArray([widget]);
+            page.Dictionary[SignatureNames.Annots] = new PdfArray([widget]);
         }
     }
 

@@ -284,7 +284,7 @@ public sealed partial class PdfPage
         get => _mediaBox;
         set
         {
-            Dictionary[PdfName.MediaBox] = value.ToPdfArray();
+            Dictionary[PdfNames.MediaBox] = value.ToPdfArray();
             _mediaBox = value;
             _cropBox = _declaredCropBox?.Intersect(value) ?? value;
         }
@@ -303,7 +303,7 @@ public sealed partial class PdfPage
         get => _cropBox;
         set
         {
-            Dictionary[PdfName.CropBox] = value.ToPdfArray();
+            Dictionary[PdfNames.CropBox] = value.ToPdfArray();
             _declaredCropBox = value;
             _cropBox = value.Intersect(_mediaBox) ?? _mediaBox;
         }
@@ -329,7 +329,7 @@ public sealed partial class PdfPage
             }
 
             var normalized = ((value % 360) + 360) % 360;
-            Dictionary[PdfName.Rotate] = new PdfInteger(normalized);
+            Dictionary[PdfNames.Rotate] = new PdfInteger(normalized);
             _rotation = normalized;
         }
     }
@@ -555,7 +555,7 @@ public sealed partial class PdfPage
     {
         // Resolve /Contents, which may be a stream, an array, or a reference to either
         var streams = new List<PdfStream>();
-        var entry = Dictionary.Get(PdfName.Contents);
+        var entry = Dictionary.Get(PdfNames.Contents);
         PdfObject contents;
         try
         {
@@ -857,7 +857,7 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public List<PdfContentOperation> GetContentOperations(long? maxBytes = null) => PdfContentParser.Parse(GetContentData(maxBytes));
+    public IReadOnlyList<PdfContentOperation> GetContentOperations(long? maxBytes = null) => PdfContentParser.Parse(GetContentData(maxBytes));
 
     /// <summary>
     ///     Reads the page's content into an editable list of content operations, and reports the defects found.
@@ -883,7 +883,7 @@ public sealed partial class PdfPage
     ///     <paramref name="maxBytes"/>, or the operations exceed the parser's value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when a content stream uses an unknown or image filter.</exception>
-    public PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null) =>
+    public PdfReadResult<IReadOnlyList<PdfContentOperation>, PdfContentIssue> ReadContentOperations(long? maxBytes = null) =>
         PdfContentParser.ParseWithIssues(GetContentData(maxBytes ?? MaxContentBytes));
 
     /// <summary>
@@ -901,7 +901,7 @@ public sealed partial class PdfPage
     public void SetContent(ReadOnlySpan<byte> content)
     {
         var tracker = RequireTracker();
-        Dictionary[PdfName.Contents] = tracker.Add(PdfStream.Create(content));
+        Dictionary[PdfNames.Contents] = tracker.Add(PdfStream.Create(content));
     }
 
     /// <summary>
@@ -1032,7 +1032,7 @@ public sealed partial class PdfPage
         var tracker = RequireTracker();
         var stream = PdfStream.Create(content);
         var added = tracker.Add(stream);
-        var existing = Dictionary.Get(PdfName.Contents);
+        var existing = Dictionary.Get(PdfNames.Contents);
         switch (existing is null ? null : _resolver.Resolve(existing))
         {
             // A direct array belongs to this page alone and gains the new part in place
@@ -1044,25 +1044,25 @@ public sealed partial class PdfPage
             case PdfArray shared:
                 var copy = new PdfArray(shared);
                 InsertPart(copy, added, atStart);
-                Dictionary[PdfName.Contents] = copy;
+                Dictionary[PdfNames.Contents] = copy;
                 break;
 
             // A direct stream cannot be saved as a part of an array, so it becomes an object of its own
             case PdfStream direct when existing is not PdfReference:
                 var own = tracker.Add(direct);
                 PdfArray ownParts = atStart ? [added, own] : [own, added];
-                Dictionary[PdfName.Contents] = ownParts;
+                Dictionary[PdfNames.Contents] = ownParts;
                 break;
 
             // A referenced stream is kept by reference
             case PdfStream:
                 PdfArray referencedParts = atStart ? [added, existing] : [existing, added];
-                Dictionary[PdfName.Contents] = referencedParts;
+                Dictionary[PdfNames.Contents] = referencedParts;
                 break;
 
             // No content (or content that is not a stream) is replaced by the new part
             default:
-                Dictionary[PdfName.Contents] = added;
+                Dictionary[PdfNames.Contents] = added;
                 break;
         }
 
@@ -1095,12 +1095,12 @@ public sealed partial class PdfPage
     internal PdfDictionary EnsureOwnResources()
     {
         // A direct dictionary of the page is used in place; any other dictionary is copied into the page's entry
-        var entry = Dictionary.Get(PdfName.Resources);
+        var entry = Dictionary.Get(PdfNames.Resources);
         var copied = entry is not PdfDictionary;
         if (entry is not PdfDictionary own)
         {
             own = CopyDictionary(_resolver.Resolve(entry) as PdfDictionary ?? Resources);
-            Dictionary[PdfName.Resources] = own;
+            Dictionary[PdfNames.Resources] = own;
         }
 
         // Make each category subdictionary that may be shared a direct copy of the page

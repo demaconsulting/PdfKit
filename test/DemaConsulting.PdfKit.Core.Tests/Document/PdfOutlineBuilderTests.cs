@@ -103,7 +103,7 @@ public class PdfOutlineBuilderTests
         var itemA2 = Follow(reopened, itemA, "Last");
 
         // Assert: the counts
-        Assert.Equal("Outlines", ((PdfName)root[PdfName.Type]).Value);
+        Assert.Equal("Outlines", ((PdfName)root[PdfNames.Type]).Value);
         Assert.Equal(6L, ((PdfInteger)root["Count"]).Value);
         Assert.Equal(4L, ((PdfInteger)itemA["Count"]).Value);
         Assert.Equal(2L, ((PdfInteger)itemA1["Count"]).Value);
@@ -141,8 +141,8 @@ public class PdfOutlineBuilderTests
         var wide = Follow(reopened, root, "Last");
 
         // Assert: PDFDocEncoding bytes and a UTF-16BE string with the byte order mark
-        var plainTitle = Assert.IsType<PdfString>(plain[PdfName.Title]);
-        var wideTitle = Assert.IsType<PdfString>(wide[PdfName.Title]);
+        var plainTitle = Assert.IsType<PdfString>(plain[PdfNames.Title]);
+        var wideTitle = Assert.IsType<PdfString>(wide[PdfNames.Title]);
         Assert.NotEqual(0xFE, plainTitle.Bytes.Span[0]);
         Assert.Equal([0xFE, 0xFF], wideTitle.Bytes.Span[..2].ToArray());
         Assert.Equal("概要", wideTitle.ToText());
@@ -213,9 +213,9 @@ public class PdfOutlineBuilderTests
             Assert.Equal(6L, ((PdfInteger)root["Count"]).Value);
             var two = Follow(reopened, root, "First");
             two = Follow(reopened, two, "Next");
-            Assert.Equal("Two", ((PdfString)two[PdfName.Title]).ToText());
-            Assert.Equal("Three", ((PdfString)Follow(reopened, two, "Next")[PdfName.Title]).ToText());
-            Assert.Equal("Two", ((PdfString)Follow(reopened, Follow(reopened, two, "Next"), "Prev")[PdfName.Title]).ToText());
+            Assert.Equal("Two", ((PdfString)two[PdfNames.Title]).ToText());
+            Assert.Equal("Three", ((PdfString)Follow(reopened, two, "Next")[PdfNames.Title]).ToText());
+            Assert.Equal("Two", ((PdfString)Follow(reopened, Follow(reopened, two, "Next"), "Prev")[PdfNames.Title]).ToText());
         }
 
         Assert.True(incrementalBytes.AsSpan(0, original.Length).SequenceEqual(original));
@@ -291,7 +291,7 @@ public class PdfOutlineBuilderTests
         PdfDictionary? previous = null;
         while (true)
         {
-            titles.Add(((PdfString)item[PdfName.Title]).ToText());
+            titles.Add(((PdfString)item[PdfNames.Title]).ToText());
             Assert.Same(previous, previous is null ? null : Follow(reopened, item, "Prev"));
             previous = item;
             if (!item.ContainsKey("Next"))

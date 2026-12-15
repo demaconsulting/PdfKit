@@ -264,7 +264,7 @@ internal static class CrossReferenceRepair
         Func<PdfObjectId, ObjectStreamReader?> openObjectStream)
     {
         var trailer = table.Trailer;
-        var currentRoot = trailer.Get(PdfName.Root) as PdfReference;
+        var currentRoot = trailer.Get(PdfNames.Root) as PdfReference;
         if (IsVerifiedDirectCatalog(currentRoot, table, entries))
         {
             return trailer;
@@ -274,7 +274,7 @@ internal static class CrossReferenceRepair
         if (catalogs.Count > 0 && (currentRoot is null || !catalogs.Contains(currentRoot.Id)))
         {
             trailer = CopyTrailer(trailer);
-            trailer[PdfName.Root] = new PdfReference(catalogs[^1].Number, 0);
+            trailer[PdfNames.Root] = new PdfReference(catalogs[^1].Number, 0);
         }
 
         return trailer;
@@ -612,16 +612,16 @@ internal static class CrossReferenceRepair
             PdfDictionary plain => plain,
             _ => null,
         };
-        var type = dictionary?.Get(PdfName.Type) as PdfName;
-        if (parsed.Value is PdfStream && type == PdfName.ObjStm)
+        var type = dictionary?.Get(PdfNames.Type) as PdfName;
+        if (parsed.Value is PdfStream && type == PdfNames.ObjStm)
         {
             state.ObjectStreams.Add(parsed.Id);
         }
-        else if (parsed.Value is PdfStream && type == PdfName.XRef)
+        else if (parsed.Value is PdfStream && type == PdfNames.XRef)
         {
             state.Trailers.Add(dictionary!);
         }
-        else if (parsed.Value is PdfDictionary && type == PdfName.Catalog)
+        else if (parsed.Value is PdfDictionary && type == PdfNames.Catalog)
         {
             state.Catalogs.Add(parsed.Id.Number);
         }
@@ -653,16 +653,16 @@ internal static class CrossReferenceRepair
         var result = new PdfDictionary();
         if (root is not null)
         {
-            result[PdfName.Root] = root;
+            result[PdfNames.Root] = root;
         }
 
         // Encrypt and ID only from the anchor trailer: an older revision's encryption must never be applied to a
         // plain file, and an ID describes the revision whose trailer carries it
-        var encrypt = anchor?.Get(PdfName.Encrypt);
-        var id = anchor?.Get(PdfName.ID);
+        var encrypt = anchor?.Get(PdfNames.Encrypt);
+        var id = anchor?.Get(PdfNames.ID);
 
-        var info = anchor?.Get(PdfName.Info) ?? NewestValue(newestFirst, PdfName.Info);
-        foreach (var (key, value) in new[] { (PdfName.Info, info), (PdfName.ID, id), (PdfName.Encrypt, encrypt) })
+        var info = anchor?.Get(PdfNames.Info) ?? NewestValue(newestFirst, PdfNames.Info);
+        foreach (var (key, value) in new[] { (PdfNames.Info, info), (PdfNames.ID, id), (PdfNames.Encrypt, encrypt) })
         {
             if (value is not null)
             {
@@ -670,7 +670,7 @@ internal static class CrossReferenceRepair
             }
         }
 
-        result[PdfName.Size] = new PdfInteger(state.Entries.Keys.Max() + 1L);
+        result[PdfNames.Size] = new PdfInteger(state.Entries.Keys.Max() + 1L);
         return result;
     }
 
@@ -685,7 +685,7 @@ internal static class CrossReferenceRepair
         // The newest trailer naming a scanned catalog of the generation given
         foreach (var trailer in newestFirst)
         {
-            if (trailer.Get(PdfName.Root) is PdfReference reference &&
+            if (trailer.Get(PdfNames.Root) is PdfReference reference &&
                 state.Catalogs.Contains(reference.Id.Number) &&
                 state.Entries[reference.Id.Number].Generation == reference.Id.Generation)
             {
@@ -698,7 +698,7 @@ internal static class CrossReferenceRepair
         {
             foreach (var trailer in newestFirst)
             {
-                if (trailer.Get(PdfName.Root) is PdfReference reference && !state.Entries.ContainsKey(reference.Id.Number))
+                if (trailer.Get(PdfNames.Root) is PdfReference reference && !state.Entries.ContainsKey(reference.Id.Number))
                 {
                     return (reference, trailer);
                 }
@@ -715,7 +715,7 @@ internal static class CrossReferenceRepair
         // Otherwise the newest trailer with any root
         foreach (var trailer in newestFirst)
         {
-            if (trailer.Get(PdfName.Root) is { } any)
+            if (trailer.Get(PdfNames.Root) is { } any)
             {
                 return (any, trailer);
             }
@@ -739,12 +739,12 @@ internal static class CrossReferenceRepair
             return false;
         }
 
-        var encrypt = anchor.Get(PdfName.Encrypt);
+        var encrypt = anchor.Get(PdfNames.Encrypt);
         return newestFirst.Any(trailer =>
             !ReferenceEquals(trailer, anchor) &&
-            trailer.Get(PdfName.Root) is PdfReference other &&
+            trailer.Get(PdfNames.Root) is PdfReference other &&
             other.Id == rootReference.Id &&
-            !SameEncrypt(encrypt, trailer.Get(PdfName.Encrypt)));
+            !SameEncrypt(encrypt, trailer.Get(PdfNames.Encrypt)));
     }
 
     /// <summary>
@@ -843,7 +843,7 @@ internal static class CrossReferenceRepair
         try
         {
             return reader.ReadObject(index) is PdfDictionary dictionary &&
-                dictionary.Get(PdfName.Type) is PdfName type && type == PdfName.Catalog;
+                dictionary.Get(PdfNames.Type) is PdfName type && type == PdfNames.Catalog;
         }
         catch (PdfFormatException)
         {

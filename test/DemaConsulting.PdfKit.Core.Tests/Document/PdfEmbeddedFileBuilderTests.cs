@@ -94,12 +94,12 @@ public class PdfEmbeddedFileBuilderTests
         Assert.Equal("text"u8.ToArray(), unicode.GetBytes());
 
         // Assert: the raw entries of the specification, the stream, and the associated files arrays
-        Assert.Equal("Filespec", ((PdfName)specification[PdfName.Type]).Value);
+        Assert.Equal("Filespec", ((PdfName)specification[PdfNames.Type]).Value);
         Assert.Equal("guide.md", Assert.IsType<PdfString>(specification["F"]).ToText());
         Assert.Equal("Caf_-__.txt", Assert.IsType<PdfString>(unicode.FileSpecification["F"]).ToText());
         Assert.Equal("Café-概要.txt", Assert.IsType<PdfString>(unicode.FileSpecification["UF"]).ToText());
-        Assert.Equal("EmbeddedFile", ((PdfName)guide.Stream.Dictionary[PdfName.Type]).Value);
-        Assert.Equal("FlateDecode", ((PdfName)guide.Stream.Dictionary[PdfName.Filter]).Value);
+        Assert.Equal("EmbeddedFile", ((PdfName)guide.Stream.Dictionary[PdfNames.Type]).Value);
+        Assert.Equal("FlateDecode", ((PdfName)guide.Stream.Dictionary[PdfNames.Filter]).Value);
         Assert.Same(guide.Stream, Assert.IsType<PdfStream>(reopened.Resolve(((PdfDictionary)guide.FileSpecification["EF"])["UF"])));
         Assert.Single(Assert.IsType<PdfArray>(reopened.Resolve(reopened.Catalog["AF"])));
         Assert.Single(Assert.IsType<PdfArray>(reopened.Resolve(reopened.Pages[1].Dictionary["AF"])));

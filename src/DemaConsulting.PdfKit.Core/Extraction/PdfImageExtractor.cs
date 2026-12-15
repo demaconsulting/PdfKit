@@ -231,7 +231,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
 
             case PdfContentScopeKind.Form:
                 // A form uses its own resources, else those of the content that draws it
-                var own = scope.Stream is { } stream ? Resolve(stream.Dictionary.Get(PdfName.Resources)) as PdfDictionary : null;
+                var own = scope.Stream is { } stream ? Resolve(stream.Dictionary.Get(PdfNames.Resources)) as PdfDictionary : null;
                 if (own is not null && _knownFormResources.Add(own))
                 {
                     _formResources.Add(own);
@@ -387,7 +387,7 @@ public sealed class PdfImageExtractor : PdfContentDevice
             // Only image streams that were never drawn, each once
             var objectId = (entry as PdfReference)?.Id;
             if (Resolve(entry) is not PdfStream stream ||
-                Resolve(stream.Dictionary.Get(PdfName.Subtype)) is not PdfName { Value: "Image" } ||
+                Resolve(stream.Dictionary.Get(PdfNames.Subtype)) is not PdfName { Value: "Image" } ||
                 _drawnStreams.Contains(stream) ||
                 (objectId is { } id && _drawnIds.Contains(id)) ||
                 !listed.Add(stream))

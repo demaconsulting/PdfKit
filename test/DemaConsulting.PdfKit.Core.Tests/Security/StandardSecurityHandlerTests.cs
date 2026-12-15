@@ -323,7 +323,7 @@ public class StandardSecurityHandlerTests
         var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
         var handler = StandardSecurityHandler.Create(encryptor.EncryptDictionary, PdfTestEncryptor.DocumentId, "user");
         var metadata = new PdfStream(
-            new PdfDictionary { { "Type", PdfName.Metadata }, { "Subtype", new PdfName("XML") } }, PlainText);
+            new PdfDictionary { { "Type", PdfNames.Metadata }, { "Subtype", new PdfName("XML") } }, PlainText);
         var content = new PdfStream([], encryptor.EncryptStream(7, 0, PlainText));
 
         // Act: decrypt both
@@ -426,7 +426,7 @@ public class StandardSecurityHandlerTests
         var encryptString = new PdfString(PlainText);
         var encryptDictionary = new PdfDictionary { { "O", encryptString } };
         var xrefString = new PdfString(PlainText);
-        var xref = new PdfStream(new PdfDictionary { { "Type", PdfName.XRef }, { "ID", new PdfArray([xrefString]) } }, PlainText);
+        var xref = new PdfStream(new PdfDictionary { { "Type", PdfNames.XRef }, { "ID", new PdfArray([xrefString]) } }, PlainText);
         var signatureContents = new PdfString(PlainText, PdfStringFormat.Hexadecimal);
         var signature = new PdfDictionary
         {

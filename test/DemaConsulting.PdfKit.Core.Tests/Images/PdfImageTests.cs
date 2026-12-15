@@ -190,9 +190,9 @@ public class PdfImageTests
         Assert.Equal(colorSpace, image.ColorSpace);
         Assert.Equal(bitDepth, image.BitsPerComponent);
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
-        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(PdfNames.FlateDecode, stream.Dictionary[PdfNames.Filter]);
         Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
-        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
         Assert.Equal(15, TestImageCollector.GetInteger(parameters, "Predictor"));
         Assert.Equal(colors, TestImageCollector.GetInteger(parameters, "Colors"));
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
@@ -272,7 +272,7 @@ public class PdfImageTests
         Assert.Equal(PdfStringFormat.Hexadecimal, lookup.Format);
         Assert.Equal([.. palette, 0, 0, 0], lookup.Bytes.ToArray());
         Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
-        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
         Assert.Equal(1, TestImageCollector.GetInteger(parameters, "Colors"));
         Assert.Equal(2, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
         Assert.False(image.HasAlpha);

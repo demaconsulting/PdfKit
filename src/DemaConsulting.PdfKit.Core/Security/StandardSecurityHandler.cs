@@ -290,7 +290,7 @@ internal sealed class StandardSecurityHandler
         ArgumentNullException.ThrowIfNull(trailer);
 
         // An absent or null /Encrypt means the document is not encrypted
-        var entry = trailer.Get(PdfName.Encrypt);
+        var entry = trailer.Get(PdfNames.Encrypt);
         if (entry is null or PdfNull)
         {
             return null;
@@ -504,7 +504,7 @@ internal sealed class StandardSecurityHandler
         foreach (var key in dictionary.Keys.ToList())
         {
             // Only a direct /Contents string is exempt: a signature's value is the one string never encrypted
-            if (isSignature && key == PdfName.Contents && dictionary[key] is PdfString)
+            if (isSignature && key == PdfNames.Contents && dictionary[key] is PdfString)
             {
                 continue;
             }
@@ -523,7 +523,7 @@ internal sealed class StandardSecurityHandler
     private PdfStream DecryptStream(PdfObjectId id, PdfStream stream, int depth)
     {
         // Cross-reference streams, dictionary included, are never encrypted
-        if (IsType(stream.Dictionary, PdfName.XRef))
+        if (IsType(stream.Dictionary, PdfNames.XRef))
         {
             return stream;
         }
@@ -543,7 +543,7 @@ internal sealed class StandardSecurityHandler
     private CryptFilterMethod SelectStreamMethod(PdfDictionary dictionary)
     {
         // A cross-reference stream is in the clear
-        if (IsType(dictionary, PdfName.XRef))
+        if (IsType(dictionary, PdfNames.XRef))
         {
             return CryptFilterMethod.None;
         }
@@ -555,7 +555,7 @@ internal sealed class StandardSecurityHandler
         }
 
         // Metadata may be left in the clear; embedded files have their own filter
-        if (!EncryptMetadata && IsType(dictionary, PdfName.Metadata))
+        if (!EncryptMetadata && IsType(dictionary, PdfNames.Metadata))
         {
             return CryptFilterMethod.None;
         }
@@ -574,7 +574,7 @@ internal sealed class StandardSecurityHandler
         name = IdentityName;
 
         // The /Crypt filter must be the first filter, given alone or as the first array element
-        var filter = Resolve(dictionary.Get(PdfName.Filter), _resolver);
+        var filter = Resolve(dictionary.Get(PdfNames.Filter), _resolver);
         var first = filter is PdfArray filters && filters.Count > 0 ? Resolve(filters[0], _resolver) : filter;
         if (first is not PdfName firstName || firstName != CryptName)
         {
@@ -582,7 +582,7 @@ internal sealed class StandardSecurityHandler
         }
 
         // Its parameters are the decode parameter dictionary, alone or the first array element
-        var parameters = Resolve(dictionary.Get(PdfName.DecodeParms), _resolver);
+        var parameters = Resolve(dictionary.Get(PdfNames.DecodeParms), _resolver);
         var firstParameters = parameters is PdfArray list && list.Count > 0 ? Resolve(list[0], _resolver) : parameters;
         if (firstParameters is PdfDictionary cryptParameters &&
             Resolve(cryptParameters.Get(NameKey), _resolver) is PdfName namedFilter)
@@ -828,7 +828,7 @@ internal sealed class StandardSecurityHandler
     /// <returns>The identifier bytes, or empty when there is no usable identifier.</returns>
     private static byte[] GetDocumentId(PdfDictionary trailer, IPdfObjectResolver? resolver)
     {
-        if (Resolve(trailer.Get(PdfName.ID), resolver) is PdfArray { Count: > 0 } ids &&
+        if (Resolve(trailer.Get(PdfNames.ID), resolver) is PdfArray { Count: > 0 } ids &&
             Resolve(ids[0], resolver) is PdfString first)
         {
             return first.Bytes.ToArray();
@@ -844,7 +844,7 @@ internal sealed class StandardSecurityHandler
     /// <param name="type">The type name.</param>
     /// <returns>True when <c>/Type</c> is that name.</returns>
     private bool IsType(PdfDictionary dictionary, PdfName type) =>
-        Resolve(dictionary.Get(PdfName.Type), _resolver) is PdfName actual && actual == type;
+        Resolve(dictionary.Get(PdfNames.Type), _resolver) is PdfName actual && actual == type;
 
     /// <summary>
     ///     Tests whether a dictionary is a signature dictionary, whose <c>/Contents</c> is never encrypted.
@@ -871,7 +871,7 @@ internal sealed class StandardSecurityHandler
     private bool IsSignatureDictionary(PdfDictionary dictionary) =>
         IsType(dictionary, SigName) ||
         IsType(dictionary, DocTimeStampName) ||
-        (dictionary.Get(PdfName.Contents) is PdfString &&
+        (dictionary.Get(PdfNames.Contents) is PdfString &&
          Resolve(dictionary.Get(ByteRangeKey), _resolver) is PdfArray);
 
     /// <summary>
@@ -945,7 +945,7 @@ internal sealed class StandardSecurityHandler
         public static EncryptionSettings Read(PdfDictionary dictionary, IPdfObjectResolver? resolver)
         {
             // Only the Standard security handler is supported; public-key handlers need certificates
-            var filter = Resolve(dictionary.Get(PdfName.Filter), resolver) as PdfName
+            var filter = Resolve(dictionary.Get(PdfNames.Filter), resolver) as PdfName
                 ?? throw new PdfFormatException("The encryption dictionary has no /Filter name.") { Code = PdfErrorCodes.EncryptionInvalid };
             if (filter != StandardName)
             {
@@ -1048,7 +1048,7 @@ internal sealed class StandardSecurityHandler
                 return 5;
             }
 
-            return ToKeyBytes(GetInteger(dictionary, PdfName.Length, resolver) ?? 40);
+            return ToKeyBytes(GetInteger(dictionary, PdfNames.Length, resolver) ?? 40);
         }
 
         /// <summary>
@@ -1088,13 +1088,13 @@ internal sealed class StandardSecurityHandler
                 if (Resolve(dictionary.Get(key), resolver) is PdfName name &&
                     Resolve(dictionary.Get(CFKey), resolver) is PdfDictionary filters &&
                     Resolve(filters.Get(name), resolver) is PdfDictionary definition &&
-                    GetInteger(definition, PdfName.Length, resolver) is { } length)
+                    GetInteger(definition, PdfNames.Length, resolver) is { } length)
                 {
                     return ToKeyBytes(length < 40 ? length * 8 : length);
                 }
             }
 
-            return ToKeyBytes(GetInteger(dictionary, PdfName.Length, resolver) ?? 128);
+            return ToKeyBytes(GetInteger(dictionary, PdfNames.Length, resolver) ?? 128);
         }
 
         /// <summary>

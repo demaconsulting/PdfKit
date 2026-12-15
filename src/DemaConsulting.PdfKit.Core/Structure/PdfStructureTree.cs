@@ -413,7 +413,7 @@ public sealed class PdfStructureTree
     public PdfStructureElement? FindElement(PdfAnnotation annotation)
     {
         ArgumentNullException.ThrowIfNull(annotation);
-        return ParentTreeEntry(annotation.Dictionary, PdfName.StructParent) is PdfDictionary element ? ElementOf(element) : null;
+        return ParentTreeEntry(annotation.Dictionary, PdfNames.StructParent) is PdfDictionary element ? ElementOf(element) : null;
     }
 
     /// <summary>
@@ -497,7 +497,7 @@ public sealed class PdfStructureTree
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     private PdfStructureElement? FindInParentArray(PdfDictionary dictionary, int mcid)
     {
-        if (mcid < 0 || ParentTreeEntry(dictionary, PdfName.StructParents) is not PdfArray elements || mcid >= elements.Count)
+        if (mcid < 0 || ParentTreeEntry(dictionary, PdfNames.StructParents) is not PdfArray elements || mcid >= elements.Count)
         {
             return null;
         }

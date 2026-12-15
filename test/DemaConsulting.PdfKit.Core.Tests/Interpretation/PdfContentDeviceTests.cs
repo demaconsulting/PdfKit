@@ -341,7 +341,7 @@ public class PdfContentDeviceTests
             "/FirstChar 97 /LastChar 97 /Widths [500] >>");
         if (resources is not null)
         {
-            font[PdfName.Resources] = resources;
+            font[PdfNames.Resources] = resources;
         }
 
         return font;
@@ -362,7 +362,7 @@ public class PdfContentDeviceTests
         var fontResources = new PdfDictionary();
         world.AddResource(fontResources, "ColorSpace", "CS2", new PdfName("DeviceCMYK"));
         var own = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
-        own.Dictionary[PdfName.Resources] = formResources;
+        own.Dictionary[PdfNames.Resources] = formResources;
         world.AddResource("XObject", "Own", own);
         world.AddResource("XObject", "Inherit", ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty));
         world.AddResource("Font", "T3Own", Type3Font(world, fontResources));
@@ -403,7 +403,7 @@ public class PdfContentDeviceTests
         var formResources = new PdfDictionary();
         world.AddResource(formResources, "ColorSpace", "CS1", new PdfName("DeviceRGB"));
         var withResources = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
-        withResources.Dictionary[PdfName.Resources] = formResources;
+        withResources.Dictionary[PdfNames.Resources] = formResources;
         var without = ContentTestWorld.Stream("<< /Subtype /Form /BBox [0 0 1 1] >>", string.Empty);
         var pageDevice = new RecordingContentDevice();
         var formDevice = new RecordingContentDevice();

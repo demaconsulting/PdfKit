@@ -34,7 +34,7 @@ public class ObjectStreamReaderTests
         // Assert: the header and the parsed objects
         Assert.Equal(3, reader.Count);
         Assert.Equal([11, 12, 13], Enumerable.Range(0, 3).Select(reader.GetObjectNumber));
-        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(page)[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page)[PdfNames.Type]);
         Assert.Equal(42L, Assert.IsType<PdfInteger>(integer).Value);
         Assert.Equal(new PdfReference(1, 2), Assert.Single(Assert.IsType<PdfArray>(array)));
     }
@@ -128,9 +128,9 @@ public class ObjectStreamReaderTests
         resolver.Add(9, new PdfInteger(4));
         var dictionary = new PdfDictionary
         {
-            { PdfName.Type, PdfName.ObjStm },
-            { PdfName.N, new PdfReference(8, 0) },
-            { PdfName.First, new PdfReference(9, 0) },
+            { PdfNames.Type, PdfNames.ObjStm },
+            { PdfNames.N, new PdfReference(8, 0) },
+            { PdfNames.First, new PdfReference(9, 0) },
         };
         var stream = new PdfStream(dictionary, Encoding.ASCII.GetBytes("5 0 true"));
 

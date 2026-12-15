@@ -617,7 +617,7 @@ internal static class FilterPipeline
     /// </exception>
     private static List<PdfName> ReadFilters(PdfDictionary dictionary, IPdfObjectResolver? resolver)
     {
-        var value = Resolve(dictionary.Get(PdfName.Filter), resolver, "/Filter");
+        var value = Resolve(dictionary.Get(PdfNames.Filter), resolver, "/Filter");
         switch (value)
         {
             case PdfNull:
@@ -665,7 +665,7 @@ internal static class FilterPipeline
         var parms = new PdfObject[filterCount];
         Array.Fill<PdfObject>(parms, PdfNull.Instance);
 
-        switch (Resolve(dictionary.Get(PdfName.DecodeParms), resolver, "/DecodeParms"))
+        switch (Resolve(dictionary.Get(PdfNames.DecodeParms), resolver, "/DecodeParms"))
         {
             // One dictionary: the parameters of the single filter, or shared by every filter of an array
             case PdfDictionary shared:

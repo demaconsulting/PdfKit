@@ -24,12 +24,12 @@ public class PdfDocumentInfoTests
         var utf8 = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes("Th\u00E9me")).ToArray();
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = Text("Annual Report"),
-            [PdfName.Author] = new PdfString(utf16),
-            [PdfName.Subject] = new PdfString(utf8),
-            [PdfName.Keywords] = new PdfString(Encoding.ASCII.GetBytes("pdf, reading"), PdfStringFormat.Hexadecimal),
-            [PdfName.Creator] = Text("Writer"),
-            [PdfName.Producer] = Text("PdfKit"),
+            [PdfNames.Title] = Text("Annual Report"),
+            [PdfNames.Author] = new PdfString(utf16),
+            [PdfNames.Subject] = new PdfString(utf8),
+            [PdfNames.Keywords] = new PdfString(Encoding.ASCII.GetBytes("pdf, reading"), PdfStringFormat.Hexadecimal),
+            [PdfNames.Creator] = Text("Writer"),
+            [PdfNames.Producer] = Text("PdfKit"),
         };
 
         // Act: read the information
@@ -54,8 +54,8 @@ public class PdfDocumentInfoTests
         // Arrange: both dates, one in the PDF 1.7 apostrophe form
         var dictionary = new PdfDictionary
         {
-            [PdfName.CreationDate] = Text("D:20200102030405+01'00'"),
-            [PdfName.ModDate] = Text("D:20210102Z"),
+            [PdfNames.CreationDate] = Text("D:20200102030405+01'00'"),
+            [PdfNames.ModDate] = Text("D:20210102Z"),
         };
 
         // Act: read the information
@@ -76,8 +76,8 @@ public class PdfDocumentInfoTests
         var resolver = new TestObjectResolver();
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = resolver.Add(5, Text("Indirect Title")),
-            [PdfName.CreationDate] = resolver.Add(6, Text("D:2019")),
+            [PdfNames.Title] = resolver.Add(5, Text("Indirect Title")),
+            [PdfNames.CreationDate] = resolver.Add(6, Text("D:2019")),
         };
 
         // Act: read the information
@@ -97,10 +97,10 @@ public class PdfDocumentInfoTests
         // Arrange: a name instead of a string, a number, an invalid date, and a dangling reference
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = new PdfName("NotAString"),
-            [PdfName.Author] = new PdfInteger(42),
-            [PdfName.CreationDate] = Text("last Tuesday"),
-            [PdfName.ModDate] = new PdfReference(99, 0),
+            [PdfNames.Title] = new PdfName("NotAString"),
+            [PdfNames.Author] = new PdfInteger(42),
+            [PdfNames.CreationDate] = Text("last Tuesday"),
+            [PdfNames.ModDate] = new PdfReference(99, 0),
         };
 
         // Act: read the information
@@ -151,10 +151,10 @@ public class PdfDocumentInfoTests
         info.ModificationDate = new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
         // Assert: the entries are strings and the properties read them back, dates to the whole second
-        Assert.Equal("Report", Assert.IsType<PdfString>(dictionary[PdfName.Title]).ToText());
-        Assert.Equal("pdf, sales", Assert.IsType<PdfString>(dictionary[PdfName.Keywords]).ToText());
-        Assert.Equal("D:20240131154500+01'00'", Assert.IsType<PdfString>(dictionary[PdfName.CreationDate]).ToText());
-        Assert.Equal("D:20240201000000Z", Assert.IsType<PdfString>(dictionary[PdfName.ModDate]).ToText());
+        Assert.Equal("Report", Assert.IsType<PdfString>(dictionary[PdfNames.Title]).ToText());
+        Assert.Equal("pdf, sales", Assert.IsType<PdfString>(dictionary[PdfNames.Keywords]).ToText());
+        Assert.Equal("D:20240131154500+01'00'", Assert.IsType<PdfString>(dictionary[PdfNames.CreationDate]).ToText());
+        Assert.Equal("D:20240201000000Z", Assert.IsType<PdfString>(dictionary[PdfNames.ModDate]).ToText());
         Assert.Equal(
             ["Report", "Ann", "Sales", "pdf, sales", "Writer", "PdfKit"],
             [info.Title, info.Author, info.Subject, info.Keywords, info.Creator, info.Producer]);
@@ -171,8 +171,8 @@ public class PdfDocumentInfoTests
         // Arrange: a dictionary with a title and a creation date
         var dictionary = new PdfDictionary
         {
-            [PdfName.Title] = Text("Old"),
-            [PdfName.CreationDate] = Text("D:2019"),
+            [PdfNames.Title] = Text("Old"),
+            [PdfNames.CreationDate] = Text("D:2019"),
         };
         var info = new PdfDocumentInfo(dictionary, new TestObjectResolver());
 
@@ -181,8 +181,8 @@ public class PdfDocumentInfoTests
         info.CreationDate = null;
 
         // Assert: the entries are gone and the properties are null
-        Assert.False(dictionary.ContainsKey(PdfName.Title));
-        Assert.False(dictionary.ContainsKey(PdfName.CreationDate));
+        Assert.False(dictionary.ContainsKey(PdfNames.Title));
+        Assert.False(dictionary.ContainsKey(PdfNames.CreationDate));
         Assert.Null(info.Title);
         Assert.Null(info.CreationDate);
     }
@@ -202,8 +202,8 @@ public class PdfDocumentInfoTests
         info.Author = "\u0391\u03B8\u03B7\u03BD\u03AC";
 
         // Assert: PDFDocEncoding for the title, UTF-16 with a byte order mark for the author
-        var title = Assert.IsType<PdfString>(dictionary[PdfName.Title]);
-        var author = Assert.IsType<PdfString>(dictionary[PdfName.Author]);
+        var title = Assert.IsType<PdfString>(dictionary[PdfNames.Title]);
+        var author = Assert.IsType<PdfString>(dictionary[PdfNames.Author]);
         Assert.Equal([(byte)'C', (byte)'a', (byte)'f', 0xE9], title.Bytes.ToArray());
         Assert.Equal([0xFE, 0xFF], author.Bytes[..2].ToArray());
         Assert.Equal("\u0391\u03B8\u03B7\u03BD\u03AC", info.Author);
@@ -239,7 +239,7 @@ public class PdfDocumentInfoTests
     public void PdfDocumentInfo_Setters_ExistingDetachedDictionary_AttachesWithExistingEntries()
     {
         // Arrange: a dictionary with a title and an attach action that records its calls
-        var dictionary = new PdfDictionary { [PdfName.Title] = Text("Direct") };
+        var dictionary = new PdfDictionary { [PdfNames.Title] = Text("Direct") };
         var attached = new List<PdfDictionary>();
         var info = new PdfDocumentInfo(dictionary, new TestObjectResolver(), attached.Add);
         var titleBeforeChange = info.Title;
@@ -253,7 +253,7 @@ public class PdfDocumentInfoTests
         Assert.Equal(0, callsAfterReading);
         Assert.Same(dictionary, Assert.Single(attached));
         Assert.Equal("Direct", info.Title);
-        Assert.Equal("Me", dictionary.Get<PdfString>(PdfName.Author)!.ToText());
+        Assert.Equal("Me", dictionary.Get<PdfString>(PdfNames.Author)!.ToText());
     }
 
     /// <summary>
@@ -290,7 +290,7 @@ public class PdfDocumentInfoTests
     public void PdfDocumentInfo_Setters_ClosedOwner_ThrowObjectDisposedException()
     {
         // Arrange: a dictionary with a title, owned by a document that reports itself closed
-        var dictionary = new PdfDictionary { [PdfName.Title] = Text("Old") };
+        var dictionary = new PdfDictionary { [PdfNames.Title] = Text("Old") };
         var info = new PdfDocumentInfo(
             dictionary,
             new TestObjectResolver(),

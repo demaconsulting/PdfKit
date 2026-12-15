@@ -67,8 +67,8 @@ public sealed class PdfArtifact
         Letters = letters;
         Images = images;
         var properties = sequence.Properties;
-        Type = NameTreeReader.TryResolve(properties?.Get(PdfName.Type), resolver) as PdfName;
-        Subtype = NameTreeReader.TryResolve(properties?.Get(PdfName.Subtype), resolver) as PdfName;
+        Type = NameTreeReader.TryResolve(properties?.Get(PdfNames.Type), resolver) as PdfName;
+        Subtype = NameTreeReader.TryResolve(properties?.Get(PdfNames.Subtype), resolver) as PdfName;
         BoundingBox = properties?.Get(BBoxKey) is { } box && PdfRectangle.TryRead(box, resolver, out var rectangle) ? rectangle : null;
         if (NameTreeReader.TryResolve(properties?.Get(AttachedKey), resolver) is PdfArray attached)
         {

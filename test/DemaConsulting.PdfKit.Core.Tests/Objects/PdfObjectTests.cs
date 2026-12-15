@@ -200,7 +200,7 @@ public class PdfObjectTests
     {
         // Arrange: a direct object and an empty resolver
         var resolver = new TestObjectResolver();
-        var name = PdfName.Type;
+        var name = PdfNames.Type;
 
         // Act: resolve the direct object
         var result = PdfReference.ResolveChain(resolver, name);

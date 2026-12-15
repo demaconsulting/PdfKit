@@ -39,8 +39,8 @@ internal static class AnnotationTestFile
     /// <returns>The new dictionary.</returns>
     public static PdfDictionary Annotation(string subtype, double left = 100, double bottom = 600, double right = 200, double top = 620) => new()
     {
-        [PdfName.Type] = new PdfName("Annot"),
-        [PdfName.Subtype] = new PdfName(subtype),
+        [PdfNames.Type] = new PdfName("Annot"),
+        [PdfNames.Subtype] = new PdfName(subtype),
         ["Rect"] = Numbers(left, bottom, right, top),
     };
 
@@ -65,10 +65,10 @@ internal static class AnnotationTestFile
     /// <param name="entry">The entry.</param>
     public static void AddEntry(PdfPage page, PdfObject entry)
     {
-        if (page.Dictionary.Get(PdfName.Annots) is not PdfArray annots)
+        if (page.Dictionary.Get(PdfNames.Annots) is not PdfArray annots)
         {
             annots = [];
-            page.Dictionary[PdfName.Annots] = annots;
+            page.Dictionary[PdfNames.Annots] = annots;
         }
 
         annots.Add(entry);
@@ -98,7 +98,7 @@ internal static class AnnotationTestFile
     /// <returns>The new dictionary.</returns>
     public static PdfDictionary Action(string type) => new()
     {
-        [PdfName.Type] = new PdfName("Action"),
+        [PdfNames.Type] = new PdfName("Action"),
         ["S"] = new PdfName(type),
     };
 
@@ -110,7 +110,7 @@ internal static class AnnotationTestFile
     public static PdfDictionary LinkWithAction(PdfDictionary action)
     {
         var link = Annotation("Link");
-        link[PdfName.A] = action;
+        link[PdfNames.A] = action;
         return link;
     }
 
@@ -122,7 +122,7 @@ internal static class AnnotationTestFile
     public static PdfDictionary LinkWithDestination(PdfObject destination)
     {
         var link = Annotation("Link");
-        link[PdfName.Dest] = destination;
+        link[PdfNames.Dest] = destination;
         return link;
     }
 

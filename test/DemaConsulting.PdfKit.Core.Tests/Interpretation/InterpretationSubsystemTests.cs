@@ -721,7 +721,7 @@ public class InterpretationSubsystemTests
         var before = Run(page);
 
         // Act: remove the operation that showed B, store the edited operations, and interpret again
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         operations.RemoveAt(before.Glyphs.Single(glyph => glyph.Unicode == "B").Location.OperationIndex);
         page.SetContent(operations);
         var after = Run(page);

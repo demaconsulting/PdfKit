@@ -752,7 +752,7 @@ public class FontsSubsystemTests
     {
         // Arrange: a TrueType font whose ToUnicode stream is not valid Flate data
         var resolver = new TestObjectResolver();
-        var toUnicode = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, new byte[] { 1, 2, 3, 4 });
+        var toUnicode = new PdfStream(new PdfDictionary { ["Filter"] = PdfNames.FlateDecode }, new byte[] { 1, 2, 3, 4 });
         var dictionary = new PdfDictionary
         {
             ["Type"] = new PdfName("Font"),
@@ -786,9 +786,9 @@ public class FontsSubsystemTests
         var cmap = Encoding.Latin1.GetBytes(
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
             $"2 beginbfchar <41> <0058> {string.Concat(Enumerable.Repeat("0 ", 1_000_000))}<42> <0059> endbfchar endcmap end end");
-        var flate = new PdfDictionary { ["Filter"] = PdfName.FlateDecode };
+        var flate = new PdfDictionary { ["Filter"] = PdfNames.FlateDecode };
         var toUnicode = resolver.Add(1, new PdfStream(flate, TestEncoders.ZlibCompress(cmap)));
-        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfName.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
+        var program = new PdfStream(new PdfDictionary { ["Filter"] = PdfNames.FlateDecode }, TestEncoders.ZlibCompress(new byte[(64 * 1024 * 1024) + 1]));
         PdfDictionary Font() => new()
         {
             ["Type"] = new PdfName("Font"),

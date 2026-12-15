@@ -116,7 +116,7 @@ internal sealed class PdfAObjectScan
     internal void Run()
     {
         _pending.Push(_document.Catalog);
-        if (_document.Trailer.Get(PdfName.Info) is { } info)
+        if (_document.Trailer.Get(PdfNames.Info) is { } info)
         {
             _pending.Push(info);
         }
@@ -207,7 +207,7 @@ internal sealed class PdfAObjectScan
             _externalStreams++;
         }
 
-        var filters = _document.Resolve(dictionary.Get(PdfName.Filter));
+        var filters = _document.Resolve(dictionary.Get(PdfNames.Filter));
         var names = filters switch
         {
             PdfName single => [single.Value],

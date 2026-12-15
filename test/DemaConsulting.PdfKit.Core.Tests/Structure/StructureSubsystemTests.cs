@@ -256,7 +256,7 @@ public class StructureSubsystemTests
 
         // Act: link the page
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
-        var elements = tree.Children[0].Elements.ToList();
+        var elements = tree.Children[0].EnumerateElements().ToList();
 
         // Assert: the tree, each element's content, the artifact, and the untagged page number
         Assert.True(tree.MarkInfo.IsMarked);
@@ -297,14 +297,14 @@ public class StructureSubsystemTests
             .Finish();
         var annotation = built.AddObject(new PdfDictionary
         {
-            [PdfName.Type] = new PdfName("Annot"),
-            [PdfName.Subtype] = new PdfName("Link"),
+            [PdfNames.Type] = new PdfName("Annot"),
+            [PdfNames.Subtype] = new PdfName("Link"),
             ["Rect"] = new PdfArray([new PdfInteger(72), new PdfInteger(695), new PdfInteger(110), new PdfInteger(712)]),
-            [PdfName.StructParent] = new PdfInteger(2),
+            [PdfNames.StructParent] = new PdfInteger(2),
         });
         page.Dictionary["Annots"] = new PdfArray([annotation]);
-        page.Dictionary[PdfName.StructParents] = new PdfInteger(0);
-        ((PdfStream)built.Resolve(form.Reference)).Dictionary[PdfName.StructParents] = new PdfInteger(1);
+        page.Dictionary[PdfNames.StructParents] = new PdfInteger(0);
+        ((PdfStream)built.Resolve(form.Reference)).Dictionary[PdfNames.StructParents] = new PdfInteger(1);
         var structure = new TestStructureBuilder(built);
         var root = structure.Element(null, "Document", page);
         var link = structure.Element(root, "Link");
@@ -318,7 +318,7 @@ public class StructureSubsystemTests
 
         // Act: link the page and look the content up both ways
         var content = PdfStructureContent.Link(tree, document.Pages[0], null, cancellationToken: TestContext.Current.CancellationToken);
-        var (linkElement, noteElement) = (tree.Children[0].Elements.First(), tree.Children[0].Elements.Last());
+        var (linkElement, noteElement) = (tree.Children[0].EnumerateElements().First(), tree.Children[0].EnumerateElements().Last());
         var letters = content.Text.Letters;
 
         // Assert: forward

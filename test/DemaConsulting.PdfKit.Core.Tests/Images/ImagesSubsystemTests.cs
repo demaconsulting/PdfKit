@@ -35,7 +35,7 @@ public class ImagesSubsystemTests
         Assert.Equal(PdfImageColorSpace.DeviceCmyk, image.ColorSpace);
         Assert.Equal(120, image.Width);
         Assert.Equal(80, image.Height);
-        Assert.Equal(new PdfName("DCTDecode"), stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(new PdfName("DCTDecode"), stream.Dictionary[PdfNames.Filter]);
         Assert.Equal([1, 0, 1, 0, 1, 0, 1, 0], TestImageCollector.GetIntegers(stream.Dictionary["Decode"]));
         Assert.Equal(data, stream.EncodedData.ToArray());
     }
@@ -70,9 +70,9 @@ public class ImagesSubsystemTests
         // Assert: the color space, the bit depth, the joined image data, and the decode parameters
         Assert.Equal(colorSpace, image.ColorSpace);
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(stream.Dictionary, "BitsPerComponent"));
-        Assert.Equal(PdfName.FlateDecode, stream.Dictionary[PdfName.Filter]);
+        Assert.Equal(PdfNames.FlateDecode, stream.Dictionary[PdfNames.Filter]);
         Assert.Equal(TestPngWriter.ReadImageData(data), stream.EncodedData.ToArray());
-        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfName.DecodeParms]);
+        var parameters = Assert.IsType<PdfDictionary>(stream.Dictionary[PdfNames.DecodeParms]);
         Assert.Equal(15, TestImageCollector.GetInteger(parameters, "Predictor"));
         Assert.Equal(colors, TestImageCollector.GetInteger(parameters, "Colors"));
         Assert.Equal(bitDepth, TestImageCollector.GetInteger(parameters, "BitsPerComponent"));
@@ -189,10 +189,10 @@ public class ImagesSubsystemTests
         Assert.Equal(2, collector.Objects.Count);
         var mask = collector.GetStream(new PdfReference(1, 0));
         var stream = collector.GetStream(reference);
-        Assert.Equal(new PdfName("Image"), mask.Dictionary[PdfName.Subtype]);
+        Assert.Equal(new PdfName("Image"), mask.Dictionary[PdfNames.Subtype]);
         Assert.Equal(new PdfName("DeviceGray"), mask.Dictionary["ColorSpace"]);
         Assert.Equal(new PdfReference(1, 0), stream.Dictionary["SMask"]);
-        Assert.Equal(new PdfName("XObject"), stream.Dictionary[PdfName.Type]);
+        Assert.Equal(new PdfName("XObject"), stream.Dictionary[PdfNames.Type]);
     }
 
     /// <summary>

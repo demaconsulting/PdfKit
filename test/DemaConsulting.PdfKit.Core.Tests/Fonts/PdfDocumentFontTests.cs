@@ -526,7 +526,7 @@ public class PdfDocumentFontTests
             streamDictionary["Subtype"] = new PdfName(subtype);
         }
 
-        var program = PdfStream.Create("font program"u8, [PdfName.FlateDecode], streamDictionary);
+        var program = PdfStream.Create("font program"u8, [PdfNames.FlateDecode], streamDictionary);
         var dictionary = SimpleFont("TrueType", "Test");
         dictionary["FontDescriptor"] = new PdfDictionary { [key] = resolver.Add(1, program) };
 

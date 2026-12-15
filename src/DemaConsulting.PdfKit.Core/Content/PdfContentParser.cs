@@ -170,7 +170,7 @@ public sealed partial class PdfContentParser
     ///     Thrown when the operations exceed the value budget (content of tens of millions of values), or the
     ///     calling thread runs out of stack space for nested operands.
     /// </exception>
-    public static List<PdfContentOperation> Parse(ReadOnlyMemory<byte> content) => new PdfContentParser(content).ReadAll();
+    public static IReadOnlyList<PdfContentOperation> Parse(ReadOnlyMemory<byte> content) => new PdfContentParser(content).ReadAll();
 
     /// <summary>
     ///     Decodes a content stream, such as a form XObject or a Type 3 glyph procedure, and parses it into an
@@ -192,7 +192,7 @@ public sealed partial class PdfContentParser
     ///     operations exceed the value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown or image filter.</exception>
-    public static List<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver) =>
+    public static IReadOnlyList<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver) =>
         Parse(stream, resolver, PdfStream.DefaultMaxDecodedBytes);
 
     /// <summary>
@@ -224,7 +224,7 @@ public sealed partial class PdfContentParser
     ///     <paramref name="maxBytes"/>, or the operations exceed the value budget.
     /// </exception>
     /// <exception cref="PdfUnsupportedFeatureException">Thrown when the stream uses an unknown or image filter.</exception>
-    public static List<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver, long maxBytes)
+    public static IReadOnlyList<PdfContentOperation> Parse(PdfStream stream, IPdfObjectResolver? resolver, long maxBytes)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
@@ -249,11 +249,11 @@ public sealed partial class PdfContentParser
     ///     Thrown when the operations exceed the value budget, or the calling thread runs out of stack space for
     ///     nested operands.
     /// </exception>
-    public static PdfReadResult<List<PdfContentOperation>, PdfContentIssue> ParseWithIssues(ReadOnlyMemory<byte> content)
+    public static PdfReadResult<IReadOnlyList<PdfContentOperation>, PdfContentIssue> ParseWithIssues(ReadOnlyMemory<byte> content)
     {
         var parser = new PdfContentParser(content);
         var operations = parser.ReadAll();
-        return new PdfReadResult<List<PdfContentOperation>, PdfContentIssue>(operations, parser.Issues);
+        return new PdfReadResult<IReadOnlyList<PdfContentOperation>, PdfContentIssue>(operations, parser.Issues);
     }
 
     /// <summary>

@@ -117,7 +117,7 @@ public partial class PdfKitCoreTests
         Assert.True(tree.IsTagged);
         Assert.True(tree.IsUsable);
         Assert.Empty(tree.Issues);
-        Assert.Equal(["TR", "TR", "TR"], table1.Elements.Select(row => row.StandardType?.Value));
+        Assert.Equal(["TR", "TR", "TR"], table1.EnumerateElements().Select(row => row.StandardType?.Value));
         Assert.Equal([0, 1], logicalTable.Children.SelectMany(row => row.Children).SelectMany(cell => cell.PageIndexes).Distinct().Order());
         Assert.True(logical.IsUsable);
         Assert.Equal(0, logical.Coverage.UnreferencedLetterCount);
@@ -129,7 +129,7 @@ public partial class PdfKitCoreTests
             [("Pagination", "Header"), ("Layout", null), ("Pagination", "Footer")],
             logical.Pages[1].Artifacts.Select(artifact => (artifact.Type?.Value, artifact.Subtype?.Value)));
         Assert.Contains(logical.Pages[1].Artifacts, artifact => artifact.Text.Contains("Name", StringComparison.Ordinal));
-        Assert.Equal("Column", logicalTable.Element.Elements.First().Elements.First().TableScope?.Value);
+        Assert.Equal("Column", logicalTable.Element.EnumerateElements().First().EnumerateElements().First().TableScope?.Value);
     }
 
     /// <summary>

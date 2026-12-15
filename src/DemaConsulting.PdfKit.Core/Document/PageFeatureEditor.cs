@@ -233,7 +233,7 @@ internal sealed partial class PageFeatureEditor
         }
 
         // Build the kept items bottom-up, so an item is created only when it stays
-        var built = ReadSiblings(sourceRoot.Get(PdfName.First), _source, ref _outlineBudget)
+        var built = ReadSiblings(sourceRoot.Get(PdfNames.First), _source, ref _outlineBudget)
             .Select(item => BuildOutlineItem(item.Dictionary, 1))
             .OfType<(PdfReference Reference, PdfDictionary Dictionary)>()
             .ToList();
@@ -246,7 +246,7 @@ internal sealed partial class PageFeatureEditor
         // One new item can group everything this source brings
         if (_options.OutlineTitle is { } title)
         {
-            var group = new PdfDictionary { [PdfName.Title] = PdfString.FromText(title) };
+            var group = new PdfDictionary { [PdfNames.Title] = PdfString.FromText(title) };
             var groupReference = _target.AddObject(group);
             LinkItems(groupReference, group, built, closed: false);
             built = [(groupReference, group)];
@@ -258,7 +258,7 @@ internal sealed partial class PageFeatureEditor
         PdfReference rootReference;
         if (root is null)
         {
-            root = new PdfDictionary { [PdfName.Type] = new PdfName("Outlines") };
+            root = new PdfDictionary { [PdfNames.Type] = new PdfName("Outlines") };
             rootReference = _target.AddObject(root);
             catalog[OutlinesKey] = rootReference;
         }
@@ -273,7 +273,7 @@ internal sealed partial class PageFeatureEditor
         }
 
         var budget = MaxItems;
-        var items = ReadSiblings(root.Get(PdfName.First), _target, ref budget);
+        var items = ReadSiblings(root.Get(PdfNames.First), _target, ref budget);
         items.AddRange(built);
         LinkItems(rootReference, root, items, closed: false);
     }
@@ -291,7 +291,7 @@ internal sealed partial class PageFeatureEditor
             return null;
         }
 
-        var kids = ReadSiblings(source.Get(PdfName.First), _source, ref _outlineBudget)
+        var kids = ReadSiblings(source.Get(PdfNames.First), _source, ref _outlineBudget)
             .Select(child => BuildOutlineItem(child.Dictionary, depth + 1))
             .OfType<(PdfReference Reference, PdfDictionary Dictionary)>()
             .ToList();
@@ -305,7 +305,7 @@ internal sealed partial class PageFeatureEditor
         // Title, color, and style flags are copied; a plain item (dead destination with kept kids) has no destination
         var item = new PdfDictionary
         {
-            [PdfName.Title] = _source.Resolve(source.Get(PdfName.Title)) as PdfString ?? PdfString.FromText(string.Empty),
+            [PdfNames.Title] = _source.Resolve(source.Get(PdfNames.Title)) as PdfString ?? PdfString.FromText(string.Empty),
         };
         var copiedEntries = new[] { new PdfName("C"), new PdfName("F") }
             .Select(key => (Key: key, Value: source.Get(key)))
@@ -317,15 +317,15 @@ internal sealed partial class PageFeatureEditor
 
         if (disposition == Disposition.Page)
         {
-            item[PdfName.Dest] = destination!;
+            item[PdfNames.Dest] = destination!;
         }
-        else if (disposition == Disposition.Action && source.Get(PdfName.A) is { } action)
+        else if (disposition == Disposition.Action && source.Get(PdfNames.A) is { } action)
         {
-            item[PdfName.A] = _importer.CopyValue(action);
+            item[PdfNames.A] = _importer.CopyValue(action);
         }
 
         var reference = _target.AddObject(item);
-        var closed = _source.Resolve(source.Get(PdfName.Count)) is PdfInteger { Value: < 0 };
+        var closed = _source.Resolve(source.Get(PdfNames.Count)) is PdfInteger { Value: < 0 };
         LinkItems(reference, item, kids, closed);
         return (reference, item);
     }
@@ -427,20 +427,20 @@ internal sealed partial class PageFeatureEditor
             var (_, dictionary) = items[index];
             if (parentReference is not null)
             {
-                dictionary[PdfName.Parent] = parentReference;
+                dictionary[PdfNames.Parent] = parentReference;
             }
 
-            SetOrRemove(dictionary, PdfName.Prev, index > 0 ? items[index - 1].Reference : null);
+            SetOrRemove(dictionary, PdfNames.Prev, index > 0 ? items[index - 1].Reference : null);
             SetOrRemove(dictionary, NextKey, index < items.Count - 1 ? items[index + 1].Reference : null);
 
             // The child counts itself and, when it is open, its visible descendants
-            total += 1 + (dictionary.Get(PdfName.Count) is PdfInteger { Value: > 0 } open ? open.Value : 0);
+            total += 1 + (dictionary.Get(PdfNames.Count) is PdfInteger { Value: > 0 } open ? open.Value : 0);
         }
 
-        SetOrRemove(parent, PdfName.First, items.Count > 0 ? items[0].Reference : null);
+        SetOrRemove(parent, PdfNames.First, items.Count > 0 ? items[0].Reference : null);
         SetOrRemove(parent, LastKey, items.Count > 0 ? items[^1].Reference : null);
         var signed = closed ? -total : total;
-        SetOrRemove(parent, PdfName.Count, total == 0 ? null : new PdfInteger(signed));
+        SetOrRemove(parent, PdfNames.Count, total == 0 ? null : new PdfInteger(signed));
     }
 
     /// <summary>
@@ -471,19 +471,19 @@ internal sealed partial class PageFeatureEditor
     private static PdfObject? DestinationValue(PdfDocument document, PdfDictionary item, out bool hasOtherAction)
     {
         hasOtherAction = false;
-        if (item.Get(PdfName.Dest) is { } dest && document.Resolve(dest) is not PdfNull)
+        if (item.Get(PdfNames.Dest) is { } dest && document.Resolve(dest) is not PdfNull)
         {
             return dest;
         }
 
-        if (document.Resolve(item.Get(PdfName.A)) is not PdfDictionary action)
+        if (document.Resolve(item.Get(PdfNames.A)) is not PdfDictionary action)
         {
             return null;
         }
 
         if (document.Resolve(action.Get(ActionTypeKey)) is PdfName type && type == GoToType)
         {
-            return action.Get(PdfName.D) ?? PdfNull.Instance;
+            return action.Get(PdfNames.D) ?? PdfNull.Instance;
         }
 
         hasOtherAction = true;
@@ -513,7 +513,7 @@ internal sealed partial class PageFeatureEditor
 
         if (resolved is PdfDictionary dictionary)
         {
-            resolved = document.Resolve(dictionary.Get(PdfName.D));
+            resolved = document.Resolve(dictionary.Get(PdfNames.D));
         }
 
         return resolved as PdfArray;

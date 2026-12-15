@@ -93,7 +93,7 @@ public partial class PdfKitCoreTests
             .Rectangle(50, 50, 20, 20).Fill()
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
-        var operations = document.Pages[0].GetContentOperations();
+        var operations = document.Pages[0].GetContentOperations().ToList();
 
         // Act: remove the second rectangle and its fill, store the list, save, and reopen
         var second = operations.FindIndex(operation => operation.Operator == "re" && operation.Operands[0] is PdfInteger { Value: 50 });
@@ -393,7 +393,7 @@ public partial class PdfKitCoreTests
             .Finish();
         using var document = PdfDocument.Open(built.ToArray());
         var page = document.Pages[0];
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         operations.Add(new PdfContentOperation("myOp", new PdfInteger(1)));
         page.SetContent(operations);
         var device = new TextAndOperatorDevice();
@@ -764,7 +764,7 @@ public partial class PdfKitCoreTests
         var letter = PdfTextExtractor.Extract(page, null, cancellationToken: TestContext.Current.CancellationToken).Letters.First(found => found.Text == "D");
 
         // Act: remove the letter's operation, store the operations, save, and reopen
-        var operations = page.GetContentOperations();
+        var operations = page.GetContentOperations().ToList();
         var removed = operations[letter.Location.OperationIndex];
         operations.RemoveAt(letter.Location.OperationIndex);
         page.SetContent(operations);

@@ -416,7 +416,7 @@ public sealed class PdfImage
             _ => PdfImageColorSpace.Indexed,
         };
 
-        return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfName.FlateDecode, png.ImageData)
+        return new PdfImage(png.Width, png.Height, png.BitDepth, colorSpace, PdfNames.FlateDecode, png.ImageData)
         {
             Palette = png.Palette,
             ColorKeyMask = png.TransparentRanges,
@@ -539,7 +539,7 @@ public sealed class PdfImage
         // PNG image data is still PNG-filtered; the decode parameters let readers reverse the row filters
         if (PredictorColors > 0)
         {
-            dictionary[PdfName.DecodeParms] = new PdfDictionary
+            dictionary[PdfNames.DecodeParms] = new PdfDictionary
             {
                 [PredictorKey] = new PdfInteger(PngPredictor),
                 [ColorsKey] = new PdfInteger(PredictorColors),
@@ -551,7 +551,7 @@ public sealed class PdfImage
         // The soft mask is an 8-bit gray image of the same size whose samples are the alpha values
         if (SoftMask is not null)
         {
-            var maskDictionary = CreateImageDictionary(DeviceGrayName, 8, PdfName.FlateDecode);
+            var maskDictionary = CreateImageDictionary(DeviceGrayName, 8, PdfNames.FlateDecode);
             dictionary[SoftMaskKey] = addObject(new PdfStream(maskDictionary, SoftMask));
         }
 
@@ -570,7 +570,7 @@ public sealed class PdfImage
     {
         var colorSpace = format == PdfPixelFormat.Gray8 ? PdfImageColorSpace.DeviceGray : PdfImageColorSpace.DeviceRgb;
         return new PdfImage(
-            width, height, 8, colorSpace, PdfName.FlateDecode, RawImageEncoder.Compress(samples.Color))
+            width, height, 8, colorSpace, PdfNames.FlateDecode, RawImageEncoder.Compress(samples.Color))
         {
             SoftMask = CompressOptional(samples.Alpha),
         };
@@ -621,13 +621,13 @@ public sealed class PdfImage
     private PdfDictionary CreateImageDictionary(PdfObject colorSpace, int bitsPerComponent, PdfName filter) =>
         new()
         {
-            [PdfName.Type] = XObjectName,
-            [PdfName.Subtype] = ImageName,
+            [PdfNames.Type] = XObjectName,
+            [PdfNames.Subtype] = ImageName,
             [WidthKey] = new PdfInteger(Width),
             [HeightKey] = new PdfInteger(Height),
             [ColorSpaceKey] = colorSpace,
             [BitsPerComponentKey] = new PdfInteger(bitsPerComponent),
-            [PdfName.Filter] = filter,
+            [PdfNames.Filter] = filter,
         };
 
     /// <summary>

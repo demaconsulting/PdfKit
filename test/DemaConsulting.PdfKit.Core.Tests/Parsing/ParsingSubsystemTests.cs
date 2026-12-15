@@ -31,7 +31,7 @@ public class ParsingSubsystemTests
 
         // Assert: the correction is the junk length and the objects are found
         Assert.Equal(7, table.OffsetBase);
-        Assert.Equal(PdfName.Catalog, Assert.IsType<PdfDictionary>(objects[1])[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, Assert.IsType<PdfDictionary>(objects[1])[PdfNames.Type]);
     }
     /// <summary>
     ///     Proves that every object of a classic file is parsed at its cross-reference entry.
@@ -47,9 +47,9 @@ public class ParsingSubsystemTests
         var objects = LoadAll(data, table);
 
         // Assert: catalog, page tree, and page with their identities
-        Assert.Equal(PdfName.Catalog, Assert.IsType<PdfDictionary>(objects[1])[PdfName.Type]);
-        Assert.Equal(new PdfReference(3, 0), Assert.Single(Assert.IsType<PdfArray>(((PdfDictionary)objects[2])[PdfName.Kids])));
-        Assert.Equal(new PdfReference(2, 0), ((PdfDictionary)objects[3])[PdfName.Parent]);
+        Assert.Equal(PdfNames.Catalog, Assert.IsType<PdfDictionary>(objects[1])[PdfNames.Type]);
+        Assert.Equal(new PdfReference(3, 0), Assert.Single(Assert.IsType<PdfArray>(((PdfDictionary)objects[2])[PdfNames.Kids])));
+        Assert.Equal(new PdfReference(2, 0), ((PdfDictionary)objects[3])[PdfNames.Parent]);
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ public class ParsingSubsystemTests
 
         // Assert: the page dictionary
         Assert.Equal(CrossReferenceEntryType.Compressed, table.Entries[3].Type);
-        Assert.Equal(PdfName.Page, Assert.IsType<PdfDictionary>(page)[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, Assert.IsType<PdfDictionary>(page)[PdfNames.Type]);
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public class ParsingSubsystemTests
         var page = LoadObject(data, table, 3);
 
         // Assert: the page and its parent
-        Assert.Equal(new PdfReference(2, 0), Assert.IsType<PdfDictionary>(page)[PdfName.Parent]);
+        Assert.Equal(new PdfReference(2, 0), Assert.IsType<PdfDictionary>(page)[PdfNames.Parent]);
     }
 
     /// <summary>
@@ -135,12 +135,12 @@ public class ParsingSubsystemTests
         // Act: reading fails, so the table is repaired and the catalog loaded
         Assert.Throws<PdfFormatException>(() => CrossReferenceReader.Read(data));
         var table = CrossReferenceRepair.Scan(data);
-        var catalog = LoadObject(data, table, ((PdfReference)table.Trailer[PdfName.Root]).Id.Number);
+        var catalog = LoadObject(data, table, ((PdfReference)table.Trailer[PdfNames.Root]).Id.Number);
 
         // Assert: the catalog from the real offsets
         Assert.True(table.IsRepaired);
         Assert.Equal(builder.ObjectOffsets[1], table.Entries[1].Offset);
-        Assert.Equal(PdfName.Catalog, Assert.IsType<PdfDictionary>(catalog)[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, Assert.IsType<PdfDictionary>(catalog)[PdfNames.Type]);
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public class ParsingSubsystemTests
         var page = LoadObject(data, table, 3);
 
         // Assert: the page with its contents reference
-        Assert.Equal(new PdfReference(4, 0), Assert.IsType<PdfDictionary>(page)[PdfName.Contents]);
+        Assert.Equal(new PdfReference(4, 0), Assert.IsType<PdfDictionary>(page)[PdfNames.Contents]);
     }
 
     /// <summary>
@@ -223,7 +223,7 @@ public class ParsingSubsystemTests
         var table = CrossReferenceRepair.Scan(data);
 
         // Assert: the repaired trailer carries no /Encrypt
-        Assert.False(table.Trailer.ContainsKey(PdfName.Encrypt));
+        Assert.False(table.Trailer.ContainsKey(PdfNames.Encrypt));
     }
 
     /// <summary>
@@ -242,7 +242,7 @@ public class ParsingSubsystemTests
         var pages = Assert.IsType<PdfDictionary>(LoadObject(data, table, 2));
 
         // Assert: the real page tree, registered despite the comment
-        Assert.Equal(PdfName.Pages, pages[PdfName.Type]);
+        Assert.Equal(PdfNames.Pages, pages[PdfNames.Type]);
         Assert.Empty(table.RepairNotes);
     }
 

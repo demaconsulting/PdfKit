@@ -100,7 +100,7 @@ public sealed record PdfExtGState
     internal PdfDictionary ToDictionary()
     {
         // Write only the parameters that are set, so the others keep the values in effect
-        var dictionary = new PdfDictionary { [PdfName.Type] = ExtGStateType };
+        var dictionary = new PdfDictionary { [PdfNames.Type] = ExtGStateType };
         if (_fillAlpha is { } fill)
         {
             dictionary[FillAlphaKey] = new PdfReal(fill);

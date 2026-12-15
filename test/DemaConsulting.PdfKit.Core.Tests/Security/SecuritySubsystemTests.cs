@@ -172,8 +172,8 @@ public class SecuritySubsystemTests
         var encryptor = PdfTestEncryptor.CreateVersion4("AESV2", "user", "owner", encryptMetadata: false);
         var (trailer, resolver) = CreateTrailer(encryptor);
         var handler = StandardSecurityHandler.FromTrailer(trailer, "user", resolver)!;
-        var xref = new PdfStream(new PdfDictionary { { "Type", PdfName.XRef } }, PlainText);
-        var metadata = new PdfStream(new PdfDictionary { { "Type", PdfName.Metadata } }, PlainText);
+        var xref = new PdfStream(new PdfDictionary { { "Type", PdfNames.XRef } }, PlainText);
+        var metadata = new PdfStream(new PdfDictionary { { "Type", PdfNames.Metadata } }, PlainText);
         var identity = new PdfStream(new PdfDictionary { { "Filter", new PdfName("Crypt") } }, PlainText);
 
         // Act: decrypt each object

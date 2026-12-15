@@ -127,7 +127,7 @@ public class PdfDocumentSignerTests
             ? SigningTestDocuments.SetPermissions(certified, null)
             : SigningTestDocuments.Update(certified, document => document.Catalog["Perms"] = new PdfDictionary
             {
-                ["DocMDP"] = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("Sig") }),
+                ["DocMDP"] = document.AddObject(new PdfDictionary { [SignatureNames.Type] = new PdfName("Sig") }),
             });
         var signer = new AsyncTestSigner(TestCertificates.Rsa2048);
 
@@ -267,7 +267,7 @@ public class PdfDocumentSignerTests
         // Assert: three revisions, the dictionary entries, and the result
         Assert.Equal(3, signed.Revisions.Count);
         Assert.Equal("Edited before signing", signed.Info.Title);
-        Assert.Equal(new PdfName("Sig"), signature[PdfName.Type]);
+        Assert.Equal(new PdfName("Sig"), signature[SignatureNames.Type]);
         Assert.Equal(new PdfName("Adobe.PPKLite"), signature["Filter"]);
         Assert.Equal(new PdfName("ETSI.CAdES.detached"), signature["SubFilter"]);
         Assert.Equal("Alice Approver", signature.Get<PdfString>("Name")!.ToText());
@@ -275,7 +275,10 @@ public class PdfDocumentSignerTests
         Assert.Equal("Signature1", result.FieldName);
         Assert.Equal(new DateTimeOffset(2026, 3, 3, 3, 3, 3, TimeSpan.Zero), result.SigningTime);
         Assert.Equal(output.Length, result.Length);
-        Assert.Equal(signature.Get<PdfArray>("ByteRange")!.Select(item => ((PdfInteger)item).Value), result.ByteRange);
+        Assert.Equal(signature.Get<PdfArray>("ByteRange")!.Select(item => ((PdfInteger)item).Value), result.ByteRange.ToValues());
+        Assert.Equal(2, result.ByteRange.Count);
+        Assert.Equal(0, result.ByteRange[0].Offset);
+        Assert.Equal(output.Length, result.ByteRange[1].Offset + result.ByteRange[1].Length);
         Assert.True(result.SignatureSize <= result.ContentsSize);
         Assert.Null(result.TimestampTime);
     }

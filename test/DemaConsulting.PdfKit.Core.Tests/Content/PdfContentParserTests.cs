@@ -128,7 +128,7 @@ public class PdfContentParserTests
     public void PdfContentParser_Parse_FilteredStream_DecodedAndParsed()
     {
         // Arrange: a Flate-encoded content stream
-        var stream = PdfStream.Create("0 0 10 10 re f"u8, [PdfName.FlateDecode]);
+        var stream = PdfStream.Create("0 0 10 10 re f"u8, [PdfNames.FlateDecode]);
 
         // Act: parse it
         var operations = PdfContentParser.Parse(stream, null);
@@ -145,7 +145,7 @@ public class PdfContentParserTests
     public void PdfContentParser_Parse_StreamBeyondExplicitLimit_ThrowsPdfFormatException()
     {
         // Arrange: a Flate-encoded content stream of 100,000 spaces
-        var stream = PdfStream.Create(new byte[100_000].Select(_ => (byte)' ').ToArray(), [PdfName.FlateDecode]);
+        var stream = PdfStream.Create(new byte[100_000].Select(_ => (byte)' ').ToArray(), [PdfNames.FlateDecode]);
 
         // Act: parse it with a limit below its size, and with one above it
         var exception = Assert.Throws<PdfFormatException>(() => PdfContentParser.Parse(stream, null, 1_000));

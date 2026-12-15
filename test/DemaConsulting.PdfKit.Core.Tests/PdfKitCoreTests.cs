@@ -339,7 +339,7 @@ public partial class PdfKitCoreTests
         var page = Assert.Single(document.Pages);
 
         // Assert: the compressed page dictionary
-        Assert.Equal(PdfName.Page, page.Dictionary[PdfName.Type]);
+        Assert.Equal(PdfNames.Page, page.Dictionary[PdfNames.Type]);
         Assert.Equal(new PdfObjectId(3, 0), page.ObjectId);
     }
 
@@ -1264,7 +1264,7 @@ public partial class PdfKitCoreTests
         // Arrange: a fixture with an added object, a replaced content stream, and a nested edit
         using var document = PdfDocument.Open(FixtureLoader.Load("content-stream-lzw.pdf"));
         var page = document.Pages[0];
-        var contentReference = Assert.IsType<PdfReference>(page.Dictionary[PdfName.Contents]);
+        var contentReference = Assert.IsType<PdfReference>(page.Dictionary[PdfNames.Contents]);
         document.SetObject(contentReference.Id, PdfStream.Create("1 0 0 rg 0 0 10 10 re f"u8));
         page.Dictionary["ExtraNote"] = document.AddObject(new PdfDictionary { ["Kind"] = new PdfName("Note") });
 
@@ -1432,10 +1432,10 @@ public partial class PdfKitCoreTests
         var content = Encoding.ASCII.GetBytes("q 1 0 0 1 72 72 cm 0 0 100 100 re S Q");
         PdfName[][] choices =
         [
-            [PdfName.FlateDecode],
-            [PdfName.ASCIIHexDecode],
-            [PdfName.ASCII85Decode],
-            [PdfName.ASCII85Decode, PdfName.FlateDecode],
+            [PdfNames.FlateDecode],
+            [PdfNames.ASCIIHexDecode],
+            [PdfNames.ASCII85Decode],
+            [PdfNames.ASCII85Decode, PdfNames.FlateDecode],
         ];
         foreach (var filters in choices)
         {
@@ -1481,9 +1481,9 @@ public partial class PdfKitCoreTests
             new[] { new PdfRectangle(0, 0, 100, 100), PdfPageSize.A4, PdfPageSize.Letter },
             saved.Pages.Select(page => page.MediaBox));
         Assert.Equal([180, 0, 0], saved.Pages.Select(page => page.Rotation));
-        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
-        Assert.Single(root.Get<PdfArray>(PdfName.Kids)!);
-        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfNames.Pages])!;
+        Assert.Single(root.Get<PdfArray>(PdfNames.Kids)!);
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfNames.Count]).Value);
     }
 
     /// <summary>
@@ -2356,7 +2356,7 @@ public partial class PdfKitCoreTests
     /// <param name="document">The document.</param>
     /// <returns>The permanent and changing parts.</returns>
     private static string[] IdOf(PdfDocument document) =>
-        [.. document.Trailer.Get<PdfArray>(PdfName.ID)!.Select(item => Convert.ToHexString(((PdfString)item).Bytes.Span))];
+        [.. document.Trailer.Get<PdfArray>(PdfNames.ID)!.Select(item => Convert.ToHexString(((PdfString)item).Bytes.Span))];
 
     /// <summary>
     ///     Adds a page with the given media box and unencoded content to a document, through the object model.
@@ -2375,19 +2375,19 @@ public partial class PdfKitCoreTests
     /// <param name="content">The content stream.</param>
     private static void AddManualPage(PdfDocument document, PdfRectangle mediaBox, PdfStream content)
     {
-        var rootReference = Assert.IsType<PdfReference>(document.Catalog[PdfName.Pages]);
+        var rootReference = Assert.IsType<PdfReference>(document.Catalog[PdfNames.Pages]);
         var root = Assert.IsType<PdfDictionary>(document.GetObject(rootReference.Id));
         var page = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Parent] = rootReference,
-            [PdfName.MediaBox] = new PdfArray([new PdfReal(mediaBox.Left), new PdfReal(mediaBox.Bottom), new PdfReal(mediaBox.Right), new PdfReal(mediaBox.Top)]),
-            [PdfName.Resources] = new PdfDictionary(),
-            [PdfName.Contents] = document.AddObject(content),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Parent] = rootReference,
+            [PdfNames.MediaBox] = new PdfArray([new PdfReal(mediaBox.Left), new PdfReal(mediaBox.Bottom), new PdfReal(mediaBox.Right), new PdfReal(mediaBox.Top)]),
+            [PdfNames.Resources] = new PdfDictionary(),
+            [PdfNames.Contents] = document.AddObject(content),
         };
-        var kids = root.Get<PdfArray>(PdfName.Kids)!;
+        var kids = root.Get<PdfArray>(PdfNames.Kids)!;
         kids.Add(document.AddObject(page));
-        root[PdfName.Count] = new PdfInteger(kids.Count);
+        root[PdfNames.Count] = new PdfInteger(kids.Count);
     }
 
     /// <summary>

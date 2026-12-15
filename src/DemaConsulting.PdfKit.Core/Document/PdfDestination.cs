@@ -134,7 +134,7 @@ public sealed class PdfDestination
             case PdfName or PdfString:
                 return ReadNamed(resolved, resolver, document);
 
-            case PdfDictionary dictionary when NameTreeReader.TryResolve(dictionary.Get(PdfName.D), resolver) is PdfArray array:
+            case PdfDictionary dictionary when NameTreeReader.TryResolve(dictionary.Get(PdfNames.D), resolver) is PdfArray array:
                 return ReadExplicit(array, null, resolver, document);
 
             case PdfArray array:
@@ -170,7 +170,7 @@ public sealed class PdfDestination
         // The named value is an explicit array, or a dictionary whose /D is one
         if (target is PdfDictionary dictionary)
         {
-            target = NameTreeReader.TryResolve(dictionary.Get(PdfName.D), resolver);
+            target = NameTreeReader.TryResolve(dictionary.Get(PdfNames.D), resolver);
         }
 
         return target is PdfArray array ? ReadExplicit(array, text, resolver, document) : new PdfDestination { Name = text };

@@ -75,7 +75,7 @@ internal static class EmbeddedFileTestFile
             return builder.Stream(number, $"/Type /EmbeddedFile {entries}", data);
         }
 
-        var stream = PdfStream.Create(data, [PdfName.FlateDecode]);
+        var stream = PdfStream.Create(data, [PdfNames.FlateDecode]);
         return builder.Stream(number, $"/Type /EmbeddedFile /Filter /FlateDecode {entries}", stream.EncodedData.ToArray());
     }
 

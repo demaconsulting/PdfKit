@@ -288,7 +288,7 @@ public sealed class PdfFormWidget
             return null;
         }
 
-        foreach (var key in new[] { PdfName.N, PdfName.D })
+        foreach (var key in new[] { PdfNames.N, PdfNames.D })
         {
             // Keys are distinct, so the first state that is not Off is at most the second key
             if (NameTreeReader.TryResolve(appearance.Get(key), resolver) is PdfDictionary states &&

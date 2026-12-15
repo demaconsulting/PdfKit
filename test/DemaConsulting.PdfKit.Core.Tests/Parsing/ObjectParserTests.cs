@@ -270,7 +270,7 @@ public class ObjectParserTests
 
         // Assert: identity, value, header offset, and end after endobj
         Assert.Equal(new PdfObjectId(12, 3), parsed.Id);
-        Assert.Equal(PdfName.Catalog, Assert.IsType<PdfDictionary>(parsed.Value)[PdfName.Type]);
+        Assert.Equal(PdfNames.Catalog, Assert.IsType<PdfDictionary>(parsed.Value)[PdfNames.Type]);
         Assert.Equal(2, parsed.Offset);
         Assert.Equal(text.IndexOf("\n13", StringComparison.Ordinal), parsed.EndOffset);
         Assert.False(parsed.IsStreamLengthRepaired);

@@ -55,13 +55,13 @@ public class DocumentSubsystemTests
         using var document = PdfDocument.Open(FixtureLoader.Load("classic-xref-single-page.pdf"));
 
         // Act: follow the trailer to the catalog and the catalog to the page tree
-        var catalog = document.Resolve<PdfDictionary>(document.Trailer[PdfName.Root]);
-        var pages = document.Resolve<PdfDictionary>(document.Catalog[PdfName.Pages]);
+        var catalog = document.Resolve<PdfDictionary>(document.Trailer[PdfNames.Root]);
+        var pages = document.Resolve<PdfDictionary>(document.Catalog[PdfNames.Pages]);
 
         // Assert: the catalog, the cached page tree, and the null object for a missing number
         Assert.Same(document.Catalog, catalog);
         Assert.Same(pages, document.GetObject(new PdfObjectId(2, 0)));
-        Assert.Equal(PdfName.Pages, pages![PdfName.Type]);
+        Assert.Equal(PdfNames.Pages, pages![PdfNames.Type]);
         Assert.Same(PdfNull.Instance, document.GetObject(new PdfObjectId(77, 0)));
     }
 
@@ -319,7 +319,7 @@ public class DocumentSubsystemTests
             .ClassicXref("/Root 1 0 R")
             .Build();
         using var editor = PdfDocument.Open(original);
-        editor.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        editor.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
         var added = editor.AddObject(PdfString.FromText("added"));
         var updated = editor.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
 
@@ -449,7 +449,7 @@ public class DocumentSubsystemTests
         {
             Assert.Equal(0, saved.PageCount);
             Assert.False(saved.IsRepaired);
-            Assert.Equal(PdfName.Catalog, saved.Catalog[PdfName.Type]);
+            Assert.Equal(PdfNames.Catalog, saved.Catalog[PdfNames.Type]);
         });
     }
 
@@ -510,7 +510,7 @@ public class DocumentSubsystemTests
         // Arrange: the object-stream fixture, whose page is compressed, with the page edited
         var original = FixtureLoader.Load("object-stream.pdf");
         using var document = PdfDocument.Open(original);
-        document.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(270);
+        document.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(270);
 
         // Act: save incrementally and open the result
         var updated = document.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
@@ -536,8 +536,8 @@ public class DocumentSubsystemTests
         byte[] junkOriginal = [.. "HTTP junk\r\n"u8.ToArray(), .. FixtureLoader.Load("classic-xref-single-page.pdf")];
         using var hybrid = PdfDocument.Open(hybridOriginal);
         using var junk = PdfDocument.Open(junkOriginal);
-        hybrid.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
-        junk.Pages[0].Dictionary[PdfName.Rotate] = new PdfInteger(90);
+        hybrid.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
+        junk.Pages[0].Dictionary[PdfNames.Rotate] = new PdfInteger(90);
 
         // Act: save both incrementally and open the results
         var incremental = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
@@ -630,10 +630,10 @@ public class DocumentSubsystemTests
         var content = document.AddObject(PdfStream.Create("0 0 m 5 5 l S"u8));
         var replacement = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.Parent] = page.Dictionary[PdfName.Parent],
-            [PdfName.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(300), new PdfInteger(300)]),
-            [PdfName.Contents] = content,
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.Parent] = page.Dictionary[PdfNames.Parent],
+            [PdfNames.MediaBox] = new PdfArray([new PdfInteger(0), new PdfInteger(0), new PdfInteger(300), new PdfInteger(300)]),
+            [PdfNames.Contents] = content,
         };
 
         // Act: replace the page and save both ways
@@ -733,7 +733,7 @@ public class DocumentSubsystemTests
 
         // Assert: the unedited copy keeps the information, as an object
         Assert.Equal(("Direct", "Tool"), (copy.Info.Title, copy.Info.Producer));
-        Assert.IsType<PdfReference>(copy.Trailer[PdfName.Info]);
+        Assert.IsType<PdfReference>(copy.Trailer[PdfNames.Info]);
 
         // Assert: both saves of the edit carry the existing entries and the author, the update as a new revision
         Assert.Equal(("Direct", "Tool", "Me"), (full.Info.Title, full.Info.Producer, full.Info.Author));
@@ -788,13 +788,13 @@ public class DocumentSubsystemTests
         Assert.Equal(3, saved.PageCount);
         Assert.Equal(PdfPageSize.A5, saved.Pages[0].MediaBox);
         Assert.Equal(expected, (moved.MediaBox, moved.Rotation, FontName(saved, moved)));
-        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfName.Pages])!;
-        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfName.Count]).Value);
-        Assert.All(root.Get<PdfArray>(PdfName.Kids)!, kid =>
+        var root = saved.Resolve<PdfDictionary>(saved.Catalog[PdfNames.Pages])!;
+        Assert.Equal(3, Assert.IsType<PdfInteger>(root[PdfNames.Count]).Value);
+        Assert.All(root.Get<PdfArray>(PdfNames.Kids)!, kid =>
         {
             var node = Assert.IsType<PdfDictionary>(saved.Resolve(kid));
-            Assert.NotEmpty(node.Get<PdfArray>(PdfName.Kids, saved)!);
-            Assert.Equal(node.Get<PdfArray>(PdfName.Kids, saved)!.Count, Assert.IsType<PdfInteger>(node[PdfName.Count]).Value);
+            Assert.NotEmpty(node.Get<PdfArray>(PdfNames.Kids, saved)!);
+            Assert.Equal(node.Get<PdfArray>(PdfNames.Kids, saved)!.Count, Assert.IsType<PdfInteger>(node[PdfNames.Count]).Value);
         });
     }
 
@@ -831,8 +831,9 @@ public class DocumentSubsystemTests
         // Arrange: the fixture whose page has two content streams, and its operations
         using var document = PdfDocument.Open(FixtureLoader.Load("contents-array-two-streams.pdf"));
         var page = document.Pages[0];
-        var (operations, issues) = page.ReadContentOperations();
-        var original = ContentOperationText.Describe(operations);
+        var (readOperations, issues) = page.ReadContentOperations();
+        var original = ContentOperationText.Describe(readOperations);
+        var operations = readOperations.ToList();
 
         // Act: wrap the content in q and Q, store it, and save incrementally
         operations.Insert(0, new PdfContentOperation("q"));
@@ -981,7 +982,7 @@ public class DocumentSubsystemTests
         var firstFonts = saved.Resolve<PdfDictionary>(saved.Pages[0].Resources["Font"])!;
         Assert.Equal(["F1", "F2"], firstFonts.Keys.Select(key => key.Value));
         Assert.True(saved.Pages[0].Resources.ContainsKey("ExtGState"));
-        Assert.IsType<PdfReference>(saved.Pages[1].Dictionary[PdfName.Resources]);
+        Assert.IsType<PdfReference>(saved.Pages[1].Dictionary[PdfNames.Resources]);
         Assert.Equal(["Font"], saved.Pages[1].Resources.Keys.Select(key => key.Value));
         var secondFonts = saved.Resolve<PdfDictionary>(saved.Pages[1].Resources["Font"])!;
         Assert.Equal(["F1"], secondFonts.Keys.Select(key => key.Value));
@@ -1044,7 +1045,7 @@ public class DocumentSubsystemTests
         Assert.Equal(fonts[0], fonts[1]);
         var fontObjects = parsed.ObjectNumbers().Count(number => parsed.GetObject(new PdfObjectId(number, 0)) is PdfDictionary { } dictionary && dictionary.Get("Type") is PdfName { Value: "Font" });
         Assert.Equal(1, fontObjects);
-        Assert.Empty(saved.Pages[0].Dictionary.Get<PdfArray>(PdfName.Annots, saved)!);
+        Assert.Empty(saved.Pages[0].Dictionary.Get<PdfArray>(PdfNames.Annots, saved)!);
         Assert.Equal(2 + 2 + 2 + 1, parsed.ObjectCount);
     }
 
@@ -1109,7 +1110,7 @@ public class DocumentSubsystemTests
 
         // Act: import the page, inspect its content streams in memory, and save incrementally
         target.ImportPages(source, [0]);
-        var copied = target.Resolve<PdfArray>(target.Pages[1].Dictionary[PdfName.Contents])!
+        var copied = target.Resolve<PdfArray>(target.Pages[1].Dictionary[PdfNames.Contents])!
             .Select(value => target.Resolve<PdfStream>(value)!)
             .ToList();
         var bytes = target.ToArray(new PdfSaveOptions { Mode = PdfSaveMode.Incremental });
@@ -1119,7 +1120,7 @@ public class DocumentSubsystemTests
         // have no decode parameters
         Assert.Equal(4, copied.Count);
         Assert.All(copied, stream => Assert.DoesNotContain("Crypt", FilterNames(stream)));
-        Assert.All(copied, stream => Assert.False(stream.Dictionary.ContainsKey(PdfName.DecodeParms)));
+        Assert.All(copied, stream => Assert.False(stream.Dictionary.ContainsKey(PdfNames.DecodeParms)));
 
         // Assert: the update names no crypt filter or encryption, adds one revision, and the content decodes
         var text = Encoding.Latin1.GetString(bytes);
@@ -1419,7 +1420,7 @@ public class DocumentSubsystemTests
     /// </summary>
     /// <param name="stream">The stream.</param>
     /// <returns>The filter names; empty when there is no filter.</returns>
-    private static List<string> FilterNames(PdfStream stream) => stream.Dictionary.Get(PdfName.Filter) switch
+    private static List<string> FilterNames(PdfStream stream) => stream.Dictionary.Get(PdfNames.Filter) switch
     {
         PdfName name => [name.Value],
         PdfArray array => [.. array.OfType<PdfName>().Select(name => name.Value)],

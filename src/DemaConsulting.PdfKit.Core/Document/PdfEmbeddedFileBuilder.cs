@@ -237,14 +237,14 @@ public sealed class PdfEmbeddedFileBuilder
     /// <param name="modified">The modification date.</param>
     private static void CompleteStream(PdfDictionary dictionary, DateTimeOffset modified)
     {
-        if (!dictionary.ContainsKey(PdfName.Subtype))
+        if (!dictionary.ContainsKey(PdfNames.Subtype))
         {
-            dictionary[PdfName.Subtype] = new PdfName("application/octet-stream");
+            dictionary[PdfNames.Subtype] = new PdfName("application/octet-stream");
         }
 
-        if (dictionary.Get("Params") is PdfDictionary parameters && !parameters.ContainsKey(PdfName.ModDate))
+        if (dictionary.Get("Params") is PdfDictionary parameters && !parameters.ContainsKey(PdfNames.ModDate))
         {
-            parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
+            parameters[PdfNames.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
         }
     }
 
@@ -344,15 +344,15 @@ public sealed class PdfEmbeddedFileBuilder
     /// <returns>The stream, compressed with Flate.</returns>
     private static PdfStream CreateStream(ReadOnlySpan<byte> data, PdfEmbeddedFileOptions options)
     {
-        var parameters = new PdfDictionary { [PdfName.Size] = new PdfInteger(data.Length) };
+        var parameters = new PdfDictionary { [PdfNames.Size] = new PdfInteger(data.Length) };
         if (options.CreationDate is { } created)
         {
-            parameters[PdfName.CreationDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(created)));
+            parameters[PdfNames.CreationDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(created)));
         }
 
         if (options.ModificationDate is { } modified)
         {
-            parameters[PdfName.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
+            parameters[PdfNames.ModDate] = new PdfString(Encoding.ASCII.GetBytes(PdfDate.Format(modified)));
         }
 
         if (TryComputeCheckSum(data) is { } checkSum)
@@ -362,15 +362,15 @@ public sealed class PdfEmbeddedFileBuilder
 
         var dictionary = new PdfDictionary
         {
-            [PdfName.Type] = EmbeddedFileType,
+            [PdfNames.Type] = EmbeddedFileType,
             ["Params"] = parameters,
         };
         if (options.MediaType is { } mediaType)
         {
-            dictionary[PdfName.Subtype] = new PdfName(mediaType);
+            dictionary[PdfNames.Subtype] = new PdfName(mediaType);
         }
 
-        return PdfStream.Create(data, [PdfName.FlateDecode], dictionary);
+        return PdfStream.Create(data, [PdfNames.FlateDecode], dictionary);
     }
 
     /// <summary>
@@ -384,7 +384,7 @@ public sealed class PdfEmbeddedFileBuilder
     {
         var specification = new PdfDictionary
         {
-            [PdfName.Type] = FilespecType,
+            [PdfNames.Type] = FilespecType,
             ["F"] = new PdfString(Encoding.ASCII.GetBytes(AsciiName(fileName))),
             ["UF"] = PdfString.FromText(fileName),
             ["EF"] = new PdfDictionary { ["F"] = stream, ["UF"] = stream },

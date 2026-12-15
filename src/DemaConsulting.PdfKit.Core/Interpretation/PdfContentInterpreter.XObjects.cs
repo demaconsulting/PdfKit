@@ -30,7 +30,7 @@ public sealed partial class PdfContentInterpreter
             return;
         }
 
-        switch (TryResolve(stream.Dictionary.Get(PdfName.Subtype)))
+        switch (TryResolve(stream.Dictionary.Get(PdfNames.Subtype)))
         {
             case PdfName { Value: "Image" }:
                 if (TryCountImage())
@@ -165,7 +165,7 @@ public sealed partial class PdfContentInterpreter
         return new FormSetup(
             ReadMatrixEntry(dictionary.Get("Matrix"), resolver),
             boundingBox,
-            TryResolve(resolver, dictionary.Get(PdfName.Resources)) as PdfDictionary,
+            TryResolve(resolver, dictionary.Get(PdfNames.Resources)) as PdfDictionary,
             group,
             ReadTransparencyGroup(group, resolver),
             dictionary.Get("OC"));

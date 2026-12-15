@@ -472,7 +472,7 @@ public sealed partial class PdfForm
         var budget = MaxAnnotationScanEntries;
         foreach (var page in pages)
         {
-            if (NameTreeReader.TryResolve(page.Dictionary.Get(PdfName.Annots), _document) is not PdfArray annotations)
+            if (NameTreeReader.TryResolve(page.Dictionary.Get(PdfNames.Annots), _document) is not PdfArray annotations)
             {
                 continue;
             }

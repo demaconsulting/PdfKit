@@ -245,7 +245,7 @@ public class PdfAnnotationTests
         var action = AnnotationTestFile.Action("URI");
         action["URI"] = PdfString.FromText("https://example.com/");
         var link = AnnotationTestFile.LinkWithAction(action);
-        link[PdfName.Dest] = new PdfArray([AnnotationTestFile.PageReference(document, 1), new PdfName("Fit")]);
+        link[PdfNames.Dest] = new PdfArray([AnnotationTestFile.PageReference(document, 1), new PdfName("Fit")]);
         link["QuadPoints"] = AnnotationTestFile.Numbers(100, 620, 200, 620, 100, 600, 200, 600);
         AnnotationTestFile.Add(document, document.Pages[0], link);
 
@@ -269,7 +269,7 @@ public class PdfAnnotationTests
         using var document = AnnotationTestFile.CreateDocument(1);
         AnnotationTestFile.Add(document, document.Pages[0], AnnotationTestFile.Annotation("Link"));
         var broken = AnnotationTestFile.Annotation("Link");
-        broken[PdfName.A] = PdfString.FromText("not an action");
+        broken[PdfNames.A] = PdfString.FromText("not an action");
         AnnotationTestFile.Add(document, document.Pages[0], broken);
 
         // Act: read the links
@@ -296,7 +296,7 @@ public class PdfAnnotationTests
         var note = AnnotationTestFile.Annotation("Text");
         var noteReference = AnnotationTestFile.Add(document, page, note);
         var popup = AnnotationTestFile.Annotation("Popup", 220, 500, 400, 620);
-        popup[PdfName.Parent] = noteReference;
+        popup[PdfNames.Parent] = noteReference;
         popup["Open"] = PdfBoolean.True;
         note["Popup"] = AnnotationTestFile.Add(document, page, popup);
         var reply = AnnotationTestFile.Annotation("Text");
@@ -334,7 +334,7 @@ public class PdfAnnotationTests
         AnnotationTestFile.Add(document, document.Pages[0], reply);
         var popup = AnnotationTestFile.Annotation("Popup");
         var popupReference = AnnotationTestFile.Add(document, document.Pages[0], popup);
-        popup[PdfName.Parent] = popupReference;
+        popup[PdfNames.Parent] = popupReference;
         var note = AnnotationTestFile.Annotation("Text");
         note["Popup"] = otherNote;
         AnnotationTestFile.Add(document, document.Pages[0], note);
@@ -363,7 +363,7 @@ public class PdfAnnotationTests
         custom["VendorData"] = new PdfInteger(42);
         AnnotationTestFile.AddEntry(document.Pages[0], custom);
         var untyped = AnnotationTestFile.Annotation("Square");
-        untyped.Remove(PdfName.Subtype);
+        untyped.Remove(PdfNames.Subtype);
         AnnotationTestFile.AddEntry(document.Pages[0], untyped);
 
         // Act: read the annotations
@@ -428,7 +428,7 @@ public class PdfAnnotationTests
     {
         // Arrange: page 1 with a dictionary as /Annots, page 2 without /Annots
         using var document = AnnotationTestFile.CreateDocument(2);
-        document.Pages[0].Dictionary[PdfName.Annots] = new PdfDictionary();
+        document.Pages[0].Dictionary[PdfNames.Annots] = new PdfDictionary();
 
         // Act: read both pages
         var (first, firstIssues) = document.Pages[0].ReadAnnotations();
@@ -453,7 +453,7 @@ public class PdfAnnotationTests
         // Arrange: /Annots as a reference cycle
         using var document = AnnotationTestFile.CreateDocument(1);
         var cycle = SelfReference(document);
-        document.Pages[0].Dictionary[PdfName.Annots] = cycle;
+        document.Pages[0].Dictionary[PdfNames.Annots] = cycle;
 
         // Act: read the annotations
         var (annotations, issues) = document.Pages[0].ReadAnnotations();
@@ -491,8 +491,8 @@ public class PdfAnnotationTests
     {
         // Arrange: a document with a layer that is on and one that is off, and three notes: on, off, and without /OC
         using var document = AnnotationTestFile.CreateDocument(1);
-        var on = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("On") });
-        var off = document.AddObject(new PdfDictionary { [PdfName.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Off") });
+        var on = document.AddObject(new PdfDictionary { [PdfNames.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("On") });
+        var off = document.AddObject(new PdfDictionary { [PdfNames.Type] = new PdfName("OCG"), ["Name"] = PdfString.FromText("Off") });
         document.Catalog["OCProperties"] = new PdfDictionary
         {
             ["OCGs"] = new PdfArray([on, off]),

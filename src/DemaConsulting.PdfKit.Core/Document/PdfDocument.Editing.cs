@@ -149,8 +149,8 @@ public sealed partial class PdfDocument
         var point = PageEditor.FindInsertionPoint(Catalog, this, Pages, index);
         var page = new PdfDictionary
         {
-            [PdfName.Type] = PdfName.Page,
-            [PdfName.MediaBox] = mediaBox.ToPdfArray(),
+            [PdfNames.Type] = PdfNames.Page,
+            [PdfNames.MediaBox] = mediaBox.ToPdfArray(),
         };
         PageEditor.InsertAt(point, [(_tracker.Add(page), page)], this);
         return RebuildPages()[index];

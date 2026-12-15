@@ -213,7 +213,7 @@ public static class PdfUaChecker
     private static void CheckListChildren(PdfStructureElement element, string type, int? page, List<PdfUaIssue> issues)
     {
         var isList = type == "L";
-        var offender = element.Elements.FirstOrDefault(child => isList
+        var offender = element.EnumerateElements().FirstOrDefault(child => isList
             ? child.StandardType?.Value is not ("L" or "LI" or "Caption")
             : child.StandardType?.Value is not ("Lbl" or "LBody"));
         if (offender is not null)
@@ -250,7 +250,7 @@ public static class PdfUaChecker
         var rows = CollectTableRows(table);
 
         // The header cells need a scope unless the data cells name their headers (each identifier must be a TH)
-        var cells = rows.SelectMany(row => row.Elements).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
+        var cells = rows.SelectMany(row => row.EnumerateElements()).Where(item => item.StandardType?.Value is "TD" or "TH").ToList();
         if (cells.Any(cell => cell.StandardType?.Value == "TH" && cell.TableScope is null) &&
             cells.Any(cell => cell.StandardType?.Value == "TD" && !NamesHeaders(tree, cell)))
         {
@@ -269,7 +269,7 @@ public static class PdfUaChecker
     private static List<PdfStructureElement> CollectTableRows(PdfStructureElement table)
     {
         var rows = new List<PdfStructureElement>();
-        foreach (var child in table.Elements)
+        foreach (var child in table.EnumerateElements())
         {
             switch (child.StandardType?.Value)
             {
@@ -278,7 +278,7 @@ public static class PdfUaChecker
                     break;
 
                 case "THead" or "TBody" or "TFoot":
-                    rows.AddRange(child.Elements.Where(row => row.StandardType?.Value == "TR"));
+                    rows.AddRange(child.EnumerateElements().Where(row => row.StandardType?.Value == "TR"));
                     break;
 
                 default:
@@ -303,7 +303,7 @@ public static class PdfUaChecker
         foreach (var row in rows)
         {
             var column = 0;
-            foreach (var cell in row.Elements.Where(item => item.StandardType?.Value is "TD" or "TH"))
+            foreach (var cell in row.EnumerateElements().Where(item => item.StandardType?.Value is "TD" or "TH"))
             {
                 column = PlaceCell(occupied, column, cell);
             }

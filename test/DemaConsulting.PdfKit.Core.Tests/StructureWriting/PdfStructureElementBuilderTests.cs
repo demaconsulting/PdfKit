@@ -169,7 +169,7 @@ public class PdfStructureElementBuilderTests
 
         // Assert: two OBJR kids with the page and the annotation, keys 0 and 1 on the annotations
         var kids = Assert.IsType<PdfArray>(element.Dictionary["K"]).Cast<PdfDictionary>().ToList();
-        Assert.Equal(["OBJR", "OBJR"], kids.Select(kid => ((PdfName)kid[PdfName.Type]).Value));
+        Assert.Equal(["OBJR", "OBJR"], kids.Select(kid => ((PdfName)kid[PdfNames.Type]).Value));
         Assert.Equal([first, second], kids.Select(kid => kid["Obj"]));
         Assert.Equal(new PdfReference(page.ObjectId!.Value), kids[0]["Pg"]);
         Assert.Equal([0L, 1L], new[] { first, second }.Select(reference => ((PdfInteger)((PdfDictionary)owner.GetObject(reference.Id))["StructParent"]).Value));
@@ -197,7 +197,7 @@ public class PdfStructureElementBuilderTests
         using var _ = owner;
         var page = owner.AddPage(PdfPageSize.A4);
         page.AddLinkAnnotation(new PdfRectangle(0, 0, 10, 10), new Uri("https://a.example/"));
-        var foreign = new PdfDictionary { [PdfName.Type] = new PdfName("Annot") };
+        var foreign = new PdfDictionary { [PdfNames.Type] = new PdfName("Annot") };
         var reference = owner.AddObject(foreign);
 
         // Act and assert: refused, with no key and no kid
