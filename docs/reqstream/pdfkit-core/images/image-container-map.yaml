@@ -123,7 +123,9 @@ sections:
                 title: >-
                   The ImageContainerMap unit shall reject malformed JPEG 2000 data (not a JP2 file or codestream, boxes
                   that are cut off or have invalid lengths, a missing header or codestream box, a header that disagrees
-                  with the codestream, or an invalid SIZ segment) with PdfFormatException giving the position, and
+                  with the codestream, a reserved bit depth or a compression type other than JPEG 2000 in the image
+                  header box, or an invalid SIZ segment including a reserved component precision) with
+                  PdfFormatException giving the position, and
                   channel layouts that are not gray, RGB, or CMYK with at most one alpha channel (including a raw
                   codestream of another component count) with PdfUnsupportedFeatureException and the code
                   image.jpeg2000-unsupported.

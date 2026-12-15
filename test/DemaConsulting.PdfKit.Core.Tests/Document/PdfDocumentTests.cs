@@ -2668,6 +2668,8 @@ public class PdfDocumentTests
 
         // Assert: a value outside its range is refused when it is set
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfImportOptions { InsertIndex = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfImportOptions { StructureWrapper = (PdfStandardStructureType)9999 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxDepth = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfStructureReadOptions { MaxNodes = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PdfLogicalReadingOptions { MinimumCoverage = 1.5 });

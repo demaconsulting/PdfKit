@@ -83,7 +83,7 @@ public sealed partial class PdfContentInterpreter
             if (!_markedContentDepthReported)
             {
                 _markedContentDepthReported = true;
-                Report(PdfContentIssueKind.StateDepthExceeded, $"Marked content is nested deeper than {_options.MaxStateDepth}; deeper sequences are not tracked.");
+                ReportLimit(PdfContentIssueKind.StateDepthExceeded, $"Marked content is nested deeper than {_options.MaxStateDepth}; deeper sequences are not tracked.", nameof(PdfInterpreterOptions.MaxStateDepth), _options.MaxStateDepth);
             }
 
             return;

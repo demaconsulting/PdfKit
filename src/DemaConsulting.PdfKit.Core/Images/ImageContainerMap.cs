@@ -323,7 +323,9 @@ internal static class ImageContainerMap
     /// <param name="tags">The TIFF tags; Compression 3 or 4, and no uncompressed mode.</param>
     /// <returns>
     ///     The parameters: Group 4 is <c>/K -1</c>; Group 3 has end-of-line codes and is <c>/K 0</c> or
-    ///     <see cref="MixedGroup3K"/>; the photometric interpretation 1 is <c>/BlackIs1 true</c>.
+    ///     <see cref="MixedGroup3K"/>; the photometric interpretation 1 is <c>/BlackIs1 true</c>. The mapping keeps how the
+    ///     image looks: the usual fax photometric 0 (white is zero) is the PDF default <c>/BlackIs1 false</c>, which shows
+    ///     the black runs as black, and photometric 1 is the inverted image, which is <c>/BlackIs1 true</c>.
     /// </returns>
     public static CcittParameters FromTiff(TiffCcittTags tags)
     {

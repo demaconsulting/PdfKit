@@ -91,7 +91,8 @@ issue names the limit, so a hostile array cannot cost more than the bound on eve
 listed group is accepted only when it says `/Type /OCG`, which counts as on); an array whose first element is a name is
 an operator node: `Not` with exactly one operand, `And` and `Or` with at least one (both stop at the first operand that
 decides). Each call counts a node against 1,024 and a depth against 16 before it looks at the node; anything malformed
-or over a bound returns "unknown", which the caller turns into **visible plus an issue** that names the first problem.
+or over a bound returns "unknown", which the caller turns into **visible plus an issue** that names the first problem
+(for a bound, the issue's `LimitName` is `MaxExpressionDepth` or `MaxExpressionNodes` and its `LimitValue` the bound).
 The recursion depth is bounded by 16, so a hostile expression cannot overflow the stack, and the node budget bounds the
 time.
 

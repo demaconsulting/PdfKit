@@ -88,7 +88,7 @@ public sealed partial class PdfContentInterpreter
             if (!_stateDepthReported)
             {
                 _stateDepthReported = true;
-                Report(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.");
+                ReportLimit(PdfContentIssueKind.StateDepthExceeded, $"Graphics states are saved deeper than {_options.MaxStateDepth}; deeper saves are not stored.", nameof(PdfInterpreterOptions.MaxStateDepth), _options.MaxStateDepth);
             }
 
             RaiseStateEvent(_state, restore: false, stored: false, applied: false, PdfStateEventCause.Operator);

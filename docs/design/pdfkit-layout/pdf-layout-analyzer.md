@@ -28,13 +28,15 @@ and `PdfLayoutPage.cs`.
 | `IncludeImages` | true | Images become figures; false ignores images |
 | `HonorArtifacts` | true | `/Artifact` content becomes decorations; false analyzes it as content |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page in content order (at least 1) |
-| `HiddenText` | `Include` | `PdfHiddenTextHandling`: keep, mark, or exclude hidden letters (see *Hidden text*) |
-| `OptionalContent` | null | `PdfOptionalContentContext` forwarded to the text and image extraction |
-| `AnnotationAppearances` | `None` | `PdfAnnotationAppearanceKinds` whose text is reported apart |
 | `StructuredRegions` | true | Tables and lists of tagged pages are reported in `PdfLayoutPage.Regions` (see below) |
 | `RegionDetection` | `Tagged` | Also report the tables and lists detected by geometry |
 | `GeometricRegions` | `Default` | Thresholds of that detection (`PdfGeometricRegionOptions`) |
 | `Words`, `Lines`, `Blocks`, `Figures`, `ReadingOrder`, `HeadersFooters` | each `Default` | Step options |
+
+`Text` is a `PdfTextExtractionOptions`: its `HiddenText` (`PdfHiddenTextHandling`: keep, mark, or exclude hidden
+letters, see *Hidden text*) defaults to `Include`, its `OptionalContent` (a `PdfOptionalContentContext`, forwarded to
+the text and image extraction) to null, and its `AnnotationAppearances` (the `PdfAnnotationAppearanceKinds` whose text
+is reported apart) to `None`.
 
 `Validate()` checks every step record (not null, valid), `Mode`, `RegionDetection`, and `MaxLettersPerPage`,
 naming the option, and returns the `LayoutSettings` of the StructureLayout unit. `Include` lays out every letter as in

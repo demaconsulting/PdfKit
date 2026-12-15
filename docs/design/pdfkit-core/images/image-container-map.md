@@ -98,16 +98,18 @@ signature box; `FF 4F FF 51`).
 **Jpeg2000Reader.Read**: recognizes a JP2 file (signature box) or a raw codestream (SOC and SIZ markers); anything else
 is malformed. For a JP2 file it walks the top-level boxes (a 32-bit length, a 64-bit length when the length field is 1,
 or a last box that extends to the end of the data when it is 0; every length is checked against the data) up to the
-first `jp2c` box. The `jp2h` superbox must come first and holds: `ihdr` (14 bytes: height, width, component count),
-`colr` (noted; the enumerated color space 16 sRGB, 17 gray, 18 sYCC, or 12 CMYK of method 1), `pclr` (the palette
-columns are the output channels), and `cdef` (the channel types: 0 color, 1 opacity, 2 premultiplied opacity). The SIZ
-segment of the codestream (length 38 + 3 × components, the sizes `Xsiz − XOsiz` and `Ysiz − YOsiz`, the depth of the
-first component) must agree with `ihdr`. Color channels: the channel definition's color channels when there is one (more
-than one alpha channel, or both kinds, is unsupported); otherwise the enumerated color space's channels when the data
-has at least that many (extra channels without a definition are not taken for alpha), otherwise the output channels. The
-result must be 1, 3, or 4 channels (`image.jpeg2000-unsupported`). A raw codestream has no color information, so its 1,
-3, or 4 components are gray, RGB, or CMYK without alpha (a four-component codestream is CMYK, never RGB with alpha);
-other counts are unsupported. The codestream is not read beyond SIZ.
+first `jp2c` box. The `jp2h` superbox must come first and holds: `ihdr` (14 bytes: height, width, component count, bit
+depth, compression type; the depth must be defined (1 to 38 bits) or 255 for components that differ, and the compression
+type must be 7, JPEG 2000), `colr` (noted; the enumerated color space 16 sRGB, 17 gray, 18 sYCC, or 12 CMYK of method
+1), `pclr` (the palette columns are the output channels), and `cdef` (the channel types: 0 color, 1 opacity, 2
+premultiplied opacity). The SIZ segment of the codestream (length 38 + 3 × components, the sizes `Xsiz − XOsiz` and
+`Ysiz − YOsiz`, the depth of the first component, and every component's precision field within the defined 1 to 38 bits)
+must agree with `ihdr`, including the depth when `ihdr` does not say 255. Color channels: the channel definition's color
+channels when there is one (more than one alpha channel, or both kinds, is unsupported); otherwise the enumerated color
+space's channels when the data has at least that many (extra channels without a definition are not taken for alpha),
+otherwise the output channels. The result must be 1, 3, or 4 channels (`image.jpeg2000-unsupported`). A raw codestream
+has no color information, so its 1, 3, or 4 components are gray, RGB, or CMYK without alpha (a four-component codestream
+is CMYK, never RGB with alpha); other counts are unsupported. The codestream is not read beyond SIZ.
 
 **TiffReader.Read**: reads the header (`II` or `MM`, magic 42; 43 is BigTIFF and unsupported) and the first directory
 (entries are 12 bytes; SHORT and LONG values, stored in the entry or at an offset, are bounds-checked; a next directory

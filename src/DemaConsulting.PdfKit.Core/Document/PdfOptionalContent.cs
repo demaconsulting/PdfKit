@@ -431,7 +431,7 @@ public sealed partial class PdfOptionalContent
             var result = EvaluateExpression(dictionary.Get("VE")!, 1, walk, context);
             if (result is null)
             {
-                AddIssue(walk.Problem ?? "A visibility expression (/VE) is malformed; the content is treated as visible.");
+                AddIssue(walk.Problem ?? "A visibility expression (/VE) is malformed; the content is treated as visible.", walk.LimitName, walk.LimitValue);
                 return true;
             }
 
@@ -523,12 +523,16 @@ public sealed partial class PdfOptionalContent
         if (++walk.Nodes > MaxExpressionNodes)
         {
             walk.Problem ??= $"A visibility expression (/VE) has more than {MaxExpressionNodes} nodes; the content is treated as visible.";
+            walk.LimitName ??= nameof(MaxExpressionNodes);
+            walk.LimitValue ??= MaxExpressionNodes;
             return null;
         }
 
         if (depth > MaxExpressionDepth)
         {
             walk.Problem ??= $"A visibility expression (/VE) is nested deeper than {MaxExpressionDepth} levels; the content is treated as visible.";
+            walk.LimitName ??= nameof(MaxExpressionDepth);
+            walk.LimitValue ??= MaxExpressionDepth;
             return null;
         }
 
@@ -642,5 +646,15 @@ public sealed partial class PdfOptionalContent
         ///     Gets or sets the first problem found, or null.
         /// </summary>
         public string? Problem { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the name of the bound that was exceeded, or null when the problem is not a bound.
+        /// </summary>
+        public string? LimitName { get; set; }
+
+        /// <summary>
+        ///     Gets or sets the value of the bound that was exceeded, or null.
+        /// </summary>
+        public long? LimitValue { get; set; }
     }
 }

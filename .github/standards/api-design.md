@@ -55,7 +55,9 @@ removed without `[Obsolete]` stubs.
 
 # Naming
 
-- Every public type starts with `Pdf`. Library-specific result models use `PdfLayout*` in Layout and `Pdf*` in Signing.
+- Every public type starts with `Pdf`, except the public interfaces, which start with `IPdf` (`IPdfIssue`,
+  `IPdfObjectResolver`, `IPdfPredefinedCMapProvider`, `IPdfSigner`, `IPdfTimestampClient`). Library-specific result
+  models use `PdfLayout*` in Layout and `Pdf*` in Signing.
 - **Verbs** have one meaning each across the libraries:
   - `Open` builds a document from a path, stream, or bytes; `Create` makes a new empty writer object.
   - `Load` parses a font, ICC profile, or function from bytes or objects and **throws** `PdfException` for bad data;
@@ -84,8 +86,10 @@ removed without `[Obsolete]` stubs.
 # Properties Versus Methods
 
 A property is O(1) or cached, free of side effects, throws nothing except `ObjectDisposedException`, and returns the
-same value on repeated calls. Anything that parses, allocates a fresh snapshot, takes a parameter, or can fail with
-`PdfException` is a method. Lazy sequences are `Enumerate*()` methods, never properties.
+same value on repeated calls. The one exception is the `init` accessor of an options property, which validates its
+value and throws `ArgumentOutOfRangeException` or `ArgumentNullException` (see *Options*). Anything that parses,
+allocates a fresh snapshot, takes a parameter, or can fail with `PdfException` is a method. Lazy sequences are
+`Enumerate*()` methods, never properties.
 
 # Failure Model
 

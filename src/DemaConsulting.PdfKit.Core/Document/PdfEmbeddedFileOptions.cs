@@ -22,6 +22,11 @@ namespace DemaConsulting.PdfKit;
 public sealed record PdfEmbeddedFileOptions
 {
     /// <summary>
+    ///     The relationship of the file.
+    /// </summary>
+    private PdfAssociatedFileRelationship? _relationship;
+
+    /// <summary>
     ///     Gets the default options: no descriptive entry.
     /// </summary>
     public static PdfEmbeddedFileOptions Default { get; } = new();
@@ -53,7 +58,14 @@ public sealed record PdfEmbeddedFileOptions
     ///     Gets the relationship of the file to the document or page, which makes it an associated file;
     ///     <see langword="null"/> for a file that is only an attachment.
     /// </summary>
-    public PdfAssociatedFileRelationship? Relationship { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfAssociatedFileRelationship? Relationship
+    {
+        get => _relationship;
+        init => _relationship = value is { } relationship && !Enum.IsDefined(relationship)
+            ? throw new ArgumentOutOfRangeException(nameof(value), value, "The relationship is not defined.")
+            : value;
+    }
 
     /// <summary>
     ///     Gets the page the file is associated with (listed in the page's <c>/AF</c> array); <see langword="null"/> for

@@ -73,7 +73,8 @@ numeral limit and are written in decimal digits. A range without a style has the
 labeling every page of the current page count, and rebuilds it when the page count has changed; the comparison is
 ordinal.
 
-**Document level**: `PdfDocument.PageLabels` caches the snapshot (null without a tree); `GetPageLabel` and
+**Document level**: `PdfDocument.PageLabels` caches the snapshot (never null: without a tree it is a snapshot with
+`IsPresent` false); `GetPageLabel` and
 `TryGetPageIndex` use it, and without one give the decimal page number and accept only a canonical decimal page number
 within the page count (no sign, no leading zeros). `PdfPage.Label` asks its document at each read and falls back to the
 decimal page number when the page has no document or has left it.

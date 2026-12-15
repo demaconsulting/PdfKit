@@ -1070,6 +1070,16 @@ public sealed partial class PdfContentInterpreter
         DeliverIssue(CreateIssue(kind, message) with { Code = code });
 
     /// <summary>
+    ///     Reports an issue at the operation being executed that is about an exhausted option limit.
+    /// </summary>
+    /// <param name="kind">The kind of defect.</param>
+    /// <param name="message">The description and how it was handled.</param>
+    /// <param name="limitName">The name of the option that holds the limit.</param>
+    /// <param name="limitValue">The configured value of the limit.</param>
+    private void ReportLimit(PdfContentIssueKind kind, string message, string limitName, long limitValue) =>
+        DeliverIssue(CreateIssue(kind, message) with { LimitName = limitName, LimitValue = limitValue });
+
+    /// <summary>
     ///     Reports an issue about a named resource at the operation being executed.
     /// </summary>
     /// <param name="kind">The kind of defect.</param>

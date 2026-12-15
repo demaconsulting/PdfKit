@@ -54,6 +54,11 @@ public sealed record PdfImportOptions
     private int? _insertIndex;
 
     /// <summary>
+    ///     The structure type of the wrapper element.
+    /// </summary>
+    private PdfStandardStructureType? _structureWrapper;
+
+    /// <summary>
     ///     Gets the options with every default value, which is what an import without options uses.
     /// </summary>
     public static PdfImportOptions Default { get; } = new();
@@ -155,7 +160,14 @@ public sealed record PdfImportOptions
     ///     The element is created only when at least one element is imported. Applies only when
     ///     <see cref="ImportStructure"/> is set.
     /// </remarks>
-    public PdfStandardStructureType? StructureWrapper { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when set to a value that is not defined.</exception>
+    public PdfStandardStructureType? StructureWrapper
+    {
+        get => _structureWrapper;
+        init => _structureWrapper = value is { } wrapper && !Enum.IsDefined(wrapper)
+            ? throw new ArgumentOutOfRangeException(nameof(value), value, "The structure type is not defined.")
+            : value;
+    }
 
     /// <summary>
     ///     Gets a value indicating whether the target takes the document information (and the XMP metadata) of the

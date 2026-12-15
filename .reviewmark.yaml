@@ -19,6 +19,11 @@ needs-review:
   - "test/OtsSoftwareTests/*.csproj"  # Pins the runtime OTS versions under test
   - "src/DemaConsulting.PdfKit.Core/DemaConsulting.PdfKit.Core.csproj"  # Compresses and embeds the font data
   - "src/DemaConsulting.PdfKit.CJK/DemaConsulting.PdfKit.CJK.csproj"  # Compresses and embeds the CJK CMap data
+  - "src/DemaConsulting.PdfKit.Layout/DemaConsulting.PdfKit.Layout.csproj"  # Analyzer and public API baseline setup
+  - "src/DemaConsulting.PdfKit.Signing/DemaConsulting.PdfKit.Signing.csproj"  # Analyzer and public API baseline setup
+  - "src/DemaConsulting.PdfKit.Tool/DemaConsulting.PdfKit.Tool.csproj"  # Analyzer and package setup
+  - "src/**/PublicAPI.*.txt"      # Public API baselines (the shipped and unshipped contract)
+  - ".github/standards/api-design.md"  # API design standard that the public API follows
   - "!**/obj/**"                  # Exclude build output
   - "!**/bin/**"                  # Exclude build output
   - "!node_modules/**"           # Exclude npm dependencies
@@ -58,6 +63,7 @@ reviews:
       - "requirements.yaml"                                         # root requirements file
       - "docs/reqstream/quality.yaml"                               # quality requirements (roots OTS tools)
       - "docs/design/introduction.md"                               # design introduction
+      - ".github/standards/api-design.md"                           # API design standard
       - "docs/sysml2/**/*.sysml"                                    # SysML2 model (authoritative structure)
 
   # PdfKitCore-Architecture Review (one per system)
@@ -88,6 +94,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Core.Tests/Fixtures/README.md"          # PDF fixture provenance
       - "src/DemaConsulting.PdfKit.Core/NamespaceDoc.cs"                    # PdfKit namespace documentation
       - "src/DemaConsulting.PdfKit.Core/Objects/NamespaceDoc.cs"            # Objects namespace documentation
+      - "src/DemaConsulting.PdfKit.Core/PublicAPI.*.txt"                    # public API baselines
 
   # PdfKitCore-Design Review (one per system)
   - id: PdfKitCore-Design
@@ -2120,6 +2127,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Layout.Tests/PdfKitLayoutTests*.cs"     # system integration tests
       - "test/DemaConsulting.PdfKit.Layout.Tests/TestSupport/**/*.cs"       # shared test builders
       - "src/DemaConsulting.PdfKit.Layout/NamespaceDoc.cs"                  # namespace documentation
+      - "src/DemaConsulting.PdfKit.Layout/PublicAPI.*.txt"                  # public API baselines
+      - "src/DemaConsulting.PdfKit.Layout/DemaConsulting.PdfKit.Layout.csproj"  # analyzer and API baseline setup
 
   # PdfKitLayout-Design Review (one per system)
   - id: PdfKitLayout-Design
@@ -2369,6 +2378,8 @@ reviews:
       - "test/DemaConsulting.PdfKit.Signing.Tests/TestSupport/**/*.cs"      # shared test support
       - "test/DemaConsulting.PdfKit.Signing.Tests/Fixtures/README.md"       # fixture provenance
       - "src/DemaConsulting.PdfKit.Signing/NamespaceDoc.cs"                 # namespace documentation
+      - "src/DemaConsulting.PdfKit.Signing/PublicAPI.*.txt"                 # public API baselines
+      - "src/DemaConsulting.PdfKit.Signing/DemaConsulting.PdfKit.Signing.csproj"  # analyzer and API baseline setup
 
   # PdfKitSigning-Design Review (one per system)
   - id: PdfKitSigning-Design
@@ -2676,6 +2687,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.CJK.Tests/PdfKitCjkTests.PublicSurface.cs"  # public namespace system tests
       - "test/DemaConsulting.PdfKit.CJK.Tests/CjkTestFile.cs"               # shared test support
       - "src/DemaConsulting.PdfKit.CJK/NamespaceDoc.cs"                     # namespace documentation
+      - "src/DemaConsulting.PdfKit.CJK/PublicAPI.*.txt"                     # public API baselines
 
   # PdfKitCjk-Design Review (one per system)
   - id: PdfKitCjk-Design
@@ -2754,6 +2766,7 @@ reviews:
       - "test/DemaConsulting.PdfKit.Tool.Tests/Runner.cs"                   # system test process runner
       - "test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs"                 # test helper that creates links
       - "test/DemaConsulting.PdfKit.Tool.Tests/AssemblyInfo.cs"             # test assembly configuration
+      - "src/DemaConsulting.PdfKit.Tool/DemaConsulting.PdfKit.Tool.csproj"  # analyzer and package setup
 
   # PdfKitTool-Design Review (one per system)
   - id: PdfKitTool-Design

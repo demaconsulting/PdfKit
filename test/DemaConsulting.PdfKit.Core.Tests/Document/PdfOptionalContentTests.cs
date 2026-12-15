@@ -413,6 +413,9 @@ public class PdfOptionalContentTests
         Assert.True(optionalContent.IsVisible(tooWide));
         Assert.Equal(2, optionalContent.Issues.Count);
         Assert.All(optionalContent.Issues, issue => Assert.Equal(PdfIssueKind.OptionalContent, issue.Kind));
+        Assert.Equal(
+            [(nameof(PdfOptionalContent.MaxExpressionDepth), (long?)PdfOptionalContent.MaxExpressionDepth), (nameof(PdfOptionalContent.MaxExpressionNodes), PdfOptionalContent.MaxExpressionNodes)],
+            optionalContent.Issues.Select(issue => (issue.LimitName, issue.LimitValue)).ToArray());
     }
 
     /// <summary>

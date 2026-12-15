@@ -70,7 +70,7 @@ public sealed partial class PdfContentInterpreter
 
         if (scope.Count(PdfContentScopeKind.Form) >= _options.MaxFormDepth)
         {
-            Report(PdfContentIssueKind.RecursionDepthExceeded, $"Forms are nested deeper than {_options.MaxFormDepth}; the form {name} is not drawn.");
+            ReportLimit(PdfContentIssueKind.RecursionDepthExceeded, $"Forms are nested deeper than {_options.MaxFormDepth}; the form {name} is not drawn.", nameof(PdfInterpreterOptions.MaxFormDepth), _options.MaxFormDepth);
             return;
         }
 

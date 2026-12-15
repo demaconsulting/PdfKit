@@ -378,7 +378,7 @@ public class PdfEmbeddedFileBuilderTests
         }
 
         Assert.Throws<ArgumentException>(() => builder.Add("d.txt", data, new PdfEmbeddedFileOptions { Description = new string('d', PdfEmbeddedFiles.MaxDescriptionLength + 1) }));
-        Assert.Throws<ArgumentException>(() => builder.Add("r.txt", data, new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PdfEmbeddedFileOptions { Relationship = (PdfAssociatedFileRelationship)99 });
         Assert.Throws<ArgumentException>(() => builder.Add("p.txt", data, new PdfEmbeddedFileOptions { AssociatedPage = document.Pages[0] }));
         Assert.Throws<ArgumentException>(() => builder.Add("f.txt", data, new PdfEmbeddedFileOptions
         {

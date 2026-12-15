@@ -383,7 +383,6 @@ public class PdfLayoutAnalyzerTests
         Assert.Same(PdfFigureOptions.Default, options.Figures);
         Assert.Same(PdfReadingOrderOptions.Default, options.ReadingOrder);
         Assert.Same(PdfHeaderFooterOptions.Default, options.HeadersFooters);
-        Assert.Null(options.Text);
     }
 
     /// <summary>

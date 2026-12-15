@@ -273,9 +273,9 @@ excluded" (`Exclude`). This scenario is tested by
 gives the message "page 1 contains 1 hidden character (invisible render mode: 1)" (no OCR wording, singular). This
 scenario is tested by `PdfLayoutAnalyzer_AnalyzeLetters_FewHiddenLetters_ReasonsInMessage`.
 
-**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `HiddenText` is `Include`, the default optional
-content context is null, and the default `AnnotationAppearances` is `None` (with the other documented defaults). This
-scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
+**PdfLayoutAnalyzer_Options_Defaults_Documented**: the default `Text` is null (so the default `Text.HiddenText` is
+`Include`, the default optional content context is null, and the default `AnnotationAppearances` is `None`), with the
+other documented defaults. This scenario is tested by `PdfLayoutAnalyzer_Options_Defaults_Documented`.
 
 **PdfLayoutAnalyzer_AnnotationAppearances_DefaultNone_Unchanged**: a page with a filled text field, analyzed with the
 default options and with `None` given, equals the same page content without the annotation in its text, item kinds and

@@ -189,7 +189,8 @@ characters, because the name is untrusted.
 
 The builder throws before it changes anything it cannot undo: `ArgumentNullException` for a null name,
 `ArgumentException` for an invalid or already used name, a media type that is not `type/subtype`, a description that is
-too long, an undefined relationship, a page association without a relationship, and a page of another document,
+too long, a page association without a relationship, and a page of another document (an undefined relationship is
+refused earlier, with `ArgumentOutOfRangeException`, when the `PdfEmbeddedFileOptions` value is initialized),
 `InvalidOperationException` beyond 10,000 files or 1,000 entries of an `/AF` array, or when no object number is left,
 `ObjectDisposedException` through the document, and `PdfFormatException` when the catalog cannot be loaded. A failed
 `Add` leaves the document as it was (an `/AF` array created for the file is the only exception, and an empty array is

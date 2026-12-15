@@ -622,7 +622,7 @@ public sealed partial class PdfContentInterpreter
 
         if (scope.Count(PdfContentScopeKind.Type3Glyph) >= _options.MaxType3Depth)
         {
-            Report(PdfContentIssueKind.RecursionDepthExceeded, $"Type 3 glyphs are nested deeper than {_options.MaxType3Depth}; the glyph procedure is not interpreted.");
+            ReportLimit(PdfContentIssueKind.RecursionDepthExceeded, $"Type 3 glyphs are nested deeper than {_options.MaxType3Depth}; the glyph procedure is not interpreted.", nameof(PdfInterpreterOptions.MaxType3Depth), _options.MaxType3Depth);
             return;
         }
 

@@ -172,6 +172,7 @@ public class PdfContentInterpreterTests
         // Assert: the restores of the excess saves keep the state; the stored save restores width 1
         Assert.Equal([7.0, 7.0, 1.0], device.Paths.Select(path => path.State.LineWidth));
         Assert.Equal([PdfContentIssueKind.StateDepthExceeded], device.IssueKinds);
+        Assert.Equal((nameof(PdfInterpreterOptions.MaxStateDepth), 1L), Limit(device.Issues[0]));
     }
 
     /// <summary>
@@ -910,6 +911,7 @@ public class PdfContentInterpreterTests
         Assert.Equal(["A"], device.MarkedContentBegun.Select(begun => begun.Tag.Value));
         Assert.Equal(["A"], device.MarkedContentEnded.Select(ended => ended.Tag.Value));
         Assert.Equal([PdfContentIssueKind.StateDepthExceeded], device.IssueKinds);
+        Assert.Equal((nameof(PdfInterpreterOptions.MaxStateDepth), 1L), Limit(device.Issues[0]));
     }
 
     /// <summary>
@@ -1016,6 +1018,7 @@ public class PdfContentInterpreterTests
         Assert.Equal(["F1", "F2"], device.ContentBegun.Skip(1).Select(begun => begun.Scope.ResourceName?.Value));
         Assert.Empty(device.Paths);
         Assert.Equal([PdfContentIssueKind.RecursionDepthExceeded], device.IssueKinds);
+        Assert.Equal((nameof(PdfInterpreterOptions.MaxFormDepth), 2L), Limit(device.Issues[0]));
     }
 
     /// <summary>
@@ -1791,6 +1794,7 @@ public class PdfContentInterpreterTests
         // Assert: b's procedure runs, and the a it shows is not interpreted
         Assert.Equal(2, deep.Glyphs.Count);
         Assert.Equal([PdfContentIssueKind.RecursionDepthExceeded], deep.IssueKinds);
+        Assert.Equal((nameof(PdfInterpreterOptions.MaxType3Depth), 1L), Limit(deep.Issues[0]));
     }
 
     /// <summary>

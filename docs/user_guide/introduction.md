@@ -3675,7 +3675,9 @@ foreach (var annotation in document.Pages[0].GetAnnotations())
 `PdfLayoutOptions` holds the options of the analysis; every value has a documented default, so `null` or
 `PdfLayoutOptions.Default` works for most documents. Change a value with an object initializer or a `with` expression.
 Distances are ratios of the font size, so the same values work at any scale. Invalid values throw
-`ArgumentOutOfRangeException` naming the option.
+`ArgumentOutOfRangeException` naming the option. The hidden text handling (`HiddenText`), the optional content context
+(`OptionalContent`), and the annotation kinds (`AnnotationAppearances`) are properties of `Text`, a
+`PdfTextExtractionOptions`; they are not repeated on `PdfLayoutOptions`.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -3684,11 +3686,9 @@ Distances are ratios of the font size, so the same values work at any scale. Inv
 | `Text`, `Reading` | null | PdfKitCore text extraction and logical reading options |
 | `IncludeImages`, `HonorArtifacts` | true, true | Figures from images; artifacts as decorations |
 | `MaxLettersPerPage` | 250 000 | Letters analyzed per page |
-| `HiddenText`, `OptionalContent` | `Include`, null | Keep, mark, or exclude hidden text; the layers that are on |
 | `StructuredRegions` | true | Report tagged tables and lists in `PdfLayoutPage.Regions` |
 | `RegionDetection` | `Tagged` | Also detect tables and lists on untagged pages (`TaggedThenGeometric`, `Geometric`) |
 | `GeometricRegions` | defaults | Thresholds of that detection (`PdfGeometricRegionOptions`) |
-| `AnnotationAppearances` | `None` | The kinds of annotation whose text is reported apart from the body |
 | `Words`, `Lines`, `Blocks` | defaults | Word gaps, line gutters, paragraph spacing, columns |
 | `Figures`, `ReadingOrder`, `HeadersFooters` | defaults | Figure limits, reading-order tolerance, repetition |
 
@@ -6686,7 +6686,7 @@ the usable `/Decode` numbers as stored), `ComponentCount` (`int?`), `Intent` (`P
 sealed subclasses are `PdfIndexedColorSpace` (`PdfColorSpace Base`, `int HighValue`, `ReadOnlyMemory<byte> Lookup`),
 `PdfIccBasedColorSpace` (`int N`, `PdfStream Profile`, `PdfColorSpace? Alternate`, `IReadOnlyList<double>? Range`,
 and `byte[] GetProfileBytes()`), `PdfSeparationColorSpace` (for separation and DeviceN:
-`IReadOnlyList<PdfName> Colorants`, `PdfColorSpace Alternate`, and `PdfObject TintTransform`, the function object as
+`IReadOnlyList<PdfName> Colorants`, `PdfColorSpace Alternate`, and `PdfObject RawTintTransform`, the function object as
 stored, and `PdfFunction? TintTransform`, the same function as a typed model, loaded on first use), and
 `PdfCalibratedColorSpace` (for CalGray, CalRGB, and Lab: `IReadOnlyList<double> WhitePoint` and
 `BlackPoint`, and `IReadOnlyList<double>? Gamma`, `Matrix`, and `Range`, null where the family has none).
@@ -6992,8 +6992,7 @@ Namespace `DemaConsulting.PdfKit.Layout`, package `DemaConsulting.PdfKit.Layout`
 
 `public sealed record PdfLayoutOptions`: `static Default`, `PdfLayoutMode Mode` (`Automatic`), `PageIndexes` (null),
 `PdfTextExtractionOptions? Text`, `PdfLogicalReadingOptions? Reading`, `bool IncludeImages` (`true`),
-`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000), `PdfHiddenTextHandling HiddenText` (`Include`),
-`PdfOptionalContentContext? OptionalContent` (null), `PdfAnnotationAppearanceKinds AnnotationAppearances` (`None`),
+`bool HonorArtifacts` (`true`), `int MaxLettersPerPage` (250,000),
 `bool StructuredRegions` (`true`), `PdfLayoutRegionDetection RegionDetection` (`Tagged`),
 `PdfGeometricRegionOptions GeometricRegions` (`Default`), `Words`, `Lines`, `Blocks`, `Figures`,
 `ReadingOrder`, and `HeadersFooters`.
@@ -7285,6 +7284,7 @@ One issue model (see *The Issue Model*) and one failure model replace the many c
 | `page.GetContentOperations(out var issues)` | `page.ReadContentOperations()` |
 | `page.GetContentOperations(max, out var issues)` | `page.ReadContentOperations(max)` |
 | `PdfContentParser.Parse(content, out var issues)` | `PdfContentParser.ParseWithIssues(content)` |
+| `document.ValidatePages()` of `PdfExtractionIssue` | The same call, returning `IReadOnlyList<PdfIssue>` |
 | `annotation.GetAppearance(kind, out var problem)` | `annotation.ReadAppearance(kind)` |
 | `font.Warnings` (strings) | `font.Issues` (`PdfIssue` values) |
 | `PdfFunction.Load` returning `null` | `PdfFunction.TryLoad`, or catch `PdfException` |
@@ -7310,6 +7310,10 @@ Notes:
   `feature.unsupported`, or `limit.exceeded`, by the reason that `TryLoad` reports. `if (PdfFunction.Load(...) is null)`
   becomes `if (!PdfFunction.TryLoad(..., out var function, out var failure))`.
 - `PdfDocument.Issues` keeps its call sites and returns the same snapshot until an edit discards it.
+- An undefined `PdfEmbeddedFileOptions.Relationship` now throws `ArgumentOutOfRangeException` when the property is set,
+  instead of an `ArgumentException` from `PdfEmbeddedFileBuilder.Add`; an undefined `PdfImportOptions.StructureWrapper`
+  is refused the same way. A visibility expression or an interpreter depth limit that is exceeded reports its bound
+  in the issue's `LimitName` and `LimitValue`.
 
 ## Stable Codes
 
@@ -7540,11 +7544,64 @@ change: a test for `null` no longer finds a missing feature, and no compiler err
 
 ## Predefined Names
 
-The predefined `PdfName` properties (`PdfName.Type`, `Kids`, `Contents`, and about fifty more) are internal, because a
-partial list of names is a convenience and not a contract.
+The predefined `PdfName` properties are internal, because a partial list of names is a convenience and not a contract.
+Each removed property is a name that equals its own property name, so every one has the same replacement: the name
+compares by value, so `new PdfName("Kids")` or `PdfName.Of("Kids")` equals the name that was predefined; `Of` shares
+the instance of the common names and creates every other name without caching it.
 
-- `PdfName.Kids` → `new PdfName("Kids")` or `PdfName.Of("Kids")`. The names compare by value, so the result equals the
-  name that was predefined; `Of` shares the instance of the common names and creates every other name without caching it
+| Old | New |
+| :-- | :-- |
+| `PdfName.A` | `PdfName.Of("A")` |
+| `PdfName.Annots` | `PdfName.Of("Annots")` |
+| `PdfName.ASCII85Decode` | `PdfName.Of("ASCII85Decode")` |
+| `PdfName.ASCIIHexDecode` | `PdfName.Of("ASCIIHexDecode")` |
+| `PdfName.Author` | `PdfName.Of("Author")` |
+| `PdfName.B` | `PdfName.Of("B")` |
+| `PdfName.Catalog` | `PdfName.Of("Catalog")` |
+| `PdfName.Contents` | `PdfName.Of("Contents")` |
+| `PdfName.Count` | `PdfName.Of("Count")` |
+| `PdfName.CreationDate` | `PdfName.Of("CreationDate")` |
+| `PdfName.Creator` | `PdfName.Of("Creator")` |
+| `PdfName.CropBox` | `PdfName.Of("CropBox")` |
+| `PdfName.D` | `PdfName.Of("D")` |
+| `PdfName.DecodeParms` | `PdfName.Of("DecodeParms")` |
+| `PdfName.Dest` | `PdfName.Of("Dest")` |
+| `PdfName.Encrypt` | `PdfName.Of("Encrypt")` |
+| `PdfName.Extends` | `PdfName.Of("Extends")` |
+| `PdfName.Filter` | `PdfName.Of("Filter")` |
+| `PdfName.First` | `PdfName.Of("First")` |
+| `PdfName.FlateDecode` | `PdfName.Of("FlateDecode")` |
+| `PdfName.ID` | `PdfName.Of("ID")` |
+| `PdfName.Index` | `PdfName.Of("Index")` |
+| `PdfName.Info` | `PdfName.Of("Info")` |
+| `PdfName.Keywords` | `PdfName.Of("Keywords")` |
+| `PdfName.Kids` | `PdfName.Of("Kids")` |
+| `PdfName.Length` | `PdfName.Of("Length")` |
+| `PdfName.MediaBox` | `PdfName.Of("MediaBox")` |
+| `PdfName.Metadata` | `PdfName.Of("Metadata")` |
+| `PdfName.ModDate` | `PdfName.Of("ModDate")` |
+| `PdfName.N` | `PdfName.Of("N")` |
+| `PdfName.ObjStm` | `PdfName.Of("ObjStm")` |
+| `PdfName.P` | `PdfName.Of("P")` |
+| `PdfName.Page` | `PdfName.Of("Page")` |
+| `PdfName.Pages` | `PdfName.Of("Pages")` |
+| `PdfName.Parent` | `PdfName.Of("Parent")` |
+| `PdfName.Prev` | `PdfName.Of("Prev")` |
+| `PdfName.Producer` | `PdfName.Of("Producer")` |
+| `PdfName.Resources` | `PdfName.Of("Resources")` |
+| `PdfName.Root` | `PdfName.Of("Root")` |
+| `PdfName.Rotate` | `PdfName.Of("Rotate")` |
+| `PdfName.Size` | `PdfName.Of("Size")` |
+| `PdfName.StructParent` | `PdfName.Of("StructParent")` |
+| `PdfName.StructParents` | `PdfName.Of("StructParents")` |
+| `PdfName.Subject` | `PdfName.Of("Subject")` |
+| `PdfName.Subtype` | `PdfName.Of("Subtype")` |
+| `PdfName.Title` | `PdfName.Of("Title")` |
+| `PdfName.Type` | `PdfName.Of("Type")` |
+| `PdfName.Version` | `PdfName.Of("Version")` |
+| `PdfName.W` | `PdfName.Of("W")` |
+| `PdfName.XRef` | `PdfName.Of("XRef")` |
+| `PdfName.XRefStm` | `PdfName.Of("XRefStm")` |
 
 ## Statistics of Glyphs
 

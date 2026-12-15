@@ -23,7 +23,8 @@ A sealed class of init-only properties, immutable once initialized and safe to s
 - `ImportStructure` (default true): add the logical structure of the tagged content of imported pages to the target's
   structure tree.
 - `StructureWrapper` (default null): the `PdfStandardStructureType` of one new element that holds the imported
-  elements, or null to add them under the structure tree root.
+  elements, or null to add them under the structure tree root; an undefined value is refused.
+- `InsertIndex` (default null): the position of the first imported page, or null to append; a negative value is refused.
 - `CopyDocumentInfo` (default false): let a target without descriptive document information take the source's.
 
 `OutlineTitle` applies only with `ImportOutlines`, and `StructureWrapper` only with `ImportStructure`. The rules that
@@ -37,8 +38,9 @@ initializer.
 
 #### Error Handling
 
-N/A - no property validates its value: every combination is meaningful, and a null `OutlineTitle` or
-`StructureWrapper` selects the placement without a group item.
+N/A - the options validate only what a single property can decide: `StructureWrapper` and `InsertIndex` refuse a value
+that is not defined or negative with `ArgumentOutOfRangeException` when they are initialized. Every other combination is
+meaningful, and a null `OutlineTitle` or `StructureWrapper` selects the placement without a group item.
 
 #### Dependencies
 

@@ -118,10 +118,12 @@ color channels, mixed alpha kinds, and raw codestreams of two and five component
 `image.jpeg2000-unsupported`. This scenario is tested by
 `Jpeg2000Reader_Read_UnsupportedLayouts_ThrowsPdfUnsupportedFeatureException`.
 
-**Jpeg2000Reader_Read_MalformedData_ThrowsPdfFormatException** (error path): fifteen malformed inputs (garbage, cut-off
+**Jpeg2000Reader_Read_MalformedData_ThrowsPdfFormatException** (error path): nineteen malformed inputs (garbage, cut-off
 and overlong boxes, a missing header or codestream box, a missing image header box, a size that disagrees with the
-codestream, a short image header, a zero size, a channel definition and palette of the wrong length, and invalid SIZ
-segments) throw `PdfFormatException` with `format.image-invalid`. This scenario is tested by
+codestream, a short image header, a zero size, a channel definition and palette of the wrong length, invalid SIZ
+segments, a reserved component precision, and an image header box with a reserved bit depth, a compression type other
+than JPEG 2000, or a bit depth that disagrees with the codestream) throw `PdfFormatException` with
+`format.image-invalid`. This scenario is tested by
 `Jpeg2000Reader_Read_MalformedData_ThrowsPdfFormatException`.
 
 **TiffReader_Read_Group4SingleStrip_ReadsTagsAndStrip**: a Group 4 file in each byte order reports its size, tags, and

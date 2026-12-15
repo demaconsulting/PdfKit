@@ -189,7 +189,9 @@ code finer than the kind (`text.no-font`, `content.no-current-point`). `PdfConte
 `ResourceLookup.Read` without the cache and without reporting.
 
 **Graphics state**: `q` pushes (beyond `MaxStateDepth` it counts `ExcessSaves` and reports `StateDepthExceeded` once);
-`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. Each of them then calls
+`Q` decrements the excess count, or reports `UnbalancedRestore` at the frame's base, or pops. The depth issues
+(`StateDepthExceeded` for `MaxStateDepth`, `RecursionDepthExceeded` for `MaxFormDepth` and `MaxType3Depth`) carry the
+option's name as `LimitName` and its configured value as `LimitValue`. Each of them then calls
 `RaiseStateEvent`, which builds the `PdfStateEvent` (`State`, `Depth` = `_savedStates.Count`, `IsStored`, `IsApplied`,
 `Cause`, the current location, and the frame's marked content) and calls `SaveState` or `RestoreState` on the device,
 also when `ReportOperations` is off (see the state event table of the subsystem design). `cm` multiplies M × CTM

@@ -130,7 +130,7 @@ public sealed class PdfEmbeddedFileBuilder
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="fileName"/> is null.</exception>
     /// <exception cref="ArgumentException">
     ///     Thrown when <paramref name="fileName"/> is invalid or already used, the media type is not of the form
-    ///     <c>type/subtype</c>, a description is longer than 65536 characters, an undefined relationship is given, the
+    ///     <c>type/subtype</c>, a description is longer than 65536 characters, the
     ///     associated page is not a page of the document, or an associated page is given without a relationship.
     /// </exception>
     /// <exception cref="InvalidOperationException">
@@ -279,11 +279,6 @@ public sealed class PdfEmbeddedFileBuilder
         if (options.Description is { Length: > PdfEmbeddedFiles.MaxDescriptionLength })
         {
             throw new ArgumentException($"The description must not be longer than {PdfEmbeddedFiles.MaxDescriptionLength} characters.", nameof(options));
-        }
-
-        if (options.Relationship is { } relationship && !Enum.IsDefined(relationship))
-        {
-            throw new ArgumentException("The relationship is not defined.", nameof(options));
         }
 
         if (options.AssociatedPage is not null)

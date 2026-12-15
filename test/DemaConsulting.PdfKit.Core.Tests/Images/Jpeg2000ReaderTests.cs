@@ -166,6 +166,14 @@ public class Jpeg2000ReaderTests
         badSiz[5] = 0x10; // an SIZ length that does not match the component count
         var emptyArea = TestJpeg2000Builder.Codestream(8, 8, 1);
         emptyArea[4 + 12 + 3] = 8; // XOsiz equal to Xsiz leaves no image area
+        var reservedPrecision = TestJpeg2000Builder.Codestream(8, 8, 3);
+        reservedPrecision[4 + 38 + 3] = 38; // the second component's precision field: a depth of 39 bits is reserved
+        byte[] BuildJp2(byte[] imageHeader) => [.. signature, .. TestJpeg2000Builder.Box("jp2h", TestJpeg2000Builder.Box("ihdr", imageHeader)), .. codestream];
+        var reservedHeaderDepth = TestJpeg2000Builder.ImageHeader(8, 8, 3);
+        reservedHeaderDepth[10] = 38; // a reserved bit depth
+        var wrongCompression = TestJpeg2000Builder.ImageHeader(8, 8, 3);
+        wrongCompression[11] = 6; // not JPEG 2000 (7)
+        var wrongDepth = TestJpeg2000Builder.ImageHeader(8, 8, 3, 12); // 12 bits, where the codestream has 8
 
         // Act and assert
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read([1, 2, 3, 4, 5]));
@@ -182,6 +190,10 @@ public class Jpeg2000ReaderTests
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badPalette));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badSiz));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(emptyArea));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(reservedPrecision));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(reservedHeaderDepth)));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(wrongCompression)));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(BuildJp2(wrongDepth)));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(shortSiz[..20]));
         var error = Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(good[..^5]));
         Assert.Equal(PdfErrorCodes.FormatImageInvalid, error.Code);

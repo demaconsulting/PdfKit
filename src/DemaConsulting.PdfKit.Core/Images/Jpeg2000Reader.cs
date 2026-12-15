@@ -71,6 +71,21 @@ internal static class Jpeg2000Reader
     private const int SizFixedLength = 38;
 
     /// <summary>
+    ///     The largest value of a precision field: a bit depth of 38 less one (ISO/IEC 15444-1 A.5.1 and I.5.3.1).
+    /// </summary>
+    private const int MaxPrecisionField = 37;
+
+    /// <summary>
+    ///     The image header box's bit depth value for components that differ in depth.
+    /// </summary>
+    private const int VariableBitDepth = 255;
+
+    /// <summary>
+    ///     The compression type of an image header box that names JPEG 2000.
+    /// </summary>
+    private const int Jpeg2000Compression = 7;
+
+    /// <summary>
     ///     The most components a codestream can have (ISO/IEC 15444-1 A.5.1).
     /// </summary>
     private const int MaxComponents = 16384;
@@ -257,7 +272,7 @@ internal static class Jpeg2000Reader
     /// <param name="body">The content of the box.</param>
     /// <param name="offset">The position of the content, for error reports.</param>
     /// <returns>The size and component count.</returns>
-    /// <exception cref="PdfFormatException">Thrown when the box has the wrong length or a zero size.</exception>
+    /// <exception cref="PdfFormatException">Thrown when the box has the wrong length, a zero size, a reserved bit depth, or a compression type other than JPEG 2000.</exception>
     private static ImageHeader ReadImageHeader(ReadOnlySpan<byte> body, int offset)
     {
         if (body.Length != ImageHeaderLength)
@@ -273,7 +288,20 @@ internal static class Jpeg2000Reader
             throw Malformed("The JP2 image header box has a zero or oversized dimension or no components.", offset);
         }
 
-        return new ImageHeader((int)width, (int)height, components);
+        // BPC is the bit depth less one (bit 7 is the sign), or 255 when the components differ
+        var bitsPerComponent = body[10];
+        var variesByComponent = bitsPerComponent == VariableBitDepth;
+        if (!variesByComponent && (bitsPerComponent & 0x7F) > MaxPrecisionField)
+        {
+            throw Malformed("The JP2 image header box has a reserved bit depth.", offset + 10);
+        }
+
+        if (body[11] != Jpeg2000Compression)
+        {
+            throw Malformed("The JP2 image header box names a compression type other than JPEG 2000.", offset + 11);
+        }
+
+        return new ImageHeader((int)width, (int)height, components, variesByComponent ? 0 : (bitsPerComponent & 0x7F) + 1);
     }
 
     /// <summary>
@@ -379,6 +407,15 @@ internal static class Jpeg2000Reader
             throw Malformed("The JPEG 2000 SIZ segment has an empty or oversized image area.", start + 4);
         }
 
+        // The precision field of every component is the bit depth less one, in the range 1 to 38; bit 7 is the sign
+        for (var i = 0; i < components; i++)
+        {
+            if ((segment[38 + (3 * i)] & 0x7F) > MaxPrecisionField)
+            {
+                throw Malformed("The JPEG 2000 SIZ segment has a reserved component precision.", start + 4 + 38 + (3 * i));
+            }
+        }
+
         var depth = (segment[38] & 0x7F) + 1;
         return new CodestreamSize((int)width, (int)height, components, depth);
     }
@@ -398,6 +435,11 @@ internal static class Jpeg2000Reader
         if (image.Width != size.Width || image.Height != size.Height || image.Components != size.Components)
         {
             throw Malformed("The JP2 image header box disagrees with the codestream's SIZ segment.", offset);
+        }
+
+        if (image.BitsPerComponent != 0 && image.BitsPerComponent != size.BitsPerComponent)
+        {
+            throw Malformed("The JP2 image header box disagrees with the codestream's SIZ segment on the bit depth.", offset);
         }
 
         // A palette makes the output channels its columns; opacity channels are declared by the channel definitions
@@ -475,7 +517,8 @@ internal static class Jpeg2000Reader
     /// <param name="Width">The width.</param>
     /// <param name="Height">The height.</param>
     /// <param name="Components">The component count.</param>
-    private sealed record ImageHeader(int Width, int Height, int Components);
+    /// <param name="BitsPerComponent">The bit depth of every component, or 0 when the components differ.</param>
+    private sealed record ImageHeader(int Width, int Height, int Components, int BitsPerComponent);
 
     /// <summary>
     ///     The channel types of the channel definition box.

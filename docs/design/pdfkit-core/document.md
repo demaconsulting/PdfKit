@@ -148,10 +148,9 @@ instances, and the positions reported by saves are already shaped for them.
   not encrypted or created; refused after disposal), `IsRepaired`, `Resolve(PdfObject?)`,
   `Resolve<T>(PdfObject?)`, `AddPage(PdfRectangle)`,
   `InsertPage(int, PdfRectangle)`, `RemovePage(int)`, `MovePage(int, int)`,
-  `ImportPages(PdfDocument, IEnumerable<int>)`, `ImportPages(PdfDocument, IEnumerable<int>, int)`,
-  `ImportPages(PdfDocument, IEnumerable<int>, PdfImportOptions)`,
-  `ImportPages(PdfDocument, IEnumerable<int>, int, PdfImportOptions?)`,
-  `AppendDocument(PdfDocument)`, `AppendDocument(PdfDocument, PdfImportOptions)`,
+  `ImportPages(PdfDocument, IEnumerable<int>, PdfImportOptions?)` and
+  `AppendDocument(PdfDocument, PdfImportOptions?)` (the options are optional; `PdfImportOptions.InsertIndex` gives the
+  position of the first imported page, and `AppendDocument` always appends and ignores it),
   `CreateFormXObject(PdfRectangle, PdfMatrix?, PdfTransparencyGroup?)`,
   `Save(Stream, PdfSaveOptions?)`, `Save(string, PdfSaveOptions?)`,
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,

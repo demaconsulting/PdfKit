@@ -96,7 +96,8 @@ visible and give exactly one issue however often they are evaluated. This scenar
 `PdfOptionalContent_IsVisible_MalformedExpression_VisibleAndReported`.
 
 **PdfOptionalContent_IsVisible_ExpressionBounds_VisibleAndReported** (boundary): a `Not` chain at the depth bound of 16
-is evaluated; one level deeper, and an `Or` of 1,100 operands, are visible and reported. This scenario is tested by
+is evaluated; one level deeper, and an `Or` of 1,100 operands, are visible and reported, each issue naming its bound
+(`MaxExpressionDepth` and `MaxExpressionNodes`) and value. This scenario is tested by
 `PdfOptionalContent_IsVisible_ExpressionBounds_VisibleAndReported`.
 
 **PdfOptionalContent_AutoStates_PrintEvent_UsageOverridesBaseState**: for the print event the usage print states
