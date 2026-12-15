@@ -19,10 +19,10 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - Without a modification the command prints the document information and whether XMP metadata
   exists.
-- `--remove` and `--set` change standard entries (case-insensitively), ISO 8601 dates, and custom
+- `--remove` and `--set` change standard entries (case-insensitively), ISO 8601 dates, the `Trapped` state, and custom
   entries in a new file and leave the input unchanged.
-- A modification without `--output`, `--output` without a modification, an invalid assignment, and an
-  invalid date each cause `ArgumentException`, and no output is written.
+- A modification without `--output`, `--output` without a modification, an invalid assignment, an
+  invalid date, and an invalid `Trapped` value each cause `ArgumentException`, and no output is written.
 - XMP metadata from an XML file is stored with `--xmp` and read back with `--xmp-out`; writing the XMP
   of a document without XMP causes `InvalidOperationException`.
 
@@ -38,6 +38,11 @@ value that contains an equals sign, the author is removed, a creation date is se
 custom entry is added. The command reports `Wrote {output}`; the output has the new title, no author,
 the given date, and the custom entry, and the input still has its old title. This scenario is tested
 by `MetadataCommand_Run_SetAndRemove_WritesChangedFile`.
+
+**MetadataCommand_Run_Trapped_SetShownRemovedAndInvalidRejected**: `Trapped=unKNOWN` is set with a lower-case key and
+a mixed-case value; the output holds the name `/Unknown` and a plain run prints `  Trapped: Unknown`. `--remove
+TRAPPED` then leaves the entry absent. `Trapped=maybe` causes an `ArgumentException` naming `True, False, or Unknown`
+and no output file. This scenario is tested by `MetadataCommand_Run_Trapped_SetShownRemovedAndInvalidRejected`.
 
 **MetadataCommand_Run_ModificationWithoutOutput_ThrowsArgumentException**: `--set` is given without
 `--output`. An `ArgumentException` stating that an output file is required is thrown. This scenario

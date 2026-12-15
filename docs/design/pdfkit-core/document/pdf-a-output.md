@@ -47,8 +47,9 @@ before every full save and incremental update; it does nothing without a level) 
    whether or not the information has a value now, so a cleared value does not stay behind); adds `pdfaid:part` 3 and
    `pdfaid:conformance`, and a property for every information entry that has a value (`dc:title` and `dc:description` as
    language alternatives with `x-default`, `dc:creator` as a sequence, `pdf:Keywords`, `pdf:Producer`,
-   `xmp:CreatorTool`, and the dates `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second,
-   from the date as the information dictionary reads back, so that both agree); and, when any description uses the
+   `xmp:CreatorTool`, the dates `xmp:CreateDate` and `xmp:ModifyDate` as ISO 8601 with the offset, to the second,
+   from the date as the information dictionary reads back, and `pdf:Trapped` as `True`, `False`, or `Unknown`, so that
+   both agree); and, when any description uses the
    PDF/UA identification namespace and no complete extension schema description covers it, adds the extension schema
    description of `pdfuaid` (schema, namespace, the prefix the packet binds to the namespace, and the property `part` of
    type Integer) to the first `pdfaExtension:schemas` bag, creating it if needed. A description is complete when it is

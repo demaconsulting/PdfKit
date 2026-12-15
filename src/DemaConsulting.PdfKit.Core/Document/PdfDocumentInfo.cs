@@ -93,6 +93,7 @@ public sealed class PdfDocumentInfo
         _producer = ReadText(PdfNames.Producer);
         _creationDate = ReadDate(PdfNames.CreationDate);
         _modificationDate = ReadDate(PdfNames.ModDate);
+        _trapped = ReadTrapped();
 
         // A dictionary that does not belong to the document yet is added on its first real change, however made
         if (attach is not null)
@@ -188,6 +189,22 @@ public sealed class PdfDocumentInfo
     }
 
     /// <summary>
+    ///     Gets or sets whether the document has been trapped (<c>/Trapped</c>), or <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The entry is a name (<c>/True</c>, <c>/False</c>, or <c>/Unknown</c>) and is written as one. Reading also
+    ///     accepts what older writers produced: a boolean (<c>true</c> or <c>false</c>) and a text string, in any case.
+    ///     An entry of another type or with another value reads as <see langword="null"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown on set when the value is not a member of <see cref="PdfTrapped"/>.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown on set when the document has been disposed.</exception>
+    public PdfTrapped? Trapped
+    {
+        get => _trapped;
+        set => _trapped = WriteTrapped(value);
+    }
+
+    /// <summary>
     ///     Gets the document information dictionary itself, for entries without a property.
     /// </summary>
     /// <remarks>
@@ -223,7 +240,7 @@ public sealed class PdfDocumentInfo
 
     /// <summary>
     ///     Gets the custom entries of the information dictionary that hold text: every entry that is not one of the
-    ///     eight entries with a property or the reserved <c>Trapped</c> entry.
+    ///     nine entries with a property.
     /// </summary>
     /// <remarks>
     ///     A snapshot, in the order the entries have in the dictionary. Entries whose value is not a string (a name, a
@@ -236,7 +253,7 @@ public sealed class PdfDocumentInfo
         var entries = new OrderedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var key in Dictionary.Keys)
         {
-            if (!StandardKeys.Contains(key.Value) && key.Value != TrappedKey && ReadText(key) is { } text)
+            if (!StandardKeys.Contains(key.Value) && ReadText(key) is { } text)
             {
                 entries[key.Value] = text;
             }
@@ -250,15 +267,14 @@ public sealed class PdfDocumentInfo
     /// </summary>
     /// <remarks>
     ///     Like the property setters, the first change adds the dictionary to the document when it did not belong to
-    ///     it, and nothing is changed when the document has been disposed. The eight entries with a property
+    ///     it, and nothing is changed when the document has been disposed. The nine entries with a property
     ///     (<c>Title</c>, <c>Author</c>, <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>,
-    ///     <c>CreationDate</c>, and <c>ModDate</c>) are set through their properties and refused here, so that the
-    ///     properties stay in step with the dictionary. The reserved <c>Trapped</c> entry is a name, not a text string,
-    ///     so it is refused too; edit it through <see cref="Dictionary"/>.
+    ///     <c>CreationDate</c>, <c>ModDate</c>, and <c>Trapped</c>, which is a name rather than a text string) are set
+    ///     through their properties and refused here, so that the properties stay in step with the dictionary.
     /// </remarks>
-    /// <param name="key">The entry name without the slash; must not be null or empty, and not a standard or reserved entry.</param>
+    /// <param name="key">The entry name without the slash; must not be null or empty, and not one of the nine entries with a property.</param>
     /// <param name="value">The text; <see langword="null"/> removes the entry.</param>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, a standard entry, or <c>Trapped</c>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="key"/> is null, empty, or one of the nine entries with a property.</exception>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     public void SetCustomEntry(string key, string? value)
     {
@@ -268,21 +284,11 @@ public sealed class PdfDocumentInfo
             throw new ArgumentException($"'{key}' is a standard entry; set it through its property.", nameof(key));
         }
 
-        if (key == TrappedKey)
-        {
-            throw new ArgumentException($"'{key}' is a reserved name entry; edit it through Dictionary.", nameof(key));
-        }
-
         WriteText(new PdfName(key), value);
     }
 
     /// <summary>
-    ///     The name of the reserved <c>Trapped</c> entry, which holds a name and is not a custom text entry.
-    /// </summary>
-    private const string TrappedKey = "Trapped";
-
-    /// <summary>
-    ///     The names of the eight entries that have a property.
+    ///     The names of the nine entries that have a property.
     /// </summary>
     private static readonly HashSet<string> StandardKeys = new(StringComparer.Ordinal)
     {
@@ -294,6 +300,7 @@ public sealed class PdfDocumentInfo
         "Producer",
         "CreationDate",
         "ModDate",
+        "Trapped",
     };
 
     /// <summary>
@@ -335,6 +342,59 @@ public sealed class PdfDocumentInfo
     ///     The modification date read from or written to the dictionary.
     /// </summary>
     private DateTimeOffset? _modificationDate;
+
+    /// <summary>
+    ///     The trapping state read from or written to the dictionary.
+    /// </summary>
+    private PdfTrapped? _trapped;
+
+    /// <summary>
+    ///     Reads the <c>/Trapped</c> entry: a name, or a boolean or text string that older writers produced.
+    /// </summary>
+    /// <returns>The state, or <see langword="null"/> when the entry is missing or not recognized.</returns>
+    /// <exception cref="PdfFormatException">Thrown when loading an indirect entry fails.</exception>
+    private PdfTrapped? ReadTrapped()
+    {
+        var text = _resolver.Resolve(Dictionary.Get(PdfNames.Trapped)) switch
+        {
+            PdfName name => name.Value,
+            PdfBoolean boolean => boolean.Value ? "True" : "False",
+            PdfString @string => @string.ToText(),
+            _ => null,
+        };
+        return text switch
+        {
+            _ when string.Equals(text, "True", StringComparison.OrdinalIgnoreCase) => PdfTrapped.True,
+            _ when string.Equals(text, "False", StringComparison.OrdinalIgnoreCase) => PdfTrapped.False,
+            _ when string.Equals(text, "Unknown", StringComparison.OrdinalIgnoreCase) => PdfTrapped.Unknown,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    ///     Writes or removes the <c>/Trapped</c> entry as a name and reads it back.
+    /// </summary>
+    /// <param name="value">The state; <see langword="null"/> removes the entry.</param>
+    /// <returns>The state as it now reads from the dictionary.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not a member of <see cref="PdfTrapped"/>.</exception>
+    /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
+    private PdfTrapped? WriteTrapped(PdfTrapped? value)
+    {
+        _ensureOpen?.Invoke();
+        if (value is null)
+        {
+            Dictionary.Remove(PdfNames.Trapped);
+            return null;
+        }
+
+        if (!Enum.IsDefined(value.Value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), value, "The value is not a member of PdfTrapped.");
+        }
+
+        Dictionary[PdfNames.Trapped] = new PdfName(value.Value.ToString());
+        return value;
+    }
 
     /// <summary>
     ///     Reads a text string entry.

@@ -38,7 +38,7 @@ internal static class PdfFile
     ///     The entries of the document information dictionary that <see cref="DescribeInfo"/> lists first, in order.
     /// </summary>
     private static readonly string[] StandardInfoKeys =
-        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"];
+        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate", "Trapped"];
 
     /// <summary>
     ///     The flags of the commands that import pages, each of which leaves one kind of document-level feature out.
@@ -300,7 +300,8 @@ internal static class PdfFile
                 "Creator" => info.Creator,
                 "Producer" => info.Producer,
                 "CreationDate" => info.CreationDate is { } created ? FormatDate(created) : null,
-                _ => info.ModificationDate is { } modified ? FormatDate(modified) : null
+                "ModDate" => info.ModificationDate is { } modified ? FormatDate(modified) : null,
+                _ => info.Trapped?.ToString()
             };
             if (value != null)
             {

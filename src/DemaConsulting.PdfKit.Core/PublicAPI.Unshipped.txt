@@ -541,6 +541,8 @@ DemaConsulting.PdfKit.PdfDocument.ValidatePages() -> System.Collections.Generic.
 DemaConsulting.PdfKit.PdfDocumentInfo.FindText(string! key) -> string?
 DemaConsulting.PdfKit.PdfDocumentInfo.GetCustomEntries() -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
 DemaConsulting.PdfKit.PdfDocumentInfo.SetCustomEntry(string! key, string? value) -> void
+DemaConsulting.PdfKit.PdfDocumentInfo.Trapped.get -> DemaConsulting.PdfKit.PdfTrapped?
+DemaConsulting.PdfKit.PdfDocumentInfo.Trapped.set -> void
 DemaConsulting.PdfKit.PdfDocumentFont.Issues.get -> System.Collections.Generic.IReadOnlyList<DemaConsulting.PdfKit.PdfIssue!>!
 DemaConsulting.PdfKit.PdfEmbeddedFile.CreationDate.get -> System.DateTimeOffset?
 DemaConsulting.PdfKit.PdfEmbeddedFile.GetBytes(long? maxBytes = null) -> byte[]!
@@ -806,6 +808,10 @@ DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.get -> bool
 DemaConsulting.PdfKit.PdfTransparencyGroup.IsIsolated.init -> void
 DemaConsulting.PdfKit.PdfTransparencyGroup.IsKnockout.get -> bool
 DemaConsulting.PdfKit.PdfTransparencyGroup.IsKnockout.init -> void
+DemaConsulting.PdfKit.PdfTrapped
+DemaConsulting.PdfKit.PdfTrapped.False = 0 -> DemaConsulting.PdfKit.PdfTrapped
+DemaConsulting.PdfKit.PdfTrapped.True = 1 -> DemaConsulting.PdfKit.PdfTrapped
+DemaConsulting.PdfKit.PdfTrapped.Unknown = 2 -> DemaConsulting.PdfKit.PdfTrapped
 DemaConsulting.PdfKit.PdfUaIssue.Code.get -> string!
 DemaConsulting.PdfKit.PdfUaIssue.Severity.get -> DemaConsulting.PdfKit.PdfIssueSeverity
 DemaConsulting.PdfKit.PdfXmpInfo.CreationDate.get -> System.DateTimeOffset?

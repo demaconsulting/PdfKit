@@ -267,13 +267,14 @@ public class PdfFileTests
         document.Info.Author = "Ada";
         document.Info.Title = "Report";
         document.Info.CreationDate = new DateTimeOffset(2026, 12, 10, 10, 46, 49, TimeSpan.Zero);
+        document.Info.Trapped = PdfTrapped.False;
         document.Info.Dictionary[new PdfName("Project")] = PdfString.FromText("Apollo");
 
         // Act: describe it
         var lines = PdfFile.DescribeInfo(document.Info);
 
         // Assert: standard entries first in the fixed order, dates in ISO 8601, then the custom entry
-        Assert.Equal(["Title: Report", "Author: Ada", "CreationDate: 2026-12-10T10:46:49+00:00", "Project: Apollo"], lines);
+        Assert.Equal(["Title: Report", "Author: Ada", "CreationDate: 2026-12-10T10:46:49+00:00", "Trapped: False", "Project: Apollo"], lines);
     }
 
     /// <summary>

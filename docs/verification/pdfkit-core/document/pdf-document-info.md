@@ -16,6 +16,8 @@ N/A - standard test environment.
 - All unit tests pass with zero failures on every target framework.
 - Text entries in PDFDocEncoding, UTF-16BE, UTF-8, and hexadecimal form are decoded, and the dictionary is exposed.
 - Both dates are parsed, including the apostrophe form; indirect entries are resolved.
+- `Trapped` reads from a name, a boolean, or a text string, and an unrecognized value reads as null; setting it writes
+  a name and null removes it.
 - Missing entries, entries of the wrong type, invalid dates, and dangling references read as null.
 - Null arguments are refused.
 - Setting properties writes text strings and PDF dates that read back as set (dates to the whole second); null
@@ -75,14 +77,33 @@ the text it is stored as, a custom entry stored indirectly, a number entry, and 
 are refused. This scenario is tested by `PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull`.
 
 **PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder**: custom entries around standard ones, with a
-name and a dictionary entry between, give only the custom text entries in file order (a text-valued reserved `Trapped`
+name and a dictionary entry between, give only the custom text entries in file order (a text-valued `Trapped`
 entry is left out); an empty dictionary gives none.
 This scenario is tested by `PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder`.
 
 **PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry**: a custom entry is set, replaced, and removed
-with null, the dictionary is attached once, and a standard entry, the reserved `Trapped` entry, or an empty name is
+with null, the dictionary is attached once, and a standard entry, the `Trapped` entry, or an empty name is
 refused. This scenario is tested by
 `PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry`.
+
+**PdfDocumentInfo_Constructor_TrappedNames_ReadsState**: the names `True`, `False`, and `Unknown` read as their
+states, and an absent entry as null. This scenario is tested by `PdfDocumentInfo_Constructor_TrappedNames_ReadsState`.
+
+**PdfDocumentInfo_Constructor_TrappedLegacyValues_ReadsState** (boundary): the booleans, text strings in any case, a
+name in another case, and an indirect name read as their states. This scenario is tested by
+`PdfDocumentInfo_Constructor_TrappedLegacyValues_ReadsState`.
+
+**PdfDocumentInfo_Constructor_TrappedUnrecognized_ReadsNull** (error path): an unknown name, an unknown text, and a
+number read as null without failing, and the entry is not a custom entry. This scenario is tested by
+`PdfDocumentInfo_Constructor_TrappedUnrecognized_ReadsNull`.
+
+**PdfDocumentInfo_Trapped_SetAndRemove_WritesName**: setting a state writes a name and attaches the dictionary once;
+a second state replaces it; null removes the entry. This scenario is tested by
+`PdfDocumentInfo_Trapped_SetAndRemove_WritesName`.
+
+**PdfDocumentInfo_Trapped_UndefinedValueOrClosedOwner_Throws** (error path): a value outside the enumeration throws
+`ArgumentOutOfRangeException` and a closed owner throws `ObjectDisposedException`, both leaving the entry unchanged.
+This scenario is tested by `PdfDocumentInfo_Trapped_UndefinedValueOrClosedOwner_Throws`.
 
 **PdfDocumentInfo_SetCustomEntry_ClosedOwner_ThrowsObjectDisposedException** (error path): with an owner that reports
 itself disposed, setting a custom entry throws and leaves the dictionary empty. This scenario is tested by

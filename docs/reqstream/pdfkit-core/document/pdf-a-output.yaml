@@ -34,11 +34,11 @@ sections:
               - id: PdfKitCore-PdfAOutput-Synchronization
                 title: >-
                   The PdfAOutput unit shall keep the XMP properties equal to the entries of the information dictionary
-                  (title, author, subject, keywords, creator, producer, and the creation and modification dates with
-                  their offsets) at every save, also for information set after PDF/A was enabled, remove a property
-                  whose information value was cleared, set a producer and
-                  the two dates when they are missing, keep the other properties of existing metadata, and write the
-                  metadata only when it changed, so that saving again reuses the metadata stream.
+                  (title, author, subject, keywords, creator, producer, trapping state, and the creation and
+                  modification dates with their offsets) at every save, also for information set after PDF/A was
+                  enabled, remove a property whose information value was cleared, set a producer and the two dates when
+                  they are missing, keep the other properties of existing metadata, and write the metadata only when it
+                  changed, so that saving again reuses the metadata stream.
                 justification: |
                   PDF/A requires the information dictionary and the XMP metadata to agree, and callers set the
                   information in any order.

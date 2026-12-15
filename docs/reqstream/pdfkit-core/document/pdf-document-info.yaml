@@ -101,12 +101,28 @@ sections:
                 title: >-
                   The PdfDocumentInfo unit shall find the text of any entry (a date as the text it is stored as), list
                   the custom text entries in dictionary order, and set or remove a custom entry as a text string, and
-                  shall refuse to set one of the eight standard entries or the reserved Trapped entry that way.
+                  shall refuse to set one of the nine entries that have a property (including Trapped) that way.
                 justification: |
                   Tools and readers keep custom keys and the stored text of dates; without a typed API they would have
                   to edit the raw dictionary, and a standard entry set that way would leave its property out of step.
-                  Trapped is a name entry reserved by the PDF specification, so it is not a custom text entry.
+                  Trapped is a name entry with its own typed property, so it is not a custom text entry.
                 tests:
                   - PdfDocumentInfo_FindText_StandardAndCustomEntries_ReturnsTextOrNull
                   - PdfDocumentInfo_GetCustomEntries_MixedEntries_ListsCustomTextInOrder
                   - PdfDocumentInfo_SetCustomEntry_SetRemoveAndRefusals_WritesTextEntry
+
+              - id: PdfKitCore-PdfDocumentInfo-Trapped
+                title: >-
+                  The PdfDocumentInfo unit shall report the Trapped entry as an optional PdfTrapped state read from a
+                  name (and from the boolean and text string values older writers produced), report an unrecognized
+                  value as absent, write a set state as a name, and remove the entry when set to null.
+                justification: |
+                  ISO 32000-2 §14.3.3 defines Trapped as the name True, False, or Unknown. It is reserved from the
+                  custom text entries, so without a typed property it could not be set or cleared through the API
+                  at all; legacy values are tolerated so that such files still read.
+                tests:
+                  - PdfDocumentInfo_Constructor_TrappedNames_ReadsState
+                  - PdfDocumentInfo_Constructor_TrappedLegacyValues_ReadsState
+                  - PdfDocumentInfo_Constructor_TrappedUnrecognized_ReadsNull
+                  - PdfDocumentInfo_Trapped_SetAndRemove_WritesName
+                  - PdfDocumentInfo_Trapped_UndefinedValueOrClosedOwner_Throws

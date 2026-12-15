@@ -129,8 +129,8 @@ again; the file opens as a one-page PDF. This scenario is tested by
 `PdfFile_Save_MissingFolderAndExistingFile_CreatesFolderAndReplacesFile`.
 
 **PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder**: A document with a title, an author,
-a creation date, and a custom entry is described; the lines are `Title: Report`, `Author: Ada`,
-`CreationDate: 2026-12-10T10:46:49+00:00`, and `Project: Apollo`. This scenario is tested by
+a creation date, a trapping state, and a custom entry is described; the lines are `Title: Report`, `Author: Ada`,
+`CreationDate: 2026-12-10T10:46:49+00:00`, `Trapped: False`, and `Project: Apollo`. This scenario is tested by
 `PdfFile_DescribeInfo_StandardAndCustomEntries_ListsThemInOrder`.
 
 **PdfFile_DescribeInfo_NoEntries_ReportsNone**: A new document is described; the only line is

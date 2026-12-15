@@ -278,10 +278,11 @@ selected pages unless `--no-outlines`, `--no-forms`, or `--no-structure` leaves 
 `pdfkit metadata <file>` prints the document information and whether the file has XMP metadata. With `--set Key=Value`
 (repeatable), `--remove Key` (repeatable, applied first), or `--xmp <file.xml>` it needs `-o <out>` and writes a new
 file. `--xmp-out <file.xml>` writes the XMP metadata of the file to an XML file. The keys `Title`, `Author`, `Subject`,
-`Keywords`, `Creator`, `Producer`, `CreationDate`, and `ModDate` are matched without regard to case; other keys are
-custom text entries. Dates are in ISO 8601: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or
-offset such as `+01:00` (read as UTC without one), as in `2026-12-10T10:46:49Z`; other formats are rejected. `--xmp-out`
-may not name the input file, like any output.
+`Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate`, and `Trapped` are matched without regard to case; other
+keys are custom text entries. `Trapped` takes `True`, `False`, or `Unknown`, and `--remove Trapped` removes it. Dates
+are in ISO 8601: `yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or offset such as `+01:00`
+(read as UTC without one), as in `2026-12-10T10:46:49Z`; other formats are rejected. `--xmp-out` may not name the input
+file, like any output.
 
 `pdfkit decrypt <file> --password <text> -o <out>` writes a copy without encryption. Use it only on files that you are
 allowed to open and change.
@@ -725,9 +726,21 @@ foreach (var (key, text) in info.GetCustomEntries())
 var rawCreated = info.FindText("CreationDate"); // "D:20240131154500+01'00'"
 ```
 
-`SetCustomEntry(key, value)` sets a custom entry as a text string and removes it when `value` is `null`; the eight
-standard entries are set through their properties, and `SetCustomEntry` refuses them with `ArgumentException`, as it
-does the reserved `Trapped` entry, which is a name (edit it through `info.Dictionary`). For an
+`SetCustomEntry(key, value)` sets a custom entry as a text string and removes it when `value` is `null`; the nine
+entries that have a property (including `Trapped`) are set through their properties, and `SetCustomEntry` refuses them
+with `ArgumentException`. `Trapped` is a `PdfTrapped?` (`False`, `True`, or `Unknown`; `null` when absent or not
+recognized). It is stored as the name the PDF specification defines, older boolean and text values still read, and
+setting `null` removes it; when you write PDF/A, it is also written to the XMP metadata as `pdf:Trapped`:
+
+```csharp
+info.Trapped = PdfTrapped.False;
+if (info.Trapped == PdfTrapped.True)
+{
+    Console.WriteLine("The document is trapped.");
+}
+```
+
+For an
 entry that is not text, edit `info.Dictionary`, the document's own dictionary, directly (see *Working with the Raw
 Object Graph*):
 
@@ -6781,13 +6794,17 @@ new.
 - `string? Title`, `Author`, `Subject`, `Keywords`, `Creator`, and `Producer { get; set; }`: the decoded text
   entries; `null` removes an entry.
 - `DateTimeOffset? CreationDate` and `ModificationDate { get; set; }`: the parsed dates; `null` removes an entry.
+- `PdfTrapped? Trapped { get; set; }`: the `/Trapped` name (`PdfTrapped.False`, `True`, or `Unknown`); older boolean and
+  text values read too, an unrecognized value reads as `null`, and `null` removes the entry.
 - `PdfDictionary Dictionary`: the underlying dictionary, for entries that are not text.
 - `string? FindText(string key)`: the decoded text of any text entry, a date as the text it is stored as; `null` when
   the entry is absent or not a string.
 - `IReadOnlyDictionary<string, string> GetCustomEntries()`: the custom text entries (those without a property), in
   file order.
-- `void SetCustomEntry(string key, string? value)`: sets a custom entry as text, or removes it with `null`; a standard
-  entry is refused with `ArgumentException`.
+- `void SetCustomEntry(string key, string? value)`: sets a custom entry as text, or removes it with `null`; one of the
+  nine entries with a property (including `Trapped`) is refused with `ArgumentException`.
+
+`public enum PdfTrapped`: `False`, `True`, and `Unknown`, the values of the `/Trapped` entry.
 
 `public static class PdfDate`:
 
@@ -7943,6 +7960,9 @@ The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public 
 - `PdfDocumentInfo.FindText(key)`, `GetCustomEntries()`, and `SetCustomEntry(key, value)`: read any text entry of the
   document information (a date as the text it is stored as), list the custom text entries, and set or remove one,
   instead of editing `Info.Dictionary` (see *Document Information*).
+- `PdfDocumentInfo.Trapped` and the enumeration `PdfTrapped` (`False`, `True`, `Unknown`): read and set the `/Trapped`
+  name of the document information, `null` when absent; it is not a custom text entry, so `SetCustomEntry("Trapped",
+  ...)` refuses it, and `pdfkit metadata --set Trapped=True` uses the property (see *Document Information*).
 - `PdfContentInterpreter.RunForm(..., inheritedResources)`: a form without `/Resources` uses the resources you pass, as
   a form drawn by `Do` uses those of its invoking content, instead of copying the stream with a `/Resources` entry added
   (see *Interpreting Content with a Custom Device*).

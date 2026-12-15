@@ -13,9 +13,9 @@ namespace DemaConsulting.PdfKit;
 ///     <para>
 ///         <see cref="Write"/> adds <c>pdfaid:part</c> (3) and <c>pdfaid:conformance</c> to the document's existing XMP
 ///         metadata, or to a new packet when there is none. For every entry the information dictionary has (title,
-///         author, subject, keywords, creator, producer, creation date, and modification date) it replaces the matching
+///         author, subject, keywords, creator, producer, creation date, modification date, and trapping state) it replaces the matching
 ///         XMP property (<c>dc:title</c>, <c>dc:creator</c>, <c>dc:description</c>, <c>pdf:Keywords</c>,
-///         <c>xmp:CreatorTool</c>, <c>pdf:Producer</c>, <c>xmp:CreateDate</c>, <c>xmp:ModifyDate</c>), so that both agree
+///         <c>xmp:CreatorTool</c>, <c>pdf:Producer</c>, <c>xmp:CreateDate</c>, <c>xmp:ModifyDate</c>, <c>pdf:Trapped</c>), so that both agree
 ///         as PDF/A requires. When the packet uses the PDF/UA identification (<c>pdfuaid</c>), which is not one of the
 ///         schemas PDF/A defines, it adds the extension schema description PDF/A requires for it. Other properties of
 ///         existing metadata are kept, and the metadata is written back only when it changed.
@@ -100,6 +100,7 @@ internal static class PdfAMetadata
         DublinCore + "description",
         AdobePdf + "Keywords",
         AdobePdf + "Producer",
+        AdobePdf + "Trapped",
         XmpBasic + "CreatorTool",
         XmpBasic + "CreateDate",
         XmpBasic + "ModifyDate",
@@ -201,6 +202,7 @@ internal static class PdfAMetadata
         AddText(list, XmpBasic + "CreatorTool", info.Creator);
         AddText(list, XmpBasic + "CreateDate", info.CreationDate is { } created ? FormatDate(created) : null);
         AddText(list, XmpBasic + "ModifyDate", info.ModificationDate is { } modified ? FormatDate(modified) : null);
+        AddText(list, AdobePdf + "Trapped", info.Trapped?.ToString());
         return list;
     }
 

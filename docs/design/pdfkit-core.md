@@ -308,9 +308,9 @@ The system exposes the following public API to external consumers:
   `GetAnnotations` (two overloads)
 - **PdfPageSize**: the `Letter`, `Legal`, `A3`, `A4`, and `A5` media boxes
 - **PdfDocumentInfo**, **PdfDate**, **PdfPoint**, **PdfRectangle**, **PdfQuadrilateral**, **PdfDisplayRectangle**, and
-  **PdfRevision**: document information (settable), date parsing and formatting, points (which convert implicitly from
-  and to the tuple `(double X, double Y)`), rectangles (`PdfRectangle.FromSize` builds one from a corner and a size),
-  transformed rectangles (the constructor and the four corners use `PdfPoint`),
+  **PdfRevision**: document information (settable, with the `PdfTrapped` state), date parsing and formatting, points
+  (which convert implicitly from and to the tuple `(double X, double Y)`), rectangles (`PdfRectangle.FromSize` builds
+  one from a corner and a size), transformed rectangles (the constructor and the four corners use `PdfPoint`),
   display-space rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, `PdfName.Of` (creates any name and shares the common ones), and

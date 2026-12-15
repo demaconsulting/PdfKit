@@ -41,7 +41,10 @@ examples:
 - `--xmp-out <file.xml>` writes the XMP metadata of the file to an XML file, and needs no `-o`. It is an error when
   the file has no XMP metadata.
 
-The keys `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, and `ModDate` (or
-`ModificationDate`) are matched without regard to case. Any other key is a custom text entry. The two dates are written
+The keys `Title`, `Author`, `Subject`, `Keywords`, `Creator`, `Producer`, `CreationDate`, `ModDate` (or
+`ModificationDate`), and `Trapped` are matched without regard to case. Any other key is a custom text entry. The two
+dates are written
 in ISO 8601 (`yyyy-MM-dd`, or `yyyy-MM-ddTHH:mm[:ss[.fraction]]` with an optional `Z` or offset such as `+01:00`; other
-formats are an error) and read as UTC when they have no offset; they print the same way.
+formats are an error) and read as UTC when they have no offset; they print the same way. `Trapped` is `True`, `False`,
+or `Unknown` in any case (anything else is an error), is stored as a name, and prints in that spelling;
+`--remove Trapped` removes it.

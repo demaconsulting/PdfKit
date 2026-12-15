@@ -32,10 +32,10 @@ namespace DemaConsulting.PdfKit.Tool.Commands;
 ///         Without <c>--set</c>, <c>--remove</c>, or <c>--xmp</c> the command only prints the document information
 ///         and whether the file has XMP metadata, and <c>--xmp-out</c> writes that XMP to a file. With a
 ///         modification it requires <c>--output</c> and writes a new file. The entries <c>Title</c>, <c>Author</c>,
-///         <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>, <c>CreationDate</c>, and <c>ModDate</c> (or
-///         <c>ModificationDate</c>) are matched without regard to case; any other key is a custom text entry.
-///         The two dates are given in ISO 8601, such as <c>2026-12-10T10:46:49Z</c>; a date without an offset is read
-///         as UTC.
+///         <c>Subject</c>, <c>Keywords</c>, <c>Creator</c>, <c>Producer</c>, <c>CreationDate</c>, <c>ModDate</c> (or
+///         <c>ModificationDate</c>) and <c>Trapped</c> are matched without regard to case; any other key is a custom
+///         text entry. The two dates are given in ISO 8601, such as <c>2026-12-10T10:46:49Z</c>; a date without an
+///         offset is read as UTC. <c>Trapped</c> takes <c>True</c>, <c>False</c>, or <c>Unknown</c> in any case.
 ///     </para>
 ///     <para>
 ///         <c>--remove</c> entries are applied before <c>--set</c> entries, so a key that is in both ends with the
@@ -61,10 +61,15 @@ internal static class MetadataCommand
     private const string ModDateKey = "ModDate";
 
     /// <summary>
+    ///     The canonical name of the trapping entry of the document information.
+    /// </summary>
+    private const string TrappedKey = "Trapped";
+
+    /// <summary>
     ///     The standard entries of the document information, in their canonical spelling.
     /// </summary>
     private static readonly string[] StandardKeys =
-        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", ModDateKey];
+        ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", ModDateKey, TrappedKey];
 
     /// <summary>
     ///     The ISO 8601 formats a date is accepted in: a date, or a date and time to the minute, second, or fraction of
@@ -201,6 +206,7 @@ internal static class MetadataCommand
             case "Producer": info.Producer = value; break;
             case "CreationDate": info.CreationDate = ParseDate(key, value); break;
             case ModDateKey: info.ModificationDate = ParseDate(key, value); break;
+            case TrappedKey: info.Trapped = ParseTrapped(key, value); break;
             default: info.SetCustomEntry(key, value); break;
         }
     }
@@ -222,6 +228,7 @@ internal static class MetadataCommand
             case "Producer": info.Producer = null; break;
             case "CreationDate": info.CreationDate = null; break;
             case ModDateKey: info.ModificationDate = null; break;
+            case TrappedKey: info.Trapped = null; break;
             default: info.SetCustomEntry(key, null); break;
         }
     }
@@ -237,6 +244,20 @@ internal static class MetadataCommand
     private static string? CanonicalKey(string key) =>
         StandardKeys.FirstOrDefault(standard => string.Equals(standard, key, StringComparison.OrdinalIgnoreCase)) ??
         (string.Equals(key, "ModificationDate", StringComparison.OrdinalIgnoreCase) ? ModDateKey : null);
+
+    /// <summary>
+    ///     Parses a trapping state: <c>True</c>, <c>False</c>, or <c>Unknown</c> in any case.
+    /// </summary>
+    /// <param name="key">The entry name, for the error message.</param>
+    /// <param name="value">The text.</param>
+    /// <returns>The state.</returns>
+    /// <exception cref="ArgumentException">Thrown when the text is not one of the three states.</exception>
+    private static PdfTrapped ParseTrapped(string key, string value)
+    {
+        var match = Enum.GetValues<PdfTrapped>().Cast<PdfTrapped?>()
+            .FirstOrDefault(state => string.Equals(state.ToString(), value, StringComparison.OrdinalIgnoreCase));
+        return match ?? throw new ArgumentException($"Invalid value '{value}' for {key}; use True, False, or Unknown");
+    }
 
     /// <summary>
     ///     Parses an ISO 8601 date and time; a value without an offset is read as UTC.

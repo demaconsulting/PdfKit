@@ -9,13 +9,15 @@ trailer's `/Info` entry, as typed properties: the text entries decoded to .NET s
 a property writes or removes its entry, so applications can describe the documents they create or edit. PDF 2.0
 deprecates the dictionary in favor of XMP metadata, but most documents carry it. New in PdfKit.
 
-Source file: `src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs`.
+Source file: `src/DemaConsulting.PdfKit.Core/Document/PdfDocumentInfo.cs`, and the enumeration of the `Trapped`
+property in `src/DemaConsulting.PdfKit.Core/Document/PdfTrapped.cs`.
 
 #### Data Model
 
 A sealed class with an internal constructor. Its properties are read once, in the constructor, into private fields,
 and updated by their setters: `Title`, `Author`, `Subject`, `Keywords`, `Creator`, and `Producer` (`string?`);
-`CreationDate` and `ModificationDate` (`DateTimeOffset?`, from `/CreationDate` and `/ModDate`); and `Dictionary`, the
+`CreationDate` and `ModificationDate` (`DateTimeOffset?`, from `/CreationDate` and `/ModDate`); `Trapped`
+(`PdfTrapped?`, from the `/Trapped` name); and `Dictionary`, the
 dictionary itself for custom entries. It also keeps the resolver, an optional `ensureOpen` action that throws
 `ObjectDisposedException` once the document is disposed, and an optional attach action, which is cleared once it has
 succeeded. Invariant: each property equals what its entry reads as after a property set; direct changes to
@@ -44,15 +46,22 @@ the dictionary to the document is left to the change handler.
 **Date property setters**: format the date with `PdfDate.Format`, write it like text, and set the property to the
 parsed entry, which drops fractions of a second. No entry is stamped automatically.
 
+**Trapped property**: the constructor resolves `/Trapped` and reads the name `True`, `False`, or `Unknown`, and also,
+for files from older writers, a boolean (`true` or `false`) or a text string with one of those words, in any case; any
+other value reads as null (no failure). The setter calls `ensureOpen` first, rejects a value that is not a member of
+`PdfTrapped` with `ArgumentOutOfRangeException`, then removes the entry for null or writes the member's name as a
+`PdfName`, and sets the property to the value written (ISO 32000-2 §14.3.3). `PdfAMetadata` writes it to the XMP as
+`pdf:Trapped` with the same word.
+
 **FindText(key)**: resolves the entry and returns its decoded text, or null when it is absent or not a string; it is
 the one way to get the text of a date as stored. It reads the dictionary on every call.
 
-**GetCustomEntries()**: builds an `OrderedDictionary` snapshot of the entries whose key is not one of the eight
-standard keys or the reserved `Trapped` key (a name entry) and whose value resolves to a string, in dictionary order,
+**GetCustomEntries()**: builds an `OrderedDictionary` snapshot of the entries whose key is not one of the nine
+keys that have a property (including `Trapped`) and whose value resolves to a string, in dictionary order,
 and returns it read-only.
 
-**SetCustomEntry(key, value)**: refuses an empty key, a standard key, and the reserved `Trapped` key with
-`ArgumentException`, then writes or
+**SetCustomEntry(key, value)**: refuses an empty key and a key that has a property (including `Trapped`, which is
+set through its property) with `ArgumentException`, then writes or
 removes the entry exactly like a text property setter (disposal check first, the change handler attaches the
 dictionary), so the properties never go out of step with the dictionary.
 

@@ -67,6 +67,104 @@ public class PdfDocumentInfoTests
     }
 
     /// <summary>
+    ///     Proves that the Trapped entry reads from the three names.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedNames_ReadsState()
+    {
+        // Act and assert: each name reads as its state, and an absent entry as null
+        Assert.Equal(PdfTrapped.True, TrappedOf(new PdfName("True")));
+        Assert.Equal(PdfTrapped.False, TrappedOf(new PdfName("False")));
+        Assert.Equal(PdfTrapped.Unknown, TrappedOf(new PdfName("Unknown")));
+        Assert.Null(new PdfDocumentInfo([], new TestObjectResolver()).Trapped);
+    }
+
+    /// <summary>
+    ///     Proves that the Trapped entry reads from the boolean and text string values older writers produced.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedLegacyValues_ReadsState()
+    {
+        // Act and assert: booleans, text strings in any case, and an indirect name
+        Assert.Equal(PdfTrapped.True, TrappedOf(PdfBoolean.True));
+        Assert.Equal(PdfTrapped.False, TrappedOf(PdfBoolean.False));
+        Assert.Equal(PdfTrapped.True, TrappedOf(Text("True")));
+        Assert.Equal(PdfTrapped.Unknown, TrappedOf(Text("unknown")));
+        Assert.Equal(PdfTrapped.False, TrappedOf(new PdfName("FALSE")));
+        var resolver = new TestObjectResolver();
+        var indirect = new PdfDictionary { [PdfNames.Trapped] = resolver.Add(8, new PdfName("True")) };
+        Assert.Equal(PdfTrapped.True, new PdfDocumentInfo(indirect, resolver).Trapped);
+    }
+
+    /// <summary>
+    ///     Proves that an unrecognized Trapped value reads as null without failing, and stays out of the custom
+    ///     entries.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Constructor_TrappedUnrecognized_ReadsNull()
+    {
+        // Act and assert: an unknown name, an unknown text, and a number all read as null
+        Assert.Null(TrappedOf(new PdfName("Maybe")));
+        Assert.Null(TrappedOf(Text("Maybe")));
+        Assert.Null(TrappedOf(new PdfInteger(1)));
+        Assert.Empty(new PdfDocumentInfo(new PdfDictionary { [PdfNames.Trapped] = Text("Maybe") }, new TestObjectResolver()).GetCustomEntries());
+    }
+
+    /// <summary>
+    ///     Proves that setting Trapped writes a name, a null removes the entry, and the dictionary attaches once.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Trapped_SetAndRemove_WritesName()
+    {
+        // Arrange: a detached dictionary
+        var attached = new List<PdfDictionary>();
+        var info = new PdfDocumentInfo([], new TestObjectResolver(), attached.Add);
+
+        // Act and assert: the state is written as a name and read back
+        info.Trapped = PdfTrapped.Unknown;
+        Assert.Equal(PdfTrapped.Unknown, info.Trapped);
+        Assert.Equal("Unknown", Assert.IsType<PdfName>(info.Dictionary[PdfNames.Trapped]).Value);
+        info.Trapped = PdfTrapped.False;
+        Assert.Equal("False", Assert.IsType<PdfName>(info.Dictionary[PdfNames.Trapped]).Value);
+        Assert.Same(info.Dictionary, Assert.Single(attached));
+
+        // Act and assert: null removes the entry
+        info.Trapped = null;
+        Assert.Null(info.Trapped);
+        Assert.False(info.Dictionary.ContainsKey(PdfNames.Trapped));
+    }
+
+    /// <summary>
+    ///     Proves that setting Trapped refuses an undefined enumeration value and a closed owner, changing nothing.
+    /// </summary>
+    [Fact]
+    public void PdfDocumentInfo_Trapped_UndefinedValueOrClosedOwner_Throws()
+    {
+        // Arrange: one open and one closed owner
+        var open = new PdfDocumentInfo([], new TestObjectResolver());
+        var closed = new PdfDocumentInfo(
+            new PdfDictionary { [PdfNames.Trapped] = new PdfName("True") },
+            new TestObjectResolver(),
+            ensureOpen: () => throw new ObjectDisposedException("PdfDocument"));
+
+        // Act and assert: both are refused and nothing changes
+        Assert.Throws<ArgumentOutOfRangeException>(() => open.Trapped = (PdfTrapped)7);
+        Assert.Null(open.Trapped);
+        Assert.Empty(open.Dictionary);
+        Assert.Throws<ObjectDisposedException>(() => closed.Trapped = PdfTrapped.False);
+        Assert.Throws<ObjectDisposedException>(() => closed.Trapped = null);
+        Assert.Equal(PdfTrapped.True, closed.Trapped);
+    }
+
+    /// <summary>
+    ///     Reads the Trapped state of an information dictionary that holds one value.
+    /// </summary>
+    /// <param name="value">The value of the <c>/Trapped</c> entry.</param>
+    /// <returns>The state.</returns>
+    private static PdfTrapped? TrappedOf(PdfObject value) =>
+        new PdfDocumentInfo(new PdfDictionary { [PdfNames.Trapped] = value }, new TestObjectResolver()).Trapped;
+
+    /// <summary>
     ///     Proves that entries written as indirect references are resolved.
     /// </summary>
     [Fact]
