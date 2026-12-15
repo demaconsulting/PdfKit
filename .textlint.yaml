@@ -163,6 +163,16 @@ words:
   - Paeth
   - Parms
   - PLTE
+  # JPEG 2000 (JP2) box types and codestream header field names, and TIFF jargon
+  - bilevel
+  - cdef
+  - colr
+  - ftyp
+  - Osiz
+  - pclr
+  - superbox
+  - Xsiz
+  - Ysiz
   - Procs
   - PSMT
   - pdfplumber

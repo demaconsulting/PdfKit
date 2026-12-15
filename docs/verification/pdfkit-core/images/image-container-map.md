@@ -58,9 +58,10 @@ scenario is tested by `ImageContainerMap_TiffMapping_ParametersToTags`.
 -1, 0, or 4, byte alignment, `/BlackIs1`) and back to the same tags. This scenario is tested by
 `ImageContainerMap_TiffMapping_TagsToParametersAndBack`.
 
-**ImageContainerMap_TryToTiff_UnexpressibleParameters_Refused** (error path): Group 4 with byte-aligned rows and Group 3
+**ImageContainerMap_TryToTiff_ParametersATiffCannotDescribe_Refused** (error path): Group 4 with byte-aligned rows and
+Group 3
 without end-of-line codes are refused, and Group 3 with the `/EndOfLine` flag is accepted. This scenario is tested by
-`ImageContainerMap_TryToTiff_UnexpressibleParameters_Refused`.
+`ImageContainerMap_TryToTiff_ParametersATiffCannotDescribe_Refused`.
 
 **ImageContainerMap_StartsWithEndOfLine_ZeroBitsBeforeFirstOne** (boundary): 11 zero bits before the first one bit are
 an end-of-line code, 10 and all-zero data are not. This scenario is tested by

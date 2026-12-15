@@ -159,7 +159,7 @@ public class Jpeg2000ReaderTests
         byte[] differentSize = [.. signature, .. TestJpeg2000Builder.Box("jp2h", TestJpeg2000Builder.Box("ihdr", TestJpeg2000Builder.ImageHeader(9, 8, 3))), .. codestream];
         byte[] shortImageHeader = [.. signature, .. TestJpeg2000Builder.Box("jp2h", TestJpeg2000Builder.Box("ihdr", [0, 0, 0, 1])), .. codestream];
         byte[] zeroSize = [.. signature, .. TestJpeg2000Builder.Box("jp2h", TestJpeg2000Builder.Box("ihdr", TestJpeg2000Builder.ImageHeader(0, 8, 3))), .. codestream];
-        byte[] badCdef = [.. signature, .. TestJpeg2000Builder.Box("jp2h", [.. TestJpeg2000Builder.Box("ihdr", TestJpeg2000Builder.ImageHeader(8, 8, 3)), .. TestJpeg2000Builder.Box("cdef", [0, 5, 0, 0, 0, 0, 0, 0])]), .. codestream];
+        byte[] badChannels = [.. signature, .. TestJpeg2000Builder.Box("jp2h", [.. TestJpeg2000Builder.Box("ihdr", TestJpeg2000Builder.ImageHeader(8, 8, 3)), .. TestJpeg2000Builder.Box("cdef", [0, 5, 0, 0, 0, 0, 0, 0])]), .. codestream];
         byte[] badPalette = [.. signature, .. TestJpeg2000Builder.Box("jp2h", [.. TestJpeg2000Builder.Box("ihdr", TestJpeg2000Builder.ImageHeader(8, 8, 3)), .. TestJpeg2000Builder.Box("pclr", [0, 1])]), .. codestream];
         var shortSiz = TestJpeg2000Builder.Codestream(8, 8, 3);
         var badSiz = (byte[])shortSiz.Clone();
@@ -178,7 +178,7 @@ public class Jpeg2000ReaderTests
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(differentSize));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(shortImageHeader));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(zeroSize));
-        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badCdef));
+        Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badChannels));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badPalette));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(badSiz));
         Assert.Throws<PdfFormatException>(() => Jpeg2000Reader.Read(emptyArea));

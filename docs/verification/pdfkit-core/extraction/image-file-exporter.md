@@ -12,7 +12,8 @@ is a zlib stream compressed with the .NET compressor, JPEG data comes from `Test
 data: the compressed data in the exported files is compared byte for byte with the stream data.
 
 PdfKit embeds images; it does not decode pixels. The tests verify the boundary in two ways: the exported compressed data
-is byte-identical to the stream data (so no inflating, unfiltering, or recompression of pixel data happened), and images
+is byte-identical to the stream data (so no inflating, reversing of row filters, or compressing again of pixel data
+happened), and images
 that would need pixel access are refused with a reason code instead of being exported.
 
 #### Test Environment

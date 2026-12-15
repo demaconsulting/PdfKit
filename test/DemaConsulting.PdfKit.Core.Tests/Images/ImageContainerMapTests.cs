@@ -150,7 +150,7 @@ public class ImageContainerMapTests
     ///     codes.
     /// </summary>
     [Fact]
-    public void ImageContainerMap_TryToTiff_UnexpressibleParameters_Refused()
+    public void ImageContainerMap_TryToTiff_ParametersATiffCannotDescribe_Refused()
     {
         // Act and assert
         Assert.False(ImageContainerMap.TryToTiff(new CcittParameters(-1, false, true, false, false), [0x00, 0x10], out _));

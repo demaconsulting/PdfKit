@@ -665,6 +665,32 @@ Creates images from 2 × 2 Gray8, Rgb24, opaque Rgba32, and translucent Rgba32 b
 a translucent separate alpha buffer and an Rgb24 buffer with an opaque one, and asserts 8 bits per component,
 DeviceGray or DeviceRGB, and alpha for the translucent buffers only.
 
+### JPEG 2000 Images: JP2 Files and Codestreams
+
+**Test**: `PdfKitCore_Jpeg2000Images_Jp2AndCodestream_ReportHeaderAndAlpha`
+
+Creates images from a gray JP2 file, an RGB JP2 file with a declared alpha channel read from a stream, and a 10-bit CMYK
+codestream, and asserts their sizes, depths, DeviceGray, DeviceRGB, and DeviceCMYK color spaces, and alpha for the
+second only; a two-component codestream throws `PdfUnsupportedFeatureException` with `image.jpeg2000-unsupported`.
+
+### TIFF Images: CCITT Group 3 and Group 4
+
+**Test**: `PdfKitCore_TiffImages_CcittGroup3And4_EmbedStripsWithDecodeParameters`
+
+Creates images from a big-endian Group 4 TIFF file and a Group 3 file with fill bits, draws them, saves and reopens the
+document, and asserts bilevel DeviceGray images over the unchanged strips with the `CCITTFaxDecode` filter and the
+decode parameters of the tags (`/K -1` and `/Columns`; `/EncodedByteAlign true`); a PackBits TIFF throws
+`PdfUnsupportedFeatureException` with `image.tiff-unsupported`.
+
+### Export Images: Files With Unchanged Data
+
+**Test**: `PdfKitCore_ExportImages_EmbeddedImages_FilesWithUnchangedData`
+
+Builds a document with a PNG, a JPEG, a JPEG 2000 file, a CCITT TIFF file, and a pixel image, saves and reopens it, and
+exports every image: the first four become `.png`, `.jpg`, `.jp2`, and `.tif` files whose compressed data (the `IDAT`
+payload, the JPEG and JP2 file, and the TIFF strip) is identical to the original's, and the pixel image is refused with
+`export.needs-decode`.
+
 ### Invalid Images: Corrupt or Unsupported Data
 
 **Test**: `PdfKitCore_InvalidImages_CorruptOrUnsupported_ThrowDocumentedExceptions`

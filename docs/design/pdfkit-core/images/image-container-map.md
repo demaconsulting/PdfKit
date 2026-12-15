@@ -17,22 +17,39 @@ Source files: `src/DemaConsulting.PdfKit.Core/Images/ImageContainerMap.cs`,
 
 #### The Mapping Table
 
-| PDF image | File | Rules |
-| --- | --- | --- |
-| `DCTDecode` | `.jpg` (`image/jpeg`) | Stream unchanged. Decode array default, or `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker; `/ColorTransform` agrees with the data. |
-| `JPXDecode` | `.jp2` (`image/jp2`) or `.j2k` (`image/x-jp2-codestream`) | Stream unchanged; `.jp2` when it starts with the JP2 signature box, `.j2k` when it starts with SOC and SIZ. `/SMaskInData` is the alpha channel inside the file. |
-| `FlateDecode`, `/Predictor` 10–15 | `.png` (`image/png`) | `IHDR`, optional `iCCP`, `PLTE`, `tRNS`, the stream as `IDAT` chunks, `IEND`. DeviceGray 1, 2, 4, 8, 16 bits is color type 0; DeviceRGB 8, 16 bits is 2; Indexed over an 8-bit DeviceGray or DeviceRGB base at 1, 2, 4, 8 bits is 3; ICCBased N 1 or 3 is 0 or 2 with `iCCP`. `/Colors`, `/BitsPerComponent`, `/Columns` match; `/Decode` default; no soft mask, `/SMaskInData`, or stencil. |
-| color key `/Mask` | `tRNS` | Gray or RGB key with minimum equal to maximum per component; Indexed: the index range as palette alpha (0 inside the range, 255 before it). |
-| `CCITTFaxDecode` | `.tif` (`image/tiff`) | One strip. `/K` < 0 is Compression 4; otherwise Compression 3 with `T4Options` bit 0 for `/K` > 0 and bit 2 for `/EncodedByteAlign`. Photometric interpretation 0 (white is zero) when `/BlackIs1` equals the inversion of `/Decode`, 1 otherwise. Width `/Columns`, length `/Height` or `/Rows`. |
+Export (PDF image to file), one entry per row of the table:
 
-The import direction is the reverse of the same rows (the file is read, the dictionary written):
+- **`DCTDecode` to `.jpg` (`image/jpeg`)**: stream unchanged. The decode array is the default, or
+  `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker; `/ColorTransform` agrees with the data.
+- **`JPXDecode` to `.jp2` (`image/jp2`) or `.j2k` (`image/x-jp2-codestream`)**: stream unchanged; `.jp2` when it starts
+  with the JP2 signature box, `.j2k` when it starts with SOC and SIZ. `/SMaskInData` is the alpha channel inside the
+  file.
+- **`FlateDecode` with `/Predictor` 10 to 15 to `.png` (`image/png`)**: `IHDR`, optional `iCCP`, `PLTE`, `tRNS`, the
+  stream as `IDAT` chunks, `IEND`. DeviceGray at 1, 2, 4, 8, or 16 bits is color type 0; DeviceRGB at 8 or 16 bits is
+  2; Indexed over an 8-bit DeviceGray or DeviceRGB base at 1, 2, 4, or 8 bits is 3; ICCBased N 1 or 3 is 0 or 2 with
+  `iCCP`. `/Colors`, `/BitsPerComponent`, and `/Columns` match; `/Decode` is the default; no soft mask,
+  `/SMaskInData`, or stencil.
+- **Color key `/Mask` to `tRNS`**: a gray or RGB key with minimum equal to maximum per component; for Indexed, the
+  index range as palette alpha (0 inside the range, 255 before it).
+- **`CCITTFaxDecode` to `.tif` (`image/tiff`)**: one strip. `/K` below 0 is Compression 4; otherwise Compression 3 with
+  `T4Options` bit 0 for `/K` above 0 and bit 2 for `/EncodedByteAlign`. Photometric interpretation 0 (white is zero)
+  when `/BlackIs1` equals the inversion of `/Decode`, 1 otherwise. Width `/Columns`, length `/Height` or `/Rows`.
 
-| File | PDF image dictionary |
-| --- | --- |
-| JPEG (`PdfImage.FromJpeg`) | `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for four components with an Adobe marker, `/DecodeParms << /ColorTransform t >>` from the marker's transform byte (t is 1 unless the byte is 0). |
-| JP2 file or codestream (`FromJpeg2000`) | `/Filter /JPXDecode`; `/BitsPerComponent` left out; `/ColorSpace` left out when the JP2 file has a color specification box (ISO 32000-2 §8.9.5.1: not required for `JPXDecode`, and when present it overrides the data's own), otherwise `DeviceGray`, `DeviceRGB`, or `DeviceCMYK` by the color channels; `/SMaskInData 1` (2 when premultiplied) for an opacity channel declared by `cdef`. |
-| PNG (`FromPng`) | The PNG rows of the table above: `/Filter /FlateDecode`, `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or `[/Indexed /DeviceRGB n <palette>]`, and `tRNS` as `/Mask`. |
-| CCITT TIFF (`FromTiff`) | `/Filter /CCITTFaxDecode`, `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>` (the flags only when true), `DeviceGray`, 1 bit; the strips joined unchanged. |
+Import (file to PDF image dictionary), the reverse of the same rows:
+
+- **JPEG (`PdfImage.FromJpeg`)**: `/Filter /DCTDecode`, `/ColorSpace` from the component count,
+  `/Decode [1 0 1 0 1 0 1 0]` for four components with an Adobe marker, and `/DecodeParms << /ColorTransform t >>`
+  from the marker's transform byte (t is 1 unless the byte is 0).
+- **JP2 file or codestream (`FromJpeg2000`)**: `/Filter /JPXDecode`; `/BitsPerComponent` left out; `/ColorSpace`
+  left out when the JP2 file has a color specification box (ISO 32000-2 §8.9.5.1: not required for `JPXDecode`, and
+  when present it overrides the data's own), otherwise `DeviceGray`, `DeviceRGB`, or `DeviceCMYK` by the color
+  channels; `/SMaskInData 1` (2 when premultiplied) for an opacity channel declared by `cdef`.
+- **PNG (`FromPng`)**: the PNG rows above: `/Filter /FlateDecode`,
+  `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or
+  `[/Indexed /DeviceRGB n <palette>]`, and `tRNS` as `/Mask`.
+- **CCITT TIFF (`FromTiff`)**: `/Filter /CCITTFaxDecode`,
+  `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>` (the
+  flags only when true), `DeviceGray`, 1 bit; the strips joined unchanged.
 
 The import of a CCITT TIFF is restricted where joining the strips would change their meaning (see `TiffReader.Read`).
 

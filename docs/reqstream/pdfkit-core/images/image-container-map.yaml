@@ -84,7 +84,7 @@ sections:
                 tests:
                   - ImageContainerMap_TiffMapping_ParametersToTags
                   - ImageContainerMap_TiffMapping_TagsToParametersAndBack
-                  - ImageContainerMap_TryToTiff_UnexpressibleParameters_Refused
+                  - ImageContainerMap_TryToTiff_ParametersATiffCannotDescribe_Refused
                   - ImageContainerMap_StartsWithEndOfLine_ZeroBitsBeforeFirstOne
 
               - id: PdfKitCore-ImageContainerMap-Signatures

@@ -4490,7 +4490,7 @@ stores it once.
   joined (the first row of the second strip is coded against a white line, not against the row above it): a single strip
   is always accepted, and several strips only for one-dimensional Group 3 data whose strips each start with an
   end-of-line code, which are joined in order. Other compressions, several pages, BigTIFF, anything but one bit per
-  pixel, a fill order other than 1, the uncompressed mode, and the unjoinable multi-strip files throw
+  pixel, a fill order other than 1, the uncompressed mode, and multi-strip files that cannot be joined throw
   `PdfUnsupportedFeatureException` with `image.tiff-unsupported` and a message that points to `PdfImage.FromPixels`.
 - `PdfImage.FromPng` embeds the compressed image data of a PNG unchanged, with the PNG predictor parameters that let
   readers decode it. See *Accepted PNG Subset* below for exactly which PNGs are accepted.
@@ -4653,15 +4653,31 @@ foreach (var image in PdfImageExtractor.Extract(page))
 }
 ```
 
-The container mapping (the same table the import factories use; see *Container Mapping* below):
+The container mapping (the same one the import factories use; see *Container Mapping* below):
 
-| Embedded image | File | Conditions |
-| --- | --- | --- |
-| `DCTDecode` | `.jpg` (`image/jpeg`), stream unchanged | Default `/Decode`, or `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker (the file carries the same marker, so viewers invert it too); device or ICC-based color space with the JPEG's component count (the ICC profile is not added to the file); a `/ColorTransform` parameter that agrees with the JPEG data. |
-| `JPXDecode` | `.jp2` (`image/jp2`) when the stream starts with the JP2 signature box, otherwise `.j2k` (`image/x-jp2-codestream`), stream unchanged | Always; an alpha channel of the data (`/SMaskInData`) stays in the file. |
-| `FlateDecode` with `/Predictor` 10 to 15 | `.png` (`image/png`): `IHDR`, `iCCP`, `PLTE`, `tRNS`, the stream as `IDAT`, `IEND` | `/Colors`, `/BitsPerComponent`, and `/Columns` match the image; default `/Decode`; no `/SMask`, `/SMaskInData`, or stencil mask; Flate alone or after ASCII hex or ASCII 85 filters. DeviceGray at 1, 2, 4, 8, or 16 bits; DeviceRGB at 8 or 16 bits; `Indexed` over an 8-bit DeviceGray or DeviceRGB base at 1, 2, 4, or 8 bits (the palette becomes `PLTE`, a gray palette written as RGB and extended with black to 2^depth entries); `ICCBased` with one or three components (the profile is decoded and compressed again as `iCCP`). |
-| color key `/Mask` on the above | adds `tRNS` | A gray or RGB key with equal minimum and maximum for each component, or an index range for an indexed image. |
-| `CCITTFaxDecode` | `.tif` (`image/tiff`): a baseline little-endian TIFF with one strip holding the stream unchanged | `/K` below 0 is Compression 4; otherwise Compression 3 with `T4Options` bit 0 for `/K` above 0 and bit 2 for `/EncodedByteAlign`. The photometric interpretation is 0 (white is zero) when `/BlackIs1` equals the inversion of `/Decode` (`[1 0]`) and 1 otherwise. The width is `/Columns` (which must equal `/Width`), the length is `/Height` or `/Rows`. The resolution is the displayed size of an image that is drawn (72 pixels per inch otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are refused. |
+- **`DCTDecode`** becomes a `.jpg` file (`image/jpeg`) with the stream unchanged. The `/Decode` array must be the
+  default, or `[1 0 1 0 1 0 1 0]` for a four-component JPEG with an Adobe APP14 marker (the file carries the same
+  marker, so viewers invert it too). The color space must be a device space or ICC-based with the JPEG's component count
+  (the ICC profile is not added to the file), and a `/ColorTransform` parameter must agree with the JPEG data.
+- **`JPXDecode`** becomes a `.jp2` file (`image/jp2`) when the stream starts with the JP2 signature box, otherwise a
+  `.j2k` codestream (`image/x-jp2-codestream`), with the stream unchanged. Always; an alpha channel of the data
+  (`/SMaskInData`) stays in the file.
+- **`FlateDecode` with `/Predictor` 10 to 15** becomes a `.png` file (`image/png`) of `IHDR`, `iCCP`, `PLTE`, `tRNS`,
+  the stream as `IDAT`, and `IEND`. `/Colors`, `/BitsPerComponent`, and `/Columns` must match the image, `/Decode` must
+  be the default, there is no `/SMask`, `/SMaskInData`, or stencil mask, and Flate is alone or after ASCII hex or ASCII
+  85 filters. Supported are DeviceGray at 1, 2, 4, 8, or 16 bits; DeviceRGB at 8 or 16 bits; `Indexed` over an 8-bit
+  DeviceGray or DeviceRGB base at 1, 2, 4, or 8 bits (the palette becomes `PLTE`, a gray palette written as RGB and
+  extended with black to 2^depth entries); and `ICCBased` with one or three components (the profile is decoded and
+  compressed again as `iCCP`).
+- **A color key `/Mask` on the above** adds `tRNS`: a gray or RGB key with equal minimum and maximum for each
+  component, or an index range for an indexed image.
+- **`CCITTFaxDecode`** becomes a `.tif` file (`image/tiff`), a baseline little-endian TIFF with one strip holding the
+  stream unchanged. `/K` below 0 is Compression 4; otherwise Compression 3 with `T4Options` bit 0 for `/K` above 0 and
+  bit 2 for `/EncodedByteAlign`. The photometric interpretation is 0 (white is zero) when `/BlackIs1` equals the
+  inversion of `/Decode` (`[1 0]`) and 1 otherwise. The width is `/Columns` (which must equal `/Width`), the length is
+  `/Height` or `/Rows`, and the resolution is the displayed size of an image that is drawn (72 pixels per inch
+  otherwise). Group 4 with byte-aligned rows and Group 3 without end-of-line codes cannot be described by a TIFF and are
+  refused.
 
 Everything else needs a decoder and returns `false`: Flate without a predictor, LZW, run length, JBIG2, CMYK (as PNG),
 Lab, Separation, DeviceN, soft masks, and non-default `/Decode` arrays. The reason is a stable code of `PdfErrorCodes`:
@@ -4678,14 +4694,20 @@ without predictors or split PNG alpha into soft masks.
 ### Container Mapping
 
 The export above and the import factories describe the same correspondence between image files and PDF image
-dictionaries, from one table:
+dictionaries, from one mapping:
 
-| File | PDF image dictionary |
-| --- | --- |
-| JPEG | `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe CMYK JPEG, `/DecodeParms << /ColorTransform t >>` from the Adobe marker |
-| PNG (gray, RGB, palette; no alpha, no interlacing) | `/Filter /FlateDecode`, `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or `[/Indexed /DeviceRGB n <palette>]`; `tRNS` as `/Mask` |
-| CCITT-compressed TIFF | `/Filter /CCITTFaxDecode`, 1 bit, `DeviceGray`, `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>`: Compression 4 is `/K -1`; Compression 3 is `/K 0`, or `/K 4` when `T4Options` bit 0 says two-dimensional coding, with `/EndOfLine true` and `/EncodedByteAlign true` when bit 2 says fill bits; photometric interpretation 1 is `/BlackIs1 true` (the flags are written only when true) |
-| JPEG 2000 (`.jp2` or `.j2k`) | `/Filter /JPXDecode`, no `/BitsPerComponent`, `/ColorSpace` only when the data states none, `/SMaskInData 1` or `2` for a declared alpha channel |
+- **JPEG**: `/Filter /DCTDecode`, `/ColorSpace` from the component count, `/Decode [1 0 1 0 1 0 1 0]` for an Adobe
+  CMYK JPEG, and `/DecodeParms << /ColorTransform t >>` from the Adobe marker.
+- **PNG** (gray, RGB, palette; no alpha, no interlacing): `/Filter /FlateDecode`,
+  `/DecodeParms << /Predictor 15 /Colors c /BitsPerComponent d /Columns w >>`, `DeviceGray`, `DeviceRGB`, or
+  `[/Indexed /DeviceRGB n <palette>]`; `tRNS` as `/Mask`.
+- **CCITT-compressed TIFF**: `/Filter /CCITTFaxDecode`, 1 bit, `DeviceGray`, and
+  `/DecodeParms << /K k /Columns w /Rows h /BlackIs1 b /EncodedByteAlign a /EndOfLine e /EndOfBlock false >>`.
+  Compression 4 is `/K -1`; Compression 3 is `/K 0`, or `/K 4` when `T4Options` bit 0 says two-dimensional coding, with
+  `/EndOfLine true` and `/EncodedByteAlign true` when bit 2 says fill bits; photometric interpretation 1 is
+  `/BlackIs1 true` (the flags are written only when true).
+- **JPEG 2000** (`.jp2` or `.j2k`): `/Filter /JPXDecode`, no `/BitsPerComponent`, `/ColorSpace` only when the data
+  states none, and `/SMaskInData 1` or `2` for a declared alpha channel.
 
 Round trips verify the table: exporting an image made with `PdfImage.FromPng`, `FromJpeg`, `FromJpeg2000`, or `FromTiff`
 gives a file whose compressed data is identical to the original's (a PNG with an equivalent `IHDR`, `PLTE`, and `tRNS`;
@@ -5919,20 +5941,20 @@ issue made from one carries them under the context keys `resourceCategory` and `
 | `image.png-alpha` | `PdfUnsupportedFeatureException` | A PNG with an alpha channel; use `PdfImage.FromPixels`. |
 | `image.png-interlaced` | `PdfUnsupportedFeatureException` | An Adam7-interlaced PNG; use `PdfImage.FromPixels`. |
 | `image.png-palette-transparency` | `PdfUnsupportedFeatureException` | Palette PNG alpha that is partial or split. |
-| `image.tiff-unsupported` | `PdfUnsupportedFeatureException` | A TIFF that is not single-page CCITT Group 3 or 4 (or whose strips cannot be joined unchanged); use `PdfImage.FromPixels`. |
-| `image.jpeg2000-unsupported` | `PdfUnsupportedFeatureException` | A JPEG 2000 channel layout that is not gray, RGB, or CMYK with at most one alpha channel. |
-| `export.image-mask` | reason of `TryExportFile` | The image is a stencil mask, which no image file represents. |
-| `export.soft-mask` | reason of `TryExportFile` | The image has a soft mask (`/SMask`, or `/SMaskInData` outside JPEG 2000) that a file would lose. |
-| `export.mask` | reason of `TryExportFile` | An explicit mask, or a color key mask the file cannot carry. |
-| `export.decode-array` | reason of `TryExportFile` | A `/Decode` array other than the default (or the Adobe CMYK or CCITT inversion). |
-| `export.unsupported-color-space` | reason of `TryExportFile` | A color space with no equivalent in the file (CMYK PNG, Lab, Separation, DeviceN, CalRGB, a mismatching ICC profile). |
-| `export.unsupported-bit-depth` | reason of `TryExportFile` | A bit depth the file format cannot hold for the color space. |
-| `export.filter-chain` | reason of `TryExportFile` | A filter chain other than the image filter, preceded only by ASCII filters. |
-| `export.needs-decode` | reason of `TryExportFile` | The data needs decoding: unfiltered data, Flate without a PNG predictor, LZW, run length, or JBIG2. |
-| `export.parameter-mismatch` | reason of `TryExportFile` | Decode parameters that disagree with the image dictionary (predictor, CCITT size, JPEG color transform). |
-| `export.unknown-size` | reason of `TryExportFile` | The number of rows of a CCITT image is not known. |
-| `export.unsupported-ccitt` | reason of `TryExportFile` | CCITT data a TIFF cannot describe: Group 4 with byte-aligned rows, or Group 3 without end-of-line codes. |
-| `export.invalid-data` | reason of `TryExportFile` | Malformed parameters or data, or data that does not start like its file format. |
+| `image.tiff-unsupported` | `PdfUnsupportedFeatureException` | A TIFF other than single-page CCITT fax data. |
+| `image.jpeg2000-unsupported` | `PdfUnsupportedFeatureException` | JPEG 2000 channels PdfKit cannot describe. |
+| `export.image-mask` | `TryExportFile` reason | The image is a stencil mask. |
+| `export.soft-mask` | `TryExportFile` reason | The image has a soft mask a file would lose. |
+| `export.mask` | `TryExportFile` reason | A mask the file cannot carry. |
+| `export.decode-array` | `TryExportFile` reason | A `/Decode` array other than the default. |
+| `export.unsupported-color-space` | `TryExportFile` reason | A color space the file cannot hold. |
+| `export.unsupported-bit-depth` | `TryExportFile` reason | A bit depth the file cannot hold. |
+| `export.filter-chain` | `TryExportFile` reason | Other filters besides the image filter. |
+| `export.needs-decode` | `TryExportFile` reason | The data needs decoding, not just a container. |
+| `export.parameter-mismatch` | `TryExportFile` reason | Decode parameters that disagree with the image. |
+| `export.unknown-size` | `TryExportFile` reason | The row count of a CCITT image is unknown. |
+| `export.unsupported-ccitt` | `TryExportFile` reason | CCITT data a TIFF cannot describe. |
+| `export.invalid-data` | `TryExportFile` reason | Malformed parameters or data. |
 | `font.unsupported` | `PdfUnsupportedFeatureException` | A font format or outline type not supported. |
 | `page-tree.unsupported` | `PdfUnsupportedFeatureException` | A page tree edit the tree's layout forbids. |
 | `font.program-invalid` | `PdfFormatException` | A font program, AFM file, or encoding is malformed. |

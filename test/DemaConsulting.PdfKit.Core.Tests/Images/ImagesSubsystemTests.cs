@@ -249,6 +249,68 @@ public class ImagesSubsystemTests
     }
 
     /// <summary>
+    ///     Proves that images made from JPEG 2000 data, CCITT TIFF files, and an Adobe CMYK JPEG come back from a
+    ///     saved and reopened document as files whose compressed data is identical to the originals': JPEG 2000 and
+    ///     JPEG files unchanged, and TIFF files whose strip is the original strip (the strips of a one-dimensional
+    ///     Group 3 file joined) with the tags the original had.
+    /// </summary>
+    [Fact]
+    public void ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport()
+    {
+        // Arrange: a JP2 file with an alpha channel, a raw codestream, a Group 4 TIFF (black is zero), a two-dimensional
+        // Group 3 TIFF with fill bits, a one-dimensional Group 3 TIFF with two strips, and an Adobe YCCK JPEG
+        var jp2 = TestJpeg2000Builder.Jp2(16, 8, 4, channels: [(0, 0, 1), (1, 0, 2), (2, 0, 3), (3, 1, 0)]);
+        var codestream = TestJpeg2000Builder.Codestream(16, 8, 3);
+        byte[] g4Strip = [0x26, 0xA0, 0x3F, 0x00, 0x10, 0x01];
+        byte[] g3Strip = [0x00, 0x18, 0xAA, 0x55, 0x00, 0x1B];
+        byte[][] twoStrips = [[0x00, 0x18, 0x01, 0x02], [0x00, 0x10, 0x03]];
+        var g4 = TestTiffBuilder.Ccitt(64, 32, 4, [g4Strip], photometric: 1);
+        var g3 = TestTiffBuilder.Ccitt(64, 32, 3, [g3Strip], littleEndian: false, t4Options: 5);
+        var g3Strips = TestTiffBuilder.Ccitt(64, 4, 3, twoStrips, t4Options: 0, rowsPerStrip: 2);
+        var cmyk = TestJpegBuilder.Create(8, 8, 4, adobeTransform: 2);
+        using var built = PdfDocument.Create();
+        built.AddPage(PdfPageSize.Letter).BeginContent()
+            .DrawImage(PdfImage.FromJpeg2000(jp2), 0, 0, 16, 8)
+            .DrawImage(PdfImage.FromJpeg2000(codestream), 20, 0, 16, 8)
+            .DrawImage(PdfImage.FromTiff(g4), 40, 0, 32, 16)
+            .DrawImage(PdfImage.FromTiff(g3), 80, 0, 64, 32)
+            .DrawImage(PdfImage.FromTiff(g3Strips), 160, 0, 128, 8)
+            .DrawImage(PdfImage.FromJpeg(cmyk), 300, 0, 8, 8)
+            .Finish();
+        using var document = PdfDocument.Open(built.ToArray());
+
+        // Act: export every image of the page
+        var images = PdfImageExtractor.Extract(document.Pages[0], null, TestContext.Current.CancellationToken);
+        var files = images.Select(image =>
+        {
+            Assert.True(image.TryExportFile(out var file, out var reason), reason);
+            return file;
+        }).ToArray();
+
+        // Assert: JPEG 2000 and the JPEG are the original files
+        Assert.Equal(("image/jp2", ".jp2"), (files[0].MediaType, files[0].Extension));
+        Assert.Equal(jp2, files[0].Data.ToArray());
+        Assert.Equal(("image/x-jp2-codestream", ".j2k"), (files[1].MediaType, files[1].Extension));
+        Assert.Equal(codestream, files[1].Data.ToArray());
+        Assert.Equal(cmyk, files[5].Data.ToArray());
+
+        // Assert: the Group 4 file has the original strip and tags, the resolution of the drawn size (2 pixels per point)
+        var tiff4 = new TestTiffReader(files[2].Data.ToArray());
+        Assert.Equal(("image/tiff", ".tif"), (files[2].MediaType, files[2].Extension));
+        Assert.Equal(g4Strip, tiff4.GetStrips());
+        Assert.Equal(new uint[] { 64, 32, 4, 1 }, new[] { tiff4.Get(256), tiff4.Get(257), tiff4.Get(259), tiff4.Get(262) });
+        Assert.Equal(144.0, tiff4.GetResolution(282));
+
+        // Assert: the two-dimensional Group 3 file keeps its options, and the two strips are one strip of joined data
+        var tiff3 = new TestTiffReader(files[3].Data.ToArray());
+        Assert.Equal(g3Strip, tiff3.GetStrips());
+        Assert.Equal(new uint[] { 3, 5, 0 }, new[] { tiff3.Get(259), tiff3.Get(292), tiff3.Get(262) });
+        var tiffStrips = new TestTiffReader(files[4].Data.ToArray());
+        Assert.Equal([.. twoStrips.SelectMany(strip => strip)], tiffStrips.GetStrips());
+        Assert.Equal(0u, tiffStrips.Get(292));
+    }
+
+    /// <summary>
     ///     Proves that corrupt image data is rejected as malformed and unsupported variants as unsupported, when the
     ///     image is created.
     /// </summary>

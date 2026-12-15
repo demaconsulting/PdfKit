@@ -46,6 +46,8 @@ N/A - standard test environment; every input is generated in memory by the test 
 - Damaged PNG data is malformed and unsupported JPEG variants are unsupported, when the image is created.
 - An image created from a PNG or JPEG file and exported again has compressed data identical to the file's, with the same
   `IHDR`, `PLTE`, and `tRNS` values.
+- An image created from JPEG 2000 data or a CCITT TIFF file and exported again has compressed data identical to the
+  file's.
 
 ### Test Scenarios
 
@@ -94,3 +96,10 @@ JPEG throw `PdfUnsupportedFeatureException`. This scenario is tested by
 PNG files have the same `IHDR` and `PLTE` values and `tRNS` as the originals and an `IDAT` payload byte-identical to the
 originals'; the JPEG is the original file. This scenario is tested by
 `ImagesSubsystem_ContainerMapping_PngAndJpeg_RoundTripThroughExport`.
+
+**ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport**: a JP2 file with an alpha channel, a
+raw codestream, a Group 4 TIFF (black is zero), a two-dimensional Group 3 TIFF with fill bits, a one-dimensional Group 3
+TIFF with two strips, and an Adobe YCCK JPEG are created, drawn, saved, opened, extracted, and exported. The JPEG 2000
+files and the JPEG are the original files; each TIFF has one strip identical to the original strip (the two strips
+joined) and the original compression, options, and photometric interpretation, and a resolution from the drawn size.
+This scenario is tested by `ImagesSubsystem_ContainerMapping_Jpeg2000TiffAndCmykJpeg_RoundTripThroughExport`.
