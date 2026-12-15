@@ -176,7 +176,7 @@ public class PdfExceptionTests
         var start = Array.FindIndex(guide, line => line.StartsWith("### Error Codes", StringComparison.Ordinal));
         Assert.True(start >= 0);
         var documented = new List<string>();
-        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("## ", StringComparison.Ordinal) && !guide[index].StartsWith("### ", StringComparison.Ordinal); index++)
+        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("#", StringComparison.Ordinal); index++)
         {
             if (guide[index].StartsWith("| `", StringComparison.Ordinal))
             {
@@ -187,6 +187,36 @@ public class PdfExceptionTests
         // Assert: the same set, each code once
         Assert.Equal(documented.Count, documented.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(GetCodes().Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///     Proves that the constants table of the user guide names every constant of <see cref="PdfErrorCodes"/> with its
+    ///     code, and nothing else.
+    /// </summary>
+    [Fact]
+    public void PdfErrorCodes_Constants_NamedInUserGuideConstantsTable()
+    {
+        // Arrange: the rows (constant and code) of the table under "Constants of PdfErrorCodes"
+        var guide = File.ReadAllLines(Path.Combine(FindRepositoryRoot(), "docs", "user_guide", "introduction.md"));
+        var start = Array.FindIndex(guide, line => line.StartsWith("#### Constants of PdfErrorCodes", StringComparison.Ordinal));
+        Assert.True(start >= 0);
+        var documented = new List<string>();
+        for (var index = start + 1; index < guide.Length && !guide[index].StartsWith("#", StringComparison.Ordinal); index++)
+        {
+            if (guide[index].StartsWith("| `", StringComparison.Ordinal))
+            {
+                var parts = guide[index].Split('`');
+                documented.Add($"{parts[1]} = {parts[3]}");
+            }
+        }
+
+        var actual = typeof(PdfErrorCodes).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            .Where(field => field.IsLiteral)
+            .Select(field => $"{field.Name} = {(string)field.GetRawConstantValue()!}");
+
+        // Assert: the same constants with the same codes, each once
+        Assert.Equal(documented.Count, documented.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(actual.Order(StringComparer.Ordinal), documented.Order(StringComparer.Ordinal));
     }
 
     /// <summary>

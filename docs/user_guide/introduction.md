@@ -7901,6 +7901,56 @@ Namespace `DemaConsulting.PdfKit.CJK`, package `DemaConsulting.PdfKit.CJK`: `pub
 - `static class PdfErrorCodes`: the `const string` codes, grouped by family (`format.*`, `limit.*`, `encryption.*`,
   `feature.*`, `font.*`, `resource.*`, `content.*`, `text.*`, …).
 
+# Migrating from 0.1.0-beta.7
+
+The next release finishes the work on the public surface: every public type or member has a use case and a documented
+contract, and anything else is internal; there is no experimental tier. The library is before 1.0, so the changes break
+source compatibility, and removed members have no `[Obsolete]` stub. This chapter lists what changes after
+0.1.0-beta.7; the chapter after it lists what changed before.
+
+## Experimental Marks Are Gone
+
+The ten members that carried `[Experimental("PDFKIT0001")]` are ordinary public API with a written contract now (see
+*Working with the Raw Object Graph*): `PdfDocument.Catalog`, `Trailer`, `GetObject`, `AddObject`, and `SetObject`;
+`PdfSaveOptions.TrackedObjects`; `PdfContentOperation.Serialize`; and the types `PdfRevision`, `PdfSaveResult`, and
+`PdfByteRange`. Their signatures are unchanged except where this chapter says so.
+
+- Delete `<NoWarn>$(NoWarn);PDFKIT0001</NoWarn>` from your project files and `#pragma warning disable PDFKIT0001` from
+  your code. The diagnostic no longer exists, so a suppression of it does nothing and is safe to leave until you clean
+  up.
+- No public type or member of any PdfKit library carries `[Experimental]` or `[Obsolete]` now, and a test keeps it so.
+
+## Removed Members
+
+| Old API | New API |
+| --- | --- |
+| `PdfPoint.FromTuple((x, y))` | `new PdfPoint(x, y)`, or the implicit conversion: `PdfPoint point = (x, y);` |
+| `point.ToTuple()` | `var (x, y) = point;`, or the implicit conversion: `(double X, double Y) tuple = point;` |
+| `PdfSaveResult.ObjectOffsets`, `ObjectIds` | Open the saved output: `PdfDocument.Open(bytes)` and `GetObject(id)` |
+
+`PdfSaveResult` keeps `Length`, `StartOffset`, `CrossReferenceOffset`, `HasNewRevision`, and `GetPositions`.
+
+## Changed Signature
+
+- `PdfContentInterpreter.RunForm(form, resolver, initialTransform = null, cancellationToken = default)` →
+  `RunForm(form, resolver, initialTransform = null, inheritedResources = null, cancellationToken = default)`. A call
+  that passed the token as the fourth argument names it now:
+  `RunForm(form, document, matrix, cancellationToken: token)`.
+
+## New APIs
+
+- `PdfDocumentInfo.FindText(key)`, `GetCustomEntries()`, and `SetCustomEntry(key, value)`: read any text entry of the
+  document information (a date as the text it is stored as), list the custom text entries, and set or remove one,
+  instead of editing `Info.Dictionary` (see *Document Information*).
+- `PdfContentInterpreter.RunForm(..., inheritedResources)`: a form without `/Resources` uses the resources you pass, as
+  a form drawn by `Do` uses those of its invoking content, instead of copying the stream with a `/Resources` entry added
+  (see *Interpreting Content with a Custom Device*).
+- The `annotationSubtype` context key of an `AnnotationDefect` issue: the `/Subtype` of an `/Annots` entry that was
+  skipped, instead of reading `page.Dictionary` to find it (see *The Issue Model*).
+- Documentation: the chapter *Working with the Raw Object Graph* (the contract, worked examples, and the recipe for the
+  document as it was signed), the `PdfErrorCodes` constants by name in *Error Codes*, the context keys of
+  `PdfIssue`, and API Reference entries for the builders, optional content, and exported images.
+
 # Migrating from 0.1.0-beta.6
 
 The releases after 0.1.0-beta.6 make the API consistent (see the API design standard of the repository). The library is

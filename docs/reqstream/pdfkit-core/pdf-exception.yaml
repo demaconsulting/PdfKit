@@ -129,6 +129,7 @@ sections:
               - IPdfIssue_EveryFamily_ReportsCodeSeverityMessageAndLocation
               - PdfIssue_KindsOfEveryFamily_MapToOneDefinedCode
               - PdfErrorCodes_Constants_ListedInUserGuideCatalog
+              - PdfErrorCodes_Constants_NamedInUserGuideConstantsTable
               - PdfSignatureIssue_EveryKind_HasOneCodeAndSeverity
               - PdfStructureTree_Read_CyclicElement_ReportedAndTerminates
               - PdfStructureTree_Read_DeepNesting_DepthLimitTruncates

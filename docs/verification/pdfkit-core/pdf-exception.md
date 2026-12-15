@@ -115,6 +115,10 @@ maps to `issue.other`. This scenario is tested by `PdfSignatureIssue_EveryKind_H
 guide are exactly the constants of `PdfErrorCodes`, each listed once. This scenario is tested by
 `PdfErrorCodes_Constants_ListedInUserGuideCatalog`.
 
+**PdfErrorCodes_Constants_NamedInUserGuideConstantsTable**: the table *Constants of PdfErrorCodes* of the user guide
+names exactly the constants of `PdfErrorCodes`, each once and with its code. This scenario is tested by
+`PdfErrorCodes_Constants_NamedInUserGuideConstantsTable`.
+
 **PdfErrorCodes_LimitFamily_OnlyBudgetCodes**: the codes that start with `limit.` are exactly `limit.decoded-size`,
 `limit.exceeded`, `limit.issues-exceeded`, and `limit.nesting-depth`, and the predictor row size has the code
 `format.predictor-row-size`. This scenario is tested by `PdfErrorCodes_LimitFamily_OnlyBudgetCodes`.
