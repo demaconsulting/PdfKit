@@ -14,12 +14,13 @@ test with a trusted scope over it). The fixtures are written with its `Write`, `
 and
 links are created through FileScope as well: the tool tests have one small helper, `LinkGate`
 (`test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs`), which creates a hard link, junction, or symbolic link with
-`ScratchDirectory.TryCreateLink`. When `ScratchDirectory.CanCreateLink` says that the machine cannot create the kind,
-the test is skipped with the reason of FileScope, unless `ScratchDirectory.IsLinkRequired` says that the run requires
-the kind (the environment variable `FILESCOPE_REQUIRE_LINKS=1`, which the CI test step sets on every operating system),
-in which case the test fails. The tests of the Core library that need temporary files use `ScratchDirectory` in the same
-way. A hard link needs no privilege, so the tests that back a requirement through a hard link always run; the symbolic
-link and junction tests are additional evidence, and every requirement has tests that run everywhere.
+`ScratchDirectory.TryCreateLink`. It first calls `ScratchDirectory.RequireLink`: when the machine cannot create the
+kind, the test is skipped with the reason of FileScope (the helper maps `LinkUnavailableException` to a skip), unless
+the run requires the kind (the environment variable `FILESCOPE_REQUIRE_LINKS=1`, which the CI test step sets on every
+operating system), in which case `RequireLink` throws `InvalidOperationException` and the test fails. The tests of the
+Core library that need temporary files use `ScratchDirectory` in the same way. A hard link needs no privilege, so the
+tests that back a requirement through a hard link always run; the symbolic link and junction tests are additional
+evidence, and every requirement has tests that run everywhere.
 
 The tests prove that the tool gets what it needs from the package; they do not re-verify the internals of the package
 (race safety, link policies, glob matching, and the other features that the tool does not use). The banned-API list

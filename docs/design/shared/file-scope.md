@@ -96,12 +96,13 @@ Each feature, except the banned-API list, has one requirement in `docs/reqstream
   scope.
 - **Test helpers.** The tests of the tool and of the Core library use `ScratchDirectory.Create("pdfkit_test_")` for
   their temporary folders and its `Write`, `WriteText`, and `CreateFolder` helpers for fixtures. The tool tests add one
-  small helper, `LinkGate` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs`), which creates a link with
-  `ScratchDirectory.TryCreateLink` and, when `CanCreateLink` says that the machine cannot create the kind, skips the
-  test with the reason of FileScope or, when `ScratchDirectory.IsLinkRequired` says that the run requires the kind (CI
-  sets `FILESCOPE_REQUIRE_LINKS=1`), fails it. The tests that back a requirement through a hard link need no privilege
-  and run everywhere; the symbolic link and junction tests are additional evidence. The Core test project references
-  FileScope for the scratch workspace only; the shipped libraries do not.
+  small helper, `LinkGate` (`test/DemaConsulting.PdfKit.Tool.Tests/LinkGate.cs`), which asks
+  `ScratchDirectory.RequireLink` whether the machine can create the kind and then creates the link with
+  `ScratchDirectory.TryCreateLink`. `RequireLink` fails the test when the run requires the kind (CI sets
+  `FILESCOPE_REQUIRE_LINKS=1`) and throws `LinkUnavailableException` otherwise, which the helper maps to a skip with
+  the reason of FileScope. The tests that back a requirement through a hard link need no privilege and run everywhere;
+  the symbolic link and junction tests are additional evidence. The Core test project references FileScope for the
+  scratch workspace only; the shipped libraries do not.
 - **Framework and prerelease.** FileScope targets `net10.0` and `net11.0` only, the same as the tool, and has no runtime
   dependencies. The version in use is 0.1.0-beta.5, a prerelease package, so the tool is a prerelease version (see
   *PdfKitTool*, Dependencies).
