@@ -606,3 +606,14 @@ sections:
           as the algorithms are reorganized.
         tests:
           - PdfKitLayout_PublicNamespaces_AllPublicTypes_InTheLayoutNamespace
+
+      - id: PdfKitLayout-NoExperimentalTier
+        title: >-
+          The library shall have no experimental or preview tier: no public type or member carries an experimental or
+          an obsolete mark.
+        tags: [system]
+        justification: |
+          A public member is stable and documented, and anything else is internal; a test keeps a middle tier from
+          returning.
+        tests:
+          - PdfKitLayout_PublicApi_NoExperimentalOrObsoleteTier_Found

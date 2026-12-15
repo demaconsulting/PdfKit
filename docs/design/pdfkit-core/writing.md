@@ -96,8 +96,7 @@ The subsystem does not encrypt: writing encryption is out of scope.
   `CrossReferenceOffset`, `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, and `GetPositions(trackedObject)` as
   `PdfByteRange` values.
 - *Constraints*: Immutable once created and thread-safe. `PdfSaveResult`, `PdfByteRange`, and
-  `PdfSaveOptions.TrackedObjects` are experimental (diagnostic `PDFKIT0001`), because signing and other tools that
-  patch the saved bytes need them and their shape may still change.
+  `PdfSaveOptions.TrackedObjects` are public API for signing and other tools that patch the saved bytes.
 
 **Consumed interfaces**: the object model (*Objects*), `FilterPipeline` and `FlateFilter` for compression and
 `FilterPipeline.TryRemoveCryptFilters` for removing crypt filters (*Filters*), and from *Parsing* the

@@ -1452,13 +1452,13 @@ and the cycle, and no dependency for the other names, so that the layering test 
 Lists the public types of the assembly. Asserts that each is in the root namespace or in the object model namespace
 (and that the object model namespace has some), so the namespaces of the source folders hold only internal types.
 
-### Experimental Low-Level Access: The Seams Carry the Diagnostic
+### No Experimental Tier: No Public Member Carries a Tier Mark
 
-**Test**: `PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`
+**Test**: `PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`
 
-Reads the attributes of the byte range, revision, and save result types, of the catalog, trailer, `GetObject`,
-`SetObject`, and `AddObject` members of the document, of `PdfSaveOptions.TrackedObjects`, and of
-`PdfContentOperation.Serialize`. Asserts that each carries the experimental attribute with the diagnostic `PDFKIT0001`.
+Reads the attributes of every exported type of the assembly and of every public or protected member of those types.
+Asserts that none carries the experimental or the obsolete attribute, so a public member is stable and documented, and
+anything else is internal.
 
 ### Optional Features: Absent Models Are Never Null
 

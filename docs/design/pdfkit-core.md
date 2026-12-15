@@ -243,8 +243,8 @@ The source folders of the library form layers, and a folder depends only on its 
 The `Foundation` folder holds the small types that every layer shares and that have no dependency on the readers:
 `PdfPoint`, `PdfRectangle`, `PdfDisplayRectangle`, `PdfQuadrilateral`, `PdfMatrix`, `PdfColor` and
 `PdfDeviceColorSpace`, `PdfIssue` with `PdfIssueKind` and `PdfIssueSeverity`, the internal `IssueFactory` and
-`IssueLog`, the internal `BudgetCounter` (shared by the filter pipeline and the interpreter), and the internal
-`ExperimentalIds`. The public namespaces stay flat, so the folder is not visible to consumers.
+`IssueLog`, and the internal `BudgetCounter` (shared by the filter pipeline and the interpreter). The public namespaces
+stay flat, so the folder is not visible to consumers.
 
 Five upward dependencies are accepted: `Document` uses `Extraction` (the text of annotations) and `Structure` (the
 PDF/A checker and the role map); `Foundation` uses `Interpretation` (`PdfIssue.Location` is a `PdfContentLocation`);
@@ -256,18 +256,19 @@ a folder on a higher layer that is not listed above, and every other cycle) and
 `PdfKitCore_Architecture_Checker_ReportsBackEdgeAndCycle` (which shows that the scan finds a back edge and a cycle)
 enforce the rule. The public namespaces are enforced too: the namespaces of the folders (`DemaConsulting.PdfKit.Parsing`
 and the others) contain only internal types (`PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes`),
-and the experimental marks of the low-level members are checked by
-`PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId`.
+and no public member carries an experimental or obsolete mark (`PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found`).
 
-### Experimental Low-Level Access
+### Low-Level Object Access
 
-The members that expose the objects, revisions, and saved bytes of a document are the seams that signing and other
-tools that work on the file itself need. They are expected to change, so they carry `[Experimental("PDFKIT0001")]`
-(the identifier is the internal constant `ExperimentalIds.LowLevelAccess`): the types `PdfByteRange`, `PdfRevision`,
-and `PdfSaveResult`, and the members `PdfDocument.Catalog`, `Trailer`, `GetObject`, `SetObject`, and `AddObject`,
-`PdfSaveOptions.TrackedObjects`, and `PdfContentOperation.Serialize`. A caller that uses one gets the compiler
-diagnostic `PDFKIT0001` and suppresses it for the project (`NoWarn`) or for one use (`#pragma warning disable`). The
-other libraries of the repository, which are such callers, suppress it in their projects.
+A public type or member is stable API with a downstream use case and a written contract in the XML documentation and the
+user guide; anything else is internal. There is no experimental or preview tier. The members that expose the objects,
+revisions, and saved bytes of a document are public on that basis: the types `PdfByteRange`, `PdfRevision`, and
+`PdfSaveResult`, and the members `PdfDocument.Catalog`, `Trailer`, `GetObject` (the `IPdfObjectResolver` member),
+`SetObject`, and `AddObject`, `PdfSaveOptions.TrackedObjects`, and `PdfContentOperation.Serialize`. They are what
+signing, renderers, and tools that edit what the library does not type yet need. The contract (identity, edits saved in
+place, immutable streams, what a save persists, and what the caller owns) is stated in the user guide chapter *Working
+with the Raw Object Graph* and in the remarks of `PdfDocument`; the other libraries of the repository use the same
+public API as any consumer.
 
 ### Optional Feature Models
 
@@ -294,11 +295,10 @@ The system exposes the following public API to external consumers:
   `CreateFormXObject`, `Save(Stream)`,
   `Save(string)`, `ToArray`, `GetXmpMetadata`, `GetXmpMetadataDocument`, `SetXmpMetadata` (text or `XDocument`),
   `RemoveXmpMetadata`, and `Dispose`; the low-level access members `Trailer`, `Catalog`, `GetObject`, `AddObject`, and
-  `SetObject` are experimental (diagnostic `PDFKIT0001`, see *Experimental Low-Level Access* below)
+  `SetObject` give documented access to the object graph (see *Low-Level Object Access* below)
 - **Saving**: `PdfSaveOptions` (`Mode`, `CrossReferenceFormat`, `UseObjectStreams`, `CompressStreams`,
-  `RemoveEncryption`, and the experimental `TrackedObjects`) and `PdfSaveResult` (experimental: `Length`,
-  `StartOffset`, `CrossReferenceOffset`,
-  `HasNewRevision`, `ObjectOffsets`, `ObjectIds`, `GetPositions`)
+  `RemoveEncryption`, and `TrackedObjects`) and `PdfSaveResult` (`Length`, `StartOffset`, `CrossReferenceOffset`,
+  `HasNewRevision`, `GetPositions`)
 - **PdfPage**: `Index`, `ObjectId`, `Dictionary`, `MediaBox`, `CropBox`, `Rotation` (the three settable), `Resources`,
   `GetContentStreams()`, `GetContentData(long? maxBytes = null)`, `GetContentOperations(long? maxBytes = null)` and
   `ReadContentOperations(long? maxBytes = null)` (both returning an `IReadOnlyList<PdfContentOperation>`), `SetContent`
@@ -310,7 +310,7 @@ The system exposes the following public API to external consumers:
   **PdfRevision**: document information (settable), date parsing and formatting, points (which convert implicitly from
   and to the tuple `(double X, double Y)`), rectangles (`PdfRectangle.FromSize` builds one from a corner and a size),
   transformed rectangles (the constructor and the four corners use `PdfPoint`),
-  display-space rectangles, and revisions (experimental)
+  display-space rectangles, and revisions
 - **Object model**: `PdfObject` and its derived types, `PdfObjectId`, `IPdfObjectResolver`, `PdfStream.Decode`,
   `PdfStream.Create`, `PdfString.FromText`, `PdfName.Of` (creates any name and shares the common ones), and
   `PdfStreamDecodeResult`; the predefined names of the standard (`/Type`, `/Kids`, and the others) are internal
@@ -341,7 +341,7 @@ The system exposes the following public API to external consumers:
   and the static `Parse` overloads, which return an `IReadOnlyList<PdfContentOperation>`), `PdfContentOperation`
   (`Operator`, `Operands`, `IsInlineImage`,
   `InlineImageParameters`, `InlineImageData`, `GetExpandedInlineImageParameters`, `Offset`, `CreateInlineImage`,
-  and the experimental `Serialize`), `PdfContentIssue` (with `Location`, and the font and limit context `Font`,
+  and `Serialize`), `PdfContentIssue` (with `Location`, and the font and limit context `Font`,
   `FontResourceName`,
   `LimitName`, and `LimitValue` that the interpreter sets), and `PdfContentIssueKind`
 - **Interpretation**: `PdfContentInterpreter` (`Run` for a page, with or without an initial transformation, `RunForm`,

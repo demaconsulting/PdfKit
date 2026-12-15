@@ -144,7 +144,6 @@ reviews:
       - "src/DemaConsulting.PdfKit.Core/PdfUnsupportedFeatureException.cs"  # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfFontLicenseException.cs"         # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfErrorCodes.cs"                   # unit source
-      - "src/DemaConsulting.PdfKit.Core/Foundation/ExperimentalIds.cs"      # unit source (diagnostic ids)
       - "src/DemaConsulting.PdfKit.Core/IPdfIssue.cs"                       # unit source
       - "src/DemaConsulting.PdfKit.Core/PdfReadResult.cs"                   # unit source
       - "test/DemaConsulting.PdfKit.Core.Tests/PdfExceptionTests.cs"        # unit tests

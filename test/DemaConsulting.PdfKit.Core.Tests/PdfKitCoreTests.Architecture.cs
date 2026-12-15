@@ -164,34 +164,47 @@ public partial class PdfKitCoreTests
     }
 
     /// <summary>
-    ///     Proves that the low-level access members and types of the public API carry the experimental diagnostic
-    ///     <c>PDFKIT0001</c>, so that a caller who depends on them knows they may change before 1.0.
+    ///     Proves that no public or protected type or member of the library carries <c>[Experimental]</c> or
+    ///     <c>[Obsolete]</c>: a public member is stable and documented, anything else is internal, and there is no
+    ///     preview tier in between.
     /// </summary>
     [Fact]
-    public void PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId()
+    public void PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found()
     {
-        // Arrange: the seams the standard names, as types and as members
-        System.Reflection.MemberInfo[] seams =
-        [
-            typeof(PdfByteRange),
-            typeof(PdfRevision),
-            typeof(PdfSaveResult),
-            typeof(PdfDocument).GetProperty(nameof(PdfDocument.Catalog))!,
-            typeof(PdfDocument).GetProperty(nameof(PdfDocument.Trailer))!,
-            typeof(PdfDocument).GetMethod(nameof(PdfDocument.GetObject))!,
-            typeof(PdfDocument).GetMethod(nameof(PdfDocument.SetObject))!,
-            typeof(PdfDocument).GetMethod(nameof(PdfDocument.AddObject))!,
-            typeof(PdfSaveOptions).GetProperty(nameof(PdfSaveOptions.TrackedObjects))!,
-            typeof(PdfContentOperation).GetMethod(nameof(PdfContentOperation.Serialize))!,
-        ];
+        // Arrange: every exposed type and every exposed member (public or protected) of the library
+        const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
+        var exposed = typeof(PdfDocument).Assembly.GetExportedTypes()
+            .SelectMany(type => new System.Reflection.MemberInfo[] { type }.Concat(type.GetMembers(all).Where(IsExposed)));
 
-        // Act: read the attribute ids
-        var ids = seams.Select(seam => seam.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), false)
-            .Cast<System.Diagnostics.CodeAnalysis.ExperimentalAttribute>().SingleOrDefault()?.DiagnosticId);
+        // Act: find the ones that mark a tier
+        var marked = exposed
+            .Where(member => member.GetCustomAttributes(typeof(System.Diagnostics.CodeAnalysis.ExperimentalAttribute), false).Length > 0
+                || member.GetCustomAttributes(typeof(ObsoleteAttribute), false).Cast<ObsoleteAttribute>()
+                    .Any(mark => mark.Message?.StartsWith("Constructors of types with required members", StringComparison.Ordinal) != true))
+            .Select(member => $"{member.DeclaringType?.Name}.{member.Name}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
-        // Assert: every seam names the one diagnostic
-        Assert.All(ids, id => Assert.Equal("PDFKIT0001", id));
+        // Assert: none
+        Assert.True(marked.Count == 0, "Public API marked experimental or obsolete: " + string.Join(", ", marked));
     }
+
+    /// <summary>
+    ///     Tells whether a member is visible outside the assembly (public, protected, or a property or event with such an
+    ///     accessor).
+    /// </summary>
+    /// <param name="member">The member to test.</param>
+    /// <returns>True for a public or protected member.</returns>
+    private static bool IsExposed(System.Reflection.MemberInfo member) => member switch
+    {
+        System.Reflection.MethodBase method => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly,
+        System.Reflection.FieldInfo field => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly,
+        System.Reflection.PropertyInfo property => property.GetAccessors(true).Any(IsExposed),
+        System.Reflection.EventInfo @event => @event.AddMethod is not null && IsExposed(@event.AddMethod),
+        Type nested => nested.IsNestedPublic || nested.IsNestedFamily || nested.IsNestedFamORAssem,
+        _ => false,
+    };
 
     /// <summary>
     ///     Finds the source directory of a library by walking up from the test assembly to the repository root.

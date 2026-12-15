@@ -354,7 +354,7 @@ src/
 │   ├── Foundation/               — the foundation layer shared by every folder (PdfPoint.cs, PdfRectangle.cs,
 │   │                               PdfDisplayRectangle.cs, PdfQuadrilateral.cs, PdfMatrix.cs, PdfColor.cs,
 │   │                               PdfIssue.cs, PdfIssueKind.cs, PdfIssueSeverity.cs, IssueFactory.cs, IssueLog.cs,
-│   │                               BudgetCounter.cs, ExperimentalIds.cs; the files belong to the unit that owns
+│   │                               BudgetCounter.cs; the files belong to the unit that owns
 │   │                               their purpose)
 │   ├── Document/                 — Document subsystem (PdfDocument.cs, PdfDocument.Editing.cs,
 │   │                               PdfDocument.Saving.cs, PdfDocument.Metadata.cs, PdfDocument.Destinations.cs,

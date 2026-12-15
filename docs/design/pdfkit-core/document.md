@@ -156,7 +156,7 @@ instances, and the positions reported by saves are already shaped for them.
   `ToArray(PdfSaveOptions?)`, `GetXmpMetadata()`, `GetXmpMetadataDocument()`, `SetXmpMetadata(string)`,
   `SetXmpMetadata(XDocument)`, `RemoveXmpMetadata()`, `StructureBuilder`, `Issues`, `ValidatePages()`, and `Dispose()`,
   and the low-level members `Trailer`, `Catalog`, `GetObject(PdfObjectId)`, `AddObject(PdfObject)`, and
-  `SetObject(PdfObjectId, PdfObject)`, which are experimental (diagnostic `PDFKIT0001`).
+  `SetObject(PdfObjectId, PdfObject)`, which give documented access to the object graph.
   `PdfDocument` implements `IPdfObjectResolver` and `IDisposable`.
 - *Role*: Provider, consumed by applications and by later PdfKit steps.
 - *Contract*: Objects are loaded on first access and the same instance is returned every time; added and replaced
@@ -210,7 +210,7 @@ the values the document reports.
   tuple `(double X, double Y)`; `PdfRectangle.FromSize` creates a rectangle from a corner and a size; `PdfQuadrilateral`
   exposes its four corners (`PdfPoint` values), `FromRectangle`, and `GetBounds`; `PdfDocumentInfo` exposes the six text
   entries and the two dates, settable, and the dictionary; `PdfDate.TryParse` parses and `PdfDate.Format` writes a date
-  string; `PdfRevision` (experimental) exposes `Index`, `CrossReferenceOffset`, `IsCrossReferenceStream`,
+  string; `PdfRevision` exposes `Index`, `CrossReferenceOffset`, `IsCrossReferenceStream`,
   `HybridStreamOffset`, `EndOffset`, and `Trailer`.
 - *Constraints*: Page content methods throw `ObjectDisposedException` once the document is disposed; malformed
   content operators are reported as issues, never thrown. `AddLinkAnnotation` refuses a null or non-ASCII URI, a

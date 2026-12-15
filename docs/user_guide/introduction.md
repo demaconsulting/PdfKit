@@ -743,9 +743,7 @@ as an indirect reference, so pass the document to the typed accessor `Get<T>`: i
 `null` when the entry is missing or has another type. `Resolve` and `Resolve<T>` follow a reference you already have,
 and `GetObject` loads an indirect object by its number and generation. These members (`Catalog`, `Trailer`,
 `GetObject`, `AddObject`, `SetObject`, and the low-level types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`) are
-the low-level access of the library and are experimental (compiler diagnostic `PDFKIT0001`): they may change before
-1.0. Using one is an error until the project accepts that, with `<NoWarn>$(NoWarn);PDFKIT0001</NoWarn>` in the project
-file or `#pragma warning disable PDFKIT0001` around the use:
+the documented low-level access of the library; the chapter *Working with the Raw Object Graph* states their contract:
 
 ```csharp
 using DemaConsulting.PdfKit;
@@ -7616,17 +7614,6 @@ the instance of the common names and creates every other name without caching it
   `IReadOnlyList<PdfByteRange>` of the two ranges `(0, a)` and `(b, c)`: `info.ByteRange[1]` (a) is
   `info.ByteRange[0].Length`, and `info.ByteRange[2]` (b) is `info.ByteRange[1].Offset`. The list is empty when the
   entry is malformed, as before
-
-## Experimental Low-Level Access
-
-The low-level members that signing and other tools that work on the file itself need are marked experimental, so that
-the compiler tells a caller that they may change before 1.0 (the diagnostic is `PDFKIT0001`). They are
-`PdfDocument.Catalog`, `Trailer`, `GetObject`, `AddObject`, and `SetObject`; `PdfSaveOptions.TrackedObjects`;
-`PdfContentOperation.Serialize`; and the types `PdfRevision`, `PdfSaveResult`, and `PdfByteRange`.
-
-- A call that compiled before is now an error `PDFKIT0001`. Add `<NoWarn>$(NoWarn);PDFKIT0001</NoWarn>` to the project
-  file, or `#pragma warning disable PDFKIT0001` around the use, to say that the call depends on an API that is not
-  stable yet. No other member is experimental
 
 ## Internal Structure
 

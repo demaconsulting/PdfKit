@@ -456,3 +456,14 @@ sections:
           as the units are reorganized.
         tests:
           - PdfKitSigning_PublicNamespaces_AllPublicTypes_InTheSigningNamespace
+
+      - id: PdfKitSigning-NoExperimentalTier
+        title: >-
+          The library shall have no experimental or preview tier: no public type or member carries an experimental or
+          an obsolete mark.
+        tags: [system]
+        justification: |
+          A public member is stable and documented, and anything else is internal; a test keeps a middle tier from
+          returning.
+        tests:
+          - PdfKitSigning_PublicApi_NoExperimentalOrObsoleteTier_Found

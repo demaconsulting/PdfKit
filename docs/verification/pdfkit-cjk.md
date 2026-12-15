@@ -99,6 +99,11 @@ carries the licenses, the provenance, and the checksums through the project's pa
 A scan of the exported types of the assembly finds no public type outside `DemaConsulting.PdfKit.CJK`. This scenario is
 tested by `PdfKitCjk_PublicNamespaces_AllPublicTypes_InTheCjkNamespace`.
 
+### No Experimental Tier: No Public Member Carries a Tier Mark
+
+A scan of the exported types of the assembly and of their public members finds none that carries the experimental or the
+obsolete attribute. This scenario is tested by `PdfKitCjk_PublicApi_NoExperimentalOrObsoleteTier_Found`.
+
 ### Platform Support
 
 The discovery and explicit registration tests run on Windows, Linux, and macOS and on every target framework; their

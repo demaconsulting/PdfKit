@@ -4,8 +4,6 @@
     <!-- Build Configuration -->
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
-    <!-- The low-level access API is experimental (diagnostic PDFKIT0001); this project uses it on purpose. -->
-    <NoWarn>$(NoWarn);PDFKIT0001</NoWarn>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 

@@ -291,7 +291,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     ///     <c>/ID</c>) and builds the structural entries itself.
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfDictionary Trailer
     {
         get
@@ -311,7 +310,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// </remarks>
     /// <exception cref="ObjectDisposedException">Thrown when the document has been disposed.</exception>
     /// <exception cref="PdfFormatException">Thrown when a replaced catalog reference cannot be resolved.</exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfDictionary Catalog => Resolve(Trailer.Get(PdfNames.Root)) as PdfDictionary ?? _catalog;
 
     /// <summary>
@@ -604,7 +602,6 @@ public sealed partial class PdfDocument : IPdfObjectResolver, IDisposable
     /// <exception cref="PdfUnsupportedFeatureException">
     ///     Thrown when the object's object stream or crypt filter is not supported.
     /// </exception>
-    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalIds.LowLevelAccess)]
     public PdfObject GetObject(PdfObjectId id)
     {
         ThrowIfDisposed();

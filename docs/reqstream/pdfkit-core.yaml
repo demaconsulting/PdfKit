@@ -2110,18 +2110,16 @@ sections:
         tests:
           - PdfKitCore_PublicNamespaces_FolderNamespaces_ContainOnlyInternalTypes
 
-      - id: PdfKitCore-ExperimentalLowLevelAccess
+      - id: PdfKitCore-NoExperimentalTier
         title: >-
-          The library shall mark the low-level access to the objects, revisions, and saved bytes of a document (the
-          catalog, trailer, and object members of a document, the tracked objects of the save options, the save result,
-          revisions and byte ranges, and the serialization of content operations) as experimental with one diagnostic
-          identifier, so that a caller that uses them acknowledges that they may change.
+          The library shall have no experimental or preview tier: every public and protected type and member is stable
+          API that is documented with its correct use, and carries neither an experimental nor an obsolete mark.
         tags: [system]
         justification: |
-          Signing and other tools that work on the file itself need these seams, but their shape is not settled; the
-          compiler diagnostic tells a caller that the call depends on an API that is not stable yet.
+          A mark that says "may change" was a symptom of an undocumented use case. A member is either public, with a
+          downstream use case and a written contract, or internal; a test keeps a middle tier from returning.
         tests:
-          - PdfKitCore_ExperimentalSeams_LowLevelMembers_CarryTheDiagnosticId
+          - PdfKitCore_PublicApi_NoExperimentalOrObsoleteTier_Found
 
       - id: PdfKitCore-OptionalFeatureModels
         title: >-
